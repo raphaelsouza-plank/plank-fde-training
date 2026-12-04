@@ -4,8 +4,11 @@ import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
 
+// Title and description only: no canonical link or share tags, since a missing page
+// should not present itself as a real URL.
 export const metadata: Metadata = {
   title: "Page not found",
+  description: "This page does not exist on WorkBot.",
 };
 
 // Shown for any URL that matches no route, and wherever notFound() is called. It

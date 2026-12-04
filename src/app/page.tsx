@@ -2,6 +2,12 @@ import { HeartPulse, Settings } from "lucide-react";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
+import { pageMetadata, SITE_DESCRIPTION } from "@/lib/metadata";
+
+export const metadata = pageMetadata({
+  description: SITE_DESCRIPTION,
+  path: "/",
+});
 
 // The landing page. A server component: it is prerendered at build time and sends no
 // JavaScript of its own to the browser.
