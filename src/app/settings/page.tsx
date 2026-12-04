@@ -1,12 +1,15 @@
-import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { describeDeployment, type DeploymentInfo } from "@/lib/deployment";
 import { config } from "@/lib/config";
+import { pageMetadata } from "@/lib/metadata";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Settings",
-};
+  description:
+    "The build of WorkBot serving this site: environment, commit, branch and URLs.",
+  path: "/settings",
+});
 
 // A server component: it reads config on the server and sends no JavaScript to the
 // browser. Deployment details are fixed for the life of a deployment, so Next.js can

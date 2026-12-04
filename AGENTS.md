@@ -33,6 +33,9 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
 - **Server components by default.** A server component renders on the server and sends no
   JavaScript to the browser. Add `"use client"` only when a component needs state, effects,
   event handlers or browser APIs, and keep that client component as small as possible.
+- **Page metadata.** Every page exports `metadata = pageMetadata({ title, description, path })`
+  from `@/lib/metadata`. It sets the canonical link and the Open Graph and Twitter tags,
+  including the share image, which Next.js would not attach to pages outside `src/app/`.
 - **Environment variables.** Only `src/lib/config.ts` reads `process.env`. It validates each
   variable and exports typed values; everything else imports `config` from `@/lib/config`. Never import it
   into a client component, because secrets must stay on the server.

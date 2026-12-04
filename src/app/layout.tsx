@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
+import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/metadata";
 
 import "./globals.css";
 
@@ -14,13 +15,23 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Site-wide defaults. Pages add their own title, description, canonical and share
+// tags with pageMetadata() from @/lib/metadata.
 export const metadata: Metadata = {
+  metadataBase: siteUrl(),
+  applicationName: SITE_NAME,
   title: {
-    default: "WorkBot",
-    template: "%s · WorkBot",
+    default: SITE_NAME,
+    template: `%s · ${SITE_NAME}`,
   },
-  description:
-    "WorkBot automates the workflows that run between your teams, from intake to approval.",
+  description: SITE_DESCRIPTION,
+};
+
+// Colours the browser UI around the page (e.g. the mobile address bar) to match the
+// background. The site is always light: dark styles only apply under a .dark class,
+// which nothing sets yet.
+export const viewport: Viewport = {
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
