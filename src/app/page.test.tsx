@@ -11,6 +11,13 @@ describe("Home (landing page)", () => {
     expect(html).toContain("The work between your teams, on autopilot.");
   });
 
+  it("explains what WorkBot is for in one paragraph", () => {
+    const intro = html.slice(html.indexOf("</h1>"), html.indexOf("<a "));
+
+    expect(intro.match(/<p\b/g)).toHaveLength(1);
+    expect(intro).toContain("WorkBot is for the work that falls between teams");
+  });
+
   it("has buttons for the settings and health check pages", () => {
     expect(html).toMatch(/<a[^>]*href="\/settings"[^>]*>.*?Settings<\/a>/);
     expect(html).toMatch(

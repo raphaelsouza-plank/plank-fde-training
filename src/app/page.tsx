@@ -16,9 +16,12 @@ export default function Home() {
           The work between your teams, on autopilot.
         </h1>
         <p className="max-w-2xl text-lg text-pretty text-muted-foreground">
-          WorkBot turns the requests, approvals and hand-offs that live in
-          inboxes and spreadsheets into workflows that run themselves, and shows
-          you where every one of them stands.
+          WorkBot is for the work that falls between teams: the requests,
+          approvals and hand-offs that usually live in inboxes, chat threads and
+          spreadsheets. Describe a process once and WorkBot runs it the same way
+          every time, routing each step to the right people, connecting the
+          tools they already use, and showing where every request stands and who
+          it is waiting on.
         </p>
         <div className="flex flex-wrap gap-3">
           <Link href="/settings" className={buttonVariants({ size: "lg" })}>
