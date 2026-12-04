@@ -13,9 +13,15 @@ function isEnvironment(value: string): value is Environment {
   return (ENVIRONMENTS as readonly string[]).includes(value);
 }
 
-/** Vercel sets VERCEL_ENV; elsewhere fall back to NODE_ENV. */
+/**
+ * Vercel sets VERCEL_ENV. On your machine it is unset, so fall back to NODE_ENV
+ * (`next dev` sets "development", `next start` "production"), then "development".
+ */
 function readEnvironment(): Environment {
-  const value = process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "development";
+  const value =
+    optional(process.env.VERCEL_ENV) ??
+    optional(process.env.NODE_ENV) ??
+    "development";
   if (!isEnvironment(value)) {
     throw new Error(
       `Invalid environment "${value}". Expected one of: ${ENVIRONMENTS.join(", ")}.`,
@@ -24,9 +30,12 @@ function readEnvironment(): Environment {
   return value;
 }
 
-/** Short commit SHA of the running build, set by Vercel; "local" elsewhere. */
-function readVersion(): string {
-  return process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "local";
+/**
+ * First 7 characters of the commit the running build came from. Vercel sets
+ * VERCEL_GIT_COMMIT_SHA; on your machine it is unset, so this is "local".
+ */
+function readCommit(): string {
+  return optional(process.env.VERCEL_GIT_COMMIT_SHA)?.slice(0, 7) ?? "local";
 }
 
 /** An unset or empty variable is absent: null, never "". */
@@ -55,8 +64,8 @@ function readDeployment() {
 
 export type Deployment = ReturnType<typeof readDeployment>;
 
-export const env = {
+export const config = {
   environment: readEnvironment(),
-  version: readVersion(),
+  commit: readCommit(),
   deployment: readDeployment(),
 } as const;

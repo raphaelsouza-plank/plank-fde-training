@@ -1,25 +1,20 @@
 import { connection } from "next/server";
 
-import { env } from "@/lib/env";
+import { config } from "@/lib/config";
 
 /**
  * Health check: GET /api/health
  *
- * Responds 200 with the running build's environment and version. It must run on
- * every request, never be prerendered or cached, so it reflects the live server.
+ * Responds 200 with `{ status: "ok", commit }`, where commit is the short SHA of the
+ * running build ("local" on your machine). It runs per request and is never cached,
+ * so it always describes the live server.
  */
 export async function GET() {
-  // With Cache Components, a GET handler is prerendered at build time unless it
-  // waits for a request. connection() makes it run per request.
+  // Opt out of prerendering: a health check must answer from the running server.
   await connection();
 
   return Response.json(
-    {
-      status: "ok",
-      environment: env.environment,
-      version: env.version,
-      timestamp: new Date().toISOString(),
-    },
+    { status: "ok", commit: config.commit },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -10,27 +10,19 @@ vi.mock("next/server", async (importOriginal) => ({
   connection: vi.fn(async () => {}),
 }));
 
-vi.mock("@/lib/env", () => ({
-  env: { environment: "preview", version: "abc1234" },
+vi.mock("@/lib/config", () => ({
+  config: { environment: "preview", commit: "abc1234" },
 }));
 
 describe("GET /api/health", () => {
-  it("reports ok with the environment and version from config", async () => {
+  it("returns exactly { status: 'ok', commit } from config", async () => {
     const response = await GET();
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
+    expect(await response.json()).toStrictEqual({
       status: "ok",
-      environment: "preview",
-      version: "abc1234",
-      timestamp: expect.any(String),
+      commit: "abc1234",
     });
-  });
-
-  it("returns an ISO 8601 timestamp", async () => {
-    const { timestamp } = await (await GET()).json();
-
-    expect(new Date(timestamp).toISOString()).toBe(timestamp);
   });
 
   it("is never cached", async () => {

@@ -1,39 +1,46 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// env.ts reads process.env when it is first imported, so each test stubs the
+// config.ts reads process.env when it is first imported, so each test stubs the
 // variables, then imports a fresh copy of the module.
-async function loadEnv() {
+async function loadConfig() {
   vi.resetModules();
-  return (await import("./env")).env;
+  return (await import("./config")).config;
 }
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("env.environment", () => {
+describe("config.environment", () => {
   it("prefers VERCEL_ENV over NODE_ENV", async () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("NODE_ENV", "production");
 
-    expect((await loadEnv()).environment).toBe("preview");
+    expect((await loadConfig()).environment).toBe("preview");
+  });
+
+  it("falls back to NODE_ENV when VERCEL_ENV is blank", async () => {
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect((await loadConfig()).environment).toBe("production");
   });
 
   it("falls back to NODE_ENV outside Vercel", async () => {
     vi.stubEnv("VERCEL_ENV", undefined);
     vi.stubEnv("NODE_ENV", "test");
 
-    expect((await loadEnv()).environment).toBe("test");
+    expect((await loadConfig()).environment).toBe("test");
   });
 
   it("rejects an unknown environment at startup", async () => {
     vi.stubEnv("VERCEL_ENV", "staging");
 
-    await expect(loadEnv()).rejects.toThrow('Invalid environment "staging"');
+    await expect(loadConfig()).rejects.toThrow('Invalid environment "staging"');
   });
 });
 
-describe("env.deployment", () => {
+describe("config.deployment", () => {
   it("reads Vercel's system variables", async () => {
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "a11a785f00c0ffee");
     vi.stubEnv("VERCEL_GIT_COMMIT_MESSAGE", "Add tests");
@@ -44,7 +51,7 @@ describe("env.deployment", () => {
     vi.stubEnv("VERCEL_URL", "workbot-abc123.vercel.app");
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "workbot.vercel.app");
 
-    expect((await loadEnv()).deployment).toEqual({
+    expect((await loadConfig()).deployment).toEqual({
       commitSha: "a11a785f00c0ffee",
       commitMessage: "Add tests",
       branch: "main",
@@ -60,23 +67,25 @@ describe("env.deployment", () => {
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", undefined);
     vi.stubEnv("VERCEL_URL", "  ");
 
-    const { deployment } = await loadEnv();
+    const { deployment } = await loadConfig();
 
     expect(deployment.commitSha).toBeNull();
     expect(deployment.url).toBeNull();
   });
 });
 
-describe("env.version", () => {
-  it("is the short commit SHA on Vercel", async () => {
+describe("config.commit", () => {
+  it("is the first 7 characters of VERCEL_GIT_COMMIT_SHA", async () => {
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "5098034abcdef0123456789");
 
-    expect((await loadEnv()).version).toBe("5098034");
+    expect((await loadConfig()).commit).toBe("5098034");
   });
 
-  it('is "local" when no commit SHA is set', async () => {
+  it('falls back to "local" when the SHA is unset or blank', async () => {
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", undefined);
+    expect((await loadConfig()).commit).toBe("local");
 
-    expect((await loadEnv()).version).toBe("local");
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
+    expect((await loadConfig()).commit).toBe("local");
   });
 });

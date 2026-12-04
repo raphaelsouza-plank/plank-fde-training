@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { describeDeployment } from "./deployment";
-import type { Deployment } from "./env";
+import type { Deployment } from "./config";
 
 const LOCAL: Deployment = {
   commitSha: null,

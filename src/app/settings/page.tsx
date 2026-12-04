@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { describeDeployment, type DeploymentInfo } from "@/lib/deployment";
-import { env } from "@/lib/env";
+import { config } from "@/lib/config";
 
 export const metadata: Metadata = {
   title: "Settings",
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 // browser. Deployment details are fixed for the life of a deployment, so Next.js can
 // prerender this page at build time, when Vercel's system variables are already set.
 export default function SettingsPage() {
-  const deployment = describeDeployment(env.environment, env.deployment);
+  const deployment = describeDeployment(config.environment, config.deployment);
 
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-16">

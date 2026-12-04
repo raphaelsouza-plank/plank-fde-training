@@ -1,4 +1,4 @@
-import type { Deployment, Environment } from "@/lib/env";
+import type { Deployment, Environment } from "@/lib/config";
 
 export type DeploymentInfo = {
   environment: Environment;
