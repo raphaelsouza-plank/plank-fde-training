@@ -1,9 +1,10 @@
 import {
   Activity,
-  ArrowRight,
   CheckCheck,
+  HeartPulse,
   type LucideIcon,
   Plug,
+  Settings,
   Workflow,
 } from "lucide-react";
 import Link from "next/link";
@@ -28,16 +29,19 @@ export default function Home() {
           you where every one of them stands.
         </p>
         <div className="flex flex-wrap gap-3">
-          <Link href="#features" className={buttonVariants({ size: "lg" })}>
-            See what it does
-            <ArrowRight aria-hidden data-icon="inline-end" />
+          <Link href="/settings" className={buttonVariants({ size: "lg" })}>
+            <Settings aria-hidden data-icon="inline-start" />
+            Settings
           </Link>
-          <Link
-            href="/settings"
+          {/* A plain <a>, not <Link>: /api/health is a JSON endpoint, not a page to
+              prefetch or navigate to client-side. */}
+          <a
+            href="/api/health"
             className={buttonVariants({ variant: "outline", size: "lg" })}
           >
-            View deployment
-          </Link>
+            <HeartPulse aria-hidden data-icon="inline-start" />
+            Health check
+          </a>
         </div>
       </section>
 

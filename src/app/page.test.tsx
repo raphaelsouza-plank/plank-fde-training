@@ -11,10 +11,11 @@ describe("Home (landing page)", () => {
     expect(html).toContain("The work between your teams, on autopilot.");
   });
 
-  it("links the hero buttons to features and the deployment page", () => {
-    expect(html).toContain('href="#features"');
-    expect(html).toContain('id="features"');
-    expect(html).toContain('href="/settings"');
+  it("has buttons for the settings and health check pages", () => {
+    expect(html).toMatch(/<a[^>]*href="\/settings"[^>]*>.*?Settings<\/a>/);
+    expect(html).toMatch(
+      /<a[^>]*href="\/api\/health"[^>]*>.*?Health check<\/a>/,
+    );
   });
 
   it("lists the four features", () => {
