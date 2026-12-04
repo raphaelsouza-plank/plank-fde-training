@@ -1,12 +1,4 @@
-import {
-  Activity,
-  CheckCheck,
-  HeartPulse,
-  type LucideIcon,
-  Plug,
-  Settings,
-  Workflow,
-} from "lucide-react";
+import { HeartPulse, Settings } from "lucide-react";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -46,35 +38,6 @@ export default function Home() {
       </section>
 
       <section
-        id="features"
-        aria-labelledby="features-heading"
-        className="scroll-mt-8 border-t border-border"
-      >
-        <div className="mx-auto w-full max-w-5xl px-6 py-20">
-          <h2
-            id="features-heading"
-            className="text-2xl font-semibold tracking-tight sm:text-3xl"
-          >
-            Everything a request needs to get done
-          </h2>
-          <ul className="mt-10 grid gap-6 sm:grid-cols-2">
-            {FEATURES.map(({ icon: Icon, title, description }) => (
-              <li
-                key={title}
-                className="rounded-xl border border-border bg-card p-6 text-card-foreground"
-              >
-                <Icon aria-hidden className="size-5 text-muted-foreground" />
-                <h3 className="mt-4 font-medium">{title}</h3>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {description}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section
         aria-label="Greeting"
         className="border-t border-border bg-muted/40"
       >
@@ -85,30 +48,3 @@ export default function Home() {
     </main>
   );
 }
-
-const FEATURES: { icon: LucideIcon; title: string; description: string }[] = [
-  {
-    icon: Workflow,
-    title: "Workflows",
-    description:
-      "Describe a process once, from intake form to final step, and WorkBot runs it the same way every time.",
-  },
-  {
-    icon: CheckCheck,
-    title: "Approvals",
-    description:
-      "Route each request to the right people, collect sign-off, and escalate when something stalls.",
-  },
-  {
-    icon: Plug,
-    title: "Integrations",
-    description:
-      "Connect the tools your teams already use, so work moves between them without copy and paste.",
-  },
-  {
-    icon: Activity,
-    title: "Visibility",
-    description:
-      "See where every request stands, who it is waiting on, and how long each step takes.",
-  },
-];

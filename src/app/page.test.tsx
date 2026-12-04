@@ -18,25 +18,14 @@ describe("Home (landing page)", () => {
     );
   });
 
-  it("lists the four features", () => {
-    for (const title of [
-      "Workflows",
-      "Approvals",
-      "Integrations",
-      "Visibility",
-    ]) {
-      expect(html).toContain(`<h3 class="mt-4 font-medium">${title}</h3>`);
-    }
-  });
-
   it("ends with hello world", () => {
     const sections = html.split("<section").slice(1);
     const last = sections.at(-1) ?? "";
 
-    expect(sections).toHaveLength(3);
+    expect(sections).toHaveLength(2);
     expect(last).toContain("Hello world");
     expect(html.indexOf("Hello world")).toBeGreaterThan(
-      html.indexOf("Visibility"),
+      html.indexOf("Health check"),
     );
   });
 });
