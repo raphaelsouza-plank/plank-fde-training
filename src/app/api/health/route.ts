@@ -17,7 +17,7 @@ export async function GET() {
     {
       status: "ok",
       environment: config.environment,
-      version: config.version,
+      version: config.commit,
       timestamp: new Date().toISOString(),
     },
     { headers: { "Cache-Control": "no-store" } },

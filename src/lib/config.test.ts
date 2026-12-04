@@ -19,6 +19,13 @@ describe("config.environment", () => {
     expect((await loadConfig()).environment).toBe("preview");
   });
 
+  it("falls back to NODE_ENV when VERCEL_ENV is blank", async () => {
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect((await loadConfig()).environment).toBe("production");
+  });
+
   it("falls back to NODE_ENV outside Vercel", async () => {
     vi.stubEnv("VERCEL_ENV", undefined);
     vi.stubEnv("NODE_ENV", "test");
@@ -67,16 +74,18 @@ describe("config.deployment", () => {
   });
 });
 
-describe("config.version", () => {
-  it("is the short commit SHA on Vercel", async () => {
+describe("config.commit", () => {
+  it("is the first 7 characters of VERCEL_GIT_COMMIT_SHA", async () => {
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "5098034abcdef0123456789");
 
-    expect((await loadConfig()).version).toBe("5098034");
+    expect((await loadConfig()).commit).toBe("5098034");
   });
 
-  it('is "local" when no commit SHA is set', async () => {
+  it('falls back to "local" when the SHA is unset or blank', async () => {
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", undefined);
+    expect((await loadConfig()).commit).toBe("local");
 
-    expect((await loadConfig()).version).toBe("local");
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
+    expect((await loadConfig()).commit).toBe("local");
   });
 });

@@ -7,7 +7,7 @@ import type { Deployment, Environment } from "@/lib/config";
 const mockConfig = vi.hoisted(() => ({
   config: {} as {
     environment: Environment;
-    version: string;
+    commit: string;
     deployment: Deployment;
   },
 }));
@@ -34,7 +34,7 @@ describe("SettingsPage", () => {
   beforeEach(() => {
     mockConfig.config = {
       environment: "development",
-      version: "local",
+      commit: "local",
       deployment: NO_DEPLOYMENT,
     };
   });
@@ -42,7 +42,7 @@ describe("SettingsPage", () => {
   it("shows the deployment of a Vercel build with links to GitHub", () => {
     mockConfig.config = {
       environment: "production",
-      version: "a11a785",
+      commit: "a11a785",
       deployment: {
         commitSha: "a11a785f00c0ffee",
         commitMessage: "Add settings page\n\nDetails",

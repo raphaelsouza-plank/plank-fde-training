@@ -11,7 +11,7 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/config", () => ({
-  config: { environment: "preview", version: "abc1234" },
+  config: { environment: "preview", commit: "abc1234" },
 }));
 
 describe("GET /api/health", () => {
