@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 
-import { env } from "@/lib/env";
+import { config } from "@/lib/config";
 
 /**
  * Health check: GET /api/health
@@ -16,8 +16,8 @@ export async function GET() {
   return Response.json(
     {
       status: "ok",
-      environment: env.environment,
-      version: env.version,
+      environment: config.environment,
+      version: config.version,
       timestamp: new Date().toISOString(),
     },
     { headers: { "Cache-Control": "no-store" } },

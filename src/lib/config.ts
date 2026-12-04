@@ -55,7 +55,7 @@ function readDeployment() {
 
 export type Deployment = ReturnType<typeof readDeployment>;
 
-export const env = {
+export const config = {
   environment: readEnvironment(),
   version: readVersion(),
   deployment: readDeployment(),

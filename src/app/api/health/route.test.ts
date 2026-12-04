@@ -10,8 +10,8 @@ vi.mock("next/server", async (importOriginal) => ({
   connection: vi.fn(async () => {}),
 }));
 
-vi.mock("@/lib/env", () => ({
-  env: { environment: "preview", version: "abc1234" },
+vi.mock("@/lib/config", () => ({
+  config: { environment: "preview", version: "abc1234" },
 }));
 
 describe("GET /api/health", () => {

@@ -1,17 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Deployment, Environment } from "@/lib/env";
+import type { Deployment, Environment } from "@/lib/config";
 
-// The page reads `env` when it renders, so each test sets the config it needs here.
-const mockEnv = vi.hoisted(() => ({
-  env: {} as {
+// The page reads `config` when it renders, so each test sets the config it needs here.
+const mockConfig = vi.hoisted(() => ({
+  config: {} as {
     environment: Environment;
     version: string;
     deployment: Deployment;
   },
 }));
-vi.mock("@/lib/env", () => mockEnv);
+vi.mock("@/lib/config", () => mockConfig);
 
 import SettingsPage from "./page";
 
@@ -32,7 +32,7 @@ function render() {
 
 describe("SettingsPage", () => {
   beforeEach(() => {
-    mockEnv.env = {
+    mockConfig.config = {
       environment: "development",
       version: "local",
       deployment: NO_DEPLOYMENT,
@@ -40,7 +40,7 @@ describe("SettingsPage", () => {
   });
 
   it("shows the deployment of a Vercel build with links to GitHub", () => {
-    mockEnv.env = {
+    mockConfig.config = {
       environment: "production",
       version: "a11a785",
       deployment: {

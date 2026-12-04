@@ -22,7 +22,7 @@ Use npm, not pnpm or yarn: `package-lock.json` is the only lockfile.
 - `src/components/ui/`: shadcn/ui primitives; add them with the shadcn CLI, don't hand-write them
 - `src/components/`: shared app components
 - `src/lib/`: shared logic and utilities that render nothing
-- `src/lib/env.ts`: the only module that reads `process.env`
+- `src/lib/config.ts`: the only module that reads `process.env`
 - `public/`: static files served as-is
 
 Import with the `@/` alias (`@/lib/utils`), not long relative paths.
@@ -32,8 +32,8 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
 - **Server components by default.** A server component renders on the server and sends no
   JavaScript to the browser. Add `"use client"` only when a component needs state, effects,
   event handlers or browser APIs, and keep that client component as small as possible.
-- **Environment variables.** Only `src/lib/env.ts` reads `process.env`. It validates each
-  variable and exports typed values; everything else imports from `@/lib/env`. Never import it
+- **Environment variables.** Only `src/lib/config.ts` reads `process.env`. It validates each
+  variable and exports typed values; everything else imports `config` from `@/lib/config`. Never import it
   into a client component, because secrets must stay on the server.
 
 <!-- BEGIN:nextjs-agent-rules -->
