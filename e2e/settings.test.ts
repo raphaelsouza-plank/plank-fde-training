@@ -8,7 +8,7 @@ describe("GET /settings (production build)", () => {
     const html = await response.text();
 
     expect(response.status).toBe(200);
-    expect(html).toContain("<title>Settings</title>");
+    expect(html).toContain("<title>Settings · WorkBot</title>");
     expect(html).toContain(">Deployment</h2>");
     expect(html).toContain(">production</span>");
     // CI and local builds are not on Vercel, so git details are unavailable.
