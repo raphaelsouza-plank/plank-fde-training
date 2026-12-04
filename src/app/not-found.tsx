@@ -4,8 +4,9 @@ import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
 
-// Title and description only: no canonical link or share tags, since a missing page
-// should not present itself as a real URL.
+// Title and description only, with no canonical link: a missing page should not
+// present itself as a real URL. (It still inherits the root segment's generic share
+// image, which is harmless.)
 export const metadata: Metadata = {
   title: "Page not found",
   description: "This page does not exist on WorkBot.",

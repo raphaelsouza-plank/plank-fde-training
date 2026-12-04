@@ -5,7 +5,7 @@ const mockConfig = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/config", () => mockConfig);
 
-import { pageMetadata, SITE_NAME, siteUrl } from "./metadata";
+import { pageMetadata, SHARE_IMAGE, SITE_NAME, siteUrl } from "./metadata";
 
 describe("siteUrl", () => {
   beforeEach(() => {
@@ -42,11 +42,13 @@ describe("pageMetadata", () => {
         url: "/settings",
         title: "Settings · WorkBot",
         description: "Deployment details.",
+        images: [SHARE_IMAGE],
       },
       twitter: {
         card: "summary_large_image",
         title: "Settings · WorkBot",
         description: "Deployment details.",
+        images: [SHARE_IMAGE],
       },
     });
   });
@@ -59,10 +61,11 @@ describe("pageMetadata", () => {
     expect(metadata.twitter?.title).toBe("WorkBot");
   });
 
-  it("leaves share images to the generated opengraph-image", () => {
-    const metadata = pageMetadata({ description: "Home.", path: "/" });
-
-    expect(metadata.openGraph).not.toHaveProperty("images");
-    expect(metadata.twitter).not.toHaveProperty("images");
+  it("points both share images at the generated 1200x630 opengraph-image", () => {
+    expect(SHARE_IMAGE).toMatchObject({
+      url: "/opengraph-image",
+      width: 1200,
+      height: 630,
+    });
   });
 });
