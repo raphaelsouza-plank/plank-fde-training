@@ -69,6 +69,15 @@ export default function Home() {
           </ul>
         </div>
       </section>
+
+      <section
+        aria-label="Greeting"
+        className="border-t border-border bg-muted/40"
+      >
+        <p className="mx-auto w-full max-w-5xl px-6 py-24 text-center text-4xl font-semibold tracking-tight sm:text-5xl">
+          Hello world
+        </p>
+      </section>
     </main>
   );
 }
