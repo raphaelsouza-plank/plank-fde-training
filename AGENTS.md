@@ -1,3 +1,39 @@
+# WorkBot
+
+An enterprise workflow platform, built over Plank's AI FDE course. It is a Next.js
+(App Router) app with TypeScript, Tailwind CSS and shadcn/ui.
+
+## Commands
+
+Use npm, not pnpm or yarn: `package-lock.json` is the only lockfile.
+
+- `npm run dev`: start the dev server
+- `npm run build`: production build
+- `npm run lint`: ESLint
+- `npm run format`: format all files with Prettier (`format:check` only checks)
+- `npm run typecheck`: generate Next.js route types, then `tsc --noEmit`
+- `npm run check`: lint, format check, typecheck and build. Run before every commit; CI runs it too.
+
+## Where files go
+
+- `src/app/`: routes only (`page.tsx`, `layout.tsx`, `route.ts`), plus files used by a single route
+- `src/components/ui/`: shadcn/ui primitives; add them with the shadcn CLI, don't hand-write them
+- `src/components/`: shared app components
+- `src/lib/`: shared logic and utilities that render nothing
+- `src/lib/env.ts`: the only module that reads `process.env`
+- `public/`: static files served as-is
+
+Import with the `@/` alias (`@/lib/utils`), not long relative paths.
+
+## Conventions
+
+- **Server components by default.** A server component renders on the server and sends no
+  JavaScript to the browser. Add `"use client"` only when a component needs state, effects,
+  event handlers or browser APIs, and keep that client component as small as possible.
+- **Environment variables.** Only `src/lib/env.ts` reads `process.env`. It validates each
+  variable and exports typed values; everything else imports from `@/lib/env`. Never import it
+  into a client component, because secrets must stay on the server.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
