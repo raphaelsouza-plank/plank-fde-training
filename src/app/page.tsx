@@ -1,11 +1,4 @@
-import {
-  Activity,
-  ArrowRight,
-  CheckCheck,
-  type LucideIcon,
-  Plug,
-  Workflow,
-} from "lucide-react";
+import { HeartPulse, Settings } from "lucide-react";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -23,50 +16,27 @@ export default function Home() {
           The work between your teams, on autopilot.
         </h1>
         <p className="max-w-2xl text-lg text-pretty text-muted-foreground">
-          WorkBot turns the requests, approvals and hand-offs that live in
-          inboxes and spreadsheets into workflows that run themselves, and shows
-          you where every one of them stands.
+          WorkBot is for the work that falls between teams: the requests,
+          approvals and hand-offs that usually live in inboxes, chat threads and
+          spreadsheets. Describe a process once and WorkBot runs it the same way
+          every time, routing each step to the right people, connecting the
+          tools they already use, and showing where every request stands and who
+          it is waiting on.
         </p>
         <div className="flex flex-wrap gap-3">
-          <Link href="#features" className={buttonVariants({ size: "lg" })}>
-            See what it does
-            <ArrowRight aria-hidden data-icon="inline-end" />
+          <Link href="/settings" className={buttonVariants({ size: "lg" })}>
+            <Settings aria-hidden data-icon="inline-start" />
+            Settings
           </Link>
-          <Link
-            href="/settings"
+          {/* A plain <a>, not <Link>: /api/health is a JSON endpoint, not a page to
+              prefetch or navigate to client-side. */}
+          <a
+            href="/api/health"
             className={buttonVariants({ variant: "outline", size: "lg" })}
           >
-            View deployment
-          </Link>
-        </div>
-      </section>
-
-      <section
-        id="features"
-        aria-labelledby="features-heading"
-        className="scroll-mt-8 border-t border-border"
-      >
-        <div className="mx-auto w-full max-w-5xl px-6 py-20">
-          <h2
-            id="features-heading"
-            className="text-2xl font-semibold tracking-tight sm:text-3xl"
-          >
-            Everything a request needs to get done
-          </h2>
-          <ul className="mt-10 grid gap-6 sm:grid-cols-2">
-            {FEATURES.map(({ icon: Icon, title, description }) => (
-              <li
-                key={title}
-                className="rounded-xl border border-border bg-card p-6 text-card-foreground"
-              >
-                <Icon aria-hidden className="size-5 text-muted-foreground" />
-                <h3 className="mt-4 font-medium">{title}</h3>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {description}
-                </p>
-              </li>
-            ))}
-          </ul>
+            <HeartPulse aria-hidden data-icon="inline-start" />
+            Health check
+          </a>
         </div>
       </section>
 
@@ -81,30 +51,3 @@ export default function Home() {
     </main>
   );
 }
-
-const FEATURES: { icon: LucideIcon; title: string; description: string }[] = [
-  {
-    icon: Workflow,
-    title: "Workflows",
-    description:
-      "Describe a process once, from intake form to final step, and WorkBot runs it the same way every time.",
-  },
-  {
-    icon: CheckCheck,
-    title: "Approvals",
-    description:
-      "Route each request to the right people, collect sign-off, and escalate when something stalls.",
-  },
-  {
-    icon: Plug,
-    title: "Integrations",
-    description:
-      "Connect the tools your teams already use, so work moves between them without copy and paste.",
-  },
-  {
-    icon: Activity,
-    title: "Visibility",
-    description:
-      "See where every request stands, who it is waiting on, and how long each step takes.",
-  },
-];
