@@ -14,6 +14,7 @@ Use npm, not pnpm or yarn: `package-lock.json` is the only lockfile.
 - `npm run typecheck`: generate Next.js route types, then `tsc --noEmit`
 - `npm test`: unit tests (Vitest), colocated as `*.test.ts` next to the code
 - `npm run test:e2e`: end-to-end tests in `e2e/` against the production build (run `npm run build` first)
+- `npm run icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `npm run check`: lint, format check, typecheck, unit tests, build and e2e tests. Run before every commit; CI runs it too.
 
 ## Where files go
