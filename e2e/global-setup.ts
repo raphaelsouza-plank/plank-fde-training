@@ -1,0 +1,51 @@
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import type { TestProject } from "vitest/node";
+
+// Starts the production build once with `next start` for every e2e test file, and
+// stops it when they finish. Run `npm run build` first.
+
+const PORT = 3999;
+const BASE_URL = `http://localhost:${PORT}`;
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    baseUrl: string;
+  }
+}
+
+export default async function setup(project: TestProject) {
+  const nextBin = createRequire(import.meta.url).resolve("next/dist/bin/next");
+  const server = spawn(
+    process.execPath,
+    [nextBin, "start", "--port", String(PORT)],
+    {
+      stdio: "ignore",
+    },
+  );
+
+  const deadline = Date.now() + 20_000;
+  while (true) {
+    if (server.exitCode !== null) {
+      throw new Error(
+        `next start exited with code ${server.exitCode}. Did you run npm run build?`,
+      );
+    }
+    if (Date.now() > deadline) {
+      server.kill();
+      throw new Error("next start did not respond within 20s");
+    }
+    try {
+      await fetch(`${BASE_URL}/api/health`);
+      break;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+
+  project.provide("baseUrl", BASE_URL);
+
+  return () => {
+    server.kill();
+  };
+}

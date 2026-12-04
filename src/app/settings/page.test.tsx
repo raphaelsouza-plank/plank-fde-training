@@ -1,0 +1,81 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Deployment, Environment } from "@/lib/env";
+
+// The page reads `env` when it renders, so each test sets the config it needs here.
+const mockEnv = vi.hoisted(() => ({
+  env: {} as {
+    environment: Environment;
+    version: string;
+    deployment: Deployment;
+  },
+}));
+vi.mock("@/lib/env", () => mockEnv);
+
+import SettingsPage from "./page";
+
+const NO_DEPLOYMENT: Deployment = {
+  commitSha: null,
+  commitMessage: null,
+  branch: null,
+  gitProvider: null,
+  repoOwner: null,
+  repoSlug: null,
+  url: null,
+  productionUrl: null,
+};
+
+function render() {
+  return renderToStaticMarkup(<SettingsPage />);
+}
+
+describe("SettingsPage", () => {
+  beforeEach(() => {
+    mockEnv.env = {
+      environment: "development",
+      version: "local",
+      deployment: NO_DEPLOYMENT,
+    };
+  });
+
+  it("shows the deployment of a Vercel build with links to GitHub", () => {
+    mockEnv.env = {
+      environment: "production",
+      version: "a11a785",
+      deployment: {
+        commitSha: "a11a785f00c0ffee",
+        commitMessage: "Add settings page\n\nDetails",
+        branch: "main",
+        gitProvider: "github",
+        repoOwner: "acme",
+        repoSlug: "workbot",
+        url: "workbot-abc123.vercel.app",
+        productionUrl: "workbot.vercel.app",
+      },
+    };
+
+    const html = render();
+
+    expect(html).toContain(">production</span>");
+    expect(html).toContain(
+      'href="https://github.com/acme/workbot/commit/a11a785f00c0ffee"',
+    );
+    expect(html).toContain(">a11a785</code>");
+    expect(html).toContain(">Add settings page</span>");
+    expect(html).not.toContain(">Details<");
+    expect(html).toContain('href="https://github.com/acme/workbot/tree/main"');
+    expect(html).toContain('href="https://workbot-abc123.vercel.app"');
+    expect(html).toContain('href="https://workbot.vercel.app"');
+    expect(html).not.toContain("Not available");
+  });
+
+  it("marks git and URL details as unavailable outside Vercel", () => {
+    const html = render();
+
+    expect(html).toContain(">development</span>");
+    expect(html.match(/Not available/g)).toHaveLength(4);
+    expect(html).toContain("appear only on Vercel deployments");
+    expect(html).not.toContain("<a ");
+  });
+});
