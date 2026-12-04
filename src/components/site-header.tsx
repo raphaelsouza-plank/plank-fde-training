@@ -1,0 +1,29 @@
+import { Workflow } from "lucide-react";
+import Link from "next/link";
+
+import { buttonVariants } from "@/components/ui/button";
+
+/** Top bar on every page: the WorkBot mark linking home, and main navigation. */
+export function SiteHeader() {
+  return (
+    <header className="border-b border-border">
+      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-6">
+        <Link
+          href="/"
+          className="flex items-center gap-2 font-semibold tracking-tight"
+        >
+          <Workflow aria-hidden className="size-5" />
+          WorkBot
+        </Link>
+        <nav aria-label="Main">
+          <Link
+            href="/settings"
+            className={buttonVariants({ variant: "ghost" })}
+          >
+            Settings
+          </Link>
+        </nav>
+      </div>
+    </header>
+  );
+}
