@@ -21,8 +21,8 @@ function isEnvironment(value: string): value is Environment {
  */
 function readEnvironment(): Environment {
   const value =
-    optional(process.env.VERCEL_ENV) ??
-    optional(process.env.NODE_ENV) ??
+    optional(process.env.VERCEL_ENV) ||
+    optional(process.env.NODE_ENV) ||
     "development";
   if (!isEnvironment(value)) {
     throw new Error(
@@ -37,7 +37,7 @@ function readEnvironment(): Environment {
  * VERCEL_GIT_COMMIT_SHA; on your machine it is unset, so this is "local".
  */
 function readCommit(): string {
-  return optional(process.env.VERCEL_GIT_COMMIT_SHA)?.slice(0, 7) ?? "local";
+  return optional(process.env.VERCEL_GIT_COMMIT_SHA)?.slice(0, 7) || "local";
 }
 
 /** An unset or empty variable is absent: null, never "". */
