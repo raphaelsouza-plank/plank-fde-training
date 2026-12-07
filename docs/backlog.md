@@ -1,0 +1,180 @@
+# WorkBot backlog
+
+The 20 tickets of the WorkBotSquad team in Linear, with their acceptance criteria
+(lightly edited for wording, same meaning). Linear is the source of truth: if a ticket
+changes there, update it here.
+
+Each ticket's criteria are what its commits must meet. A commit links to its ticket by
+ending its subject with the ticket's Linear id in parentheses. Ticket ids go in commit
+subjects only, never in code or docs.
+
+Sizes: **S** small, **M** medium.
+
+## Done
+
+### Health Endpoint
+
+Urgent · S
+
+1. Responds healthy: `GET /api/health` returns HTTP 200 with the JSON body
+   `{ "status": "ok", "commit": "<sha>" }`.
+2. Reports the running build: on Vercel, `commit` is the first 7 characters of the deployed
+   commit's SHA. When no SHA is set, as in local development or CI, it is `"local"`.
+3. Tested in CI: unit tests and an end-to-end test against the production build check the
+   status, body and header. Both run in CI on every pull request.
+
+### Settings Page
+
+Urgent · S
+
+1. `GET /settings` returns HTTP 200, showing the latest commit number, name, branch serving
+   it, deployment URL and production URL.
+2. All 4 fields have a link that takes the user to the respective field.
+
+### Landing Page
+
+Urgent · M
+
+1. The app opens to a landing page that describes the WorkBot app.
+2. The landing page includes buttons to open settings and run a health check.
+3. The landing page has a footer.
+
+### Small Changes
+
+Urgent · S
+
+1. The app has a 404 page for any invalid URL.
+2. The app has a favicon.
+3. The app has an accessible `robots.txt`.
+4. The app has page metadata.
+
+## Todo
+
+### Request data model
+
+High · M · Feature
+
+1. There is a Zod schema for a request with a title, details, a team and a priority.
+2. The inferred types are exported.
+3. Requests are kept in a list in memory, shared through `globalThis`.
+4. `createRequest` and `listRequests` functions exist.
+5. Unit tests for trimming, defaults and rejection pass.
+
+### Intake Form
+
+High · S · Feature
+
+1. `/requests/new` works with `Input`, `Textarea` and `NativeSelect` from shadcn/ui.
+2. The form is submitted through a server action that returns either field errors or
+   redirects to the list.
+3. There are working tests for the page.
+
+### Data List
+
+High · M
+
+1. `/requests` shows a table with badges for priority and status, and an empty state.
+2. The page has a button to the form, which is also linked from the header.
+3. There are tests for the page.
+
+### API Creation
+
+High · M
+
+1. `/api/requests` exists with `GET` and `POST` methods.
+2. The API is validated by the same Zod schema as the Request data model.
+3. Every response has tests that parse it through the response schema.
+
+### Admin Shell
+
+High · S
+
+1. `/admin` returns 200.
+2. `/admin` has a layout with side navigation.
+
+### Overview Page
+
+High · M
+
+1. The page shows one card for each status, with its count.
+2. The page shows the 5 latest requests.
+
+### Settings endpoint change
+
+High · S
+
+1. The settings page moves to `/admin/settings`.
+2. Tests are updated to the new URL.
+
+## Backlog
+
+### Detail Page
+
+Medium · M
+
+1. Each request has an accessible page at `/requests/<id>`.
+2. The page shows the full request, with badges for team, priority and status.
+3. An unknown id answers 404.
+4. Each title in the list links to its page.
+
+### Status Changes Page
+
+High · M
+
+1. The page has one button for each status.
+2. Each button is bound to a server action that updates the request and calls `refresh()`.
+
+### Requests Filters
+
+High · M
+
+1. Filters are shown on `/requests?team=&status=` as a row of links.
+2. Each filtered list has its own address.
+3. The query is parsed with a schema that ignores unknown values.
+
+### Company Policies
+
+High · M
+
+1. Company policies are at `/policies`, each one at `/policies/<slug>`.
+2. At least 8 company policies are written.
+3. Policies are Markdown files with front matter, read and validated in a single module.
+
+### Move requests to postgres database
+
+No priority
+
+1. Schemas, constants and labels are split from queries.
+2. `createRequest`, `listRequests`, `getRequest` and `updateRequest` use SQL and parse every
+   row through the `WorkRequest` schema.
+
+### Monitor Database
+
+High · S
+
+1. `/api/health` runs `SELECT 1` and answers 503 when the database is unreachable.
+
+### Database MCP Server
+
+High · M
+
+1. `/mcp` confirms the server connection and can answer how many requests each team has.
+2. The in-process test passes.
+
+### Intake Funnel Tracking
+
+High · M
+
+1. Tracking uses PostHog.
+2. `proxy.ts` and `analytics.tsx` are created.
+3. `track` is called from the submit handler and rendered on the form page.
+4. `POSTHOG_KEY` is set up, and the funnel is running.
+
+### PostHog MCP Server
+
+High · M
+
+1. `postHogServer(api)` is exported with `get-events`, `get-event-definitions` and
+   `check-event-fired`.
+2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
+3. `mcp/posthog.ts` works as an endpoint.
