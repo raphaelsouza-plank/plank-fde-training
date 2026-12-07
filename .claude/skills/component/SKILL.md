@@ -17,12 +17,14 @@ description: Creates a shared WorkBot UI component from shadcn/ui primitives, wi
    also read `src/components/site-footer.tsx` and `src/components/site-footer.test.tsx`.
 
 3. **Primitives.** Check `src/components/ui/` for the shadcn primitives the component needs.
-   Add missing ones with the CLI, `pnpm exec shadcn add <primitive>`. Never hand-write or
-   edit files in `src/components/ui/`.
+   Add missing ones with the CLI, `pnpm exec shadcn add <primitive>`, then run
+   `pnpm exec prettier --write src/components/ui/<primitive>.tsx`: the CLI does not follow
+   the repo's Prettier style, so `pnpm check` fails otherwise. Apart from that formatting,
+   never hand-write or edit files in `src/components/ui/`.
 
 4. **Component.** Write `src/components/<kebab-name>.tsx`:
    - A named PascalCase export (`export function StatusBanner`) with a one-line doc comment
-     saying what it is and where it is used.
+     saying what it is and where it is used, or that it is not on a page yet.
    - A server component by default. Add `"use client"` only for state, effects, event
      handlers or browser APIs, and keep that client part as small as possible.
    - Compose the primitives and their variants, e.g. `buttonVariants` on a `next/link` for
@@ -37,6 +39,12 @@ description: Creates a shared WorkBot UI component from shadcn/ui primitives, wi
      link `href`s, accessible names (`aria-label`) and every prop or variant branch.
    - If the component reads `config`, mock `@/lib/config` with `vi.mock`, as
      `site-footer.test.tsx` does.
+   - To check a variant, assert on the `data-variant="<name>"` attribute the primitive
+     renders, not on class strings: `cn` merges and drops classes, so a variant's classes
+     never appear verbatim.
+   - To test several `config` values, make the mock changeable and reset it before each test:
+     `const config = vi.hoisted(() => ({ environment: "preview" }));`,
+     `vi.mock("@/lib/config", () => ({ config }));`, then set `config.environment` per test.
    - Interactive client behaviour cannot be tested by static rendering. Say so rather than
      claiming it is covered.
 
