@@ -1,0 +1,155 @@
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { ZodError } from "zod";
+
+import {
+  createRequest,
+  listRequests,
+  NewRequestSchema,
+  TITLE_MAX_LENGTH,
+  WorkRequestSchema,
+  type NewRequest,
+  type WorkRequest,
+} from "./requests";
+
+const store = globalThis as typeof globalThis & { workbotRequests?: unknown };
+
+// Every test starts from an empty list.
+beforeEach(() => {
+  delete store.workbotRequests;
+});
+
+const valid = { title: "Fix the login page", team: "engineering" } as const;
+
+describe("the request schema", () => {
+  it("accepts a request with a title, details, a team and a priority", () => {
+    const parsed = NewRequestSchema.parse({
+      title: "Fix the login page",
+      details: "It times out on Safari.",
+      team: "engineering",
+      priority: "high",
+    });
+
+    expect(parsed).toEqual({
+      title: "Fix the login page",
+      details: "It times out on Safari.",
+      team: "engineering",
+      priority: "high",
+    });
+  });
+
+  it("exports the inferred types", () => {
+    expectTypeOf<NewRequest>().toEqualTypeOf<{
+      title: string;
+      details: string;
+      team: "engineering" | "design" | "product" | "operations";
+      priority: "low" | "medium" | "high" | "urgent";
+    }>();
+    expectTypeOf<WorkRequest>().toEqualTypeOf<{
+      title: string;
+      details: string;
+      team: "engineering" | "design" | "product" | "operations";
+      priority: "low" | "medium" | "high" | "urgent";
+      id: string;
+      createdAt: Date;
+    }>();
+  });
+});
+
+describe("trimming", () => {
+  it("removes whitespace around the title and details", () => {
+    const request = createRequest({
+      ...valid,
+      title: "  Fix the login page \n",
+      details: "\t It times out.  ",
+    });
+
+    expect(request.title).toBe("Fix the login page");
+    expect(request.details).toBe("It times out.");
+  });
+
+  it("rejects a title that is only whitespace", () => {
+    expect(() => createRequest({ ...valid, title: "   " })).toThrow(ZodError);
+  });
+});
+
+describe("defaults", () => {
+  it('sets details to "" and priority to "medium" when they are left out', () => {
+    const request = createRequest(valid);
+
+    expect(request.details).toBe("");
+    expect(request.priority).toBe("medium");
+  });
+});
+
+describe("rejection", () => {
+  it.each([
+    ["a missing title", { team: "engineering" }],
+    ["an empty title", { ...valid, title: "" }],
+    [
+      "a title over the maximum length",
+      { ...valid, title: "x".repeat(TITLE_MAX_LENGTH + 1) },
+    ],
+    ["a missing team", { title: "Fix the login page" }],
+    ["an unknown team", { ...valid, team: "marketing" }],
+    ["an unknown priority", { ...valid, priority: "someday" }],
+  ])("rejects %s and stores nothing", (_, input) => {
+    // Invalid on purpose: these inputs bypass the input type, as untrusted data does.
+    expect(() => createRequest(input as never)).toThrow(ZodError);
+    expect(listRequests()).toEqual([]);
+  });
+
+  it("names the invalid field in the error", () => {
+    const result = NewRequestSchema.safeParse({ ...valid, team: "marketing" });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["team"]);
+  });
+});
+
+describe("createRequest", () => {
+  it("returns the stored request with an id and a creation date", () => {
+    const request = createRequest(valid);
+
+    expect(WorkRequestSchema.parse(request)).toEqual(request);
+    expect(listRequests()).toEqual([request]);
+  });
+
+  it("gives every request a different id", () => {
+    const first = createRequest(valid);
+    const second = createRequest(valid);
+
+    expect(first.id).not.toBe(second.id);
+  });
+});
+
+describe("listRequests", () => {
+  it("returns an empty list when there are no requests", () => {
+    expect(listRequests()).toEqual([]);
+  });
+
+  it("returns requests newest first", () => {
+    const first = createRequest({ ...valid, title: "First" });
+    const second = createRequest({ ...valid, title: "Second" });
+
+    expect(listRequests().map((r) => r.id)).toEqual([second.id, first.id]);
+  });
+
+  it("returns a copy, so changing it does not change the store", () => {
+    createRequest(valid);
+    listRequests().pop();
+
+    expect(listRequests()).toHaveLength(1);
+  });
+});
+
+describe("the in-memory list", () => {
+  it("is shared through globalThis, so a fresh copy of the module sees it", async () => {
+    const request = createRequest(valid);
+
+    vi.resetModules();
+    const fresh = await import("./requests");
+
+    expect(fresh.listRequests()).toEqual([request]);
+    expect(store.workbotRequests).toEqual([request]);
+  });
+});
