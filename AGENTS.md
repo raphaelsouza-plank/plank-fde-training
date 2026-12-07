@@ -40,6 +40,32 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   variable and exports typed values; everything else imports `config` from `@/lib/config`. Never import it
   into a client component, because secrets must stay on the server.
 
+## Claude Code setup
+
+These live in `.claude/` and are shared with every session in this repo.
+
+**Skills** (`.claude/skills/`). Each one works on a local branch, commits and stops; none
+pushes or opens a PR.
+
+- `/component <Name>`: a shared UI component from shadcn/ui primitives, with a colocated test
+- `/api-route <name> [methods]`: an API route with Zod schemas, a 400 on bad input, and tests
+- `/pre-deploy`: typecheck, unit tests, stray `console.log` under `src/` and missing env
+  variables, answered as a pass/fail table and a verdict
+- `/pr-review [pr-number]`: reviews a PR (`gh pr diff <n>`), or the current branch
+  (`git diff main...HEAD`), with the three reviewers below, then writes one review grouped
+  by severity, with duplicates merged and a verdict. It only reports.
+
+**Reviewers** (`.claude/agents/`): read-only subagents on Sonnet that each answer with
+findings only, by severity, as `[severity] file:line: problem. Fix: one-line fix.`
+
+- `bug-hunter`: correctness, edge cases and test gaps
+- `performance-reviewer`: client JavaScript, prerendering, slow work and heavy assets
+- `security-reviewer`: secrets, input validation, injection, headers and dependencies
+
+**Hook** (`.claude/settings.json`): after every Edit or Write, Prettier formats the changed
+file (`prettier --write --ignore-unknown`), so edits made by Claude already pass
+`pnpm format:check`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
