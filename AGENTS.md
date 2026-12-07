@@ -17,10 +17,10 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed
 - `pnpm test:e2e`: end-to-end tests in `e2e/` against the production build (run `pnpm build` first)
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
-- `pnpm check`: the fast gate: lint, format check, typecheck and unit tests, no build.
+- `pnpm check`: the fast gate: lint, format check and typecheck.
 
-Before every commit run `pnpm check && pnpm build && pnpm test`. CI runs the same three
-steps in that order.
+Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
+runs the same four steps in that order, so unit tests fail fast before the slow build.
 
 ## Where files go
 
