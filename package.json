@@ -43,5 +43,6 @@
   },
   "allowScripts": {
     "fsevents@2.3.3": true
-  }
+  },
+  "packageManager": "pnpm@12.26.0"
 }
