@@ -8,7 +8,7 @@ description: Creates a shared WorkBot UI component from shadcn/ui primitives, wi
 ## Steps
 
 1. **Branch.** If the working tree has uncommitted changes, stop and ask. Otherwise start
-   from the latest main: `git fetch origin && git switch -c feature/<kebab-name> origin/main`.
+   from the latest main: `git fetch origin && git switch --no-track -c feature/<kebab-name> origin/main`.
 
 2. **Read the pattern (required, every time).** Before writing anything, read
    `src/components/site-header.tsx` and `src/components/site-header.test.tsx`. The new
