@@ -1,8 +1,10 @@
 import "server-only";
 
 /**
- * The only module that reads `process.env`. It validates each value once, when the
- * server starts, and exports typed configuration for the rest of the app.
+ * The only module that reads `process.env`. It exports typed, validated configuration
+ * for the rest of the app. Each value is read from `process.env` when it is accessed,
+ * not when this module loads, so code that runs per request (after `connection()`)
+ * always sees the running server's environment.
  */
 
 const ENVIRONMENTS = ["development", "preview", "production", "test"] as const;
@@ -65,7 +67,13 @@ function readDeployment() {
 export type Deployment = ReturnType<typeof readDeployment>;
 
 export const config = {
-  environment: readEnvironment(),
-  commit: readCommit(),
-  deployment: readDeployment(),
-} as const;
+  get environment(): Environment {
+    return readEnvironment();
+  },
+  get commit(): string {
+    return readCommit();
+  },
+  get deployment(): Deployment {
+    return readDeployment();
+  },
+};
