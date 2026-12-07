@@ -10,10 +10,11 @@
     "typecheck": "next typegen && tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build && npm run test:e2e",
-    "test": "vitest run --project unit",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test:unit && npm run build && npm run test:e2e",
+    "test": "vitest run",
     "test:e2e": "vitest run --project e2e",
-    "icons": "node scripts/generate-favicon.mjs"
+    "icons": "node scripts/generate-favicon.mjs",
+    "test:unit": "vitest run --project unit"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -39,5 +40,8 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "fsevents@2.3.3": true
   }
 }
