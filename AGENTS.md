@@ -16,7 +16,10 @@ Use npm, not pnpm or yarn: `package-lock.json` is the only lockfile.
 - `npm run test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed
 - `npm run test:e2e`: end-to-end tests in `e2e/` against the production build (run `npm run build` first)
 - `npm run icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
-- `npm run check`: lint, format check, typecheck, unit tests, build, then e2e tests. Run before every commit; CI runs it too.
+- `npm run check`: the fast gate: lint, format check, typecheck and unit tests, no build.
+
+Before every commit run `npm run check && npm run build && npm test`. CI runs the same three
+steps in that order.
 
 ## Where files go
 
