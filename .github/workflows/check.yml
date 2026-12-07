@@ -22,4 +22,11 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npm run check
+      # Fast gate first: lint, format, typecheck and unit tests, no build.
+      - name: Check
+        run: npm run check
+      - name: Build
+        run: npm run build
+      # Every test, unit and e2e; the e2e tests run against the build above.
+      - name: Test
+        run: npm test
