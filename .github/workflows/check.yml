@@ -17,16 +17,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Installs the pnpm version pinned in package.json's "packageManager" field.
+      # It must come before setup-node, which needs pnpm to cache its store.
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       # Fast gate first: lint, format, typecheck and unit tests, no build.
       - name: Check
-        run: npm run check
+        run: pnpm check
       - name: Build
-        run: npm run build
+        run: pnpm build
       # Every test, unit and e2e; the e2e tests run against the build above.
       - name: Test
-        run: npm test
+        run: pnpm test
