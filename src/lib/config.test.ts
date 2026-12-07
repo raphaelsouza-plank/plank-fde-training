@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// config.ts reads process.env when it is first imported, so each test stubs the
-// variables, then imports a fresh copy of the module.
+// config.ts reads process.env each time a value is accessed, so the tests stub the
+// variables, then read the value.
 async function loadConfig() {
-  vi.resetModules();
   return (await import("./config")).config;
 }
 
@@ -33,10 +32,11 @@ describe("config.environment", () => {
     expect((await loadConfig()).environment).toBe("test");
   });
 
-  it("rejects an unknown environment at startup", async () => {
+  it("rejects an unknown environment when it is read", async () => {
     vi.stubEnv("VERCEL_ENV", "staging");
+    const config = await loadConfig();
 
-    await expect(loadConfig()).rejects.toThrow('Invalid environment "staging"');
+    expect(() => config.environment).toThrow('Invalid environment "staging"');
   });
 });
 
@@ -71,6 +71,17 @@ describe("config.deployment", () => {
 
     expect(deployment.commitSha).toBeNull();
     expect(deployment.url).toBeNull();
+  });
+});
+
+describe("config reads", () => {
+  it("happen on access, not when the module loads", async () => {
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", undefined);
+    const config = await loadConfig();
+    expect(config.commit).toBe("local");
+
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "5098034abcdef0123456789");
+    expect(config.commit).toBe("5098034");
   });
 });
 
