@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import type { TestProject } from "vitest/node";
 
 // Starts the production build once with `next start` for every e2e test file, and
-// stops it when they finish. Run `npm run build` first.
+// stops it when they finish. Run `pnpm build` first.
 
 const PORT = 3999;
 const BASE_URL = `http://localhost:${PORT}`;
@@ -28,7 +28,7 @@ export default async function setup(project: TestProject) {
   while (true) {
     if (server.exitCode !== null) {
       throw new Error(
-        `next start exited with code ${server.exitCode}. Did you run npm run build?`,
+        `next start exited with code ${server.exitCode}. Did you run pnpm build?`,
       );
     }
     if (Date.now() > deadline) {
