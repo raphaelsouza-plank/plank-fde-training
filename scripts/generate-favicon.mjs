@@ -1,4 +1,4 @@
-// Regenerates src/app/favicon.ico from src/app/icon.svg: run `npm run icons` after
+// Regenerates src/app/favicon.ico from src/app/icon.svg: run `pnpm icons` after
 // changing the SVG. The .ico is for browsers and tools that only request /favicon.ico;
 // modern browsers use icon.svg directly.
 //

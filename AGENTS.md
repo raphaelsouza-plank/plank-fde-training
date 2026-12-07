@@ -5,20 +5,21 @@ An enterprise workflow platform, built over Plank's AI FDE course. It is a Next.
 
 ## Commands
 
-Use npm, not pnpm or yarn: `package-lock.json` is the only lockfile.
+Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageManager` in
+`package.json` pins the pnpm version. Install with `pnpm install`.
 
-- `npm run dev`: start the dev server
-- `npm run build`: production build
-- `npm run lint`: ESLint
-- `npm run format`: format all files with Prettier (`format:check` only checks)
-- `npm run typecheck`: generate Next.js route types, then `tsc --noEmit`
-- `npm test`: every test (`vitest run`): unit and e2e. Run `npm run build` first, since e2e tests use the production build
-- `npm run test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed
-- `npm run test:e2e`: end-to-end tests in `e2e/` against the production build (run `npm run build` first)
-- `npm run icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
-- `npm run check`: the fast gate: lint, format check, typecheck and unit tests, no build.
+- `pnpm dev`: start the dev server
+- `pnpm build`: production build
+- `pnpm lint`: ESLint
+- `pnpm format`: format all files with Prettier (`format:check` only checks)
+- `pnpm typecheck`: generate Next.js route types, then `tsc --noEmit`
+- `pnpm test`: every test (`vitest run`): unit and e2e. Run `pnpm build` first, since e2e tests use the production build
+- `pnpm test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed
+- `pnpm test:e2e`: end-to-end tests in `e2e/` against the production build (run `pnpm build` first)
+- `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
+- `pnpm check`: the fast gate: lint, format check, typecheck and unit tests, no build.
 
-Before every commit run `npm run check && npm run build && npm test`. CI runs the same three
+Before every commit run `pnpm check && pnpm build && pnpm test`. CI runs the same three
 steps in that order.
 
 ## Where files go

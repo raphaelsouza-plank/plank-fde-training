@@ -17,7 +17,7 @@ export default defineConfig({
         },
       },
       {
-        // Black-box tests against the production build (run `npm run build` first).
+        // Black-box tests against the production build (run `pnpm build` first).
         extends: true,
         test: {
           name: "e2e",
