@@ -32,7 +32,8 @@ try {
     `${provider.models[0].id}: ${usage.inputTokens} input, ${usage.outputTokens} output tokens`,
   );
 } catch (error) {
-  if (!(error instanceof Anthropic.APIError)) throw error;
+  // API errors, and a missing key (CredentialsError), get one line, not a stack trace.
+  if (!(error instanceof Anthropic.AnthropicError)) throw error;
   console.error(`try:anthropic: ${error.message}`);
   process.exit(1);
 }
