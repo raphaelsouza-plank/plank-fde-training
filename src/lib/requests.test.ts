@@ -50,6 +50,7 @@ describe("the request schema", () => {
       team: "engineering" | "design" | "product" | "operations";
       priority: "low" | "medium" | "high" | "urgent";
       id: string;
+      status: "open" | "in_progress" | "done";
       createdAt: Date;
     }>();
   });
@@ -112,6 +113,10 @@ describe("createRequest", () => {
 
     expect(WorkRequestSchema.parse(request)).toEqual(request);
     expect(listRequests()).toEqual([request]);
+  });
+
+  it("starts every request as open", () => {
+    expect(createRequest(valid).status).toBe("open");
   });
 
   it("gives every request a different id", () => {
