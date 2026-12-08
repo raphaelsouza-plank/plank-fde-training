@@ -25,7 +25,7 @@ describe("GET /admin (production build)", () => {
     );
     expect(nav?.match(/aria-current="page"/g)).toHaveLength(1);
     expect(nav).toContain('href="/requests"');
-    expect(nav).toContain('href="/settings"');
+    expect(nav).toContain('href="/admin/settings"');
   });
 });
 

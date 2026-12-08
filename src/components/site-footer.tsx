@@ -6,7 +6,7 @@ import { SITE_NAME } from "@/lib/metadata";
 
 const LINKS = [
   { href: "/", label: "Home" },
-  { href: "/settings", label: "Settings" },
+  { href: "/admin/settings", label: "Settings" },
   // A JSON endpoint, not a page: linked with a plain <a> below.
   { href: "/api/health", label: "Health check", external: true },
 ];

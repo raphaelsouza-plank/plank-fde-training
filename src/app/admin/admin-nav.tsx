@@ -17,7 +17,7 @@ type NavLink = { href: string; label: string; icon: LucideIcon };
 export const ADMIN_LINKS: NavLink[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/requests", label: "Requests", icon: Inbox },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
 /**

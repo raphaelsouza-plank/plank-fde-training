@@ -15,7 +15,7 @@ describe("SiteFooter", () => {
 
     for (const [href, label] of [
       ["/", "Home"],
-      ["/settings", "Settings"],
+      ["/admin/settings", "Settings"],
       ["/api/health", "Health check"],
     ]) {
       expect(nav).toMatch(

@@ -31,24 +31,26 @@ describe("AdminNav", () => {
     const html = renderToStaticMarkup(<AdminNav />);
     const links = [...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map((m) => m[1]);
 
-    expect(links).toEqual(["/admin", "/requests", "/settings"]);
+    expect(links).toEqual(["/admin", "/requests", "/admin/settings"]);
   });
 
   it.each([
     ["/admin", "Overview"],
     ["/requests", "Requests"],
     ["/requests/new", "Requests"],
-    ["/settings", "Settings"],
+    ["/admin/settings", "Settings"],
   ])("marks the current section on %s", (pathname, label) => {
     navigation.pathname = pathname;
 
     expect(current(renderToStaticMarkup(<AdminNav />))).toBe(label);
   });
 
-  it("does not mark Overview on other admin pages", () => {
+  it("marks Settings, not Overview, on /admin/settings", () => {
     navigation.pathname = "/admin/settings";
+    const html = renderToStaticMarkup(<AdminNav />);
 
-    expect(current(renderToStaticMarkup(<AdminNav />))).toBeUndefined();
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(current(html)).toBe("Settings");
   });
 });
 

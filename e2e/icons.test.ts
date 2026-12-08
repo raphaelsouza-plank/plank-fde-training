@@ -12,7 +12,7 @@ function linkHref(html: string, rel: string, type: string) {
 
 describe("app icons (production build)", () => {
   it("links the favicon, SVG icon and Apple touch icon on every page", async () => {
-    for (const path of ["/", "/settings", "/missing-page"]) {
+    for (const path of ["/", "/admin/settings", "/missing-page"]) {
       const html = await (await fetch(`${BASE_URL}${path}`)).text();
 
       expect(linkHref(html, "icon", "image/x-icon")).toMatch(/^\/favicon\.ico/);

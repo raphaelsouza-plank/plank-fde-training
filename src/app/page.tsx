@@ -30,7 +30,10 @@ export default function Home() {
           it is waiting on.
         </p>
         <div className="flex flex-wrap gap-3">
-          <Link href="/settings" className={buttonVariants({ size: "lg" })}>
+          <Link
+            href="/admin/settings"
+            className={buttonVariants({ size: "lg" })}
+          >
             <Settings aria-hidden data-icon="inline-start" />
             Settings
           </Link>

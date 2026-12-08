@@ -8,7 +8,7 @@ export const metadata = pageMetadata({
   title: "Settings",
   description:
     "The build of WorkBot serving this site: environment, commit, branch and URLs.",
-  path: "/settings",
+  path: "/admin/settings",
 });
 
 // A server component: it reads config on the server and sends no JavaScript to the
@@ -18,7 +18,7 @@ export default function SettingsPage() {
   const deployment = describeDeployment(config.environment, config.deployment);
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-6 py-16">
+    <main className="max-w-2xl">
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
 
       <section aria-labelledby="deployment-heading" className="mt-10">

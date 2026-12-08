@@ -12,7 +12,7 @@ describe("SiteHeader", () => {
 
   it("links to requests, then settings, from the main navigation", () => {
     expect(html).toMatch(
-      /<nav aria-label="Main"[^>]*>.*href="\/requests"[^>]*>Requests<\/a>.*href="\/settings".*<\/nav>/,
+      /<nav aria-label="Main"[^>]*>.*href="\/requests"[^>]*>Requests<\/a>.*href="\/admin\/settings".*<\/nav>/,
     );
   });
 });
