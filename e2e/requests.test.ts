@@ -41,7 +41,7 @@ describe("/requests (production build)", () => {
   });
 
   it("is linked from the header on every page", async () => {
-    const html = await (await fetch(`${BASE_URL}/settings`)).text();
+    const html = await (await fetch(`${BASE_URL}/admin/settings`)).text();
 
     expect(html).toMatch(
       /<nav aria-label="Main"[^>]*>.*href="\/requests"[^>]*>Requests<\/a>.*<\/nav>/,

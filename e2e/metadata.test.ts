@@ -26,10 +26,10 @@ describe("page metadata (production build)", () => {
   it.each([
     ["/", "WorkBot", "WorkBot", `${ORIGIN}`],
     [
-      "/settings",
+      "/admin/settings",
       "Settings · WorkBot",
       "Settings · WorkBot",
-      `${ORIGIN}/settings`,
+      `${ORIGIN}/admin/settings`,
     ],
   ])(
     "%s has its title, description, canonical and share tags",
