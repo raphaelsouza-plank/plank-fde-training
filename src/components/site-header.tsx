@@ -15,7 +15,13 @@ export function SiteHeader() {
           <Workflow aria-hidden className="size-5" />
           WorkBot
         </Link>
-        <nav aria-label="Main">
+        <nav aria-label="Main" className="flex items-center gap-1">
+          <Link
+            href="/requests"
+            className={buttonVariants({ variant: "ghost" })}
+          >
+            Requests
+          </Link>
           <Link
             href="/settings"
             className={buttonVariants({ variant: "ghost" })}
