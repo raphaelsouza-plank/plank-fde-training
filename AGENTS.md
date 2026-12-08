@@ -73,6 +73,10 @@ findings only, by severity, as `[severity] file:line: problem. Fix: one-line fix
 file (`prettier --write --ignore-unknown`), so edits made by Claude already pass
 `pnpm format:check`.
 
+**Folder guides**: `src/app/api/CLAUDE.md` (API route layout, schemas, status codes) and
+`content/policies/CLAUDE.md` (policy files and their front matter) load when Claude works
+in those folders.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
