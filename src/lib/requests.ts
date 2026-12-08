@@ -76,6 +76,33 @@ export type Team = (typeof TEAMS)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type Status = (typeof STATUSES)[number];
 
+/**
+ * The /requests query (`?team=&status=`). It never fails: a missing, unknown or
+ * repeated value reads as no filter, and other parameters are dropped.
+ */
+export const RequestFiltersSchema = z.object({
+  team: z.enum(TEAMS).optional().catch(undefined),
+  status: z.enum(STATUSES).optional().catch(undefined),
+});
+
+export type RequestFilters = z.infer<typeof RequestFiltersSchema>;
+
+/** Reads the filters from a page's search params; anything not understood is ignored. */
+export function parseRequestFilters(
+  searchParams: Record<string, string | string[] | undefined>,
+): RequestFilters {
+  return RequestFiltersSchema.parse(searchParams);
+}
+
+/** The address of the list with these filters, e.g. `/requests?team=design&status=open`. */
+export function requestsHref({ team, status }: RequestFilters): string {
+  const query = new URLSearchParams();
+  if (team) query.set("team", team);
+  if (status) query.set("status", status);
+  const search = query.toString();
+  return search ? `/requests?${search}` : "/requests";
+}
+
 // Kept on globalThis so every module instance shares one list: in development,
 // hot reloading re-evaluates this module, which would otherwise start a new list.
 const store = globalThis as typeof globalThis & {
@@ -103,14 +130,26 @@ export function createRequest(input: NewRequestInput): WorkRequest {
   return request;
 }
 
+/**
+ * The stored requests that match every given filter (all of them by default), newest
+ * first. The returned array is a copy.
+ */
+export function listRequests({
+  team,
+  status,
+}: RequestFilters = {}): WorkRequest[] {
+  return requests()
+    .filter(
+      (request) =>
+        (!team || request.team === team) &&
+        (!status || request.status === status),
+    )
+    .toReversed();
+}
+
 /** The stored request with this id, or undefined when there is none. */
 export function getRequest(id: string): WorkRequest | undefined {
   return requests().find((request) => request.id === id);
-}
-
-/** Every stored request, newest first. The returned array is a copy. */
-export function listRequests(): WorkRequest[] {
-  return requests().toReversed();
 }
 
 /**

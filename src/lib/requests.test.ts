@@ -7,6 +7,8 @@ import {
   getRequest,
   listRequests,
   NewRequestSchema,
+  parseRequestFilters,
+  requestsHref,
   TITLE_MAX_LENGTH,
   updateRequestStatus,
   WorkRequestSchema,
@@ -162,6 +164,91 @@ describe("listRequests", () => {
     listRequests().pop();
 
     expect(listRequests()).toHaveLength(1);
+  });
+});
+
+describe("parseRequestFilters", () => {
+  it("reads a known team and status", () => {
+    expect(
+      parseRequestFilters({ team: "design", status: "in_progress" }),
+    ).toEqual({ team: "design", status: "in_progress" });
+  });
+
+  it("reads no filters from an empty query", () => {
+    expect(parseRequestFilters({})).toEqual({});
+  });
+
+  it.each([
+    ["an unknown team", { team: "marketing" }],
+    ["an unknown status", { status: "archived" }],
+    ["an empty value", { team: "", status: "" }],
+    ["a repeated parameter", { team: ["design", "product"] }],
+    ["a value in the wrong case", { team: "Design" }],
+  ])("ignores %s", (_, searchParams) => {
+    const filters = parseRequestFilters(searchParams);
+
+    expect(filters.team).toBeUndefined();
+    expect(filters.status).toBeUndefined();
+  });
+
+  it("keeps a valid filter when the other one is unknown", () => {
+    expect(parseRequestFilters({ team: "nope", status: "done" })).toEqual({
+      team: undefined,
+      status: "done",
+    });
+  });
+
+  it("drops parameters it does not know", () => {
+    expect(
+      parseRequestFilters({ team: "product", page: "2", sort: "title" }),
+    ).not.toHaveProperty("page");
+  });
+});
+
+describe("requestsHref", () => {
+  it("is /requests with no filters", () => {
+    expect(requestsHref({})).toBe("/requests");
+  });
+
+  it("puts each filter in the query, team first", () => {
+    expect(requestsHref({ team: "design" })).toBe("/requests?team=design");
+    expect(requestsHref({ status: "done" })).toBe("/requests?status=done");
+    expect(requestsHref({ status: "in_progress", team: "operations" })).toBe(
+      "/requests?team=operations&status=in_progress",
+    );
+  });
+
+  it("round-trips through parseRequestFilters", () => {
+    const filters = { team: "product", status: "open" } as const;
+    const query = new URL(requestsHref(filters), "http://x").searchParams;
+
+    expect(parseRequestFilters(Object.fromEntries(query))).toEqual(filters);
+  });
+});
+
+describe("listRequests with filters", () => {
+  it("returns only the requests that match every filter, newest first", () => {
+    const designOpen = createRequest({ ...valid, team: "design" });
+    const designDone = createRequest({ ...valid, team: "design" });
+    designDone.status = "done";
+    const newerDesignOpen = createRequest({ ...valid, team: "design" });
+    createRequest({ ...valid, team: "product" });
+
+    const ids = (filters: Parameters<typeof listRequests>[0]) =>
+      listRequests(filters).map((r) => r.id);
+
+    expect(ids({ team: "design" })).toEqual([
+      newerDesignOpen.id,
+      designDone.id,
+      designOpen.id,
+    ]);
+    expect(ids({ status: "done" })).toEqual([designDone.id]);
+    expect(ids({ team: "design", status: "open" })).toEqual([
+      newerDesignOpen.id,
+      designOpen.id,
+    ]);
+    expect(ids({ team: "operations" })).toEqual([]);
+    expect(ids({})).toHaveLength(4);
   });
 });
 
