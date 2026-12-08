@@ -14,11 +14,13 @@
     "test": "vitest run",
     "test:e2e": "vitest run --project e2e",
     "icons": "node scripts/generate-favicon.mjs",
+    "mcp:database": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON mcp/database.ts",
     "test:unit": "vitest run --project unit"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@electric-sql/pglite": "^0.6.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.87.0",

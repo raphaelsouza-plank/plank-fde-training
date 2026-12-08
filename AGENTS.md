@@ -80,6 +80,11 @@ file (`prettier --write --ignore-unknown`), so edits made by Claude already pass
 `content/policies/CLAUDE.md` (policy files and their front matter) load when Claude works
 in those folders.
 
+**MCP server** (`.mcp.json`): `workbot-database` (`pnpm mcp:database`, entry point
+`mcp/database.ts`) gives Claude read-only `query`, `schema` and `describe-table` tools and
+a `db://tables` resource over the database. It needs `DATABASE_URL` set to a `postgres://`
+URL in `.env.local`; approve it once in Claude Code, then `/mcp` shows it connected.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
