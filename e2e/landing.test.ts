@@ -9,7 +9,7 @@ describe("GET / (production build)", () => {
 
     expect(response.status).toBe(200);
     expect(html).toContain("<title>WorkBot</title>");
-    expect(html).toContain('<nav aria-label="Main">');
+    expect(html).toContain('<nav aria-label="Main"');
     expect(html).toContain("The work between your teams, on autopilot.");
   });
 

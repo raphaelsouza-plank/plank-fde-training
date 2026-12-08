@@ -11,7 +11,7 @@ describe("unknown URL (production build)", () => {
     expect(html).toContain("<title>Page not found · WorkBot</title>");
     expect(html).toContain(">Page not found</h1>");
     // Rendered inside the root layout, so the site header is still there.
-    expect(html).toContain('<nav aria-label="Main">');
+    expect(html).toContain('<nav aria-label="Main"');
   });
 
   it("tells search engines not to index it", async () => {

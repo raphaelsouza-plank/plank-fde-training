@@ -1,24 +1,9 @@
 import { describe, expect, inject, it } from "vitest";
 
+import { NEW_REQUEST_URL, submitRequest as submit } from "./submit-request";
+
 const BASE_URL = inject("baseUrl");
-const PAGE = `${BASE_URL}/requests/new`;
-
-/**
- * Submits the intake form as a browser without JavaScript would: the page renders
- * hidden fields that identify the Server Action, and they are posted with the fields.
- */
-async function submit(fields: Record<string, string>) {
-  const html = await (await fetch(PAGE)).text();
-  const body = new FormData();
-  for (const [, name, value = ""] of html.matchAll(
-    /<input type="hidden" name="([^"]+)"(?: value="([^"]*)")?/g,
-  )) {
-    body.set(name, value.replaceAll("&quot;", '"'));
-  }
-  for (const [name, value] of Object.entries(fields)) body.set(name, value);
-
-  return fetch(PAGE, { method: "POST", body, redirect: "manual" });
-}
+const PAGE = NEW_REQUEST_URL;
 
 describe("/requests/new (production build)", () => {
   it("renders the intake form", async () => {
