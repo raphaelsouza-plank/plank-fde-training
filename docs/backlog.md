@@ -106,6 +106,15 @@ High · S
 1. The settings page moves to `/admin/settings`.
 2. Tests are updated to the new URL.
 
+### LLM Providers
+
+High · M · Feature
+
+1. `src/lib/providers.ts` exports a `Provider` type (a name, a list of models and a `stream(completion, onText)` method that resolves with the tokens used) and a `Model` type (an id and its input and output price per million tokens); the first model is the default.
+2. `anthropic()` returns a Provider whose models start with `claude-haiku-5-5`, and passes `maxRetries: 3` to the Anthropic SDK.
+3. With a fake fetch, `anthropic().stream` passes the text deltas to `onText` in order, resolves with the usage from the final event, and sends a request body with the model, the messages and `stream: true`.
+4. A real call to `claude-haiku-5-5` through `anthropic().stream` prints a reply.
+
 ## Backlog
 
 ### Detail Page
