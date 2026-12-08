@@ -11,6 +11,11 @@ Arguments: `$ARGUMENTS` — the issue id (`WB-N`), then the task description giv
 Linear: team **WorkBotSquad** (key `WB`). Ticket ids go in commit subjects only, as `(WB-N)`
 at the end, never in code, docs or branch names.
 
+**Major decisions: ask first.** Before any major or critical decision, stop, report it to
+the user and ask, before development continues. For example: changing the data model, an
+API contract or the acceptance criteria; adding a dependency, service, or authentication;
+deleting data or files; rewriting history or force-pushing; anything hard to undo.
+
 ## Steps
 
 1. **Find the issue and its branch.**
@@ -22,6 +27,9 @@ at the end, never in code, docs or branch names.
    - Read the issue with `get_issue`: its title and numbered acceptance criteria. The rest
      of the arguments is the task description; if it is missing, work from the criteria
      and say so in the report.
+   - If the arguments include a `Fix:` section (a failure report from /deliver, passed by
+     /development-loop), fixing those failures comes first: the failing gate step, the
+     failed criteria, the failed CI check. The rest of the steps still apply.
 
 2. **Mark it started.** `save_issue` with the issue id and `state` In Progress.
 

@@ -16,6 +16,11 @@ If the name is missing, or a method is not in the allowed list, stop and ask. If
 method should accept or return is not clear from the request, ask before writing schemas
 rather than inventing a domain.
 
+**Major decisions: ask first.** Before any major or critical decision, stop, report it to
+the user and ask, before development continues. For example: changing the data model, an
+API contract or the acceptance criteria; adding a dependency, service, or authentication;
+deleting data or files; rewriting history or force-pushing; anything hard to undo.
+
 ## Steps
 
 **Called from /implement?** Then skip step 1: stay on the current branch (do not create

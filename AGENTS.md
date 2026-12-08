@@ -57,6 +57,10 @@ These live in `.claude/` and are shared with every session in this repo.
 **Skills** (`.claude/skills/`). Each one works on a local branch, commits and stops; none
 pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never merges.
 
+- `/development-loop <task description>`: runs a task end to end with the three below:
+  `/setup`, `/implement`, then `/deliver`, going back to `/implement` when `/deliver`
+  reports a failure (at most 3 rounds), until the PR is open with CI passing after the
+  review. Every skill stops and asks before a major or critical decision
 - `/setup <task description>`: drafts a WorkBotSquad Linear issue with 2 to 5 acceptance
   criteria, waits for approval, then creates it in Todo, a `<type>/<kebab-title>` branch
   and a commit adding it to `docs/backlog.md`

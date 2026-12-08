@@ -16,6 +16,11 @@ This skill tests, opens the PR, watches CI and acts on the review. It **never** 
 never merges. When tests, criteria or CI fail, it reports and stops, so the skill that
 chains the workflow can go back and fix.
 
+**Major decisions: ask first.** Before any major or critical decision, stop, report it to
+the user and ask, before development continues. For example: changing the data model, an
+API contract or the acceptance criteria; adding a dependency, service, or authentication;
+deleting data or files; rewriting history or force-pushing; anything hard to undo.
+
 ## Steps
 
 1. **Find the issue and its branch.**
