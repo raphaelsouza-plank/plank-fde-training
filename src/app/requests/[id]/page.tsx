@@ -1,0 +1,121 @@
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+
+import {
+  PriorityBadge,
+  StatusBadge,
+  TeamBadge,
+} from "@/components/request-badges";
+import { pageMetadata } from "@/lib/metadata";
+import { getRequest, type WorkRequest } from "@/lib/requests";
+
+const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "long",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+
+/**
+ * The request for this page's id, or the not-found page when there is none.
+ *
+ * With Cache Components the static shell has already started a 200 response, so an
+ * unknown id shows the not-found page with a noindex tag rather than a 404 status.
+ * A true 404 needs a Proxy check before rendering, which waits for requests to move
+ * out of server memory into a database that the Proxy can query too.
+ */
+async function findRequest(
+  params: Promise<{ id: string }>,
+): Promise<WorkRequest> {
+  // Requests live in server memory and change at runtime: never prerender them.
+  await connection();
+  const request = getRequest((await params).id);
+  if (!request) notFound();
+  return request;
+}
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/requests/[id]">) {
+  const request = await findRequest(params);
+
+  return pageMetadata({
+    title: request.title,
+    description: `A ${request.priority} priority request for the ${request.team} team.`,
+    path: `/requests/${request.id}`,
+  });
+}
+
+// The back link is static; the request itself is read per request and streams in.
+export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
+  return (
+    <main className="mx-auto w-full max-w-2xl px-6 py-16">
+      <Link
+        href="/requests"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft aria-hidden className="size-4" />
+        All requests
+      </Link>
+
+      <Suspense
+        fallback={
+          <p className="mt-6 text-sm text-muted-foreground">Loading request…</p>
+        }
+      >
+        <RequestDetails params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
+  const request = await findRequest(params);
+
+  return (
+    <article>
+      <h1 className="mt-6 text-2xl font-semibold tracking-tight break-words">
+        {request.title}
+      </h1>
+
+      <ul
+        aria-label="Team, priority and status"
+        className="mt-4 flex flex-wrap gap-2"
+      >
+        <li>
+          <TeamBadge team={request.team} />
+        </li>
+        <li>
+          <PriorityBadge priority={request.priority} />
+        </li>
+        <li>
+          <StatusBadge status={request.status} />
+        </li>
+      </ul>
+
+      <section aria-labelledby="details-heading" className="mt-10">
+        <h2 id="details-heading" className="text-lg font-medium">
+          Details
+        </h2>
+        {request.details ? (
+          <p className="mt-2 text-sm break-words whitespace-pre-wrap">
+            {request.details}
+          </p>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No details given.
+          </p>
+        )}
+      </section>
+
+      <p className="mt-10 text-sm text-muted-foreground">
+        Created{" "}
+        <time dateTime={request.createdAt.toISOString()}>
+          {DATE_FORMAT.format(request.createdAt)} UTC
+        </time>
+      </p>
+    </article>
+  );
+}
