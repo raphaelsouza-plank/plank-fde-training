@@ -36,13 +36,13 @@ export default function AdminPage() {
 }
 
 async function LiveOverview() {
-  // Requests live in server memory and change at runtime: never prerender them.
+  // Requests live in the database and change at runtime: never prerender them.
   await connection();
 
-  return (
-    <Overview
-      counts={countRequestsByStatus()}
-      latest={listRequests().slice(0, LATEST_COUNT)}
-    />
-  );
+  const [counts, requests] = await Promise.all([
+    countRequestsByStatus(),
+    listRequests(),
+  ]);
+
+  return <Overview counts={counts} latest={requests.slice(0, LATEST_COUNT)} />;
 }

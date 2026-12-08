@@ -10,7 +10,8 @@ import {
   TeamBadge,
 } from "@/components/request-badges";
 import { pageMetadata } from "@/lib/metadata";
-import { getRequest, type WorkRequest } from "@/lib/requests";
+import { type WorkRequest } from "@/lib/request-model";
+import { getRequest } from "@/lib/requests";
 
 import { StatusButtons } from "./status-buttons";
 
@@ -25,15 +26,15 @@ const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
  *
  * With Cache Components the static shell has already started a 200 response, so an
  * unknown id shows the not-found page with a noindex tag rather than a 404 status.
- * A true 404 needs a Proxy check before rendering, which waits for requests to move
- * out of server memory into a database that the Proxy can query too.
+ * A true 404 needs a Proxy check before rendering; now that requests are in a
+ * database, a Proxy could query it too.
  */
 async function findRequest(
   params: Promise<{ id: string }>,
 ): Promise<WorkRequest> {
-  // Requests live in server memory and change at runtime: never prerender them.
+  // Requests live in the database and change at runtime: never prerender them.
   await connection();
-  const request = getRequest((await params).id);
+  const request = await getRequest((await params).id);
   if (!request) notFound();
   return request;
 }

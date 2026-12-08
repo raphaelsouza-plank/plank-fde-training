@@ -3,7 +3,8 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 
-import { STATUSES, updateRequestStatus } from "@/lib/requests";
+import { STATUSES } from "@/lib/request-model";
+import { updateRequest } from "@/lib/requests";
 
 // Bound arguments are sent back by the browser, so they are untrusted input.
 const ChangeStatusSchema = z.object({
@@ -20,5 +21,8 @@ export async function changeStatus(id: string, status: string): Promise<void> {
   const input = ChangeStatusSchema.safeParse({ id, status });
   if (!input.success) return;
 
-  if (updateRequestStatus(input.data.id, input.data.status)) refresh();
+  const updated = await updateRequest(input.data.id, {
+    status: input.data.status,
+  });
+  if (updated) refresh();
 }

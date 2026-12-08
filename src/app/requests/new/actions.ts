@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { createRequest, NewRequestSchema } from "@/lib/requests";
+import { NewRequestSchema } from "@/lib/request-model";
+import { createRequest } from "@/lib/requests";
 
 const FIELDS = ["title", "details", "team", "priority"] as const;
 
@@ -38,7 +39,7 @@ export async function submitRequest(
     return { errors: z.flattenError(result.error).fieldErrors, values };
   }
 
-  createRequest(result.data);
+  await createRequest(result.data);
   // redirect() throws to end the action, so it must stay outside any try/catch.
   redirect("/requests");
 }

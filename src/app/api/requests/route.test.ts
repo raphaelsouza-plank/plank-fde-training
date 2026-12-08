@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { query } from "@/lib/db";
+
 import { GET, POST } from "./route";
 import {
   ErrorResponseSchema,
@@ -28,8 +30,8 @@ function post(body: unknown) {
 }
 
 // Every test starts from an empty list.
-beforeEach(() => {
-  delete (globalThis as { workbotRequests?: unknown }).workbotRequests;
+beforeEach(async () => {
+  await query("DELETE FROM requests");
 });
 
 describe("GET /api/requests", () => {

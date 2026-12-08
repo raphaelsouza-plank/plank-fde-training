@@ -12,7 +12,7 @@ import {
   STATUSES,
   type Status,
   type WorkRequest,
-} from "@/lib/requests";
+} from "@/lib/request-model";
 
 /** How many of the latest requests the overview lists. */
 export const LATEST_COUNT = 5;

@@ -7,10 +7,10 @@ import { RequestsEmpty, RequestsTable } from "@/components/requests-table";
 import { buttonVariants } from "@/components/ui/button";
 import { pageMetadata } from "@/lib/metadata";
 import {
-  listRequests,
   parseRequestFilters,
   type RequestFilters as Filters,
-} from "@/lib/requests";
+} from "@/lib/request-model";
+import { listRequests } from "@/lib/requests";
 
 import { RequestFilters } from "./request-filters";
 
@@ -55,7 +55,7 @@ export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
 async function FilteredRequests({
   searchParams,
 }: Pick<PageProps<"/requests">, "searchParams">) {
-  // The list lives in server memory and changes at runtime: never prerender it.
+  // Requests live in the database and change at runtime: never prerender them.
   await connection();
   const filters = parseRequestFilters(await searchParams);
 
@@ -67,8 +67,8 @@ async function FilteredRequests({
   );
 }
 
-function RequestList({ filters }: { filters: Filters }) {
-  const requests = listRequests(filters);
+async function RequestList({ filters }: { filters: Filters }) {
+  const requests = await listRequests(filters);
 
   if (requests.length > 0) return <RequestsTable requests={requests} />;
   if (!filters.team && !filters.status) return <RequestsEmpty />;
