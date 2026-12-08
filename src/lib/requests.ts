@@ -14,6 +14,27 @@ export const TEAMS = [
   "operations",
 ] as const;
 export const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+/** Where a request is in its life. Every new request starts open. */
+export const STATUSES = ["open", "in_progress", "done"] as const;
+
+/** How each value reads in the UI. */
+export const TEAM_LABELS: Record<Team, string> = {
+  engineering: "Engineering",
+  design: "Design",
+  product: "Product",
+  operations: "Operations",
+};
+export const PRIORITY_LABELS: Record<Priority, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  urgent: "Urgent",
+};
+export const STATUS_LABELS: Record<Status, string> = {
+  open: "Open",
+  in_progress: "In progress",
+  done: "Done",
+};
 
 export const TITLE_MAX_LENGTH = 120;
 export const DETAILS_MAX_LENGTH = 2000;
@@ -43,6 +64,7 @@ export const NewRequestSchema = z.object({
 /** A stored request: the submitted fields plus what the store assigns. */
 export const WorkRequestSchema = NewRequestSchema.extend({
   id: z.uuid(),
+  status: z.enum(STATUSES),
   createdAt: z.date(),
 });
 
@@ -52,6 +74,7 @@ export type NewRequest = z.output<typeof NewRequestSchema>;
 export type WorkRequest = z.infer<typeof WorkRequestSchema>;
 export type Team = (typeof TEAMS)[number];
 export type Priority = (typeof PRIORITIES)[number];
+export type Status = (typeof STATUSES)[number];
 
 // Kept on globalThis so every module instance shares one list: in development,
 // hot reloading re-evaluates this module, which would otherwise start a new list.
@@ -64,7 +87,8 @@ function requests(): WorkRequest[] {
 }
 
 /**
- * Validates the input with NewRequestSchema, stores it and returns the new request.
+ * Validates the input with NewRequestSchema, stores it as an open request and returns
+ * it.
  * Throws a ZodError on invalid input and stores nothing; callers that need field
  * errors should use `NewRequestSchema.safeParse` first.
  */
@@ -72,6 +96,7 @@ export function createRequest(input: NewRequestInput): WorkRequest {
   const request: WorkRequest = {
     ...NewRequestSchema.parse(input),
     id: crypto.randomUUID(),
+    status: "open",
     createdAt: new Date(),
   };
   requests().push(request);

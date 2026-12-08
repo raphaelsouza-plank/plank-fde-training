@@ -1,5 +1,10 @@
 import { pageMetadata } from "@/lib/metadata";
-import { PRIORITIES, TEAMS } from "@/lib/requests";
+import {
+  PRIORITIES,
+  PRIORITY_LABELS,
+  TEAM_LABELS,
+  TEAMS,
+} from "@/lib/requests";
 
 import { RequestForm } from "./request-form";
 
@@ -9,11 +14,6 @@ export const metadata = pageMetadata({
     "Ask another team for work: describe it, pick the team and set a priority.",
   path: "/requests/new",
 });
-
-/** "engineering" → "Engineering" */
-function toOption(value: string) {
-  return { value, label: value.charAt(0).toUpperCase() + value.slice(1) };
-}
 
 export default function NewRequestPage() {
   return (
@@ -25,8 +25,11 @@ export default function NewRequestPage() {
 
       <div className="mt-10">
         <RequestForm
-          teams={TEAMS.map(toOption)}
-          priorities={PRIORITIES.map(toOption)}
+          teams={TEAMS.map((value) => ({ value, label: TEAM_LABELS[value] }))}
+          priorities={PRIORITIES.map((value) => ({
+            value,
+            label: PRIORITY_LABELS[value],
+          }))}
         />
       </div>
     </main>
