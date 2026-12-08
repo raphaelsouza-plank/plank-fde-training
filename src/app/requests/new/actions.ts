@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { track } from "@/lib/analytics";
 import { NewRequestSchema } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
 
@@ -39,7 +40,12 @@ export async function submitRequest(
     return { errors: z.flattenError(result.error).fieldErrors, values };
   }
 
-  await createRequest(result.data);
+  const request = await createRequest(result.data);
+  await track("request_submitted", {
+    requestId: request.id,
+    team: request.team,
+    priority: request.priority,
+  });
   // redirect() throws to end the action, so it must stay outside any try/catch.
   redirect("/requests");
 }
