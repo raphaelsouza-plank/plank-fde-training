@@ -1,0 +1,80 @@
+import Link from "next/link";
+import type { ComponentProps, ElementType, JSX } from "react";
+import ReactMarkdown, {
+  type Components,
+  type ExtraProps,
+} from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+/**
+ * An element with fixed classes. react-markdown also passes the syntax tree `node`,
+ * which must not reach the DOM, so it is dropped here.
+ */
+function styled<Tag extends keyof JSX.IntrinsicElements>(
+  Tag: Tag,
+  className: string,
+) {
+  return function Styled(props: ComponentProps<Tag> & ExtraProps) {
+    const rest: Record<string, unknown> = { ...props };
+    delete rest.node;
+    const Element = Tag as ElementType;
+    return <Element {...rest} className={className} />;
+  };
+}
+
+const LINK_CLASS = "font-medium underline underline-offset-4";
+
+/**
+ * Tailwind classes for each Markdown element. Headings start at h2, since the page
+ * that renders the Markdown owns its h1.
+ */
+const components: Components = {
+  h2: styled(
+    "h2",
+    "mt-10 mb-3 text-xl font-semibold tracking-tight first:mt-0",
+  ),
+  h3: styled("h3", "mt-8 mb-2 text-lg font-semibold"),
+  p: styled("p", "my-4 leading-7 text-pretty"),
+  ul: styled("ul", "my-4 list-disc space-y-1.5 pl-6"),
+  ol: styled("ol", "my-4 list-decimal space-y-1.5 pl-6"),
+  li: styled("li", "leading-7"),
+  strong: styled("strong", "font-semibold"),
+  code: styled("code", "rounded bg-muted px-1.5 py-0.5 font-mono text-sm"),
+  // Links inside the app navigate client-side; any other link opens in a new tab.
+  a: ({ href = "", children }) =>
+    href.startsWith("/") ? (
+      <Link href={href} className={LINK_CLASS}>
+        {children}
+      </Link>
+    ) : (
+      <a
+        href={href}
+        className={LINK_CLASS}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {children}
+      </a>
+    ),
+  table: ({ children }) => (
+    <div className="my-6 overflow-x-auto rounded-lg border border-border">
+      <table className="w-full text-sm">{children}</table>
+    </div>
+  ),
+  thead: styled("thead", "bg-muted/50"),
+  tr: styled("tr", "border-b border-border last:border-0"),
+  th: styled("th", "px-4 py-2 text-left font-medium"),
+  td: styled("td", "px-4 py-2"),
+};
+
+/**
+ * Renders trusted Markdown (with GitHub tables and lists) as styled HTML on the
+ * server. Raw HTML in the source is escaped, not rendered.
+ */
+export function Markdown({ children }: { children: string }) {
+  return (
+    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      {children}
+    </ReactMarkdown>
+  );
+}
