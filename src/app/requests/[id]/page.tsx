@@ -12,6 +12,8 @@ import {
 import { pageMetadata } from "@/lib/metadata";
 import { getRequest, type WorkRequest } from "@/lib/requests";
 
+import { StatusButtons } from "./status-buttons";
+
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   dateStyle: "long",
   timeStyle: "short",
@@ -108,6 +110,15 @@ async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
             No details given.
           </p>
         )}
+      </section>
+
+      <section aria-labelledby="change-status" className="mt-10">
+        <h2 id="change-status" className="text-lg font-medium">
+          Change status
+        </h2>
+        <div className="mt-3">
+          <StatusButtons request={request} />
+        </div>
       </section>
 
       <p className="mt-10 text-sm text-muted-foreground">
