@@ -1,0 +1,86 @@
+---
+name: implement
+description: Implements a WorkBotSquad Linear issue on its branch, from its acceptance criteria and the task description, using /api-route and /component where they fit; writes the tests, runs the full gate, commits with the ticket id, and ends by grading every acceptance criterion with evidence. Use after /setup, or when the user runs /implement <WB-N> [task description].
+argument-hint: <WB-N> [task description]
+---
+
+# Implement an issue
+
+Arguments: `$ARGUMENTS` — the issue id (`WB-N`), then the task description given to /setup.
+
+Linear: team **WorkBotSquad** (key `WB`). Ticket ids go in commit subjects only, as `(WB-N)`
+at the end, never in code, docs or branch names.
+
+**Major decisions: ask first.** Before any major or critical decision, stop, report it to
+the user and ask, before development continues. For example: changing the data model, an
+API contract or the acceptance criteria; adding a dependency, service, or authentication;
+deleting data or files; rewriting history or force-pushing; anything hard to undo.
+
+## Steps
+
+1. **Find the issue and its branch.**
+   - The issue id is the first argument. Without one, take it from the newest commit
+     subject ending in `(WB-N)` in `git log origin/main..HEAD`; if there is none, stop
+     and ask.
+   - If the current branch is `main`, stop: run /setup first, which creates the branch.
+   - If the working tree has uncommitted changes, stop and ask.
+   - Read the issue with `get_issue`: its title and numbered acceptance criteria. The rest
+     of the arguments is the task description; if it is missing, work from the criteria
+     and say so in the report.
+   - If the arguments include a `Fix:` section (a failure report from /deliver, passed by
+     /development-loop), fixing those failures comes first: the failing gate step, the
+     failed criteria, the failed CI check. The rest of the steps still apply.
+
+2. **Mark it started.** `save_issue` with the issue id and `state` In Progress.
+
+3. **Read before writing.** `AGENTS.md`; the folder guide of any folder you will touch
+   (`src/app/api/CLAUDE.md`, `content/policies/CLAUDE.md`); the relevant guide in
+   `node_modules/next/dist/docs/` for any Next.js API you use (this Next.js version
+   differs from older ones); and the nearest existing code of the same kind.
+
+4. **Map the criteria.** For each criterion, write the change that meets it: the file,
+   function, route or page. Print the mapping. Ask only if a criterion is ambiguous or
+   contradicts the description; otherwise go on without waiting, so the skill can chain.
+
+5. **Use the specialised skills where they fit,** with the Skill tool:
+   - a new API route under `src/app/api/` → `/api-route <name> [methods]`
+   - a new shared UI component in `src/components/` → `/component <Name>`
+
+   Tell them they are called from /implement: they stay on this branch and end every
+   commit subject with `(WB-N)`. Keep the tests they write.
+
+6. **Implement the rest** with the conventions in `AGENTS.md`: server components by
+   default, `pageMetadata` on every page, settings only through `config`, shared logic in
+   `src/lib`, thin route handlers, Zod for every input. Build what the criteria and the
+   description ask for, nothing more.
+
+7. **Write the tests** for everything the specialised skills did not cover:
+   - unit tests next to the code as `*.test.ts(x)`, following
+     `src/app/api/health/route.test.ts`, `src/components/site-header.test.tsx` and
+     `src/lib/requests.test.ts` (which runs on the in-memory database)
+   - an end-to-end test in `e2e/` when a criterion is about a page, a route or a flow on
+     the production build (`e2e/submit-request.ts` submits the intake form)
+
+   Every criterion a test can check gets at least one test that checks it.
+
+8. **Run the gate,** each step only after the one before passes:
+   `pnpm check`, then `pnpm test:unit`, then `pnpm build`, then `pnpm test:e2e`.
+   On a failure, fix the code (or a test whose old behaviour the task changes on purpose)
+   and run the gate again. Never commit while a step fails.
+
+9. **Commit** in small, clear commits, each subject ending with `(WB-N)`. This skill
+   stops at local commits: do not run `git push`, `gh pr create` or anything else that
+   publishes the branch.
+
+10. **Evaluate the acceptance criteria.** Report a table with one row per criterion:
+
+    | Criterion | Evidence | Result |
+    | --------- | -------- | ------ |
+
+    Evidence is the test(s) that check it, by name, or a command you ran and what it
+    returned (for example a curl of the route on `pnpm build && pnpm start`). A criterion
+    nothing checks is FAIL, never assumed to pass. Then list the gate results and the
+    commits, and end with exactly one line in this form, for skills that chain after
+    this one:
+
+    `IMPLEMENT: WB-N | <branch> | <passed>/<total> criteria passed`

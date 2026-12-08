@@ -55,8 +55,22 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
 These live in `.claude/` and are shared with every session in this repo.
 
 **Skills** (`.claude/skills/`). Each one works on a local branch, commits and stops; none
-pushes or opens a PR.
+pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never merges.
 
+- `/development-loop <task description>`: runs a task end to end with the three below:
+  `/setup`, `/implement`, then `/deliver`, going back to `/implement` when `/deliver`
+  reports a failure (at most 3 rounds), until the PR is open with CI passing after the
+  review. Every skill stops and asks before a major or critical decision
+- `/setup <task description>`: drafts a WorkBotSquad Linear issue with 2 to 5 acceptance
+  criteria, waits for approval, then creates it in Todo, a `<type>/<kebab-title>` branch
+  and a commit adding it to `docs/backlog.md`
+- `/implement <WB-N> [description]`: implements that issue on its branch (using the
+  skills below where they fit), writes its tests, runs the full gate and grades every
+  acceptance criterion with evidence
+- `/deliver <WB-N>`: runs the full gate and checks every acceptance criterion; only if
+  all pass, opens the PR with the Linear link, watches CI, runs `/pr-review`, fixes
+  critical and high findings that keep the design and asks about the rest. On a failure
+  it reports and stops; it never implements or merges
 - `/component <Name>`: a shared UI component from shadcn/ui primitives, with a colocated test
 - `/api-route <name> [methods]`: an API route with Zod schemas, a 400 on bad input, and tests
 - `/pre-deploy`: typecheck, unit tests, stray `console.log` under `src/` and missing env

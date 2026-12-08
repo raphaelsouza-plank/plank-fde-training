@@ -25,6 +25,10 @@ them again, and do not run anything else.
 
 !`node -e 'const fs=require("fs"),{parseEnv}=require("util");try{process.loadEnvFile(".env.local")}catch{}if(!fs.existsSync(".env.example")){console.log("result: FAIL, .env.example not found");process.exit(0)}const keys=Object.keys(parseEnv(fs.readFileSync(".env.example","utf8")));const missing=keys.filter(k=>!process.env[k]);console.log(missing.length?"result: FAIL, missing "+missing.join(", "):"result: PASS, all "+keys.length+" variables set")'`
 
+**Major decisions: ask first.** This skill only reads and reports, so it makes no
+decisions. If one ever seems needed (anything that would change code, data or the
+branch), do not act: report it to the user and ask, before development continues.
+
 ## Your answer
 
 Reply with exactly two things and nothing else: no introduction, explanation, advice or
