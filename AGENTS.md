@@ -18,6 +18,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm test:e2e`: end-to-end tests in `e2e/` against the production build (run `pnpm build` first)
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
+- `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
+  `anthropic()` in `src/lib/providers.ts` (needs `ANTHROPIC_API_KEY` in `.env.local`)
 
 Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
 runs the same four steps in that order, so unit tests fail fast before the slow build.
