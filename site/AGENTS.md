@@ -1,3 +1,29 @@
+# workbot-site
+
+## What it is
+
+WorkBot's public website: the page people read to learn what WorkBot is and what it does.
+Today that is one landing page, `src/app/page.tsx`, with the product in one sentence and
+its three capabilities.
+
+- A separate Next.js app (App Router, TypeScript, Tailwind) and a pnpm workspace package,
+  served on port 3001. From the repo root, run its scripts with
+  `pnpm --filter workbot-site <script>`; the root `pnpm check` runs its lint and typecheck.
+- Static pages only: server components, prerendered at build time, no client JavaScript
+  unless a page truly needs it.
+- Its claims must match the app. The product sentence is the app's `SITE_DESCRIPTION`
+  (`src/lib/metadata.ts` at the root), and each capability describes something the app
+  does today, never a planned feature.
+
+## What it is not
+
+- **Not the WorkBot app.** The app lives at the repo root (requests, the admin pages,
+  policies, the API). Product features go there, not here.
+- **No product data or logic.** No API routes, forms, Server Actions, database access,
+  sign-in or environment secrets.
+- **Not a shared codebase.** Never import from the root `src/`: here `@/` means
+  `site/src/`, and the two apps share no components or styles. Copy what you need.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
