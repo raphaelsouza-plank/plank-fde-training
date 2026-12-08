@@ -14,6 +14,8 @@ export default defineConfig({
           name: "unit",
           include: ["src/**/*.test.{ts,tsx}"],
           setupFiles: ["./vitest.setup.ts"],
+          // A throwaway in-memory database per test run, never .data/pg or a server.
+          env: { DATABASE_URL: "memory://" },
         },
       },
       {

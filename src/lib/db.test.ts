@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { query } from "./db";
+import { SCHEMA } from "./schema";
+
+// The unit project sets DATABASE_URL=memory://, so these run against in-memory PGlite.
+
+beforeEach(async () => {
+  await query("DELETE FROM requests");
+});
+
+describe("query", () => {
+  it("uses the in-memory database in tests", () => {
+    expect(process.env.DATABASE_URL).toBe("memory://");
+  });
+
+  it("returns the rows as objects keyed by column name", async () => {
+    const rows = await query("SELECT 1 AS one, 'a' AS letter");
+
+    expect(rows).toEqual([{ one: 1, letter: "a" }]);
+  });
+
+  it("returns an empty array when there are no rows", async () => {
+    expect(await query("SELECT id FROM requests")).toEqual([]);
+  });
+
+  it("binds $1 to $n to the parameters in order", async () => {
+    const rows = await query<{ sum: number; name: string }>(
+      "SELECT $1::int + $2::int AS sum, $3::text AS name",
+      [2, 3, "WorkBot"],
+    );
+
+    expect(rows).toEqual([{ sum: 5, name: "WorkBot" }]);
+  });
+
+  it("passes parameters as values, never as SQL", async () => {
+    const sneaky = "x'); DROP TABLE requests; --";
+    const rows = await query<{ value: string }>("SELECT $1::text AS value", [
+      sneaky,
+    ]);
+
+    expect(rows[0]?.value).toBe(sneaky);
+    expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
+      { n: 0 },
+    ]);
+  });
+
+  it("runs one statement at a time", async () => {
+    await expect(query("SELECT 1; SELECT 2", [])).rejects.toThrow();
+  });
+});
+
+describe("the schema", () => {
+  it("is created when the database opens", async () => {
+    const id = crypto.randomUUID();
+    await query(
+      "INSERT INTO requests (id, title, team, priority) VALUES ($1, $2, $3, $4)",
+      [id, "Fix the login page", "engineering", "high"],
+    );
+
+    const [row] = await query("SELECT * FROM requests WHERE id = $1", [id]);
+
+    expect(row).toMatchObject({
+      id,
+      title: "Fix the login page",
+      details: "",
+      team: "engineering",
+      priority: "high",
+      status: "open",
+    });
+    expect(row?.created_at).toBeInstanceOf(Date);
+  });
+
+  it("is idempotent: every statement can run again", async () => {
+    for (const statement of SCHEMA) await query(statement);
+    for (const statement of SCHEMA) await query(statement);
+
+    expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
+      { n: 0 },
+    ]);
+  });
+});

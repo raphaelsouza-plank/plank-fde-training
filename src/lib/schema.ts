@@ -1,0 +1,19 @@
+/**
+ * The database schema: statements `src/lib/db.ts` runs, in order, every time it opens
+ * the database. Each one must be idempotent, safe to run again on a database that
+ * already has it (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`,
+ * `ALTER TABLE … ADD COLUMN IF NOT EXISTS`). To change the schema, append a statement;
+ * never edit or remove one that has already run against a real database.
+ */
+export const SCHEMA: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS requests (
+    id uuid PRIMARY KEY,
+    title text NOT NULL,
+    details text NOT NULL DEFAULT '',
+    team text NOT NULL,
+    priority text NOT NULL,
+    status text NOT NULL DEFAULT 'open',
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS requests_created_at_idx ON requests (created_at DESC)`,
+];
