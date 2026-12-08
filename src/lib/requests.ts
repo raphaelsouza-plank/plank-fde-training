@@ -103,14 +103,14 @@ export function createRequest(input: NewRequestInput): WorkRequest {
   return request;
 }
 
+/** The stored request with this id, or undefined when there is none. */
+export function getRequest(id: string): WorkRequest | undefined {
+  return requests().find((request) => request.id === id);
+}
+
 /** Every stored request, newest first. The returned array is a copy. */
 export function listRequests(): WorkRequest[] {
   return requests().toReversed();
-}
-
-/** The stored request with this id, or undefined if there is none. */
-export function getRequest(id: string): WorkRequest | undefined {
-  return requests().find((request) => request.id === id);
 }
 
 /**

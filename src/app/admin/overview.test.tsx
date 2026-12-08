@@ -32,7 +32,7 @@ function cards(html: string) {
 
 /** Titles of the rows in the latest-requests table. */
 function rows(html: string) {
-  return [...html.matchAll(/<td[^>]*font-medium[^>]*>([^<]+)</g)].map(
+  return [...html.matchAll(/<td[^>]*font-medium[^>]*><a[^>]*>([^<]+)</g)].map(
     (m) => m[1],
   );
 }

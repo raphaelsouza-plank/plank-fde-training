@@ -1,101 +1,132 @@
 import { ArrowLeft } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
 import {
-  DATE_FORMAT,
-  PRIORITY_VARIANTS,
-  STATUS_VARIANTS,
-} from "@/components/requests-table";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+  PriorityBadge,
+  StatusBadge,
+  TeamBadge,
+} from "@/components/request-badges";
 import { pageMetadata } from "@/lib/metadata";
-import {
-  getRequest,
-  PRIORITY_LABELS,
-  STATUS_LABELS,
-  TEAM_LABELS,
-} from "@/lib/requests";
+import { getRequest, type WorkRequest } from "@/lib/requests";
 
 import { StatusButtons } from "./status-buttons";
 
-type Props = { params: Promise<{ id: string }> };
+const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "long",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
+/**
+ * The request for this page's id, or the not-found page when there is none.
+ *
+ * With Cache Components the static shell has already started a 200 response, so an
+ * unknown id shows the not-found page with a noindex tag rather than a 404 status.
+ * A true 404 needs a Proxy check before rendering, which waits for requests to move
+ * out of server memory into a database that the Proxy can query too.
+ */
+async function findRequest(
+  params: Promise<{ id: string }>,
+): Promise<WorkRequest> {
+  // Requests live in server memory and change at runtime: never prerender them.
+  await connection();
+  const request = getRequest((await params).id);
+  if (!request) notFound();
+  return request;
+}
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/requests/[id]">) {
+  const request = await findRequest(params);
+
   return pageMetadata({
-    title: getRequest(id)?.title ?? "Request",
-    description: "A work request with its team, priority and status.",
-    path: `/requests/${id}`,
+    title: request.title,
+    description: `A ${request.priority} priority request for the ${request.team} team.`,
+    path: `/requests/${request.id}`,
   });
 }
 
-// The back link is static; the request is read per request and streams in.
-export default function RequestPage({ params }: Props) {
+// The back link is static; the request itself is read per request and streams in.
+export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-16">
+    <main className="mx-auto w-full max-w-2xl px-6 py-16">
       <Link
         href="/requests"
-        className={buttonVariants({ variant: "ghost", size: "sm" })}
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft aria-hidden data-icon="inline-start" />
+        <ArrowLeft aria-hidden className="size-4" />
         All requests
       </Link>
 
       <Suspense
         fallback={
-          <p className="mt-8 text-sm text-muted-foreground">Loading request…</p>
+          <p className="mt-6 text-sm text-muted-foreground">Loading request…</p>
         }
       >
-        <RequestDetail params={params} />
+        <RequestDetails params={params} />
       </Suspense>
     </main>
   );
 }
 
-async function RequestDetail({ params }: Props) {
-  // The list lives in server memory and changes at runtime: never prerender it.
-  await connection();
-  const { id } = await params;
-  const request = getRequest(id);
-  if (!request) notFound();
+async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
+  const request = await findRequest(params);
 
   return (
-    <article className="mt-8">
-      <h1 className="text-2xl font-semibold tracking-tight">{request.title}</h1>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Badge variant="outline">{TEAM_LABELS[request.team]}</Badge>
-        <Badge variant={PRIORITY_VARIANTS[request.priority]}>
-          {PRIORITY_LABELS[request.priority]}
-        </Badge>
-        <Badge variant={STATUS_VARIANTS[request.status]}>
-          {STATUS_LABELS[request.status]}
-        </Badge>
-        <time
-          dateTime={request.createdAt.toISOString()}
-          className="text-sm text-muted-foreground"
-        >
-          {DATE_FORMAT.format(request.createdAt)}
-        </time>
-      </div>
+    <article>
+      <h1 className="mt-6 text-2xl font-semibold tracking-tight break-words">
+        {request.title}
+      </h1>
 
-      {request.details && (
-        <p className="mt-6 whitespace-pre-wrap text-pretty">
-          {request.details}
-        </p>
-      )}
+      <ul
+        aria-label="Team, priority and status"
+        className="mt-4 flex flex-wrap gap-2"
+      >
+        <li>
+          <TeamBadge team={request.team} />
+        </li>
+        <li>
+          <PriorityBadge priority={request.priority} />
+        </li>
+        <li>
+          <StatusBadge status={request.status} />
+        </li>
+      </ul>
+
+      <section aria-labelledby="details-heading" className="mt-10">
+        <h2 id="details-heading" className="text-lg font-medium">
+          Details
+        </h2>
+        {request.details ? (
+          <p className="mt-2 text-sm break-words whitespace-pre-wrap">
+            {request.details}
+          </p>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No details given.
+          </p>
+        )}
+      </section>
 
       <section aria-labelledby="change-status" className="mt-10">
-        <h2 id="change-status" className="text-sm font-medium">
+        <h2 id="change-status" className="text-lg font-medium">
           Change status
         </h2>
         <div className="mt-3">
           <StatusButtons request={request} />
         </div>
       </section>
+
+      <p className="mt-10 text-sm text-muted-foreground">
+        Created{" "}
+        <time dateTime={request.createdAt.toISOString()}>
+          {DATE_FORMAT.format(request.createdAt)} UTC
+        </time>
+      </p>
     </article>
   );
 }

@@ -130,6 +130,21 @@ describe("createRequest", () => {
   });
 });
 
+describe("getRequest", () => {
+  it("returns the request with the given id", () => {
+    createRequest({ ...valid, title: "Other" });
+    const request = createRequest(valid);
+
+    expect(getRequest(request.id)).toEqual(request);
+  });
+
+  it("returns undefined for an unknown id", () => {
+    createRequest(valid);
+
+    expect(getRequest("not-a-request")).toBeUndefined();
+  });
+});
+
 describe("listRequests", () => {
   it("returns an empty list when there are no requests", () => {
     expect(listRequests()).toEqual([]);
@@ -170,21 +185,6 @@ describe("countRequestsByStatus", () => {
       in_progress: 1,
       done: 1,
     });
-  });
-});
-
-describe("getRequest", () => {
-  it("returns the stored request with that id", () => {
-    createRequest(valid);
-    const request = createRequest({ ...valid, title: "Update the logo" });
-
-    expect(getRequest(request.id)).toEqual(request);
-  });
-
-  it("returns undefined for an unknown id", () => {
-    createRequest(valid);
-
-    expect(getRequest(crypto.randomUUID())).toBeUndefined();
   });
 });
 

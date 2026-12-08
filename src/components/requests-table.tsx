@@ -1,8 +1,7 @@
 import { Inbox, Plus } from "lucide-react";
 import Link from "next/link";
-import type { ComponentProps } from "react";
 
-import { Badge } from "@/components/ui/badge";
+import { PriorityBadge, StatusBadge } from "@/components/request-badges";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Table,
@@ -12,38 +11,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  PRIORITY_LABELS,
-  STATUS_LABELS,
-  TEAM_LABELS,
-  type Priority,
-  type Status,
-  type WorkRequest,
-} from "@/lib/requests";
+import { TEAM_LABELS, type WorkRequest } from "@/lib/requests";
 
-type BadgeVariant = ComponentProps<typeof Badge>["variant"];
-
-/** Louder badges for more urgent work. */
-export const PRIORITY_VARIANTS: Record<Priority, BadgeVariant> = {
-  urgent: "destructive",
-  high: "default",
-  medium: "secondary",
-  low: "outline",
-};
-
-/** Open work stands out; finished work fades back. */
-export const STATUS_VARIANTS: Record<Status, BadgeVariant> = {
-  open: "default",
-  in_progress: "secondary",
-  done: "outline",
-};
-
-export const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeZone: "UTC",
 });
 
-/** A table of requests, one row per request in the order given. */
+/** A table of requests, one row per request in the order given; titles link to each. */
 export function RequestsTable({ requests }: { requests: WorkRequest[] }) {
   return (
     <Table>
@@ -60,18 +35,19 @@ export function RequestsTable({ requests }: { requests: WorkRequest[] }) {
         {requests.map((request) => (
           <TableRow key={request.id}>
             <TableCell className="max-w-xs truncate font-medium">
-              {request.title}
+              <Link
+                href={`/requests/${request.id}`}
+                className="underline-offset-4 hover:underline"
+              >
+                {request.title}
+              </Link>
             </TableCell>
             <TableCell>{TEAM_LABELS[request.team]}</TableCell>
             <TableCell>
-              <Badge variant={PRIORITY_VARIANTS[request.priority]}>
-                {PRIORITY_LABELS[request.priority]}
-              </Badge>
+              <PriorityBadge priority={request.priority} />
             </TableCell>
             <TableCell>
-              <Badge variant={STATUS_VARIANTS[request.status]}>
-                {STATUS_LABELS[request.status]}
-              </Badge>
+              <StatusBadge status={request.status} />
             </TableCell>
             <TableCell className="text-muted-foreground">
               <time dateTime={request.createdAt.toISOString()}>
