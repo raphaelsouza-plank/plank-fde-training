@@ -99,6 +99,15 @@ describe("parsePolicies", () => {
     ]);
   });
 
+  it("skips CLAUDE.md, which holds notes for Claude Code, not a policy", () => {
+    const policies = parsePolicies([
+      { name: "expenses.md", source: VALID },
+      { name: "CLAUDE.md", source: "# Policies\n\nNo front matter here." },
+    ]);
+
+    expect(policies.map((policy) => policy.slug)).toEqual(["expenses"]);
+  });
+
   it("throws when any file is invalid", () => {
     expect(() =>
       parsePolicies([

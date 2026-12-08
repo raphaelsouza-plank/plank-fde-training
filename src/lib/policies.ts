@@ -95,10 +95,16 @@ export function parsePolicy(slug: string, source: string): Policy {
 /** A policy file as read from disk: its name, such as "travel.md", and its text. */
 export type PolicyFile = { name: string; source: string };
 
-/** Validates every `.md` file and returns the policies sorted by title. */
+/** Markdown files in the folder that are not policies: notes for Claude Code. */
+const NOT_POLICIES = new Set(["CLAUDE.md"]);
+
+/**
+ * Validates every `.md` file except those in NOT_POLICIES and returns the policies
+ * sorted by title. Any other `.md` file must be a valid policy.
+ */
 export function parsePolicies(files: PolicyFile[]): Policy[] {
   return files
-    .filter(({ name }) => name.endsWith(".md"))
+    .filter(({ name }) => name.endsWith(".md") && !NOT_POLICIES.has(name))
     .map(({ name, source }) =>
       parsePolicy(name.slice(0, -".md".length), source),
     )
