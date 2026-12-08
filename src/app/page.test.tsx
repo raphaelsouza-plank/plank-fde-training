@@ -19,7 +19,9 @@ describe("Home (landing page)", () => {
   });
 
   it("has buttons for the settings and health check pages", () => {
-    expect(html).toMatch(/<a[^>]*href="\/settings"[^>]*>.*?Settings<\/a>/);
+    expect(html).toMatch(
+      /<a[^>]*href="\/admin\/settings"[^>]*>.*?Settings<\/a>/,
+    );
     expect(html).toMatch(
       /<a[^>]*href="\/api\/health"[^>]*>.*?Health check<\/a>/,
     );
