@@ -3,7 +3,8 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 
-import { STATUSES, updateRequestStatus } from "@/lib/requests";
+import { STATUSES } from "@/lib/request-model";
+import { updateRequestStatus } from "@/lib/requests";
 
 // Bound arguments are sent back by the browser, so they are untrusted input.
 const ChangeStatusSchema = z.object({

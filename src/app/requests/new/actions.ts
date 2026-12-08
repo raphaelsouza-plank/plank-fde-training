@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { createRequest, NewRequestSchema } from "@/lib/requests";
+import { NewRequestSchema } from "@/lib/request-model";
+import { createRequest } from "@/lib/requests";
 
 const FIELDS = ["title", "details", "team", "priority"] as const;
 

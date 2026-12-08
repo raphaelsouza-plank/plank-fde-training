@@ -8,7 +8,7 @@ import {
   type Priority,
   type Status,
   type Team,
-} from "@/lib/requests";
+} from "@/lib/request-model";
 
 type BadgeVariant = ComponentProps<typeof Badge>["variant"];
 

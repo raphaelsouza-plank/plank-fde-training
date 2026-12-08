@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { TEAM_LABELS, type WorkRequest } from "@/lib/requests";
+import { TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",

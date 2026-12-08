@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 
-import { createRequest, listRequests, type WorkRequest } from "@/lib/requests";
+import { type WorkRequest } from "@/lib/request-model";
+import { createRequest, listRequests } from "@/lib/requests";
 
 import {
   GetRequestSchema,

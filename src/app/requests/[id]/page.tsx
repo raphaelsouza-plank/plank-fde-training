@@ -10,7 +10,8 @@ import {
   TeamBadge,
 } from "@/components/request-badges";
 import { pageMetadata } from "@/lib/metadata";
-import { getRequest, type WorkRequest } from "@/lib/requests";
+import { type WorkRequest } from "@/lib/request-model";
+import { getRequest } from "@/lib/requests";
 
 import { StatusButtons } from "./status-buttons";
 

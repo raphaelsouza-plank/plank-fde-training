@@ -7,10 +7,10 @@ import { RequestsEmpty, RequestsTable } from "@/components/requests-table";
 import { buttonVariants } from "@/components/ui/button";
 import { pageMetadata } from "@/lib/metadata";
 import {
-  listRequests,
   parseRequestFilters,
   type RequestFilters as Filters,
-} from "@/lib/requests";
+} from "@/lib/request-model";
+import { listRequests } from "@/lib/requests";
 
 import { RequestFilters } from "./request-filters";
 

@@ -8,7 +8,7 @@ import {
   TEAM_LABELS,
   TEAMS,
   type RequestFilters as Filters,
-} from "@/lib/requests";
+} from "@/lib/request-model";
 
 /**
  * A row of links per filter. Each link is the address of the list with that one
