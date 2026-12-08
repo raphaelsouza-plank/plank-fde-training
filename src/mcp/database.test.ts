@@ -77,6 +77,60 @@ describe("the database MCP server", () => {
   });
 });
 
+describe("every tool, after creating a request", () => {
+  it("query, schema, describe-table and db://tables all see it", async () => {
+    const request = await createRequest({
+      title: "Check the MCP server",
+      details: "Created by the in-process test.",
+      team: "engineering",
+      priority: "high",
+    });
+
+    const queried = await call("query", {
+      sql: "SELECT id, title, team, priority, status FROM requests WHERE id = $1",
+      params: [request.id],
+    });
+    expect(queried.rows).toEqual([
+      {
+        id: request.id,
+        title: "Check the MCP server",
+        team: "engineering",
+        priority: "high",
+        status: "open",
+      },
+    ]);
+
+    const { tables } = await call("schema");
+    expect(
+      tables.requests.columns.map((c: { name: string }) => c.name),
+    ).toEqual(
+      expect.arrayContaining([
+        "id",
+        "title",
+        "details",
+        "team",
+        "priority",
+        "status",
+      ]),
+    );
+
+    const described = await call("describe-table", { table: "requests" });
+    expect(described.rowCount).toBe(1);
+    expect(described.sampleRows).toEqual([
+      expect.objectContaining({
+        id: request.id,
+        title: "Check the MCP server",
+      }),
+    ]);
+
+    const { contents } = await client.readResource({ uri: "db://tables" });
+    const [content] = contents;
+    if (!content || !("text" in content))
+      throw new Error("Expected text contents");
+    expect(JSON.parse(content.text).tables).toContain("requests");
+  });
+});
+
 describe("query", () => {
   it("answers how many requests each team has", async () => {
     await seed();
