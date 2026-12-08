@@ -43,7 +43,7 @@ const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/** The table of requests on /requests, one row per request in the order given. */
+/** A table of requests, one row per request in the order given. */
 export function RequestsTable({ requests }: { requests: WorkRequest[] }) {
   return (
     <Table>
@@ -85,7 +85,7 @@ export function RequestsTable({ requests }: { requests: WorkRequest[] }) {
   );
 }
 
-/** Shown on /requests instead of the table when there are no requests yet. */
+/** Shown instead of the table when there are no requests yet. */
 export function RequestsEmpty() {
   return (
     <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-16 text-center">
