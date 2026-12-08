@@ -32,6 +32,9 @@ runs the same four steps in that order, so unit tests fail fast before the slow 
 - `content/policies/`: company policies as Markdown with front matter (`title`, `summary`,
   `owner`, `updated`); the file name is the slug. Only `src/lib/policies.ts` reads them
 - `public/`: static files served as-is
+- `site/`: `workbot-site`, a separate Next.js app on port 3001 and a pnpm workspace
+  package with its own configs. `pnpm check` checks it last; run its other scripts with
+  `pnpm --filter workbot-site <script>` (e.g. `dev`, `build`)
 
 Import with the `@/` alias (`@/lib/utils`), not long relative paths.
 

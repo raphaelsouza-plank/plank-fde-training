@@ -10,7 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm --filter workbot-site check",
     "test": "vitest run",
     "test:e2e": "vitest run --project e2e",
     "icons": "node scripts/generate-favicon.mjs",
