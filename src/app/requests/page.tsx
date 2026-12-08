@@ -6,7 +6,13 @@ import { Suspense } from "react";
 import { RequestsEmpty, RequestsTable } from "@/components/requests-table";
 import { buttonVariants } from "@/components/ui/button";
 import { pageMetadata } from "@/lib/metadata";
-import { listRequests } from "@/lib/requests";
+import {
+  listRequests,
+  parseRequestFilters,
+  type RequestFilters as Filters,
+} from "@/lib/requests";
+
+import { RequestFilters } from "./request-filters";
 
 export const metadata = pageMetadata({
   title: "Requests",
@@ -15,8 +21,9 @@ export const metadata = pageMetadata({
   path: "/requests",
 });
 
-// The heading and button are static; the list is read per request and streams in.
-export default function RequestsPage() {
+// The heading and button are static; the filters and list depend on the query and
+// the stored requests, so they are read per request and stream in.
+export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
   return (
     <main className="mx-auto w-full max-w-5xl px-6 py-16">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -38,21 +45,39 @@ export default function RequestsPage() {
             <p className="text-sm text-muted-foreground">Loading requests…</p>
           }
         >
-          <RequestList />
+          <FilteredRequests searchParams={searchParams} />
         </Suspense>
       </div>
     </main>
   );
 }
 
-async function RequestList() {
+async function FilteredRequests({
+  searchParams,
+}: Pick<PageProps<"/requests">, "searchParams">) {
   // The list lives in server memory and changes at runtime: never prerender it.
   await connection();
-  const requests = listRequests();
+  const filters = parseRequestFilters(await searchParams);
 
-  return requests.length > 0 ? (
-    <RequestsTable requests={requests} />
-  ) : (
-    <RequestsEmpty />
+  return (
+    <div className="flex flex-col gap-6">
+      <RequestFilters filters={filters} />
+      <RequestList filters={filters} />
+    </div>
+  );
+}
+
+function RequestList({ filters }: { filters: Filters }) {
+  const requests = listRequests(filters);
+
+  if (requests.length > 0) return <RequestsTable requests={requests} />;
+  if (!filters.team && !filters.status) return <RequestsEmpty />;
+  return (
+    <p className="rounded-lg border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
+      No requests match these filters.{" "}
+      <Link href="/requests" className="font-medium text-foreground underline">
+        Show all requests
+      </Link>
+    </p>
   );
 }
