@@ -16,4 +16,6 @@ export const SCHEMA: readonly string[] = [
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS requests_created_at_idx ON requests (created_at DESC)`,
+  // Insertion order, to break ties between requests created in the same instant.
+  `ALTER TABLE requests ADD COLUMN IF NOT EXISTS seq bigint GENERATED ALWAYS AS IDENTITY`,
 ];

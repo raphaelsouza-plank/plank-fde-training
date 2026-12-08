@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { query } from "@/lib/db";
+
 import { listRequests } from "@/lib/requests";
 
 import { submitRequest, type RequestFormState } from "./actions";
@@ -23,8 +25,8 @@ function form(fields: Record<string, string>) {
   return data;
 }
 
-beforeEach(() => {
-  delete (globalThis as { workbotRequests?: unknown }).workbotRequests;
+beforeEach(async () => {
+  await query("DELETE FROM requests");
 });
 
 describe("submitRequest", () => {
@@ -41,7 +43,7 @@ describe("submitRequest", () => {
       ),
     ).rejects.toThrow("redirect:/requests");
 
-    expect(listRequests()).toMatchObject([
+    expect(await listRequests()).toMatchObject([
       {
         title: "Fix the login page",
         details: "It times out.",
@@ -59,7 +61,7 @@ describe("submitRequest", () => {
       ),
     ).rejects.toThrow("redirect:/requests");
 
-    expect(listRequests()[0]?.priority).toBe("medium");
+    expect((await listRequests())[0]?.priority).toBe("medium");
   });
 
   it("returns field errors and the submitted values, and stores nothing", async () => {
@@ -83,7 +85,7 @@ describe("submitRequest", () => {
       team: "",
       priority: "low",
     });
-    expect(listRequests()).toEqual([]);
+    expect(await listRequests()).toEqual([]);
   });
 
   it("rejects values outside the allowed teams and priorities", async () => {

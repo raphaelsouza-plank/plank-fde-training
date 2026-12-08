@@ -39,7 +39,7 @@ export async function submitRequest(
     return { errors: z.flattenError(result.error).fieldErrors, values };
   }
 
-  createRequest(result.data);
+  await createRequest(result.data);
   // redirect() throws to end the action, so it must stay outside any try/catch.
   redirect("/requests");
 }

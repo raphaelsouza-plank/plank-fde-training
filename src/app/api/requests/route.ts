@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   if (!query.success) return invalid(query.error.issues);
 
   return Response.json(
-    { requests: listRequests().map(toJson) } satisfies GetResponse,
+    { requests: (await listRequests()).map(toJson) } satisfies GetResponse,
     { headers },
   );
 }
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
   if (!input.success) return invalid(input.error.issues);
 
   return Response.json(
-    { request: toJson(createRequest(input.data)) } satisfies PostResponse,
+    { request: toJson(await createRequest(input.data)) } satisfies PostResponse,
     { status: 201, headers },
   );
 }
