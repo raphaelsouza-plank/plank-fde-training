@@ -76,6 +76,7 @@ describe("changeStatus", () => {
     expect(track).toHaveBeenCalledExactlyOnceWith("request_status_changed", {
       requestId: request.id,
       team: "engineering",
+      priority: request.priority,
       previousStatus: "open",
       status: "in_progress",
     });

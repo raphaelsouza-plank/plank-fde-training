@@ -15,6 +15,7 @@
     "test:e2e": "vitest run --project e2e",
     "icons": "node scripts/generate-favicon.mjs",
     "mcp:database": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON mcp/database.ts",
+    "mcp:posthog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON mcp/posthog.ts",
     "test:unit": "vitest run --project unit"
   },
   "dependencies": {
