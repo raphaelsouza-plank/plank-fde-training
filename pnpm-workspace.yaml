@@ -1,0 +1,8 @@
+packages:
+  - site
+
+# Install scripts these dependencies may run (moved from site/pnpm-workspace.yaml,
+# which create-next-app wrote: a nested one would make site/ its own workspace root).
+allowBuilds:
+  sharp: false
+  unrs-resolver: false

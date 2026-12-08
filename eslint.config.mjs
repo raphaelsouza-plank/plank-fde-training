@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // site/ is the workbot-site package, checked by its own config.
+    "site/**",
   ]),
 ]);
 
