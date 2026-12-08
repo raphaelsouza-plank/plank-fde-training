@@ -29,6 +29,8 @@ runs the same four steps in that order, so unit tests fail fast before the slow 
 - `src/components/`: shared app components
 - `src/lib/`: shared logic and utilities that render nothing
 - `src/lib/config.ts`: the only module that reads `process.env`
+- `content/policies/`: company policies as Markdown with front matter (`title`, `summary`,
+  `owner`, `updated`); the file name is the slug. Only `src/lib/policies.ts` reads them
 - `public/`: static files served as-is
 
 Import with the `@/` alias (`@/lib/utils`), not long relative paths.
