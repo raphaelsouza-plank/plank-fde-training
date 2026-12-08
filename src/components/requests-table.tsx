@@ -24,7 +24,7 @@ import {
 type BadgeVariant = ComponentProps<typeof Badge>["variant"];
 
 /** Louder badges for more urgent work. */
-const PRIORITY_VARIANTS: Record<Priority, BadgeVariant> = {
+export const PRIORITY_VARIANTS: Record<Priority, BadgeVariant> = {
   urgent: "destructive",
   high: "default",
   medium: "secondary",
@@ -32,13 +32,13 @@ const PRIORITY_VARIANTS: Record<Priority, BadgeVariant> = {
 };
 
 /** Open work stands out; finished work fades back. */
-const STATUS_VARIANTS: Record<Status, BadgeVariant> = {
+export const STATUS_VARIANTS: Record<Status, BadgeVariant> = {
   open: "default",
   in_progress: "secondary",
   done: "outline",
 };
 
-const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+export const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeZone: "UTC",
 });
