@@ -130,7 +130,6 @@ export function createRequest(input: NewRequestInput): WorkRequest {
   return request;
 }
 
-
 /**
  * The stored requests that match every given filter (all of them by default), newest
  * first. The returned array is a copy.
