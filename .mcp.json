@@ -3,6 +3,10 @@
     "workbot-database": {
       "command": "pnpm",
       "args": ["-s", "mcp:database"]
+    },
+    "workbot-posthog": {
+      "command": "pnpm",
+      "args": ["-s", "mcp:posthog"]
     }
   }
 }

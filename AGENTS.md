@@ -80,10 +80,16 @@ file (`prettier --write --ignore-unknown`), so edits made by Claude already pass
 `content/policies/CLAUDE.md` (policy files and their front matter) load when Claude works
 in those folders.
 
-**MCP server** (`.mcp.json`): `workbot-database` (`pnpm mcp:database`, entry point
-`mcp/database.ts`) gives Claude read-only `query`, `schema` and `describe-table` tools and
-a `db://tables` resource over the database. It needs `DATABASE_URL` set to a `postgres://`
-URL in `.env.local`; approve it once in Claude Code, then `/mcp` shows it connected.
+**MCP servers** (`.mcp.json`; approve each once in Claude Code, then `/mcp` shows it
+connected):
+
+- `workbot-database` (`pnpm mcp:database`, entry point `mcp/database.ts`): read-only
+  `query`, `schema` and `describe-table` tools and a `db://tables` resource over the
+  database. Needs `DATABASE_URL` set to a `postgres://` URL in `.env.local`.
+- `workbot-posthog` (`pnpm mcp:posthog`, entry point `mcp/posthog.ts`): `get-events`,
+  `get-event-definitions` and `check-event-fired` over the PostHog project, without
+  PostHog's own `$` properties. Needs `POSTHOG_PROJECT_ID` and `POSTHOG_PERSONAL_KEY` (a
+  personal API key, `phx_…`) in `.env.local`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
