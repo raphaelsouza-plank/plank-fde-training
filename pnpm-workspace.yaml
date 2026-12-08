@@ -4,5 +4,7 @@ packages:
 # Install scripts these dependencies may run (moved from site/pnpm-workspace.yaml,
 # which create-next-app wrote: a nested one would make site/ its own workspace root).
 allowBuilds:
+  # core-js's install script only prints a funding message.
+  core-js: false
   sharp: false
   unrs-resolver: false
