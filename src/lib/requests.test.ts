@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import {
   countRequestsByStatus,
   createRequest,
+  getRequest,
   listRequests,
   NewRequestSchema,
   TITLE_MAX_LENGTH,
@@ -125,6 +126,21 @@ describe("createRequest", () => {
     const second = createRequest(valid);
 
     expect(first.id).not.toBe(second.id);
+  });
+});
+
+describe("getRequest", () => {
+  it("returns the request with the given id", () => {
+    createRequest({ ...valid, title: "Other" });
+    const request = createRequest(valid);
+
+    expect(getRequest(request.id)).toEqual(request);
+  });
+
+  it("returns undefined for an unknown id", () => {
+    createRequest(valid);
+
+    expect(getRequest("not-a-request")).toBeUndefined();
   });
 });
 
