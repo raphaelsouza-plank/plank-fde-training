@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "workbot-database": {
+      "command": "pnpm",
+      "args": ["-s", "mcp:database"]
+    }
+  }
+}
