@@ -4,9 +4,11 @@ import { ZodError } from "zod";
 import {
   countRequestsByStatus,
   createRequest,
+  getRequest,
   listRequests,
   NewRequestSchema,
   TITLE_MAX_LENGTH,
+  updateRequestStatus,
   WorkRequestSchema,
   type NewRequest,
   type WorkRequest,
@@ -160,14 +162,62 @@ describe("countRequestsByStatus", () => {
   it("counts the requests in each status", () => {
     createRequest(valid);
     createRequest(valid);
-    // Nothing changes a status yet, so set them on the stored requests directly.
-    createRequest(valid).status = "done";
-    createRequest(valid).status = "in_progress";
+    updateRequestStatus(createRequest(valid).id, "done");
+    updateRequestStatus(createRequest(valid).id, "in_progress");
 
     expect(countRequestsByStatus()).toEqual({
       open: 2,
       in_progress: 1,
       done: 1,
+    });
+  });
+});
+
+describe("getRequest", () => {
+  it("returns the stored request with that id", () => {
+    createRequest(valid);
+    const request = createRequest({ ...valid, title: "Update the logo" });
+
+    expect(getRequest(request.id)).toEqual(request);
+  });
+
+  it("returns undefined for an unknown id", () => {
+    createRequest(valid);
+
+    expect(getRequest(crypto.randomUUID())).toBeUndefined();
+  });
+});
+
+describe("updateRequestStatus", () => {
+  it("changes the status of that request only and returns it", () => {
+    const other = createRequest(valid);
+    const request = createRequest(valid);
+
+    expect(updateRequestStatus(request.id, "in_progress")).toMatchObject({
+      id: request.id,
+      status: "in_progress",
+    });
+    expect(getRequest(request.id)?.status).toBe("in_progress");
+    expect(getRequest(other.id)?.status).toBe("open");
+  });
+
+  it("keeps the other fields", () => {
+    const request = createRequest({ ...valid, priority: "urgent" });
+    const before = { ...request };
+
+    updateRequestStatus(request.id, "done");
+
+    expect(getRequest(request.id)).toEqual({ ...before, status: "done" });
+  });
+
+  it("returns undefined and changes nothing for an unknown id", () => {
+    createRequest(valid);
+
+    expect(updateRequestStatus(crypto.randomUUID(), "done")).toBeUndefined();
+    expect(countRequestsByStatus()).toEqual({
+      open: 1,
+      in_progress: 0,
+      done: 0,
     });
   });
 });

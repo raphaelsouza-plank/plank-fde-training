@@ -108,6 +108,24 @@ export function listRequests(): WorkRequest[] {
   return requests().toReversed();
 }
 
+/** The stored request with this id, or undefined if there is none. */
+export function getRequest(id: string): WorkRequest | undefined {
+  return requests().find((request) => request.id === id);
+}
+
+/**
+ * Sets the status of the request with this id and returns the updated request, or
+ * undefined (changing nothing) if there is none.
+ */
+export function updateRequestStatus(
+  id: string,
+  status: Status,
+): WorkRequest | undefined {
+  const request = getRequest(id);
+  if (request) request.status = status;
+  return request;
+}
+
 /** How many stored requests have each status. Every status is present, 0 if none. */
 export function countRequestsByStatus(): Record<Status, number> {
   const counts = Object.fromEntries(
