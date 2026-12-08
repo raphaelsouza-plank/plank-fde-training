@@ -100,3 +100,30 @@ describe("config.commit", () => {
     expect((await loadConfig()).commit).toBe("local");
   });
 });
+
+describe("config.databaseUrl", () => {
+  it("is null when DATABASE_URL is unset or blank", async () => {
+    vi.stubEnv("DATABASE_URL", undefined);
+    expect((await loadConfig()).databaseUrl).toBeNull();
+
+    vi.stubEnv("DATABASE_URL", " ");
+    expect((await loadConfig()).databaseUrl).toBeNull();
+  });
+
+  it.each([
+    "postgres://workbot@localhost:5432/workbot",
+    "postgresql://workbot@localhost/workbot",
+    "memory://",
+  ])("accepts %s", async (url) => {
+    vi.stubEnv("DATABASE_URL", url);
+
+    expect((await loadConfig()).databaseUrl).toBe(url);
+  });
+
+  it("rejects any other URL when it is read", async () => {
+    vi.stubEnv("DATABASE_URL", "mysql://localhost/workbot");
+    const config = await loadConfig();
+
+    expect(() => config.databaseUrl).toThrow("Invalid DATABASE_URL");
+  });
+});
