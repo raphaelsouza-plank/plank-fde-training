@@ -60,6 +60,9 @@ pushes or opens a PR.
 - `/setup <task description>`: drafts a WorkBotSquad Linear issue with 2 to 5 acceptance
   criteria, waits for approval, then creates it in Todo, a `<type>/<kebab-title>` branch
   and a commit adding it to `docs/backlog.md`
+- `/implement <WB-N> [description]`: implements that issue on its branch (using the
+  skills below where they fit), writes its tests, runs the full gate and grades every
+  acceptance criterion with evidence
 - `/component <Name>`: a shared UI component from shadcn/ui primitives, with a colocated test
 - `/api-route <name> [methods]`: an API route with Zod schemas, a 400 on bad input, and tests
 - `/pre-deploy`: typecheck, unit tests, stray `console.log` under `src/` and missing env

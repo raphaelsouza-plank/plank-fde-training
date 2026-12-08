@@ -7,6 +7,10 @@ description: Creates a shared WorkBot UI component from shadcn/ui primitives, wi
 
 ## Steps
 
+**Called from /implement?** Then skip step 1: stay on the current branch (do not create
+one; the branch may already hold the task's earlier commits), and end every commit
+subject with the task's `(WB-N)`. Follow every other step as written.
+
 1. **Branch.** If the working tree has uncommitted changes, stop and ask. Otherwise start
    from the latest main: `git fetch origin && git switch --no-track -c feature/<kebab-name> origin/main`.
 
