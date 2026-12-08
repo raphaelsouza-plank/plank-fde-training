@@ -130,6 +130,7 @@ export function createRequest(input: NewRequestInput): WorkRequest {
   return request;
 }
 
+
 /**
  * The stored requests that match every given filter (all of them by default), newest
  * first. The returned array is a copy.
@@ -145,6 +146,24 @@ export function listRequests({
         (!status || request.status === status),
     )
     .toReversed();
+}
+
+/** The stored request with this id, or undefined when there is none. */
+export function getRequest(id: string): WorkRequest | undefined {
+  return requests().find((request) => request.id === id);
+}
+
+/**
+ * Sets the status of the request with this id and returns the updated request, or
+ * undefined (changing nothing) if there is none.
+ */
+export function updateRequestStatus(
+  id: string,
+  status: Status,
+): WorkRequest | undefined {
+  const request = getRequest(id);
+  if (request) request.status = status;
+  return request;
 }
 
 /** How many stored requests have each status. Every status is present, 0 if none. */

@@ -47,7 +47,7 @@ describe("the /admin overview (production build)", () => {
     expect(Object.keys(counts)).toEqual(["open", "in_progress", "done"]);
     expect(counts.open).toBeGreaterThanOrEqual(1);
     expect(html).toContain(">Latest requests</h2>");
-    expect(html).toContain(`>${title}</td>`);
+    expect(html).toMatch(new RegExp(`<a[^>]*>${title}</a>`));
     expect(
       html.match(/<tr[^>]*data-slot="table-row"/g)?.length,
     ).toBeLessThanOrEqual(
