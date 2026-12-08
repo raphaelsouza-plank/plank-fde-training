@@ -180,4 +180,97 @@ describe("anthropic", () => {
     expect(MAX_RETRIES).toBe(3);
     expect(bodies).toHaveLength(1 + MAX_RETRIES);
   });
+  it("counts prompt-cache reads and writes as input tokens", async () => {
+    const cached = REPLY.map((event) =>
+      event.type === "message_delta"
+        ? {
+            ...event,
+            usage: {
+              ...event.usage,
+              cache_read_input_tokens: 100,
+              cache_creation_input_tokens: 5,
+            },
+          }
+        : event,
+    );
+    const { fetch } = fakeFetch(() => eventStream(cached));
+    const usage = await anthropic({ apiKey: "test", fetch }).stream(
+      COMPLETION,
+      () => {},
+    );
+    expect(usage).toEqual({ inputTokens: 117, outputTokens: 7 });
+  });
+
+  it("rejects a model that is not in the list, without sending a request", async () => {
+    const { fetch, bodies } = fakeFetch(() => eventStream(REPLY));
+    await expect(
+      anthropic({ apiKey: "test", fetch }).stream(
+        { ...COMPLETION, model: "claude-haiku-typo" },
+        () => {},
+      ),
+    ).rejects.toThrow('Unknown Anthropic model "claude-haiku-typo"');
+    expect(bodies).toHaveLength(0);
+  });
+
+  it("leaves an empty system prompt out of the request body", async () => {
+    const { fetch, bodies } = fakeFetch(() => eventStream(REPLY));
+    await anthropic({ apiKey: "test", fetch }).stream(
+      { ...COMPLETION, system: "" },
+      () => {},
+    );
+    expect(bodies[0]).not.toHaveProperty("system");
+  });
+
+  it("retries a server error and streams the reply that follows", async () => {
+    let calls = 0;
+    const { fetch, bodies } = fakeFetch(() =>
+      ++calls === 1
+        ? new Response(
+            JSON.stringify({
+              type: "error",
+              error: { type: "api_error", message: "Internal error" },
+            }),
+            {
+              status: 500,
+              headers: {
+                "content-type": "application/json",
+                "retry-after-ms": "1",
+              },
+            },
+          )
+        : eventStream(REPLY),
+    );
+    const texts: string[] = [];
+    const usage = await anthropic({ apiKey: "test", fetch }).stream(
+      COMPLETION,
+      (text) => texts.push(text),
+    );
+    expect(bodies).toHaveLength(2);
+    expect(texts.join("")).toBe("Hello, world!");
+    expect(usage).toEqual({ inputTokens: 12, outputTokens: 7 });
+  });
+
+  it("rejects when the stream reports an error partway through", async () => {
+    const { fetch } = fakeFetch(() => {
+      const events = REPLY.slice(0, 3)
+        .map(
+          (event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
+        )
+        .join("");
+      const error = JSON.stringify({
+        type: "error",
+        error: { type: "overloaded_error", message: "Overloaded" },
+      });
+      return new Response(`${events}event: error\ndata: ${error}\n\n`, {
+        headers: { "content-type": "text/event-stream" },
+      });
+    });
+    const texts: string[] = [];
+    await expect(
+      anthropic({ apiKey: "test", fetch }).stream(COMPLETION, (text) =>
+        texts.push(text),
+      ),
+    ).rejects.toBeInstanceOf(Anthropic.APIError);
+    expect(texts).toEqual(["Hello"]);
+  });
 });

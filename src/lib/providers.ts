@@ -27,7 +27,10 @@ export type Completion = {
   maxTokens?: number;
 };
 
-/** The tokens one completion used. */
+/**
+ * The tokens one completion used. `inputTokens` counts every input token, including
+ * those read from or written to the prompt cache.
+ */
 export type Usage = { inputTokens: number; outputTokens: number };
 
 export type Provider = {
@@ -72,8 +75,14 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
     name: "anthropic",
     models: ANTHROPIC_MODELS,
     async stream(completion, onText) {
+      const model = completion.model ?? ANTHROPIC_MODELS[0].id;
+      if (!ANTHROPIC_MODELS.some((known) => known.id === model)) {
+        throw new Error(
+          `Unknown Anthropic model "${model}". Expected one of: ${ANTHROPIC_MODELS.map((known) => known.id).join(", ")}.`,
+        );
+      }
       const stream = client.messages.stream({
-        model: completion.model ?? ANTHROPIC_MODELS[0].id,
+        model,
         max_tokens: completion.maxTokens ?? DEFAULT_MAX_TOKENS,
         ...(completion.system ? { system: completion.system } : {}),
         messages: completion.messages,
@@ -82,7 +91,10 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
       // The SDK updates the message's usage from each event, ending with message_delta.
       const { usage } = await stream.finalMessage();
       return {
-        inputTokens: usage.input_tokens,
+        inputTokens:
+          usage.input_tokens +
+          (usage.cache_read_input_tokens ?? 0) +
+          (usage.cache_creation_input_tokens ?? 0),
         outputTokens: usage.output_tokens,
       };
     },
