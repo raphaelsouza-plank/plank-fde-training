@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { RequestsEmpty, RequestsTable } from "@/components/requests-table";
 import { buttonVariants } from "@/components/ui/button";
+import { Track } from "@/lib/analytics";
 import { pageMetadata } from "@/lib/metadata";
 import {
   parseRequestFilters,
@@ -26,6 +27,7 @@ export const metadata = pageMetadata({
 export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
   return (
     <main className="mx-auto w-full max-w-5xl px-6 py-16">
+      <Track path="/requests" />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Requests</h1>

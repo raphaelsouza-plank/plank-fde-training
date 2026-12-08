@@ -31,6 +31,7 @@ export async function changeStatus(id: string, status: string): Promise<void> {
   await track("request_status_changed", {
     requestId: updated.id,
     team: updated.team,
+    priority: updated.priority,
     previousStatus: before?.status ?? null,
     status: updated.status,
   });
