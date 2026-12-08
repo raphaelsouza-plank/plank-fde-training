@@ -1,12 +1,9 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
-import {
-  config,
-  POSTHOG_ASSETS_HOST,
-  POSTHOG_INGEST_HOST,
-  proxy,
-} from "./proxy";
+import { POSTHOG_ASSETS_HOST, POSTHOG_INGEST_HOST } from "@/lib/posthog";
+
+import { config, proxy } from "./proxy";
 
 /** Where the proxy sent a request: Next.js records a rewrite in this response header. */
 function destination(path: string) {
