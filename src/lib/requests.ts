@@ -107,3 +107,12 @@ export function createRequest(input: NewRequestInput): WorkRequest {
 export function listRequests(): WorkRequest[] {
   return requests().toReversed();
 }
+
+/** How many stored requests have each status. Every status is present, 0 if none. */
+export function countRequestsByStatus(): Record<Status, number> {
+  const counts = Object.fromEntries(
+    STATUSES.map((status) => [status, 0]),
+  ) as Record<Status, number>;
+  for (const { status } of requests()) counts[status] += 1;
+  return counts;
+}

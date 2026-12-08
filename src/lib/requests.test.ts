@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { ZodError } from "zod";
 
 import {
+  countRequestsByStatus,
   createRequest,
   listRequests,
   NewRequestSchema,
@@ -144,6 +145,30 @@ describe("listRequests", () => {
     listRequests().pop();
 
     expect(listRequests()).toHaveLength(1);
+  });
+});
+
+describe("countRequestsByStatus", () => {
+  it("counts every status as 0 when there are no requests", () => {
+    expect(countRequestsByStatus()).toEqual({
+      open: 0,
+      in_progress: 0,
+      done: 0,
+    });
+  });
+
+  it("counts the requests in each status", () => {
+    createRequest(valid);
+    createRequest(valid);
+    // Nothing changes a status yet, so set them on the stored requests directly.
+    createRequest(valid).status = "done";
+    createRequest(valid).status = "in_progress";
+
+    expect(countRequestsByStatus()).toEqual({
+      open: 2,
+      in_progress: 1,
+      done: 1,
+    });
   });
 });
 
