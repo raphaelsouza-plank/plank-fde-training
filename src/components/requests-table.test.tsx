@@ -53,15 +53,28 @@ describe("RequestsTable", () => {
   });
 
   it("shows one row per request, in the order given", () => {
-    const titles = [...html.matchAll(/<td[^>]*font-medium[^>]*>([^<]+)</g)].map(
-      (match) => match[1],
-    );
+    const titles = [
+      ...html.matchAll(/<td[^>]*font-medium[^>]*><a[^>]*>([^<]+)</g),
+    ].map((match) => match[1]);
 
     expect(titles).toEqual([
       "Ship the release",
       "Update the logo",
       "Fix the login page",
     ]);
+  });
+
+  it("links each title to its request's page", () => {
+    const links = [
+      ...html.matchAll(/<a[^>]*href="\/requests\/([^"]+)"[^>]*>([^<]+)<\/a>/g),
+    ].map(([, id, title]) => ({ id, title }));
+
+    expect(links.map((link) => link.title)).toEqual([
+      "Ship the release",
+      "Update the logo",
+      "Fix the login page",
+    ]);
+    for (const { id } of links) expect(id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("shows the team's label", () => {
