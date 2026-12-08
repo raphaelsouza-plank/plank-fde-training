@@ -3,11 +3,10 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { RequestsEmpty, RequestsTable } from "@/components/requests-table";
 import { buttonVariants } from "@/components/ui/button";
 import { pageMetadata } from "@/lib/metadata";
 import { listRequests } from "@/lib/requests";
-
-import { RequestsEmpty, RequestsTable } from "./requests-table";
 
 export const metadata = pageMetadata({
   title: "Requests",

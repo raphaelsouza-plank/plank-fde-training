@@ -1,5 +1,7 @@
 import { describe, expect, inject, it } from "vitest";
 
+import { submitRequest } from "./submit-request";
+
 const BASE_URL = inject("baseUrl");
 
 describe("GET /admin (production build)", () => {
@@ -24,5 +26,32 @@ describe("GET /admin (production build)", () => {
     expect(nav?.match(/aria-current="page"/g)).toHaveLength(1);
     expect(nav).toContain('href="/requests"');
     expect(nav).toContain('href="/settings"');
+  });
+});
+
+describe("the /admin overview (production build)", () => {
+  it("shows a card per status and a just-submitted request among the latest", async () => {
+    // The e2e server's list is shared with other tests, so use a title no one else does.
+    const title = `Overview check ${crypto.randomUUID().slice(0, 8)}`;
+    expect((await submitRequest({ title, team: "product" })).status).toBe(303);
+
+    const html = await (await fetch(`${BASE_URL}/admin`)).text();
+    const counts = Object.fromEntries(
+      [
+        ...html.matchAll(
+          /data-status="([a-z_]+)".*?data-slot="card-title"[^>]*>(\d+)</g,
+        ),
+      ].map(([, status, count]) => [status, Number(count)]),
+    );
+
+    expect(Object.keys(counts)).toEqual(["open", "in_progress", "done"]);
+    expect(counts.open).toBeGreaterThanOrEqual(1);
+    expect(html).toContain(">Latest requests</h2>");
+    expect(html).toContain(`>${title}</td>`);
+    expect(
+      html.match(/<tr[^>]*data-slot="table-row"/g)?.length,
+    ).toBeLessThanOrEqual(
+      1 + 5, // the header row plus at most 5 requests
+    );
   });
 });
