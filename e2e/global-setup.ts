@@ -21,6 +21,8 @@ export default async function setup(project: TestProject) {
     [nextBin, "start", "--port", String(PORT)],
     {
       stdio: "ignore",
+      // A fresh in-memory database for every run, never .data/pg or a real server.
+      env: { ...process.env, DATABASE_URL: "memory://" },
     },
   );
 
