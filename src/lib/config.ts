@@ -94,4 +94,8 @@ export const config = {
   get databaseUrl(): string | null {
     return readDatabaseUrl();
   },
+  /** The PostHog project API key, or null: without it, analytics sends nothing. */
+  get posthogKey(): string | null {
+    return optional(process.env.POSTHOG_KEY);
+  },
 };

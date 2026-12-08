@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { track } from "@/lib/analytics";
 import { query } from "@/lib/db";
 
 import { listRequests } from "@/lib/requests";
@@ -14,6 +15,9 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+// Analytics is tested on its own; here, only which events the action records.
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+
 const INITIAL: RequestFormState = {
   errors: {},
   values: { title: "", details: "", team: "", priority: "medium" },
@@ -27,6 +31,7 @@ function form(fields: Record<string, string>) {
 
 beforeEach(async () => {
   await query("DELETE FROM requests");
+  vi.mocked(track).mockClear();
 });
 
 describe("submitRequest", () => {
@@ -104,5 +109,27 @@ describe("submitRequest", () => {
     const state = await submitRequest(INITIAL, new FormData());
 
     expect(Object.keys(state.errors).sort()).toEqual(["team", "title"]);
+  });
+
+  it("records request_submitted with the new request's id, team and priority", async () => {
+    await expect(
+      submitRequest(
+        INITIAL,
+        form({ title: "Fix the login page", team: "design", priority: "high" }),
+      ),
+    ).rejects.toThrow("redirect:/requests");
+
+    const [request] = await listRequests();
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
+      requestId: request!.id,
+      team: "design",
+      priority: "high",
+    });
+  });
+
+  it("records nothing when the form is invalid", async () => {
+    await submitRequest(INITIAL, form({ title: "", team: "" }));
+
+    expect(track).not.toHaveBeenCalled();
   });
 });

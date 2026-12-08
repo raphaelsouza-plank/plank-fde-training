@@ -1,3 +1,4 @@
+import { Track } from "@/lib/analytics";
 import { pageMetadata } from "@/lib/metadata";
 import {
   PRIORITIES,
@@ -18,6 +19,7 @@ export const metadata = pageMetadata({
 export default function NewRequestPage() {
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-16">
+      <Track path="/requests/new" />
       <h1 className="text-2xl font-semibold tracking-tight">New request</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Describe the work, pick the team that should do it and set a priority.

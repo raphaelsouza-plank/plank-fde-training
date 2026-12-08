@@ -127,3 +127,19 @@ describe("config.databaseUrl", () => {
     expect(() => config.databaseUrl).toThrow("Invalid DATABASE_URL");
   });
 });
+
+describe("config.posthogKey", () => {
+  it("is the POSTHOG_KEY value", async () => {
+    vi.stubEnv("POSTHOG_KEY", "phc_test123");
+
+    expect((await loadConfig()).posthogKey).toBe("phc_test123");
+  });
+
+  it("is null when POSTHOG_KEY is unset or blank", async () => {
+    vi.stubEnv("POSTHOG_KEY", undefined);
+    expect((await loadConfig()).posthogKey).toBeNull();
+
+    vi.stubEnv("POSTHOG_KEY", "  ");
+    expect((await loadConfig()).posthogKey).toBeNull();
+  });
+});

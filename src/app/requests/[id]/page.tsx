@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -9,6 +10,7 @@ import {
   StatusBadge,
   TeamBadge,
 } from "@/components/request-badges";
+import { track } from "@/lib/analytics";
 import { pageMetadata } from "@/lib/metadata";
 import { type WorkRequest } from "@/lib/request-model";
 import { getRequest } from "@/lib/requests";
@@ -76,6 +78,16 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
 
 async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
   const request = await findRequest(params);
+  // A status change's Server Action re-renders this page in its response (refresh());
+  // that is not a new view, so only count renders that are not answering an action.
+  if (!(await headers()).has("next-action")) {
+    await track("request_viewed", {
+      requestId: request.id,
+      team: request.team,
+      priority: request.priority,
+      status: request.status,
+    });
+  }
 
   return (
     <article>
