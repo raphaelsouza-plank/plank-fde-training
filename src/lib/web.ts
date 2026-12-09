@@ -222,24 +222,85 @@ function decodeEntities(text: string): string {
   );
 }
 
-/** The visible text of an HTML document, without scripts, styles or tags. */
+/** Elements whose content is not visible text: skipped up to their closing tag. */
+const HIDDEN_ELEMENTS = new Set(["script", "style", "noscript", "template"]);
+
+/** Elements that start a new line of text. */
+const BLOCK_ELEMENTS = new Set([
+  "p",
+  "div",
+  "br",
+  "li",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "tr",
+  "section",
+  "article",
+]);
+
+/**
+ * The visible text of an HTML document, without scripts, styles, comments or tags.
+ *
+ * It is one forward scan: every search starts where the last one ended, so the time is
+ * linear in the page's length. Regular expressions over the whole page were quadratic on
+ * hostile input, such as thousands of unclosed `<script` tags, and could block the event
+ * loop, which a fetch timeout cannot interrupt. An unclosed tag, comment or hidden
+ * element ends the text there.
+ */
 export function htmlToText(html: string): { title: string; text: string } {
-  const title = decodeEntities(
-    html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "",
-  )
-    .replace(/\s+/g, " ")
-    .trim();
-  const text = decodeEntities(
-    html
-      .replace(/<(script|style|noscript|template)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<\/?(p|div|br|li|h[1-6]|tr|section|article)\b[^>]*>/gi, "\n")
-      .replace(/<[^>]+>/g, " "),
-  )
-    .replace(/[ \t\f\v]+/g, " ")
-    .replace(/\s*\n\s*/g, "\n")
-    .trim();
-  return { title, text };
+  const lower = html.toLowerCase();
+  const parts: string[] = [];
+  let title = "";
+  let titleSearched = false;
+  let i = 0;
+  while (i < html.length) {
+    const open = html.indexOf("<", i);
+    if (open === -1) {
+      parts.push(html.slice(i));
+      break;
+    }
+    parts.push(html.slice(i, open));
+    if (lower.startsWith("<!--", open)) {
+      const close = lower.indexOf("-->", open + 4);
+      if (close === -1) break;
+      parts.push(" ");
+      i = close + 3;
+      continue;
+    }
+    const end = html.indexOf(">", open + 1);
+    if (end === -1) break;
+    // The tag's name, read from the tag alone, so this costs only the tag's length.
+    const name =
+      /^\/?([a-z][a-z0-9]*)/.exec(lower.slice(open + 1, end))?.[1] ?? "";
+    const closing = lower[open + 1] === "/";
+    i = end + 1;
+    if (!closing && HIDDEN_ELEMENTS.has(name)) {
+      const closeTag = lower.indexOf(`</${name}`, i);
+      if (closeTag === -1) break;
+      const closeEnd = html.indexOf(">", closeTag);
+      if (closeEnd === -1) break;
+      parts.push(" ");
+      i = closeEnd + 1;
+      continue;
+    }
+    if (!closing && name === "title" && !titleSearched) {
+      // Searched once only, so many unclosed <title> tags can't each scan the page.
+      titleSearched = true;
+      const closeTag = lower.indexOf("</title", i);
+      title = html.slice(i, closeTag === -1 ? i : closeTag);
+    }
+    parts.push(BLOCK_ELEMENTS.has(name) ? "\n" : " ");
+  }
+  const text = decodeEntities(parts.join(""))
+    .split(/\r?\n|\r/)
+    .map((line) => line.replace(/[ \t\f\v\u00a0]+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+  return { title: decodeEntities(title).replace(/\s+/g, " ").trim(), text };
 }
 
 /** Reads a public web page as text; throws ReadPageError for anything it refuses. */

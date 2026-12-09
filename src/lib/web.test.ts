@@ -4,6 +4,7 @@ import type { lookup as dnsLookup } from "node:dns";
 
 import {
   BRAVE_SEARCH_URL,
+  htmlToText,
   isPrivateAddress,
   MAX_PAGE_BYTES,
   publicOnlyLookup,
@@ -365,5 +366,39 @@ describe("searchWeb: timeout", () => {
     await expect(
       searchWeb("x", { apiKey: "k", fetch: hangingFetch, timeoutMs: 50 }),
     ).rejects.toThrow();
+  });
+});
+
+describe("htmlToText", () => {
+  it("keeps visible text, drops hidden elements and comments, and breaks lines at blocks", () => {
+    expect(
+      htmlToText(
+        "<TITLE>A &amp; B</TITLE><Script type=x>bad()</SCRIPT><p>One</p>" +
+          "<!-- note --><div>Two&nbsp; <b>three</b></div><style>p{}</style>",
+      ),
+    ).toEqual({ title: "A & B", text: "A & B\nOne\nTwo three" });
+  });
+
+  it("ends the text at an unclosed tag, comment or script", () => {
+    expect(htmlToText("<p>Kept</p><script>never closed").text).toBe("Kept");
+    expect(htmlToText("<p>Kept</p><!-- never closed").text).toBe("Kept");
+    expect(htmlToText("<p>Kept</p><a href=").text).toBe("Kept");
+  });
+
+  // Each of these made the old regular expressions rescan the rest of the page once per
+  // tag: quadratic, seconds of blocked event loop on a 1 MB page.
+  it.each([
+    ["unclosed <script> tags", "<script>x"],
+    ["unclosed comments", "<!--x"],
+    ["tags without >", "<a x"],
+    ["unclosed <title> tags", "<title>x"],
+    ["closing tags without >", "</p"],
+  ])("handles 1 MB of %s in linear time", (_, piece) => {
+    const html =
+      "<p>Start</p>" + piece.repeat(Math.floor(1_000_000 / piece.length));
+    const started = performance.now();
+    const { text } = htmlToText(html);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(text.startsWith("Start")).toBe(true);
   });
 });
