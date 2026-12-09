@@ -342,3 +342,59 @@ describe("/research", () => {
     });
   });
 });
+
+describe("terminalText", () => {
+  it("keeps text, newlines and tabs", async () => {
+    const { terminalText } = await import("@/lib/chat-commands");
+    expect(terminalText()("Up to $200 [1].\n\tSources")).toBe(
+      "Up to $200 [1].\n\tSources",
+    );
+  });
+
+  it("drops escape sequences and control characters", async () => {
+    const { terminalText } = await import("@/lib/chat-commands");
+    const clean = terminalText();
+    expect(
+      clean(
+        "A\u001b[2JB\u001b]0;pwned\u0007C\u001b]8;;https://evil\u001b\\D\u001b7E\u0000\r\u009b31mF",
+      ),
+    ).toBe("ABCDEF");
+  });
+
+  it("drops a sequence split across pieces", async () => {
+    const { terminalText } = await import("@/lib/chat-commands");
+    const clean = terminalText();
+    expect(
+      ["one\u001b", "[3", "1mtwo\u001b]0;ti", "tle\u0007three"]
+        .map(clean)
+        .join(""),
+    ).toBe("onetwothree");
+  });
+
+  it("/research strips escapes from the streamed answer", async () => {
+    const provider: Provider = {
+      name: "anthropic",
+      models: [
+        { id: "small", inputPrice: 0.1, outputPrice: 0.5 },
+        { id: "large", inputPrice: 2, outputPrice: 10 },
+      ],
+      accepts: [],
+      async stream(completion, events) {
+        events.text(
+          completion.model === "small"
+            ? '{"policies": ["refunds"], "searches": []}'
+            : "Up to $200\u001b[2J [1].",
+        );
+        return { inputTokens: 1, outputTokens: 1 };
+      },
+    };
+    const commands = new ChatCommands(new Session({ provider }), {
+      anthropic: async () => provider,
+    });
+    const written: string[] = [];
+    await commands.run("/research Refund limit?", (text) => written.push(text));
+    const answer = written.filter((text) => !text.includes("·")).join("");
+    expect(answer).toContain("Up to $200 [1].");
+    expect(answer).not.toContain("[2J");
+  });
+});

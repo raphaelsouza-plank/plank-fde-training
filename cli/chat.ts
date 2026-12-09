@@ -18,6 +18,7 @@ import {
   ChatCommands,
   formatToolCall,
   parseChatArgs,
+  terminalText,
   PROVIDERS,
 } from "../src/lib/chat-commands.ts";
 import { Session } from "../src/lib/session.ts";
@@ -78,9 +79,10 @@ for await (const line of rl) {
         stdout.write("workbot> ");
         // Whether the cursor is at the start of a line, so a tool call gets its own line.
         let atLineStart = false;
+        const clean = terminalText();
         await session.send(line, {
           text: (text) => {
-            stdout.write(text);
+            stdout.write(clean(text));
             atLineStart = text.endsWith("\n");
           },
           tool: (call) => {
