@@ -8,13 +8,30 @@ import { defineConfig } from "vitest/config";
  * project in `vitest.config.mts` excludes `*.live.test.ts`).
  */
 
-/** `KEY=value` lines of an env file; `#` comments are skipped and quotes dropped. */
+/** The only `.env.local` keys the live tests get; the rest (database, PostHog) stay out. */
+const LIVE_KEYS = ["ANTHROPIC_API_KEY"];
+
+/** One `[export ]KEY=value` line; `.` never crosses a line, nor does `[ \t]`. */
+const ENV_LINE =
+  /^[ \t]*(?:export[ \t]+)?([\w.]+)[ \t]*=[ \t]*(.*?)[ \t\r]*$/gm;
+
+/**
+ * `KEY=value` lines of an env file, with an optional `export ` before the key. Lines that
+ * start with `#` are skipped and surrounding quotes dropped. A `#` later in a line is kept
+ * as part of the value, since keys can contain one.
+ */
 function readEnvFile(path: string): Record<string, string> {
   if (!existsSync(path)) return {};
   const text = readFileSync(path, "utf8");
-  const matches = text.matchAll(/^[ \t]*([\w.]+)[ \t]*=[ \t]*(.*?)[ \t\r]*$/gm);
+  const matches = text.matchAll(ENV_LINE);
   const unquote = (value: string) => value.replace(/^(["'])(.*)\1$/, "$2");
   return Object.fromEntries([...matches].map(([, k, v]) => [k, unquote(v)]));
+}
+
+function pick(env: Record<string, string>, keys: string[]) {
+  return Object.fromEntries(
+    keys.filter((key) => key in env).map((key) => [key, env[key]]),
+  );
 }
 
 export default defineConfig({
@@ -24,7 +41,10 @@ export default defineConfig({
   test: {
     name: "live",
     include: ["src/**/*.live.test.ts"],
-    env: readEnvFile(fileURLToPath(new URL("./.env.local", import.meta.url))),
+    env: pick(
+      readEnvFile(fileURLToPath(new URL("./.env.local", import.meta.url))),
+      LIVE_KEYS,
+    ),
     // A real model can take a while to answer, retries included.
     testTimeout: 3 * 60_000,
   },
