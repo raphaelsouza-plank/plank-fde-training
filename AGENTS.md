@@ -48,7 +48,11 @@ runs the same four steps in that order, so unit tests fail fast before the slow 
   `owner`, `updated`); the file name is the slug. Only `src/lib/policies.ts` reads them
 - `public/`: static files served as-is
 - `cli/`: terminal programs run with plain Node (`cli/chat.ts`); their logic lives in
-  `src/lib/` (`session.ts`, `chat-commands.ts`) so it is unit tested
+  `src/lib/` (`session.ts`, `chat-commands.ts`) so it is unit tested. They run with
+  `--conditions=react-server`, under which `server-only` is an empty module, so they can
+  load `config`, the database and the tools; client components still can't. Every module
+  on that path imports the others with relative `./x.ts` paths, not `@/`, which plain
+  Node can't resolve
 - `site/`: `workbot-site`, a separate Next.js app on port 3001 and a pnpm workspace
   package with its own configs. `pnpm check` checks it last; run its other scripts with
   `pnpm --filter workbot-site <script>` (e.g. `dev`, `build`)

@@ -6,8 +6,10 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import postgres from "postgres";
 
-import { config } from "@/lib/config";
-import { SCHEMA } from "@/lib/schema";
+// Relative `.ts` imports, not `@/`, so plain Node can load this module too (`pnpm chat`
+// runs it with --conditions=react-server, under which `server-only` is an empty module).
+import { config } from "./config.ts";
+import { SCHEMA } from "./schema.ts";
 
 /**
  * The database. `config.databaseUrl` picks it:
