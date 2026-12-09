@@ -18,10 +18,12 @@ import {
   ChatCommands,
   formatToolCall,
   parseChatArgs,
+  terminalText,
   PROVIDERS,
 } from "../src/lib/chat-commands.ts";
 import { Session } from "../src/lib/session.ts";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
+import { config } from "../src/lib/config.ts";
 import { getTools } from "../src/lib/tools.ts";
 
 let session: Session;
@@ -51,7 +53,9 @@ try {
   process.exit(1);
 }
 
-const commands = new ChatCommands(session);
+const commands = new ChatCommands(session, undefined, {
+  braveSearchApiKey: config.braveSearchApiKey,
+});
 const rl = createInterface({ input: stdin, output: stdout });
 rl.setPrompt("you> ");
 // Piped input can end while a reply is still streaming; prompting after that throws.
@@ -67,7 +71,7 @@ rl.prompt();
 for await (const line of rl) {
   if (line.trim()) {
     try {
-      const result = await commands.run(line);
+      const result = await commands.run(line, (text) => stdout.write(text));
       if (result) {
         console.log(result.output);
         if (result.exit) break;
@@ -75,9 +79,10 @@ for await (const line of rl) {
         stdout.write("workbot> ");
         // Whether the cursor is at the start of a line, so a tool call gets its own line.
         let atLineStart = false;
+        const clean = terminalText();
         await session.send(line, {
           text: (text) => {
-            stdout.write(text);
+            stdout.write(clean(text));
             atLineStart = text.endsWith("\n");
           },
           tool: (call) => {

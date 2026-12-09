@@ -350,3 +350,28 @@ describe("cost on a subscription", () => {
     );
   });
 });
+
+describe("record", () => {
+  it("counts calls made outside send in the cost, priced by their own model, and leaves the history alone", () => {
+    const { provider } = fakeProvider("anthropic", [HAIKU, OPUS], []);
+    const session = new Session({ provider });
+    session.record(HAIKU, { inputTokens: 1_000, outputTokens: 100 });
+    session.record(OPUS, { inputTokens: 2_000, outputTokens: 200 });
+
+    expect(session.messages).toEqual([]);
+    expect(session.cost().models).toEqual([
+      expect.objectContaining({
+        model: "haiku",
+        inputTokens: 1_000,
+        outputTokens: 100,
+        dollars: expect.closeTo((1_000 * 0.1 + 100 * 0.5) / 1_000_000, 12),
+      }),
+      expect.objectContaining({
+        model: "opus",
+        inputTokens: 2_000,
+        outputTokens: 200,
+        dollars: expect.closeTo((2_000 * 4 + 200 * 20) / 1_000_000, 12),
+      }),
+    ]);
+  });
+});

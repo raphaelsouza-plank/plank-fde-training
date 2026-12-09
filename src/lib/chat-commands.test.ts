@@ -276,3 +276,125 @@ describe("formatToolCall", () => {
     expect(shown.endsWith("…\u001b[22m")).toBe(true);
   });
 });
+
+describe("/research", () => {
+  /** A provider scripted for the chain: a plan, a note per source, then the answer. */
+  function chainProvider(): Provider {
+    let n = 0;
+    return {
+      name: "anthropic",
+      models: [
+        { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
+        { id: "claude-sonnet-5-5", inputPrice: 2, outputPrice: 10 },
+      ],
+      accepts: ["effort"],
+      async stream(completion, events) {
+        n += 1;
+        events.text(
+          n === 1
+            ? '{"policies": ["refunds"], "searches": []}'
+            : completion.system?.startsWith("From the source")
+              ? "- Up to $200 without approval."
+              : "Up to $200 [1].\n\nSources\n[1] Refunds policy (content/policies/refunds.md)",
+        );
+        return { inputTokens: 1_000, outputTokens: 100 };
+      },
+    };
+  }
+
+  it("streams the steps and the cited answer, and /cost then lists the chain's calls", async () => {
+    const provider = chainProvider();
+    const session = new Session({ provider });
+    const commands = new ChatCommands(session, {
+      anthropic: async () => provider,
+    });
+    const written: string[] = [];
+
+    expect(
+      await commands.run(
+        "/research How much can a support agent refund without approval?",
+        (text) => written.push(text),
+      ),
+    ).toEqual({ output: "" });
+    const shown = written.join("");
+    expect(shown).toContain(
+      "\u001b[2m· Planning on claude-haiku-5-5\u001b[22m\n",
+    );
+    expect(shown).toContain("· Writing the answer on claude-sonnet-5-5");
+    expect(shown).toContain(
+      "Up to $200 [1].\n\nSources\n[1] Refunds policy (content/policies/refunds.md)",
+    );
+    // The chain doesn't enter the conversation, but every call is in /cost.
+    expect(session.messages).toEqual([]);
+    expect((await commands.run("/cost"))?.output).toBe(
+      [
+        "anthropic/claude-haiku-5-5: 1000 input, 100 output tokens, $0.000150",
+        "anthropic/claude-sonnet-5-5: 2000 input, 200 output tokens, $0.006000",
+        "Total: 3000 input, 300 output tokens, $0.006150",
+      ].join("\n"),
+    );
+  });
+
+  it("asks for a question when there is none", async () => {
+    const { commands } = setup();
+    expect(await commands.run("/research")).toEqual({
+      output: "Usage: /research <question>",
+    });
+  });
+});
+
+describe("terminalText", () => {
+  it("keeps text, newlines and tabs", async () => {
+    const { terminalText } = await import("@/lib/chat-commands");
+    expect(terminalText()("Up to $200 [1].\n\tSources")).toBe(
+      "Up to $200 [1].\n\tSources",
+    );
+  });
+
+  it("drops escape sequences and control characters", async () => {
+    const { terminalText } = await import("@/lib/chat-commands");
+    const clean = terminalText();
+    expect(
+      clean(
+        "A\u001b[2JB\u001b]0;pwned\u0007C\u001b]8;;https://evil\u001b\\D\u001b7E\u0000\r\u009b31mF",
+      ),
+    ).toBe("ABCDEF");
+  });
+
+  it("drops a sequence split across pieces", async () => {
+    const { terminalText } = await import("@/lib/chat-commands");
+    const clean = terminalText();
+    expect(
+      ["one\u001b", "[3", "1mtwo\u001b]0;ti", "tle\u0007three"]
+        .map(clean)
+        .join(""),
+    ).toBe("onetwothree");
+  });
+
+  it("/research strips escapes from the streamed answer", async () => {
+    const provider: Provider = {
+      name: "anthropic",
+      models: [
+        { id: "small", inputPrice: 0.1, outputPrice: 0.5 },
+        { id: "large", inputPrice: 2, outputPrice: 10 },
+      ],
+      accepts: [],
+      async stream(completion, events) {
+        events.text(
+          completion.model === "small"
+            ? '{"policies": ["refunds"], "searches": []}'
+            : "Up to $200\u001b[2J [1].",
+        );
+        return { inputTokens: 1, outputTokens: 1 };
+      },
+    };
+    const commands = new ChatCommands(new Session({ provider }), {
+      anthropic: async () => provider,
+    });
+    const written: string[] = [];
+    await commands.run("/research Refund limit?", (text) => written.push(text));
+    const answer = written.filter((text) => !text.includes("·")).join("");
+    expect(answer).toContain("Up to $200 [1].");
+    expect(answer).not.toContain("[2J");
+  });
+});

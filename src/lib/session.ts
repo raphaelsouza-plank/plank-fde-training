@@ -146,6 +146,14 @@ export class Session {
     return dropped;
   }
 
+  /**
+   * Records a model call made outside `send`, such as a step of the research chain, so
+   * `cost()` counts it, priced by its own model. The history is left as it is.
+   */
+  record(model: Model, usage: Usage): void {
+    this.turns.push({ provider: this.provider.name, model, usage });
+  }
+
   /** Tokens and dollars per model, each turn priced by the model that answered it. */
   cost(): Cost {
     const byModel = new Map<string, ModelCost>();

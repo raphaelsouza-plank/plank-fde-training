@@ -21,7 +21,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   touches a provider's request path or an acceptance criterion needs a live reply, and only
   after the key owner agrees to the cost. `LIVE_PROVIDER=claude pnpm test:live` runs it
   through the Claude CLI on your own subscription instead; `pnpm test:live -t calculator`
-  runs only the tool-loop checks (Haiku, and a local Ollama model when one is running).
+  runs only the tool-loop checks (Haiku, and a local Ollama model when one is running),
+  and `-t research` only the research chain on Haiku.
   Their output is printed
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
@@ -32,7 +33,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm chat [--provider anthropic|ollama|claude] [--model <id>] [--effort <level>] [--temperature <n>] [--max-tokens <n>]`:
   WorkBot in the terminal (`cli/chat.ts`), a conversation with the system prompt that
   can switch models mid-way. `/help` lists its commands (`/model`, `/system`, `/cost`,
-  `/exit`). Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
+  `/exit`), and `/research <question>` runs the research chain in `src/lib/research.ts`
+  (plan on the small model, extract and write on the large one, with numbered citations);
+  its calls count in `/cost`. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
   Ollama server with a pulled model (`ollama pull <model>`); `claude` runs `claude -p` on
   your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only.
   The model gets every tool in `src/lib/tools.ts` (the Claude CLI gets none), and each
