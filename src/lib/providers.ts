@@ -3,18 +3,29 @@
  * (the first is the default) and a `stream` method that sends a completion, passes the
  * reply's text to `onText` as it arrives, and resolves with the tokens used.
  *
+ * Two kinds of provider: `anthropic()` over Anthropic's Messages API, and
+ * `openaiCompatible()` over the Chat Completions format that OpenAI and local servers such
+ * as Ollama share (`ollama()` builds one from the models pulled locally).
+ *
  * This module reads no environment and imports nothing server-only, so plain Node
- * scripts can use it too (`scripts/try-provider.ts`). Never import it into a client
- * component: an API key passed to a factory must stay on the server.
+ * scripts can use it too (`scripts/try-provider.ts`, `cli/chat.ts`). Never import it
+ * into a client component: an API key passed to a factory must stay on the server.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 
-/** A model a provider offers, with its published price in US dollars per million tokens. */
+/**
+ * A model a provider offers, with its published price in US dollars per million tokens.
+ * A model without a published price (a local Ollama model) leaves both prices out.
+ */
 export type Model = {
   id: string;
-  inputPrice: number;
-  outputPrice: number;
+  inputPrice?: number;
+  outputPrice?: number;
 };
+
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
 
 export type Message = { role: "user" | "assistant"; content: string };
 
@@ -25,6 +36,10 @@ export type Completion = {
   system?: string;
   messages: Message[];
   maxTokens?: number;
+  /** How much the model thinks before answering; the model's default when left out. */
+  effort?: Effort;
+  /** Sampling temperature; only `openaiCompatible()` providers accept it. */
+  temperature?: number;
 };
 
 /**
@@ -56,6 +71,19 @@ export const ANTHROPIC_MODELS = [
   { id: "claude-opus-5-5", inputPrice: 4, outputPrice: 20 },
 ] as const satisfies readonly [Model, ...Model[]];
 
+/** Throws when `model` is not one of the provider's models. */
+function checkModel(
+  provider: string,
+  models: readonly Model[],
+  model: string,
+): void {
+  if (!models.some((known) => known.id === model)) {
+    throw new Error(
+      `Unknown ${provider} model "${model}". Expected one of: ${models.map((known) => known.id).join(", ")}.`,
+    );
+  }
+}
+
 export type AnthropicOptions = {
   /** Defaults to the SDK's own lookup (ANTHROPIC_API_KEY, then a saved login). */
   apiKey?: string;
@@ -76,15 +104,20 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
     models: ANTHROPIC_MODELS,
     async stream(completion, onText) {
       const model = completion.model ?? ANTHROPIC_MODELS[0].id;
-      if (!ANTHROPIC_MODELS.some((known) => known.id === model)) {
+      checkModel("Anthropic", ANTHROPIC_MODELS, model);
+      if (completion.temperature !== undefined) {
+        // Current Claude models reject any temperature but the default with a 400.
         throw new Error(
-          `Unknown Anthropic model "${model}". Expected one of: ${ANTHROPIC_MODELS.map((known) => known.id).join(", ")}.`,
+          "Claude models don't accept a temperature; leave it out for anthropic.",
         );
       }
       const stream = client.messages.stream({
         model,
         max_tokens: completion.maxTokens ?? DEFAULT_MAX_TOKENS,
         ...(completion.system ? { system: completion.system } : {}),
+        ...(completion.effort
+          ? { output_config: { effort: completion.effort } }
+          : {}),
         messages: completion.messages,
       });
       stream.on("text", (delta) => onText(delta));
@@ -99,4 +132,106 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
       };
     },
   };
+}
+
+export type OpenAICompatibleOptions = {
+  /** The provider's name, as `/model <name>` and `--provider` take it. */
+  name: string;
+  /** The server's base URL, e.g. `http://localhost:11434/v1` for Ollama. */
+  baseURL: string;
+  /** Local servers need none; the SDK requires a value, so a placeholder is sent. */
+  apiKey?: string;
+  models: readonly [Model, ...Model[]];
+  /** Replaces the global fetch; tests pass a fake that never touches the network. */
+  fetch?: typeof fetch;
+};
+
+/** A Provider over the Chat Completions format, which OpenAI and Ollama both serve. */
+export function openaiCompatible(options: OpenAICompatibleOptions): Provider {
+  const client = new OpenAI({
+    apiKey: options.apiKey ?? "none",
+    baseURL: options.baseURL,
+    fetch: options.fetch,
+    maxRetries: MAX_RETRIES,
+  });
+
+  return {
+    name: options.name,
+    models: options.models,
+    async stream(completion, onText) {
+      const model = completion.model ?? options.models[0].id;
+      checkModel(options.name, options.models, model);
+      const stream = await client.chat.completions.create({
+        model,
+        stream: true,
+        stream_options: { include_usage: true },
+        // Ollama reads max_tokens; OpenAI's reasoning models want max_completion_tokens.
+        max_tokens: completion.maxTokens ?? DEFAULT_MAX_TOKENS,
+        ...(completion.effort ? { reasoning_effort: completion.effort } : {}),
+        ...(completion.temperature !== undefined
+          ? { temperature: completion.temperature }
+          : {}),
+        messages: [
+          ...(completion.system
+            ? [{ role: "system" as const, content: completion.system }]
+            : []),
+          ...completion.messages,
+        ],
+      });
+      let usage: Usage = { inputTokens: 0, outputTokens: 0 };
+      for await (const chunk of stream) {
+        const text = chunk.choices[0]?.delta?.content;
+        if (text) onText(text);
+        // With include_usage, the last chunk carries the usage and no choices.
+        if (chunk.usage) {
+          usage = {
+            inputTokens: chunk.usage.prompt_tokens,
+            outputTokens: chunk.usage.completion_tokens,
+          };
+        }
+      }
+      return usage;
+    },
+  };
+}
+
+export const OLLAMA_BASE_URL = "http://localhost:11434/v1";
+
+/**
+ * A Provider over a local Ollama server, offering the models pulled into it. Local models
+ * have no published price. Throws when the server is not running or has no models.
+ */
+export async function ollama(
+  options: { baseURL?: string; fetch?: typeof fetch } = {},
+): Promise<Provider> {
+  const baseURL = options.baseURL ?? OLLAMA_BASE_URL;
+  const client = new OpenAI({
+    apiKey: "none",
+    baseURL,
+    fetch: options.fetch,
+    maxRetries: 0,
+  });
+  const ids: string[] = [];
+  try {
+    for await (const model of client.models.list()) ids.push(model.id);
+  } catch (error) {
+    if (error instanceof OpenAI.APIConnectionError) {
+      throw new Error(
+        `Ollama is not running at ${baseURL}. Start it with \`ollama serve\`.`,
+      );
+    }
+    throw error;
+  }
+  const [first, ...rest] = ids.sort();
+  if (!first) {
+    throw new Error(
+      "Ollama has no models. Pull one with `ollama pull <model>`.",
+    );
+  }
+  return openaiCompatible({
+    name: "ollama",
+    baseURL,
+    models: [{ id: first }, ...rest.map((id) => ({ id }))],
+    fetch: options.fetch,
+  });
 }

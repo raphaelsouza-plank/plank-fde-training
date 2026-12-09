@@ -5,7 +5,13 @@ import type {
 } from "@anthropic-ai/sdk/resources/messages";
 import { describe, expect, it } from "vitest";
 
-import { anthropic, ANTHROPIC_MODELS, MAX_RETRIES } from "@/lib/providers";
+import {
+  anthropic,
+  ANTHROPIC_MODELS,
+  MAX_RETRIES,
+  ollama,
+  openaiCompatible,
+} from "@/lib/providers";
 
 /** A server-sent event stream of the given Messages API events, as the API sends it. */
 function eventStream(events: RawMessageStreamEvent[]): Response {
@@ -272,5 +278,165 @@ describe("anthropic", () => {
       ),
     ).rejects.toBeInstanceOf(Anthropic.APIError);
     expect(texts).toEqual(["Hello"]);
+  });
+
+  it("sends an effort as output_config.effort", async () => {
+    const { fetch, bodies } = fakeFetch(() => eventStream(REPLY));
+    await anthropic({ apiKey: "test", fetch }).stream(
+      { ...COMPLETION, effort: "low" },
+      () => {},
+    );
+    expect(bodies[0]).toMatchObject({ output_config: { effort: "low" } });
+  });
+
+  it("rejects a temperature, which Claude models refuse, without sending a request", async () => {
+    const { fetch, bodies } = fakeFetch(() => eventStream(REPLY));
+    await expect(
+      anthropic({ apiKey: "test", fetch }).stream(
+        { ...COMPLETION, temperature: 0.5 },
+        () => {},
+      ),
+    ).rejects.toThrow("Claude models don't accept a temperature");
+    expect(bodies).toHaveLength(0);
+  });
+});
+
+/** A Chat Completions stream: one chunk per text piece, then a usage-only chunk. */
+function chatStream(texts: string[], usage = { prompt: 30, completion: 4 }) {
+  const chunk = (fields: object) =>
+    `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 0, model: "llama3.2:1b", ...fields })}\n\n`;
+  const body =
+    texts
+      .map((text) =>
+        chunk({
+          choices: [
+            { index: 0, delta: { content: text }, finish_reason: null },
+          ],
+        }),
+      )
+      .join("") +
+    chunk({
+      choices: [],
+      usage: {
+        prompt_tokens: usage.prompt,
+        completion_tokens: usage.completion,
+        total_tokens: usage.prompt + usage.completion,
+      },
+    }) +
+    "data: [DONE]\n\n";
+  return new Response(body, {
+    headers: { "content-type": "text/event-stream" },
+  });
+}
+
+const LOCAL_MODELS = [{ id: "llama3.2:1b" }, { id: "qwen3:0.6b" }] as const;
+
+describe("openaiCompatible", () => {
+  it("streams the text deltas in order and resolves with the usage chunk", async () => {
+    const { fetch } = fakeFetch(() => chatStream(["Hel", "lo!"]));
+    const provider = openaiCompatible({
+      name: "ollama",
+      baseURL: "http://localhost:11434/v1",
+      models: LOCAL_MODELS,
+      fetch,
+    });
+    const texts: string[] = [];
+    const usage = await provider.stream(COMPLETION, (text) => texts.push(text));
+    expect(provider.name).toBe("ollama");
+    expect(texts).toEqual(["Hel", "lo!"]);
+    expect(usage).toEqual({ inputTokens: 30, outputTokens: 4 });
+  });
+
+  it("sends the system prompt first, the model, the options and stream_options", async () => {
+    const { fetch, bodies } = fakeFetch(() => chatStream(["ok"]));
+    await openaiCompatible({
+      name: "ollama",
+      baseURL: "http://localhost:11434/v1",
+      models: LOCAL_MODELS,
+      fetch,
+    }).stream(
+      {
+        ...COMPLETION,
+        model: "qwen3:0.6b",
+        effort: "low",
+        temperature: 0.2,
+        maxTokens: 300,
+      },
+      () => {},
+    );
+    expect(bodies[0]).toEqual({
+      model: "qwen3:0.6b",
+      stream: true,
+      stream_options: { include_usage: true },
+      max_tokens: 300,
+      reasoning_effort: "low",
+      temperature: 0.2,
+      messages: [
+        { role: "system", content: "Be brief." },
+        { role: "user", content: "Say hello." },
+      ],
+    });
+  });
+
+  it("rejects a model that is not in the list, without sending a request", async () => {
+    const { fetch, bodies } = fakeFetch(() => chatStream(["ok"]));
+    await expect(
+      openaiCompatible({
+        name: "ollama",
+        baseURL: "http://localhost:11434/v1",
+        models: LOCAL_MODELS,
+        fetch,
+      }).stream({ ...COMPLETION, model: "gpt-5" }, () => {}),
+    ).rejects.toThrow('Unknown ollama model "gpt-5"');
+    expect(bodies).toHaveLength(0);
+  });
+});
+
+describe("ollama", () => {
+  /** A fake Ollama server: GET /models lists `ids`; anything else streams "ok". */
+  function fakeOllama(ids: string[]) {
+    const urls: string[] = [];
+    const fetch = (async (url: RequestInfo | URL) => {
+      urls.push(String(url));
+      if (String(url).endsWith("/models")) {
+        return Response.json({
+          object: "list",
+          data: ids.map((id) => ({
+            id,
+            object: "model",
+            created: 0,
+            owned_by: "library",
+          })),
+        });
+      }
+      return chatStream(["ok"]);
+    }) as typeof globalThis.fetch;
+    return { fetch, urls };
+  }
+
+  it("offers the pulled models, sorted, without prices", async () => {
+    const { fetch, urls } = fakeOllama(["qwen3:0.6b", "llama3.2:1b"]);
+    const provider = await ollama({ fetch });
+    expect(urls[0]).toBe("http://localhost:11434/v1/models");
+    expect(provider.name).toBe("ollama");
+    expect(provider.models).toEqual([
+      { id: "llama3.2:1b" },
+      { id: "qwen3:0.6b" },
+    ]);
+  });
+
+  it("says to pull a model when none is pulled", async () => {
+    await expect(ollama({ fetch: fakeOllama([]).fetch })).rejects.toThrow(
+      "Ollama has no models. Pull one with `ollama pull <model>`.",
+    );
+  });
+
+  it("says to start Ollama when nothing answers", async () => {
+    const fetch = (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof globalThis.fetch;
+    await expect(ollama({ fetch })).rejects.toThrow(
+      "Ollama is not running at http://localhost:11434/v1",
+    );
   });
 });
