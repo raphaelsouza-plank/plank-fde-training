@@ -150,6 +150,14 @@ High · M · Feature
 4. `config.llmProvider` reads `LLM_PROVIDER` (`anthropic` by default, or `claude-cli`) and throws for `claude-cli` outside the `development` environment, and `getProvider()` in a server-only `src/lib/llm.ts` returns the chosen provider; unit tests check both, and `.env.example`, `AGENTS.md` and the skills' live-call rule document it as local-only and subscription-based.
 5. A live `pnpm chat --provider claude` session on Haiku: the second turn's reply uses what was said in the first, and `/cost` reports subscription usage.
 
+### Tools
+
+High · M · Feature
+
+1. `src/lib/tools.ts` exports `Tool` (name, a description that says when to call it, a Zod input schema also given as JSON Schema, and `run`), `tool()`, which types `run`'s input from the schema, and the registered tools: `calculator` (its description says to call it for any calculation), `read_url` and `save_note`, plus `web_search` only when `config.braveSearchApiKey` is set; with `BRAVE_SEARCH_API_KEY` unset the registry has 3 tools.
+2. `save_note` stores `{ title, content }` in a `notes` table, created by a statement appended to `SCHEMA` and written through `query()`; `src/lib/notes.test.ts` checks it on the in-memory database.
+3. `pnpm test` covers, with no network: the calculator's precedence and errors (`calculator.test.ts`), the page reader's refusals (non-http(s), localhost and private addresses, non-HTML/text content) and its 1 MB byte cap (`web.test.ts`), and the shape of the Brave search request (`web.test.ts`, with a fake `fetch`).
+
 ## Backlog
 
 ### Detail Page

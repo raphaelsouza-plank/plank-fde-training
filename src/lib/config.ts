@@ -131,6 +131,10 @@ export const config = {
   get posthogKey(): string | null {
     return optional(process.env.POSTHOG_KEY);
   },
+  /** The Brave Search API key, or null: without it, WorkBot has no web_search tool. */
+  get braveSearchApiKey(): string | null {
+    return optional(process.env.BRAVE_SEARCH_API_KEY);
+  },
   /** The provider the server's model calls use; see readLlmProvider. */
   get llmProvider(): LlmProvider {
     return readLlmProvider();

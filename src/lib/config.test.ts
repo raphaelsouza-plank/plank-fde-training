@@ -144,6 +144,22 @@ describe("config.posthogKey", () => {
   });
 });
 
+describe("config.braveSearchApiKey", () => {
+  it("is the BRAVE_SEARCH_API_KEY value", async () => {
+    vi.stubEnv("BRAVE_SEARCH_API_KEY", "BSA-test");
+
+    expect((await loadConfig()).braveSearchApiKey).toBe("BSA-test");
+  });
+
+  it("is null when BRAVE_SEARCH_API_KEY is unset or blank", async () => {
+    vi.stubEnv("BRAVE_SEARCH_API_KEY", undefined);
+    expect((await loadConfig()).braveSearchApiKey).toBeNull();
+
+    vi.stubEnv("BRAVE_SEARCH_API_KEY", "  ");
+    expect((await loadConfig()).braveSearchApiKey).toBeNull();
+  });
+});
+
 describe("config.llmProvider", () => {
   it("defaults to anthropic", async () => {
     vi.stubEnv("LLM_PROVIDER", undefined);
