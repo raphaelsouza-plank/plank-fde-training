@@ -21,6 +21,12 @@ the user and ask, before development continues. For example: changing the data m
 API contract or the acceptance criteria; adding a dependency, service, or authentication;
 deleting data or files; rewriting history or force-pushing; anything hard to undo.
 
+**Live API calls: none of its own.** A call that uses a real API key (`pnpm try:anthropic`,
+or any request to Anthropic or another paid API) spends the key owner's credit, and
+/implement already made the one a criterion needs. Reuse its output as the evidence. If
+there is none in the conversation, ask the user before making the call, and make it at
+most once. Never call live to check a fix, debug or retry.
+
 ## Steps
 
 1. **Find the issue and its branch.**
@@ -37,7 +43,8 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
 3. **Check every acceptance criterion.** For each, find the evidence: the test(s) that
    check it, by name (search the tests the branch added or changed), or a check you run
    against the production build (`pnpm start` on a free port, a curl, then stop the
-   server by its port's process). Make a table:
+   server by its port's process). For a criterion that needs a live API call, the
+   evidence is the output /implement recorded (see above), not a new call. Make a table:
 
    | Criterion | Evidence | Result |
    | --------- | -------- | ------ |

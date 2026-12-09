@@ -82,6 +82,8 @@ subject with the task's `(WB-N)`. Follow every other step as written.
      `path`.
    - Mock `next/server`'s `connection` and `@/lib/config` with `vi.mock` when the route uses
      them, as the health test does.
+   - Never call a real API or need a real key: pass a fake `fetch` to anything that calls
+     Anthropic or another paid API, as `src/lib/providers.test.ts` does.
 
 5. **Verify.** Run `pnpm format` first, since generated files often fail the format check.
    Then run `pnpm check && pnpm test:unit`, then `pnpm build` to confirm the route compiles

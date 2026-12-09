@@ -18,6 +18,8 @@ Review the changes on the current branch against main (`git diff origin/main...H
 you are given other files. Read surrounding code as needed to judge them. Use Bash only for
 read-only commands (`git diff`, `git log`, `git show`, `grep`, `pnpm audit`); never edit
 files, install packages, commit or push, and never print the values of secrets you find.
+Never run scripts, tests or anything that calls a real API (`pnpm try:anthropic`): those
+calls spend the key owner's credit.
 
 ## What to look for
 

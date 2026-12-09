@@ -51,6 +51,13 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
 - **Environment variables.** Only `src/lib/config.ts` reads `process.env`. It validates each
   variable and exports typed values; everything else imports `config` from `@/lib/config`. Never import it
   into a client component, because secrets must stay on the server.
+- **Live API calls: as few as possible, ideally one.** A call that uses a real API key
+  (`pnpm try:anthropic`, or any request that reaches Anthropic or another paid API) spends
+  the key owner's credit and quota. Tests, the gate and CI never make one: they pass a fake
+  `fetch`, as `src/lib/providers.test.ts` does. Make a live call only when an acceptance
+  criterion needs it, with the smallest prompt (`pnpm try:anthropic "Say hi"`, default
+  model), once per task, then reuse its output as evidence. Never make one to debug,
+  explore, retry or check a key unless the user asks; on an error, report it and stop.
 
 ## Claude Code setup
 
