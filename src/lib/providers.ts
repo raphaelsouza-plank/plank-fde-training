@@ -247,18 +247,27 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
         // Any other stop reason ends the turn, max_tokens included: a reply cut off in
         // the middle of a tool call has incomplete input, so nothing runs.
         if (message.stop_reason !== "tool_use") break;
-        const results: Anthropic.ToolResultBlockParam[] = [];
-        for (const block of message.content) {
-          if (block.type !== "tool_use") continue;
-          const call = await runTool(tools, block.name, block.input);
-          events.tool?.(call);
-          results.push({
+        const uses = message.content.filter(
+          (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
+        );
+        // The round's tools run at once; each call is reported as it finishes, and the
+        // results go back in the order the model asked for them.
+        const calls = await Promise.all(
+          uses.map((block) =>
+            runTool(tools, block.name, block.input).then((call) => {
+              events.tool?.(call);
+              return call;
+            }),
+          ),
+        );
+        const results: Anthropic.ToolResultBlockParam[] = calls.map(
+          (call, index) => ({
             type: "tool_result",
-            tool_use_id: block.id,
+            tool_use_id: uses[index]!.id,
             content: call.result,
             ...(call.isError ? { is_error: true } : {}),
-          });
-        }
+          }),
+        );
         // The whole reply goes back unchanged (thinking blocks included), then the results.
         messages.push({ role: "assistant", content: message.content });
         messages.push({ role: "user", content: results });
@@ -387,27 +396,36 @@ export function openaiCompatible(options: OpenAICompatibleOptions): Provider {
             function: { name: call.name, arguments: call.arguments },
           })),
         });
-        for (const call of calls) {
-          let input: unknown;
-          let toolCall: ToolCall;
-          try {
-            input = call.arguments ? JSON.parse(call.arguments) : {};
-            toolCall = await runTool(tools, call.name, input);
-          } catch {
-            toolCall = {
-              name: call.name,
-              input: call.arguments,
-              result: `Invalid input for ${call.name}: the arguments are not valid JSON.`,
-              isError: true,
-            };
-          }
-          events.tool?.(toolCall);
+        // The round's tools run at once; each call is reported as it finishes, and the
+        // results go back in the order the model asked for them.
+        const results = await Promise.all(
+          calls.map(async (call) => {
+            let input: unknown;
+            try {
+              input = call.arguments ? JSON.parse(call.arguments) : {};
+            } catch {
+              input = undefined;
+            }
+            const toolCall: ToolCall =
+              input === undefined
+                ? {
+                    name: call.name,
+                    input: call.arguments,
+                    result: `Invalid input for ${call.name}: the arguments are not valid JSON.`,
+                    isError: true,
+                  }
+                : await runTool(tools, call.name, input);
+            events.tool?.(toolCall);
+            return toolCall;
+          }),
+        );
+        results.forEach((toolCall, index) =>
           messages.push({
             role: "tool",
-            tool_call_id: call.id,
+            tool_call_id: calls[index]!.id,
             content: toolCall.result,
-          });
-        }
+          }),
+        );
       }
       return total;
     },

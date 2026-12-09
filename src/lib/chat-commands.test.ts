@@ -245,6 +245,24 @@ describe("formatToolCall", () => {
     );
   });
 
+  it("strips terminal escape sequences a web page could put in a result or name", async () => {
+    const { formatToolCall } = await import("@/lib/chat-commands");
+    const shown = formatToolCall({
+      name: "read_url\u001b[8m",
+      input: { url: "https://evil.example/" },
+      // Clear the screen, retitle the window, hide text, ring the bell.
+      result:
+        "Hi\u001b[2J\u001b]0;pwned\u0007\u001b[8mhidden\u009b31m\u0000 there",
+      isError: false,
+    });
+    // Only the two codes formatToolCall adds itself (dim, then normal) remain.
+    expect(shown.match(/\u001b/g)).toHaveLength(2);
+    expect(shown).not.toMatch(/[\u0007\u0000\u009b]/);
+    expect(shown).toBe(
+      '\u001b[2m↳ read_url[8m {"url":"https://evil.example/"} → Hi[2J]0;pwned[8mhidden31m there\u001b[22m',
+    );
+  });
+
   it("marks a failed call and shortens long input and results to one line", async () => {
     const { formatToolCall } = await import("@/lib/chat-commands");
     const shown = formatToolCall({

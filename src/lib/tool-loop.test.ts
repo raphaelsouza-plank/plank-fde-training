@@ -521,3 +521,127 @@ describe("openaiCompatible: the tool loop", () => {
     expect(bodies).toHaveLength(MAX_TOOL_ROUNDS);
   });
 });
+
+describe("parallel tool calls", () => {
+  /**
+   * Two tools that each wait, tracking how many run at the same moment. `slow` finishes
+   * after `fast`, so a sequential loop would never have both running at once.
+   */
+  function slowTools() {
+    let running = 0;
+    let most = 0;
+    const finished: string[] = [];
+    const make = (name: string, ms: number) =>
+      tool({
+        name,
+        description: `Waits ${ms} ms. Call it to test.`,
+        input: z.object({}),
+        run: async () => {
+          running += 1;
+          most = Math.max(most, running);
+          await new Promise((resolve) => setTimeout(resolve, ms));
+          running -= 1;
+          finished.push(name);
+          return `${name} done`;
+        },
+      });
+    return {
+      tools: [make("slow", 60), make("fast", 10)],
+      most: () => most,
+      finished,
+    };
+  }
+
+  const toolUse = (index: number, id: string, name: string) => [
+    {
+      type: "content_block_start",
+      index,
+      content_block: { type: "tool_use", id, name, input: {} },
+    },
+    {
+      type: "content_block_delta",
+      index,
+      delta: { type: "input_json_delta", partial_json: "{}" },
+    },
+    { type: "content_block_stop", index },
+  ];
+
+  it("anthropic runs a round's tools at once and sends results in the model's order", async () => {
+    const { tools, most, finished } = slowTools();
+    const { fetch, bodies } = recordedFetch([
+      () =>
+        anthropicStream([
+          start(100),
+          ...toolUse(0, "toolu_slow", "slow"),
+          ...toolUse(1, "toolu_fast", "fast"),
+          ...end("tool_use", 20),
+        ]),
+      () => anthropicStream(ANTHROPIC_ANSWER),
+    ]);
+    const { calls, events } = collector();
+    await anthropic({ apiKey: "test", fetch }).stream(
+      { ...QUESTION, tools },
+      events,
+    );
+
+    expect(most()).toBe(2);
+    expect(finished).toEqual(["fast", "slow"]);
+    // Reported as each finishes; sent back in the order the model asked.
+    expect(calls.map((call) => call.name)).toEqual(["fast", "slow"]);
+    expect((bodies[1]!.messages as { content: unknown }[]).at(-1)).toEqual({
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: "toolu_slow",
+          content: "slow done",
+        },
+        {
+          type: "tool_result",
+          tool_use_id: "toolu_fast",
+          content: "fast done",
+        },
+      ],
+    });
+  });
+
+  it("openaiCompatible runs a round's tools at once and sends results in the model's order", async () => {
+    const { tools, most } = slowTools();
+    const call = (index: number, id: string, name: string) => ({
+      index,
+      id,
+      type: "function",
+      function: { name, arguments: "{}" },
+    });
+    const { fetch, bodies } = recordedFetch([
+      () =>
+        chatStream([
+          {
+            choices: [
+              {
+                index: 0,
+                delta: {
+                  role: "assistant",
+                  tool_calls: [
+                    call(0, "call_slow", "slow"),
+                    call(1, "call_fast", "fast"),
+                  ],
+                },
+                finish_reason: null,
+              },
+            ],
+          },
+          { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
+        ]),
+      () => chatStream(OPENAI_ANSWER),
+    ]);
+    const { events } = collector();
+    await local(fetch).stream({ ...QUESTION, tools }, events);
+
+    expect(most()).toBe(2);
+    expect((bodies[1]!.messages as object[]).slice(-2)).toEqual([
+      { role: "tool", tool_call_id: "call_slow", content: "slow done" },
+      { role: "tool", tool_call_id: "call_fast", content: "fast done" },
+    ]);
+  });
+});
