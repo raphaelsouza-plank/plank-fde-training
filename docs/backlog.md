@@ -158,6 +158,15 @@ High · M · Feature
 2. `save_note` stores `{ title, content }` in a `notes` table, created by a statement appended to `SCHEMA` and written through `query()`; `src/lib/notes.test.ts` checks it on the in-memory database.
 3. `pnpm test` covers, with no network: the calculator's precedence and errors (`calculator.test.ts`), the page reader's refusals (non-http(s), localhost and private addresses, non-HTML/text content) and its 1 MB byte cap (`web.test.ts`), and the shape of the Brave search request (`web.test.ts`, with a fake `fetch`).
 
+### Tool Loop
+
+High · M · Feature
+
+1. `Completion` gains `tools`, and `stream(completion, events)` takes `{ text(delta), tool(call) }` where a call holds `{ name, input, result, isError }`; one `runTool()` finds the tool, parses the input with its schema, runs it and catches what it throws, and an unknown tool, invalid input or a failure comes back as an error result, never as an exception; unit tests check each case.
+2. Tests on recorded streams (no network) check each provider's loop: a tool round trip on Anthropic with the exact `tool_result` block sent back, a round trip on the OpenAI format with the exact `role: "tool"` message sent back, at most 8 rounds, any stop reason other than a tool call ending the turn, and a reply cut off at `max_tokens` inside a tool call running nothing.
+3. `pnpm chat` runs with the tools and shows each tool call as it happens, dimmed, with its input; a unit test checks the formatting.
+4. `pnpm test:live` shows both Haiku and a local Ollama model answering "What is 1234 \* 5678?" by calling the calculator, with the call and 7006652 in the output.
+
 ## Backlog
 
 ### Detail Page
