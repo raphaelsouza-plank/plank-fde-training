@@ -13,8 +13,10 @@ import type {
   Message,
   Model,
   Provider,
+  StreamEvents,
   Usage,
 } from "./providers.ts";
+import type { Tool } from "./tools.ts";
 
 /** One answered turn: who answered it, at what price, and the tokens it used. */
 export type Turn = {
@@ -61,6 +63,8 @@ export class Session {
   model: Model;
   system: string;
   options: SessionOptions;
+  /** Tools the model may call on every turn. */
+  tools: readonly Tool[];
   /** The conversation so far: user and assistant messages, in order. */
   messages: Message[] = [];
   turns: Turn[] = [];
@@ -71,7 +75,9 @@ export class Session {
     model?: string;
     system?: string;
     options?: SessionOptions;
+    tools?: readonly Tool[];
   }) {
+    this.tools = init.tools ?? [];
     this.provider = init.provider;
     this.model = findModel(init.provider, init.model);
     this.system = init.system ?? "";
@@ -85,12 +91,18 @@ export class Session {
   }
 
   /**
-   * Sends `text` with the whole conversation, streams the reply to `onText`, and keeps
-   * both messages. A turn that fails throws and leaves the history and turns unchanged.
+   * Sends `text` with the whole conversation and the session's tools, streams the reply
+   * and each tool call to `events` (or just the text, to a function), and keeps both
+   * messages: the user's, and the reply's text from every round of the tool loop. A turn that fails throws and leaves the history and turns unchanged.
    * An empty reply also throws and stays out of the history, since Anthropic rejects an
    * empty assistant message, but its turn is kept: its tokens were still spent.
    */
-  async send(text: string, onText: (text: string) => void): Promise<Usage> {
+  async send(
+    text: string,
+    events: StreamEvents | ((text: string) => void),
+  ): Promise<Usage> {
+    const { text: onText, tool: onTool } =
+      typeof events === "function" ? { text: events, tool: undefined } : events;
     const messages: Message[] = [
       ...this.messages,
       { role: "user", content: text },
@@ -102,10 +114,14 @@ export class Session {
         system: this.system,
         messages,
         ...this.options,
+        ...(this.tools.length > 0 ? { tools: this.tools } : {}),
       },
-      (delta) => {
-        reply += delta;
-        onText(delta);
+      {
+        text: (delta) => {
+          reply += delta;
+          onText(delta);
+        },
+        tool: (call) => onTool?.(call),
       },
     );
     this.turns.push({ provider: this.provider.name, model: this.model, usage });

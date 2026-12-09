@@ -109,7 +109,9 @@ describe("claudeCli", () => {
 
   it("runs claude -p with stream-json, the model, the system prompt, no tools and no session", async () => {
     const { spawn, runs } = fakeSpawn(REPLY);
-    await claudeCli({ spawn, cwd: "/tmp/empty" }).stream(COMPLETION, () => {});
+    await claudeCli({ spawn, cwd: "/tmp/empty" }).stream(COMPLETION, {
+      text: () => {},
+    });
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ command: "claude", cwd: "/tmp/empty" });
     expect(runs[0]!.args).toEqual([
@@ -139,8 +141,8 @@ describe("claudeCli", () => {
       return spawn(command, args, options);
     };
     const provider = claudeCli({ spawn: watched });
-    await provider.stream(COMPLETION, () => {});
-    await provider.stream(COMPLETION, () => {});
+    await provider.stream(COMPLETION, { text: () => {} });
+    await provider.stream(COMPLETION, { text: () => {} });
 
     expect(runs[0]!.cwd.startsWith(`${tmpdir()}/workbot-claude-`)).toBe(true);
     expect(runs[1]!.cwd).not.toBe(runs[0]!.cwd);
@@ -154,7 +156,7 @@ describe("claudeCli", () => {
   it("removes its folder when the CLI fails too", async () => {
     const { spawn, runs } = fakeSpawn([], { code: 1, stderr: "boom\n" });
     await expect(
-      claudeCli({ spawn }).stream(COMPLETION, () => {}),
+      claudeCli({ spawn }).stream(COMPLETION, { text: () => {} }),
     ).rejects.toThrow("exited with code 1");
     expect(existsSync(runs[0]!.cwd)).toBe(false);
   });
@@ -168,7 +170,7 @@ describe("claudeCli", () => {
     ];
     await claudeCli({ spawn }).stream(
       { system: "Be brief.", model: "sonnet", messages },
-      () => {},
+      { text: () => {} },
     );
     expect(runs[0]!.stdin).toBe(transcript(messages));
     expect(runs[0]!.stdin).toBe(
@@ -190,9 +192,9 @@ describe("claudeCli", () => {
   it("streams the text deltas in order and takes usage from the result event", async () => {
     const { spawn } = fakeSpawn(REPLY);
     const texts: string[] = [];
-    const usage = await claudeCli({ spawn }).stream(COMPLETION, (text) =>
-      texts.push(text),
-    );
+    const usage = await claudeCli({ spawn }).stream(COMPLETION, {
+      text: (text) => texts.push(text),
+    });
     expect(texts).toEqual(["Hello", " there!"]);
     expect(usage).toEqual({ inputTokens: 125, outputTokens: 7 });
   });
@@ -200,7 +202,9 @@ describe("claudeCli", () => {
   it("falls back to the result text when no deltas arrive", async () => {
     const { spawn } = fakeSpawn([RESULT]);
     const texts: string[] = [];
-    await claudeCli({ spawn }).stream(COMPLETION, (text) => texts.push(text));
+    await claudeCli({ spawn }).stream(COMPLETION, {
+      text: (text) => texts.push(text),
+    });
     expect(texts).toEqual(["Hello there!"]);
   });
 
@@ -217,7 +221,7 @@ describe("claudeCli", () => {
       { code: 1 },
     );
     await expect(
-      claudeCli({ spawn }).stream(COMPLETION, () => {}),
+      claudeCli({ spawn }).stream(COMPLETION, { text: () => {} }),
     ).rejects.toThrow(
       "The Claude CLI failed: Not logged in · Please run /login",
     );
@@ -229,7 +233,7 @@ describe("claudeCli", () => {
       stderr: "warming up\nerror: unknown option '--bogus'\n",
     });
     await expect(
-      claudeCli({ spawn }).stream(COMPLETION, () => {}),
+      claudeCli({ spawn }).stream(COMPLETION, { text: () => {} }),
     ).rejects.toThrow(
       "The Claude CLI exited with code 2: error: unknown option '--bogus'",
     );
@@ -241,14 +245,14 @@ describe("claudeCli", () => {
     });
     const { spawn } = fakeSpawn([], { error });
     await expect(
-      claudeCli({ spawn }).stream(COMPLETION, () => {}),
+      claudeCli({ spawn }).stream(COMPLETION, { text: () => {} }),
     ).rejects.toThrow("The claude command was not found. Install Claude Code");
   });
 
   it("rejects a run that ends without a result", async () => {
     const { spawn } = fakeSpawn([delta("Hel")]);
     await expect(
-      claudeCli({ spawn }).stream(COMPLETION, () => {}),
+      claudeCli({ spawn }).stream(COMPLETION, { text: () => {} }),
     ).rejects.toThrow("The Claude CLI ended without a result.");
   });
 
@@ -256,13 +260,16 @@ describe("claudeCli", () => {
     const { spawn, runs } = fakeSpawn(REPLY);
     const provider = claudeCli({ spawn });
     await expect(
-      provider.stream({ ...COMPLETION, model: "claude-haiku-5-5" }, () => {}),
+      provider.stream(
+        { ...COMPLETION, model: "claude-haiku-5-5" },
+        { text: () => {} },
+      ),
     ).rejects.toThrow('Unknown claude model "claude-haiku-5-5"');
     await expect(
-      provider.stream({ ...COMPLETION, effort: "low" }, () => {}),
+      provider.stream({ ...COMPLETION, effort: "low" }, { text: () => {} }),
     ).rejects.toThrow("accepts neither effort nor temperature");
     await expect(
-      provider.stream({ ...COMPLETION, temperature: 0.2 }, () => {}),
+      provider.stream({ ...COMPLETION, temperature: 0.2 }, { text: () => {} }),
     ).rejects.toThrow("accepts neither effort nor temperature");
     expect(runs).toHaveLength(0);
   });

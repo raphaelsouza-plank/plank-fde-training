@@ -41,6 +41,8 @@ export default defineConfig({
   test: {
     name: "live",
     include: ["src/**/*.live.test.ts"],
+    // `server-only` is a no-op outside a client bundle; the tools use it.
+    setupFiles: ["./vitest.setup.ts"],
     env: pick(
       readEnvFile(fileURLToPath(new URL("./.env.local", import.meta.url))),
       LIVE_KEYS,

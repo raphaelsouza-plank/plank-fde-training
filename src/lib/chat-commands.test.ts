@@ -14,8 +14,8 @@ function fakeProvider(
     name,
     models,
     accepts,
-    async stream(_completion, onText) {
-      onText("ok");
+    async stream(_completion, events) {
+      events.text("ok");
       return { inputTokens: 20, outputTokens: 10 };
     },
   };
@@ -227,5 +227,34 @@ describe("the claude provider", () => {
     expect((await commands.run("/model"))?.output).toContain(
       "* claude sonnet (your subscription)",
     );
+  });
+});
+
+describe("formatToolCall", () => {
+  it("shows the tool, its input and its result, dimmed", async () => {
+    const { formatToolCall } = await import("@/lib/chat-commands");
+    expect(
+      formatToolCall({
+        name: "calculator",
+        input: { expression: "1234 * 5678" },
+        result: "7006652",
+        isError: false,
+      }),
+    ).toBe(
+      '\u001b[2m↳ calculator {"expression":"1234 * 5678"} → 7006652\u001b[22m',
+    );
+  });
+
+  it("marks a failed call and shortens long input and results to one line", async () => {
+    const { formatToolCall } = await import("@/lib/chat-commands");
+    const shown = formatToolCall({
+      name: "read_url",
+      input: { url: "https://example.com/" },
+      result: "Page\n\n" + "x".repeat(500),
+      isError: true,
+    });
+    expect(shown).toContain(" ✗ Page x");
+    expect(shown).not.toContain("\n");
+    expect(shown.endsWith("…\u001b[22m")).toBe(true);
   });
 });

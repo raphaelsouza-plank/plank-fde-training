@@ -5,18 +5,24 @@
  * Each line you type is sent with the whole conversation and WorkBot's system prompt, and
  * the reply streams back. Lines that start with `/` are commands; `/help` lists them.
  * The `chat` script starts Node with `--env-file-if-exists=.env.local`, so the keys come
- * from that file.
+ * from that file, and with `--conditions=react-server`, so the server-only modules the
+ * tools use (config, the database) load. The model gets every tool; each call shows,
+ * dimmed, as it happens. Notes go to the same database the app uses, owned by your
+ * username.
  */
+import { userInfo } from "node:os";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 
 import {
   ChatCommands,
+  formatToolCall,
   parseChatArgs,
   PROVIDERS,
 } from "../src/lib/chat-commands.ts";
 import { Session } from "../src/lib/session.ts";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
+import { getTools } from "../src/lib/tools.ts";
 
 let session: Session;
 try {
@@ -38,6 +44,7 @@ try {
       temperature: flags.temperature,
       maxTokens: flags.maxTokens,
     },
+    tools: getTools(userInfo().username),
   });
 } catch (error) {
   console.error(`chat: ${(error as Error).message}`);
@@ -66,7 +73,18 @@ for await (const line of rl) {
         if (result.exit) break;
       } else {
         stdout.write("workbot> ");
-        await session.send(line, (text) => stdout.write(text));
+        // Whether the cursor is at the start of a line, so a tool call gets its own line.
+        let atLineStart = false;
+        await session.send(line, {
+          text: (text) => {
+            stdout.write(text);
+            atLineStart = text.endsWith("\n");
+          },
+          tool: (call) => {
+            stdout.write(`${atLineStart ? "" : "\n"}${formatToolCall(call)}\n`);
+            atLineStart = true;
+          },
+        });
         stdout.write("\n");
       }
     } catch (error) {

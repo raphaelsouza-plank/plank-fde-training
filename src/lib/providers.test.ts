@@ -124,9 +124,9 @@ describe("anthropic", () => {
   it("passes the text deltas to onText in order", async () => {
     const { fetch } = fakeFetch(() => eventStream(REPLY));
     const texts: string[] = [];
-    await anthropic({ apiKey: "test", fetch }).stream(COMPLETION, (text) =>
-      texts.push(text),
-    );
+    await anthropic({ apiKey: "test", fetch }).stream(COMPLETION, {
+      text: (text) => texts.push(text),
+    });
     expect(texts).toEqual(["Hello", ", ", "world!"]);
   });
 
@@ -134,14 +134,16 @@ describe("anthropic", () => {
     const { fetch } = fakeFetch(() => eventStream(REPLY));
     const usage = await anthropic({ apiKey: "test", fetch }).stream(
       COMPLETION,
-      () => {},
+      { text: () => {} },
     );
     expect(usage).toEqual({ inputTokens: 12, outputTokens: 7 });
   });
 
   it("sends the default model, the messages, max tokens and stream: true", async () => {
     const { fetch, bodies } = fakeFetch(() => eventStream(REPLY));
-    await anthropic({ apiKey: "test", fetch }).stream(COMPLETION, () => {});
+    await anthropic({ apiKey: "test", fetch }).stream(COMPLETION, {
+      text: () => {},
+    });
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toMatchObject({
       model: ANTHROPIC_MODELS[0].id,
@@ -156,7 +158,7 @@ describe("anthropic", () => {
     const { fetch, bodies } = fakeFetch(() => eventStream(REPLY));
     await anthropic({ apiKey: "test", fetch }).stream(
       { ...COMPLETION, model: "claude-opus-5-5", maxTokens: 100 },
-      () => {},
+      { text: () => {} },
     );
     expect(bodies[0]).toMatchObject({
       model: "claude-opus-5-5",
@@ -182,7 +184,9 @@ describe("anthropic", () => {
         ),
     );
     await expect(
-      anthropic({ apiKey: "test", fetch }).stream(COMPLETION, () => {}),
+      anthropic({ apiKey: "test", fetch }).stream(COMPLETION, {
+        text: () => {},
+      }),
     ).rejects.toBeInstanceOf(Anthropic.RateLimitError);
     expect(MAX_RETRIES).toBe(3);
     expect(bodies).toHaveLength(1 + MAX_RETRIES);
@@ -203,7 +207,7 @@ describe("anthropic", () => {
     const { fetch } = fakeFetch(() => eventStream(cached));
     const usage = await anthropic({ apiKey: "test", fetch }).stream(
       COMPLETION,
-      () => {},
+      { text: () => {} },
     );
     expect(usage).toEqual({ inputTokens: 117, outputTokens: 7 });
   });
@@ -213,7 +217,7 @@ describe("anthropic", () => {
     await expect(
       anthropic({ apiKey: "test", fetch }).stream(
         { ...COMPLETION, model: "claude-haiku-typo" },
-        () => {},
+        { text: () => {} },
       ),
     ).rejects.toThrow('Unknown Anthropic model "claude-haiku-typo"');
     expect(bodies).toHaveLength(0);
@@ -223,7 +227,7 @@ describe("anthropic", () => {
     const { fetch, bodies } = fakeFetch(() => eventStream(REPLY));
     await anthropic({ apiKey: "test", fetch }).stream(
       { ...COMPLETION, system: "" },
-      () => {},
+      { text: () => {} },
     );
     expect(bodies[0]).not.toHaveProperty("system");
   });
@@ -250,7 +254,7 @@ describe("anthropic", () => {
     const texts: string[] = [];
     const usage = await anthropic({ apiKey: "test", fetch }).stream(
       COMPLETION,
-      (text) => texts.push(text),
+      { text: (text) => texts.push(text) },
     );
     expect(bodies).toHaveLength(2);
     expect(texts.join("")).toBe("Hello, world!");
@@ -274,9 +278,9 @@ describe("anthropic", () => {
     });
     const texts: string[] = [];
     await expect(
-      anthropic({ apiKey: "test", fetch }).stream(COMPLETION, (text) =>
-        texts.push(text),
-      ),
+      anthropic({ apiKey: "test", fetch }).stream(COMPLETION, {
+        text: (text) => texts.push(text),
+      }),
     ).rejects.toBeInstanceOf(Anthropic.APIError);
     expect(texts).toEqual(["Hello"]);
   });
@@ -285,7 +289,7 @@ describe("anthropic", () => {
     const { fetch, bodies } = fakeFetch(() => eventStream(REPLY));
     await anthropic({ apiKey: "test", fetch }).stream(
       { ...COMPLETION, effort: "low" },
-      () => {},
+      { text: () => {} },
     );
     expect(bodies[0]).toMatchObject({ output_config: { effort: "low" } });
   });
@@ -295,7 +299,7 @@ describe("anthropic", () => {
     await expect(
       anthropic({ apiKey: "test", fetch }).stream(
         { ...COMPLETION, temperature: 0.5 },
-        () => {},
+        { text: () => {} },
       ),
     ).rejects.toThrow("Claude models don't accept a temperature");
     expect(bodies).toHaveLength(0);
@@ -342,7 +346,9 @@ describe("openaiCompatible", () => {
       fetch,
     });
     const texts: string[] = [];
-    const usage = await provider.stream(COMPLETION, (text) => texts.push(text));
+    const usage = await provider.stream(COMPLETION, {
+      text: (text) => texts.push(text),
+    });
     expect(provider.name).toBe("ollama");
     expect(texts).toEqual(["Hel", "lo!"]);
     expect(usage).toEqual({ inputTokens: 30, outputTokens: 4 });
@@ -363,7 +369,7 @@ describe("openaiCompatible", () => {
         temperature: 0.2,
         maxTokens: 300,
       },
-      () => {},
+      { text: () => {} },
     );
     expect(bodies[0]).toEqual({
       model: "qwen3:0.6b",
@@ -392,7 +398,7 @@ describe("openaiCompatible", () => {
       baseURL: "http://localhost:11434/v1",
       models: LOCAL_MODELS,
       fetch,
-    }).stream(COMPLETION, () => {});
+    }).stream(COMPLETION, { text: () => {} });
     expect(usage).toEqual({
       inputTokens: 0,
       outputTokens: 0,
@@ -408,7 +414,7 @@ describe("openaiCompatible", () => {
         baseURL: "http://localhost:11434/v1",
         models: LOCAL_MODELS,
         fetch,
-      }).stream({ ...COMPLETION, model: "gpt-5" }, () => {}),
+      }).stream({ ...COMPLETION, model: "gpt-5" }, { text: () => {} }),
     ).rejects.toThrow('Unknown ollama model "gpt-5"');
     expect(bodies).toHaveLength(0);
   });

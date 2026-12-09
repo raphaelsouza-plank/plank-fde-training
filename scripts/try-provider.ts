@@ -42,7 +42,7 @@ try {
       // The CLI has no output-token limit and ignores this.
       maxTokens: 1024,
     },
-    (text) => process.stdout.write(text),
+    { text: (text) => process.stdout.write(text) },
   );
   process.stdout.write("\n");
   console.error(
