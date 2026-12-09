@@ -118,6 +118,10 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   all pass, opens the PR with the Linear link, watches CI, runs `/pr-review`, fixes
   critical and high findings that keep the design and asks about the rest. On a failure
   it reports and stops; it never implements or merges
+- `/explainlikeiam5 [topic | WB-N]`: explains a feature in plain words, or writes a
+  ticket's entry in `docs/explain-like-five.md`, the plain-words guide to every ticket.
+  `/setup` adds each new ticket under "Not built yet", `/implement` writes its full entry
+  in the ticket's PR, and `/deliver` updates it when a review fix changes the feature
 - `/component <Name>`: a shared UI component from shadcn/ui primitives, with a colocated test
 - `/api-route <name> [methods]`: an API route with Zod schemas, a 400 on bad input, and tests
 - `/pre-deploy`: typecheck, unit tests, stray `console.log` under `src/` and missing env

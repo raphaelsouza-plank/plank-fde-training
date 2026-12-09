@@ -1,0 +1,161 @@
+# WorkBot, explained like you're five
+
+Every finished ticket explained simply, in the order the tickets were built. WorkBot is a
+robot helper for the people at a company: it takes their requests, knows the company's
+rules, and talks with them. The ticket list with its acceptance criteria is in
+`docs/backlog.md`; this file says what each ticket means to the people who use WorkBot.
+
+Each entry uses the ticket's title from Linear and follows the same pattern: **Title (a
+simple picture)**, then a few short sentences about what it does and why it matters.
+`/explainlikeiam5` (in `.claude/skills/`) explains how to write them.
+
+## The website
+
+**Health Endpoint (a heartbeat).** `/api/health` is a tiny page that answers "I'm OK!" and
+says which version of WorkBot is running. If it doesn't answer, something is wrong.
+Tests check it every time code changes.
+
+**Settings Page (the name tag).** A page that shows which version of WorkBot you're
+looking at, where it was built from and where it lives on the internet, with links to
+each.
+
+**Landing Page (the front door).** The first page you see. It says what WorkBot is, has
+buttons to open the settings and check the heartbeat, and a footer at the bottom.
+
+**Small Changes (tidying the house).** A friendly "page not found" for wrong addresses, a
+small WorkBot picture in the browser tab, a `robots.txt` that tells search engines to stay
+out, and a title and description on every page so links look nice when shared.
+
+## Requests
+
+**Request data model (the shape of a request).** A request is a note asking a team for
+help: a title, the details, which team should help and how urgent it is. This ticket set
+the rules for what a good request looks like. For example, there must be a title, and
+the priority is "medium" when you don't choose one. At first the requests lived only in
+memory, so they vanished when the app restarted.
+
+**Intake Form (the request box).** `/requests/new` is a form where you write a request and
+send it. If you forget something, it tells you what to fix. If all is well, it takes you
+to the list.
+
+**Data List (the board of requests).** `/requests` shows every request in a table, with
+little coloured badges for how urgent each one is and whether it's open, in progress or
+done. When there are none, it says so. The header links to it.
+
+**API Creation (a door for other programs).** `/api/requests` lets other programs read and
+add requests, not just people with a browser. It checks every request with the same rules
+as the form, so bad requests are turned away with a clear reason.
+
+**Admin Shell (the staff room).** `/admin` is a separate area for the people who run
+WorkBot, with a menu down the side.
+
+**Overview Page (the scoreboard).** The staff room's first page shows a card per status
+with how many requests have it, and the 5 newest requests.
+
+**Settings endpoint change (moving the name tag).** The settings page moved into the
+staff room, to `/admin/settings`. The old address sends you to the new one.
+
+**Detail Page (one request, up close).** Every request has its own page at
+`/requests/<id>`, showing everything about it. Each title in the list links there, and a
+request that doesn't exist gets a "not found" page.
+
+**Status Changes Page (moving the card along).** On a request's page there are buttons to
+change its status, like moving a sticky note from "open" to "in progress" to "done". The
+page updates straight away.
+
+**Requests Filters (sorting the pile).** On `/requests` you can show only one team's
+requests, or only the open ones, by clicking links. Each filtered list has its own address,
+so you can share it.
+
+## The company's rules
+
+**Company Policies (the rulebook shelf).** The company's rules are written down as
+policies: expenses, travel, time off, remote work, data privacy and more. `/policies`
+lists them all, and each one has its own page. They are plain text files in
+`content/policies`, so anyone can read and change them.
+
+## Remembering things
+
+**Move requests to postgres database (a real filing cabinet).** Requests moved from
+WorkBot's memory into a real database, so they are kept even when the app restarts. When
+you work on your own computer, a small database runs inside the app itself.
+
+**Monitor Database (checking the cabinet).** The heartbeat page now also checks the
+database. If WorkBot can't reach it, the heartbeat says "I'm not OK" (status 503).
+
+**Database MCP Server (letting Claude peek in the cabinet).** A small helper that lets
+Claude Code read the database, but never change it. You can ask "how many requests does
+each team have?" and Claude looks it up.
+
+## Watching how people use it
+
+**Intake Funnel Tracking (counting footsteps).** WorkBot counts, using PostHog, how many
+people open the request form, send it, look at requests and change their status. That
+shows where people give up. The counts go through WorkBot's own address, so ad blockers
+don't lose them.
+
+**PostHog MCP Server (letting Claude read the counts).** Another helper for Claude Code,
+this time for those counts: Claude can list what happened and check that an event was
+counted.
+
+## The brain
+
+**LLM Providers (a phone to call the brain).** The smart part of WorkBot is an AI model
+that lives far away, at Anthropic. This ticket built the "phone" WorkBot uses to call it.
+Every phone works the same way, so later we could add other phones without changing
+anything else. `pnpm try:anthropic "Say hi"` makes one quick call to check the phone
+works. Each call costs a tiny bit of money, so it counts how many words go in and out.
+
+**System Prompt (the rulebook).** Before WorkBot talks, it reads a short rulebook (under
+200 words) saying who it is and how to behave. It answers from the company's policies,
+never guesses a limit or an amount, never shares someone's private details like their
+salary, and sends people to the right team when it can't help.
+
+**Terminal Chat (talking to it).** `pnpm chat` lets you have a real back-and-forth
+conversation in the terminal. WorkBot remembers what was said earlier. You can switch
+brains mid-chat (`/model`), see the rulebook (`/system`) and see how much the chat has cost
+(`/cost`). It also works with Ollama, a free brain that runs on your own computer.
+
+**Live Tests (one real check).** Normal tests use a pretend brain, so they're free.
+`pnpm test:live` makes one real call to prove the real brain answers. It only runs when
+you ask for it and agree to the cost.
+
+**Tools (giving it hands).** WorkBot can now do things, not just talk: a calculator, a web
+search, a web page reader and a notepad for saving notes. It's protected so web pages
+can't trick it, it can't reach private addresses, and each person can save at most 20
+notes a day.
+
+**Claude CLI Provider (using your own subscription).** Another phone, `claude -p`, which
+runs on your own Claude subscription instead of the paid API key. It's for your own
+computer only. The code refuses to use it anywhere else, such as on Vercel.
+
+**Database in plain Node (opening the cabinet from the terminal).** The terminal chat can
+now reach the database too, so notes saved from `pnpm chat` are really kept. It was built
+together with the Tool Loop.
+
+**Tool Loop (using its hands by itself).** Now WorkBot can decide on its own: "I need the
+calculator, then I'll answer." It can use several tools in a row, up to 8 rounds, and runs
+tools at the same time when it can. Each tool use shows dimmed in the chat.
+
+**Research Chain (doing homework).** `/research <question>` makes WorkBot do homework in
+four steps, like a student:
+
+1. **Plan:** the small, cheap brain (Haiku) picks which company policies to read, and
+   which web searches to run if a Brave key is set.
+2. **Read:** it opens those policies, plus the top web result for each search.
+3. **Take notes:** the big brain (Sonnet) writes down the important facts from each
+   source.
+4. **Write the answer:** the big brain answers from the notes, with a number like [1] after
+   every fact and a list of sources at the end.
+
+It also added the Refunds policy: a support agent can refund up to **$200** without
+approval, and above that Finance must approve first. The one real run answered "$200",
+cited that policy and cost about a third of a cent.
+
+## Not built yet
+
+**Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
+rounds of tools, it should still give an answer instead of stopping in silence.
+
+**Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
+use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
