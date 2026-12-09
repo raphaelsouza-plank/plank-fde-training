@@ -1,6 +1,6 @@
 /**
- * Streams a real reply from the default Anthropic model (Claude Haiku 5.5) to stdout:
- * `pnpm try:anthropic "Say hello in five words"`.
+ * Streams a real reply from the default Anthropic model (Claude Haiku 5.5), with WorkBot's
+ * system prompt, to stdout: `pnpm try:anthropic "Say hello in five words"`.
  *
  * Reads ANTHROPIC_API_KEY from the environment or `.env.local`. It runs in plain Node,
  * outside Next.js, so it loads the file itself instead of going through
@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 
 import { anthropic } from "../src/lib/providers.ts";
+import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
 
 const ENV_FILE = new URL("../.env.local", import.meta.url);
 if (existsSync(ENV_FILE)) {
@@ -24,7 +25,11 @@ const provider = anthropic();
 
 try {
   const usage = await provider.stream(
-    { messages: [{ role: "user", content: prompt }], maxTokens: 1024 },
+    {
+      system: SYSTEM_PROMPT,
+      messages: [{ role: "user", content: prompt }],
+      maxTokens: 1024,
+    },
     (text) => process.stdout.write(text),
   );
   process.stdout.write("\n");
