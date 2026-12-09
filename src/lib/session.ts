@@ -40,6 +40,8 @@ export type ModelCost = {
   dollars: number | null;
   /** Turns whose server reported no usage, so their tokens are missing from the counts. */
   unreportedTurns: number;
+  /** True for a model used through a subscription, which has no per-token price. */
+  subscription?: true;
 };
 
 export type Cost = {
@@ -50,6 +52,8 @@ export type Cost = {
   dollars: number;
   /** `provider/model` of every model without a published price. */
   unpriced: string[];
+  /** `provider/model` of every model used through a subscription. */
+  subscription: string[];
 };
 
 export class Session {
@@ -140,6 +144,7 @@ export class Session {
         unreportedTurns: 0,
       };
       if (turn.usage.unreported) entry.unreportedTurns += 1;
+      if (turn.model.billing === "subscription") entry.subscription = true;
       entry.inputTokens += turn.usage.inputTokens;
       entry.outputTokens += turn.usage.outputTokens;
       const { inputPrice, outputPrice } = turn.model;
@@ -159,7 +164,10 @@ export class Session {
       outputTokens: sum(models.map((entry) => entry.outputTokens)),
       dollars: sum(models.map((entry) => entry.dollars ?? 0)),
       unpriced: models
-        .filter((entry) => entry.dollars === null)
+        .filter((entry) => entry.dollars === null && !entry.subscription)
+        .map((entry) => `${entry.provider}/${entry.model}`),
+      subscription: models
+        .filter((entry) => entry.subscription)
         .map((entry) => `${entry.provider}/${entry.model}`),
     };
   }
@@ -171,7 +179,11 @@ export function formatCost(cost: Cost): string {
   const lines = cost.models.map(
     (entry) =>
       `${entry.provider}/${entry.model}: ${entry.inputTokens} input, ${entry.outputTokens} output tokens, ${
-        entry.dollars === null ? "no published price" : dollars(entry.dollars)
+        entry.subscription
+          ? "subscription usage"
+          : entry.dollars === null
+            ? "no published price"
+            : dollars(entry.dollars)
       }`,
   );
   lines.push(
@@ -183,6 +195,11 @@ export function formatCost(cost: Cost): string {
         `${entry.provider}/${entry.model} reported no usage for ${entry.unreportedTurns} turn(s), so its tokens are under-counted.`,
       );
     }
+  }
+  if (cost.subscription.length > 0) {
+    lines.push(
+      `On your subscription, so not in the total: ${cost.subscription.join(", ")}`,
+    );
   }
   if (cost.unpriced.length > 0) {
     lines.push(`Unpriced, so not in the total: ${cost.unpriced.join(", ")}`);

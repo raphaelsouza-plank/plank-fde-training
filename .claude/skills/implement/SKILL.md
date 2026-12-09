@@ -29,8 +29,10 @@ changed, or the call failed, ask the user before calling again.
 first, stating what the call will do (the command, the model, the prompt, how many calls)
 and its estimated cost: input tokens × the model's input price plus output tokens × its
 output price (prices per million tokens in `ANTHROPIC_MODELS`, `src/lib/providers.ts`),
-both the expected cost and the worst case at the call's max tokens. Make the call only
-after a yes; on a no, mark the criterion PENDING with the reason.
+both the expected cost and the worst case at the call's max tokens. A call through the
+Claude CLI (`claude -p`, the `claude` provider) runs on the user's own subscription: ask
+the same way, giving "subscription usage" in place of a dollar estimate. Make the call
+only after a yes; on a no, mark the criterion PENDING with the reason.
 
 ## Steps
 

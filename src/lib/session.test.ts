@@ -41,6 +41,7 @@ function fakeProvider(
 const HAIKU = { id: "haiku", inputPrice: 0.1, outputPrice: 0.5 };
 const OPUS = { id: "opus", inputPrice: 4, outputPrice: 20 };
 const LOCAL = { id: "llama" };
+const CLI_HAIKU = { id: "haiku", billing: "subscription" as const };
 
 describe("Session", () => {
   it("keeps both messages of each turn, so the next turn sends the whole conversation", async () => {
@@ -315,6 +316,37 @@ describe("cost", () => {
     expect(session.cost().models[0]?.unreportedTurns).toBe(1);
     expect(formatCost(session.cost())).toContain(
       "ollama/llama reported no usage for 1 turn(s), so its tokens are under-counted.",
+    );
+  });
+});
+
+describe("cost on a subscription", () => {
+  it("shows subscription turns as subscription usage, apart from priced and unpriced models", async () => {
+    const api = fakeProvider(
+      "anthropic",
+      [HAIKU],
+      [{ text: ["a"], usage: { inputTokens: 300, outputTokens: 100 } }],
+    );
+    const cli = fakeProvider(
+      "claude",
+      [CLI_HAIKU],
+      [{ text: ["b"], usage: { inputTokens: 900, outputTokens: 40 } }],
+    );
+    const session = new Session({ provider: api.provider });
+    await session.send("1", () => {});
+    session.use(cli.provider);
+    await session.send("2", () => {});
+
+    const cost = session.cost();
+    expect(cost.subscription).toEqual(["claude/haiku"]);
+    expect(cost.unpriced).toEqual([]);
+    expect(formatCost(cost)).toBe(
+      [
+        "anthropic/haiku: 300 input, 100 output tokens, $0.000080",
+        "claude/haiku: 900 input, 40 output tokens, subscription usage",
+        "Total: 1200 input, 140 output tokens, $0.000080",
+        "On your subscription, so not in the total: claude/haiku",
+      ].join("\n"),
     );
   });
 });

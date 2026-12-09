@@ -8,7 +8,13 @@ import { parseArgs } from "node:util";
 
 import { z } from "zod";
 
-import { anthropic, EFFORTS, ollama, type Provider } from "./providers.ts";
+import {
+  anthropic,
+  claudeCli,
+  EFFORTS,
+  ollama,
+  type Provider,
+} from "./providers.ts";
 import { formatCost, type Session } from "./session.ts";
 
 /** Builds each provider by name; async because Ollama lists its models first. */
@@ -17,6 +23,8 @@ export type ProviderLoaders = Record<string, () => Promise<Provider>>;
 export const PROVIDERS: ProviderLoaders = {
   anthropic: async () => anthropic(),
   ollama: () => ollama(),
+  // The Claude CLI on your own subscription: for local use only.
+  claude: async () => claudeCli(),
 };
 
 const FlagsSchema = z.object({
@@ -142,9 +150,12 @@ export class ChatCommands {
             provider.name === this.session.provider.name &&
             model.id === this.session.model.id;
           const price =
-            model.inputPrice === undefined || model.outputPrice === undefined
-              ? "no published price"
-              : `$${model.inputPrice} in, $${model.outputPrice} out per million tokens`;
+            model.billing === "subscription"
+              ? "your subscription"
+              : model.inputPrice === undefined ||
+                  model.outputPrice === undefined
+                ? "no published price"
+                : `$${model.inputPrice} in, $${model.outputPrice} out per million tokens`;
           lines.push(
             `${current ? "*" : " "} ${provider.name} ${model.id} (${price})`,
           );

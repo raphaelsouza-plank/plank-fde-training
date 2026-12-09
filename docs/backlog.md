@@ -140,6 +140,16 @@ High · S · Feature
 2. `pnpm test:live` runs `vitest.live.config.ts` (it includes `src/**/*.live.test.ts`, reads `.env.local` into `test.env` and allows 3 minutes per test), and `src/lib/providers.live.test.ts` passes with the key: asked "What color is a clear daytime sky?" with the system prompt "Answer in one word." and at most 1,000 output tokens, `claude-haiku-5-5` replies with text containing "blue", both usage counts are above zero, and the cost priced from `ANTHROPIC_MODELS` is under $0.01.
 3. `AGENTS.md` lists `pnpm test:live` and says when to run it.
 
+### Claude CLI Provider
+
+High · M · Feature
+
+1. `claudeCli()` in `src/lib/providers.ts`, tested with a fake process (no network, no CLI), runs `claude -p` with stream-json output, the model alias, the system prompt, no tools and no saved session; sends the whole conversation on stdin; streams text deltas to `onText` in order; takes usage from the final `result` event; and rejects with one readable line on a non-zero exit, a missing CLI or an `is_error` result.
+2. `/cost` shows turns answered by `claude` models as subscription usage instead of dollars, and `/model claude` drops `effort` and `temperature` and says so; checked by unit tests.
+3. `pnpm chat --provider claude`, `/model claude sonnet`, `pnpm try:anthropic --provider claude` and `LIVE_PROVIDER=claude pnpm test:live` use the CLI provider; unit tests check the provider names and flags.
+4. `config.llmProvider` reads `LLM_PROVIDER` (`anthropic` by default, or `claude-cli`) and throws for `claude-cli` outside the `development` environment, and `getProvider()` in a server-only `src/lib/llm.ts` returns the chosen provider; unit tests check both, and `.env.example`, `AGENTS.md` and the skills' live-call rule document it as local-only and subscription-based.
+5. A live `pnpm chat --provider claude` session on Haiku: the second turn's reply uses what was said in the first, and `/cost` reports subscription usage.
+
 ### Tools
 
 High · M · Feature

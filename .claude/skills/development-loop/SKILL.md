@@ -26,8 +26,8 @@ reuse that output and never call again on their own. If a round changes code on 
 call's path, or the call failed, ask the user before calling again. Never retry a failed
 live call to make a round pass: report it. Every live call, including the first, waits for
 the user's yes to a question that states what it will do and its estimated cost (expected
-and worst case, from the prices in `ANTHROPIC_MODELS`); wait for that answer before going
-on.
+and worst case, from the prices in `ANTHROPIC_MODELS`, or "subscription usage" for a
+Claude CLI call on the user's own subscription); wait for that answer before going on.
 
 ## Steps
 

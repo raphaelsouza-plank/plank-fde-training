@@ -19,17 +19,20 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm test:live`: tests that call real, paid APIs (`src/**/*.live.test.ts`, with the keys
   in `.env.local`). `pnpm test`, the gate and CI never run them. Run them only when a change
   touches a provider's request path or an acceptance criterion needs a live reply, and only
-  after the key owner agrees to the cost
+  after the key owner agrees to the cost. `LIVE_PROVIDER=claude pnpm test:live` runs it
+  through the Claude CLI on your own subscription instead
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
   `anthropic()` in `src/lib/providers.ts`, with WorkBot's system prompt from
-  `src/lib/system-prompt.ts` (needs `ANTHROPIC_API_KEY` in `.env.local`)
-- `pnpm chat [--provider anthropic|ollama] [--model <id>] [--effort <level>] [--temperature <n>] [--max-tokens <n>]`:
+  `src/lib/system-prompt.ts` (needs `ANTHROPIC_API_KEY` in `.env.local`). Put
+  `--provider claude` first to go through the Claude CLI on your own subscription
+- `pnpm chat [--provider anthropic|ollama|claude] [--model <id>] [--effort <level>] [--temperature <n>] [--max-tokens <n>]`:
   WorkBot in the terminal (`cli/chat.ts`), a conversation with the system prompt that
   can switch models mid-way. `/help` lists its commands (`/model`, `/system`, `/cost`,
   `/exit`). Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
-  Ollama server with a pulled model (`ollama pull <model>`)
+  Ollama server with a pulled model (`ollama pull <model>`); `claude` runs `claude -p` on
+  your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only
 
 Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
 runs the same four steps in that order, so unit tests fail fast before the slow build.
@@ -72,7 +75,14 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   explore, retry or check a key unless the user asks; on an error, report it and stop.
   Always ask first, stating what the call will do (command, model, prompt, number of
   calls) and its estimated cost, expected and worst case at its max tokens, from the
-  prices in `ANTHROPIC_MODELS` (`src/lib/providers.ts`).
+  prices in `ANTHROPIC_MODELS` (`src/lib/providers.ts`). A Claude CLI call (`claude -p`,
+  the `claude` provider) spends your own subscription: ask the same way, with
+  "subscription usage" in place of a dollar estimate.
+- **Claude subscription: local use only.** `claudeCli()` runs the Claude CLI on the
+  developer's own subscription, which covers one person's own use. Use it from
+  `pnpm chat`, the scripts and, with `LLM_PROVIDER=claude-cli`, the local `pnpm dev`
+  server; `config.llmProvider` refuses it in any other environment. Server code gets its
+  provider from `getProvider()` in `src/lib/llm.ts`, never from a factory directly.
 
 ## Claude Code setup
 
