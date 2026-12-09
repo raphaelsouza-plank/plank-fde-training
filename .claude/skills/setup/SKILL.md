@@ -37,7 +37,9 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
      another paid API) costs the key owner's credit. Use one only when the task can't be
      checked any other way, at most one such criterion per issue, and phrase it as a single
      small call (for example "`pnpm try:anthropic \"Say hi\"` prints a reply"). Every
-     other criterion must be checkable by tests with a fake `fetch`.
+     other criterion must be checkable by tests with a fake `fetch`. When the draft has
+     such a criterion, say so in step 4: /implement will ask before making the call,
+     with what it does and its estimated cost.
    - **Type label:** `Feature` for new behaviour, `Improvement` for a change to something
      that exists, `Bug` for a fix.
    - **Size label:** ask the user which one to use. List the labels in the team's `Size`

@@ -27,6 +27,13 @@ or any request to Anthropic or another paid API) spends the key owner's credit, 
 there is none in the conversation, ask the user before making the call, and make it at
 most once. Never call live to check a fix, debug or retry.
 
+**Always ask before a live call.** Even when a criterion needs it, stop and ask the user
+first, stating what the call will do (the command, the model, the prompt, how many calls)
+and its estimated cost: input tokens × the model's input price plus output tokens × its
+output price (prices per million tokens in `ANTHROPIC_MODELS`, `src/lib/providers.ts`),
+both the expected cost and the worst case at the call's max tokens. Make the call only
+after a yes; on a no, mark the criterion PENDING with the reason.
+
 ## Steps
 
 1. **Find the issue and its branch.**

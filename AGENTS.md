@@ -58,6 +58,9 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   criterion needs it, with the smallest prompt (`pnpm try:anthropic "Say hi"`, default
   model), once per task, then reuse its output as evidence. Never make one to debug,
   explore, retry or check a key unless the user asks; on an error, report it and stop.
+  Always ask first, stating what the call will do (command, model, prompt, number of
+  calls) and its estimated cost, expected and worst case at its max tokens, from the
+  prices in `ANTHROPIC_MODELS` (`src/lib/providers.ts`).
 
 ## Claude Code setup
 

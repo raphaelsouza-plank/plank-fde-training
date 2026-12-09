@@ -25,6 +25,13 @@ stop calling. If a `Fix:` section carries the output of an earlier live call and
 on that call's path hasn't changed, reuse that output instead of calling again; if it has
 changed, or the call failed, ask the user before calling again.
 
+**Always ask before a live call.** Even when a criterion needs it, stop and ask the user
+first, stating what the call will do (the command, the model, the prompt, how many calls)
+and its estimated cost: input tokens × the model's input price plus output tokens × its
+output price (prices per million tokens in `ANTHROPIC_MODELS`, `src/lib/providers.ts`),
+both the expected cost and the worst case at the call's max tokens. Make the call only
+after a yes; on a no, mark the criterion PENDING with the reason.
+
 ## Steps
 
 1. **Find the issue and its branch.**
@@ -90,8 +97,9 @@ changed, or the call failed, ask the user before calling again.
 
     Evidence is the test(s) that check it, by name, or a command you ran and what it
     returned (for example a curl of the route on `pnpm build && pnpm start`). A criterion
-    that needs a live API call gets that one call, made here and only here, and its exact
-    output is the evidence. A criterion nothing checks is FAIL, never assumed to pass. Then
+    that needs a live API call gets that one call, made here and only here, after the user
+    approves it (see "Always ask before a live call" above), and its exact output is the
+    evidence. A criterion nothing checks is FAIL, never assumed to pass. Then
     list the gate results and the commits, and end with exactly one line in this form, for
     skills that chain after this one:
 
