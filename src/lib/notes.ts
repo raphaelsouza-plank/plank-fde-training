@@ -8,10 +8,23 @@ import { query, type Row } from "@/lib/db";
  * Notes the `save_note` tool keeps, in the `notes` table (see `src/lib/schema.ts`). The
  * curriculum's version writes a JSON file; WorkBot already has a database, so the notes
  * go there, through `query()` like every other table.
+ *
+ * Every note belongs to an owner, the id of the person the tool loop runs for, and one
+ * owner can save at most `MAX_NOTES_PER_DAY` notes in any 24 hours, so a model steered by
+ * injected text can't fill the table.
  */
 
 export const NOTE_TITLE_MAX_LENGTH = 200;
 export const NOTE_CONTENT_MAX_LENGTH = 20_000;
+export const MAX_NOTES_PER_DAY = 20;
+
+/** The person a note belongs to; never empty. */
+export const NoteOwnerSchema = z.string().trim().min(1).max(200);
+
+/** An owner reached MAX_NOTES_PER_DAY; nothing was saved. */
+export class NoteLimitError extends Error {
+  override name = "NoteLimitError";
+}
 
 export const NewNoteSchema = z.object({
   title: z.string().trim().min(1).max(NOTE_TITLE_MAX_LENGTH),
@@ -38,20 +51,39 @@ function toNote(row: Row): Note {
   };
 }
 
-/** Validates and stores a note; throws a ZodError on an empty or too long field. */
-export async function saveNote(input: NewNote): Promise<Note> {
+/**
+ * Validates and stores a note for `owner`. Throws a ZodError on an empty or too long
+ * field, and a NoteLimitError when the owner already saved MAX_NOTES_PER_DAY notes in the
+ * last 24 hours.
+ */
+export async function saveNote(owner: string, input: NewNote): Promise<Note> {
+  const id = NoteOwnerSchema.parse(owner);
   const { title, content } = NewNoteSchema.parse(input);
+  // One statement checks the count and inserts, so the cap holds without a second round trip.
   const rows = await query(
-    `INSERT INTO notes (id, title, content) VALUES ($1, $2, $3) RETURNING ${COLUMNS}`,
-    [crypto.randomUUID(), title, content],
+    `INSERT INTO notes (id, owner, title, content)
+     SELECT $1, $2, $3, $4
+     WHERE (
+       SELECT count(*) FROM notes
+       WHERE owner = $2 AND created_at > now() - interval '1 day'
+     ) < $5
+     RETURNING ${COLUMNS}`,
+    [crypto.randomUUID(), id, title, content, MAX_NOTES_PER_DAY],
   );
+  if (rows.length === 0) {
+    throw new NoteLimitError(
+      `You can save at most ${MAX_NOTES_PER_DAY} notes a day; nothing was saved. Try again tomorrow.`,
+    );
+  }
   return toNote(rows[0]!);
 }
 
-/** Every stored note, newest first. */
-export async function listNotes(): Promise<Note[]> {
+/** The owner's notes, newest first, at most `limit` of them. */
+export async function listNotes(owner: string, limit = 50): Promise<Note[]> {
   const rows = await query(
-    `SELECT ${COLUMNS} FROM notes ORDER BY created_at DESC, seq DESC`,
+    `SELECT ${COLUMNS} FROM notes WHERE owner = $1
+     ORDER BY created_at DESC, seq DESC LIMIT $2`,
+    [NoteOwnerSchema.parse(owner), limit],
   );
   return rows.map(toNote);
 }
