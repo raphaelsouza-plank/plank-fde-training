@@ -81,6 +81,39 @@ function readDatabaseUrl(): string | null {
   return value;
 }
 
+export const LLM_PROVIDERS = ["anthropic", "claude-cli"] as const;
+
+export type LlmProvider = (typeof LLM_PROVIDERS)[number];
+
+/**
+ * Which provider the server's model calls use: `anthropic` (the default, with
+ * ANTHROPIC_API_KEY) or `claude-cli`, the Claude CLI on the developer's own subscription.
+ * A subscription covers one person's own use, so `claude-cli` is refused outside the
+ * development environment: it can never run on Vercel or serve other people.
+ */
+function readLlmProvider(): LlmProvider {
+  const value = optional(process.env.LLM_PROVIDER) ?? "anthropic";
+  if (!(LLM_PROVIDERS as readonly string[]).includes(value)) {
+    throw new Error(
+      `Invalid LLM_PROVIDER "${value}". Expected one of: ${LLM_PROVIDERS.join(", ")}.`,
+    );
+  }
+  if (value === "claude-cli") {
+    // Not readEnvironment(): it falls back to "development" when NODE_ENV is unset, and a
+    // server started without NODE_ENV must not count as development here.
+    const vercel = optional(process.env.VERCEL_ENV);
+    const node = optional(process.env.NODE_ENV);
+    if (node !== "development" || (vercel && vercel !== "development")) {
+      const where =
+        vercel ?? node ?? "an environment without NODE_ENV=development";
+      throw new Error(
+        `LLM_PROVIDER=claude-cli uses your own Claude subscription, so it is allowed only in development, not in ${where}.`,
+      );
+    }
+  }
+  return value as LlmProvider;
+}
+
 export const config = {
   get environment(): Environment {
     return readEnvironment();
@@ -97,5 +130,9 @@ export const config = {
   /** The PostHog project API key, or null: without it, analytics sends nothing. */
   get posthogKey(): string | null {
     return optional(process.env.POSTHOG_KEY);
+  },
+  /** The provider the server's model calls use; see readLlmProvider. */
+  get llmProvider(): LlmProvider {
+    return readLlmProvider();
   },
 };

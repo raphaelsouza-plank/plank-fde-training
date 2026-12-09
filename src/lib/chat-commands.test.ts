@@ -188,3 +188,44 @@ describe("ChatCommands", () => {
     );
   });
 });
+
+describe("the claude provider", () => {
+  it("is registered next to anthropic and ollama, and --provider accepts it", async () => {
+    const { PROVIDERS } = await import("@/lib/chat-commands");
+    expect(Object.keys(PROVIDERS)).toEqual(["anthropic", "ollama", "claude"]);
+    const claude = await PROVIDERS.claude!();
+    expect(claude.name).toBe("claude");
+    expect(
+      parseChatArgs(["--provider", "claude", "--model", "sonnet"]),
+    ).toEqual({
+      provider: "claude",
+      model: "sonnet",
+    });
+  });
+
+  it("/model claude sonnet switches and drops effort, which the CLI doesn't accept", async () => {
+    const claude = fakeProvider(
+      "claude",
+      [
+        { id: "haiku", billing: "subscription" },
+        { id: "sonnet", billing: "subscription" },
+      ],
+      [],
+    );
+    const session = new Session({
+      provider: anthropic,
+      options: { effort: "low" },
+    });
+    const commands = new ChatCommands(session, {
+      anthropic: async () => anthropic,
+      claude: async () => claude,
+    });
+    expect((await commands.run("/model claude sonnet"))?.output).toBe(
+      "Now on claude/sonnet; the conversation continues. Dropped effort, which claude doesn't accept.",
+    );
+    expect(session.options).toEqual({});
+    expect((await commands.run("/model"))?.output).toContain(
+      "* claude sonnet (your subscription)",
+    );
+  });
+});

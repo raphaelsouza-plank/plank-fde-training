@@ -3,7 +3,8 @@
  * (the first is the default) and a `stream` method that sends a completion, passes the
  * reply's text to `onText` as it arrives, and resolves with the tokens used.
  *
- * Two kinds of provider: `anthropic()` over Anthropic's Messages API, and
+ * Three kinds of provider: `claudeCli()` over the Claude CLI on your own subscription
+ * (local use only), `anthropic()` over Anthropic's Messages API, and
  * `openaiCompatible()` over the Chat Completions format that OpenAI and local servers such
  * as Ollama share (`ollama()` builds one from the models pulled locally).
  *
@@ -11,6 +12,15 @@
  * scripts can use it too (`scripts/try-provider.ts`, `cli/chat.ts`). Never import it
  * into a client component: an API key passed to a factory must stay on the server.
  */
+import {
+  type ChildProcessWithoutNullStreams,
+  spawn as nodeSpawn,
+} from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+
 import Anthropic from "@anthropic-ai/sdk";
 import type OpenAI from "openai";
 
@@ -22,6 +32,8 @@ export type Model = {
   id: string;
   inputPrice?: number;
   outputPrice?: number;
+  /** Set for models used through a subscription (the Claude CLI): no per-token price. */
+  billing?: "subscription";
 };
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -262,4 +274,217 @@ export async function ollama(
     accepts: ["temperature"],
     fetch: options.fetch,
   });
+}
+
+/**
+ * Models of the Claude CLI, named by its aliases. They run on the developer's own Claude
+ * subscription, so they have no per-token price.
+ */
+export const CLAUDE_CLI_MODELS = [
+  { id: "haiku", billing: "subscription" },
+  { id: "sonnet", billing: "subscription" },
+  { id: "opus", billing: "subscription" },
+] as const satisfies readonly [Model, ...Model[]];
+
+/** The part of `child_process.spawn` the CLI provider uses; tests pass a fake. */
+export type Spawn = (
+  command: string,
+  args: string[],
+  options: { cwd: string; stdio: ["pipe", "pipe", "pipe"] },
+) => ChildProcessWithoutNullStreams;
+
+/**
+ * `claude -p` takes one prompt, and its stream-json input has no documented way to
+ * replay assistant turns, so a conversation goes in as a plain transcript.
+ */
+export function transcript(messages: Message[]): string {
+  if (messages.length === 1) return messages[0]!.content;
+  return [
+    "The conversation so far, oldest first:",
+    ...messages.map(
+      (message) =>
+        `${message.role === "user" ? "User" : "Assistant"}: ${message.content}`,
+    ),
+    "Reply as the assistant to the user's last message.",
+  ].join("\n\n");
+}
+
+/** One line of the CLI's stream-json output; only the fields this provider reads. */
+type CliEvent = {
+  type?: string;
+  event?: { delta?: { type?: string; text?: string } };
+  is_error?: boolean;
+  subtype?: string;
+  result?: string | null;
+  errors?: unknown[];
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    cache_read_input_tokens?: number;
+    cache_creation_input_tokens?: number;
+  };
+};
+
+export type ClaudeCliOptions = {
+  /** The command to run; `claude` on the PATH by default. */
+  command?: string;
+  spawn?: Spawn;
+  /** Where the CLI runs; by default a fresh private folder per run, removed afterwards. */
+  cwd?: string;
+};
+
+/**
+ * A Provider over the Claude CLI (`claude -p`), on the developer's own subscription: for
+ * local use only (`pnpm chat --provider claude`, or LLM_PROVIDER=claude-cli under
+ * `pnpm dev`), never for a deployed server. The CLI runs with no tools and no MCP servers,
+ * so the model can only answer, and keeps no session. It has no output-token limit, so
+ * `maxTokens` is ignored, and it accepts neither effort nor temperature.
+ */
+export function claudeCli(options: ClaudeCliOptions = {}): Provider {
+  const command = options.command ?? "claude";
+  const spawnCli: Spawn = options.spawn ?? (nodeSpawn as unknown as Spawn);
+
+  return {
+    name: "claude",
+    models: CLAUDE_CLI_MODELS,
+    accepts: [],
+    async stream(completion, onText) {
+      const model = completion.model ?? CLAUDE_CLI_MODELS[0].id;
+      checkModel("claude", CLAUDE_CLI_MODELS, model);
+      if (
+        completion.effort !== undefined ||
+        completion.temperature !== undefined
+      ) {
+        throw new Error(
+          "The Claude CLI accepts neither effort nor temperature.",
+        );
+      }
+      const system = [
+        completion.system || "You are a helpful assistant.",
+        completion.messages.length > 1
+          ? "The user's message holds the conversation so far as a transcript; answer only as the assistant, to the last user message."
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      const args = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--model",
+        model,
+        "--system-prompt",
+        system,
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+      ];
+      // A fresh private folder per run (mkdtemp makes it readable only by you), so no
+      // CLAUDE.md or hooks that someone else left in a shared folder can load.
+      const ownDir = options.cwd
+        ? null
+        : await mkdtemp(join(tmpdir(), "workbot-claude-"));
+      try {
+        return await runClaude({
+          spawnCli,
+          command,
+          args,
+          cwd: options.cwd ?? ownDir!,
+          input: transcript(completion.messages),
+          onText,
+        });
+      } finally {
+        if (ownDir) await rm(ownDir, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
+/** Runs the CLI once in `cwd`, writes `input` to its stdin, and reads its stream-json output. */
+async function runClaude(run: {
+  spawnCli: Spawn;
+  command: string;
+  args: string[];
+  cwd: string;
+  input: string;
+  onText: (text: string) => void;
+}): Promise<Usage> {
+  const { spawnCli, command, args, cwd, input, onText } = run;
+  const child = spawnCli(command, args, {
+    cwd,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+
+  const exited = new Promise<number | null>((resolve, reject) => {
+    child.on("error", (error: NodeJS.ErrnoException) =>
+      reject(
+        error.code === "ENOENT"
+          ? new Error(
+              `The ${command} command was not found. Install Claude Code and sign in by running \`claude\`.`,
+            )
+          : error,
+      ),
+    );
+    child.on("close", (code) => resolve(code));
+  });
+  // Read errors are reported through `exited`; this keeps them from going unhandled.
+  exited.catch(() => {});
+
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => {
+    if (stderr.length < 4_000) stderr += chunk.toString();
+  });
+  child.stdin.on("error", () => {}); // a CLI that exits early closes stdin
+  child.stdin.end(input);
+
+  let result: CliEvent | undefined;
+  let streamed = false;
+  for await (const line of createInterface({ input: child.stdout })) {
+    let event: CliEvent;
+    try {
+      event = JSON.parse(line) as CliEvent;
+    } catch {
+      continue; // not a JSON event line
+    }
+    const delta = event.event?.delta;
+    if (
+      event.type === "stream_event" &&
+      delta?.type === "text_delta" &&
+      delta.text
+    ) {
+      streamed = true;
+      onText(delta.text);
+    } else if (event.type === "result") {
+      result = event;
+    }
+  }
+  const code = await exited;
+
+  if (result?.is_error) {
+    const detail =
+      result.result ||
+      result.errors?.map(String).join("; ") ||
+      result.subtype ||
+      "unknown error";
+    throw new Error(`The Claude CLI failed: ${detail}`);
+  }
+  if (code !== 0) {
+    const last = stderr.trim().split("\n").pop() || "no error output";
+    throw new Error(`The Claude CLI exited with code ${code}: ${last}`);
+  }
+  if (!result) throw new Error("The Claude CLI ended without a result.");
+  // Without partial messages (an older CLI), the whole reply is in the result.
+  if (!streamed && result.result) onText(result.result);
+  const usage = result.usage ?? {};
+  return {
+    inputTokens:
+      (usage.input_tokens ?? 0) +
+      (usage.cache_read_input_tokens ?? 0) +
+      (usage.cache_creation_input_tokens ?? 0),
+    outputTokens: usage.output_tokens ?? 0,
+    ...(result.usage ? {} : { unreported: true as const }),
+  };
 }
