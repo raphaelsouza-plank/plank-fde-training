@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { Completion, Model, Provider, Usage } from "@/lib/providers";
+import type {
+  Completion,
+  CompletionOption,
+  Model,
+  Provider,
+  Usage,
+} from "@/lib/providers";
 import { formatCost, Session } from "@/lib/session";
 
 type Reply = { text: string[]; usage?: Usage; error?: Error };
@@ -13,11 +19,13 @@ function fakeProvider(
   name: string,
   models: readonly [Model, ...Model[]],
   replies: Reply[],
+  accepts: readonly CompletionOption[] = ["effort", "temperature"],
 ) {
   const completions: Completion[] = [];
   const provider: Provider = {
     name,
     models,
+    accepts,
     async stream(completion, onText) {
       completions.push(structuredClone(completion));
       const reply = replies.shift();
@@ -149,6 +157,58 @@ describe("Session", () => {
   });
 });
 
+describe("Session options and empty replies", () => {
+  it("refuses to start with an option the provider doesn't accept", () => {
+    const { provider } = fakeProvider("anthropic", [HAIKU], [], ["effort"]);
+    expect(
+      () => new Session({ provider, options: { temperature: 0.5 } }),
+    ).toThrow("anthropic doesn't accept temperature.");
+  });
+
+  it("drops the options the new provider doesn't accept when switching, and says which", async () => {
+    const local = fakeProvider("ollama", [LOCAL], [], ["temperature"]);
+    const anthropic = fakeProvider(
+      "anthropic",
+      [HAIKU],
+      [{ text: ["ok"] }],
+      ["effort"],
+    );
+    const session = new Session({
+      provider: local.provider,
+      options: { temperature: 0.5, maxTokens: 300 },
+    });
+
+    expect(session.use(anthropic.provider)).toEqual(["temperature"]);
+    await session.send("hi", () => {});
+    expect(anthropic.completions[0]).not.toHaveProperty("temperature");
+    expect(anthropic.completions[0]).toMatchObject({ maxTokens: 300 });
+    expect(session.use(local.provider)).toEqual([]);
+  });
+
+  it("keeps an empty reply out of the history, but counts its tokens", async () => {
+    const { provider, completions } = fakeProvider(
+      "anthropic",
+      [HAIKU],
+      [
+        { text: [], usage: { inputTokens: 40, outputTokens: 300 } },
+        { text: ["Hello"], usage: { inputTokens: 10, outputTokens: 1 } },
+      ],
+    );
+    const session = new Session({ provider });
+
+    await expect(session.send("hi", () => {})).rejects.toThrow(
+      "The model sent an empty reply",
+    );
+    expect(session.messages).toEqual([]);
+    expect(session.cost().outputTokens).toBe(300);
+
+    await session.send("hi again", () => {});
+    expect(completions[1]?.messages).toEqual([
+      { role: "user", content: "hi again" },
+    ]);
+  });
+});
+
 describe("cost", () => {
   it("prices each turn by the model that answered it, and names unpriced models", async () => {
     const anthropic = fakeProvider(
@@ -185,6 +245,7 @@ describe("cost", () => {
         inputTokens: 1_500,
         outputTokens: 250,
         dollars: expect.closeTo(haiku, 12),
+        unreportedTurns: 0,
       },
       {
         provider: "anthropic",
@@ -192,6 +253,7 @@ describe("cost", () => {
         inputTokens: 2_000,
         outputTokens: 100,
         dollars: expect.closeTo(opus, 12),
+        unreportedTurns: 0,
       },
       {
         provider: "ollama",
@@ -199,6 +261,7 @@ describe("cost", () => {
         inputTokens: 3_000,
         outputTokens: 400,
         dollars: null,
+        unreportedTurns: 0,
       },
     ]);
     expect(cost.inputTokens).toBe(6_500);
@@ -233,6 +296,25 @@ describe("cost", () => {
         "Total: 350 input, 110 output tokens, $0.000080",
         "Unpriced, so not in the total: ollama/llama",
       ].join("\n"),
+    );
+  });
+
+  it("says when a model reported no usage, so its tokens are under-counted", async () => {
+    const { provider } = fakeProvider(
+      "ollama",
+      [LOCAL],
+      [
+        {
+          text: ["ok"],
+          usage: { inputTokens: 0, outputTokens: 0, unreported: true },
+        },
+      ],
+    );
+    const session = new Session({ provider });
+    await session.send("hi", () => {});
+    expect(session.cost().models[0]?.unreportedTurns).toBe(1);
+    expect(formatCost(session.cost())).toContain(
+      "ollama/llama reported no usage for 1 turn(s), so its tokens are under-counted.",
     );
   });
 });

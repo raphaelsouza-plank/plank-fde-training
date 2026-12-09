@@ -1,17 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import { ChatCommands, HELP, parseChatArgs } from "@/lib/chat-commands";
-import type { Model, Provider } from "@/lib/providers";
+import type { CompletionOption, Model, Provider } from "@/lib/providers";
 import { Session } from "@/lib/session";
 
 /** A provider that answers every turn with "ok" and 20 input, 10 output tokens. */
 function fakeProvider(
   name: string,
   models: readonly [Model, ...Model[]],
+  accepts: readonly CompletionOption[],
 ): Provider {
   return {
     name,
     models,
+    accepts,
     async stream(_completion, onText) {
       onText("ok");
       return { inputTokens: 20, outputTokens: 10 };
@@ -19,11 +21,15 @@ function fakeProvider(
   };
 }
 
-const anthropic = fakeProvider("anthropic", [
-  { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
-  { id: "claude-opus-5-5", inputPrice: 4, outputPrice: 20 },
-]);
-const ollama = fakeProvider("ollama", [{ id: "llama3.2:1b" }]);
+const anthropic = fakeProvider(
+  "anthropic",
+  [
+    { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
+    { id: "claude-opus-5-5", inputPrice: 4, outputPrice: 20 },
+  ],
+  ["effort"],
+);
+const ollama = fakeProvider("ollama", [{ id: "llama3.2:1b" }], ["temperature"]);
 
 function setup(
   loaders = { anthropic: async () => anthropic, ollama: async () => ollama },
@@ -67,6 +73,7 @@ describe("parseChatArgs", () => {
       /temperature/,
     );
     expect(() => parseChatArgs(["--verbose"])).toThrow();
+    expect(() => parseChatArgs(["--temperature="])).toThrow(/temperature/);
   });
 });
 
@@ -115,8 +122,30 @@ describe("ChatCommands", () => {
     expect(session.model.id).toBe("claude-opus-5-5");
   });
 
+  it("/model says which options the new provider doesn't accept and were dropped", async () => {
+    const session = new Session({
+      provider: anthropic,
+      options: { effort: "low" },
+    });
+    const commands = new ChatCommands(session, {
+      anthropic: async () => anthropic,
+      ollama: async () => ollama,
+    });
+    expect((await commands.run("/model ollama"))?.output).toBe(
+      "Now on ollama/llama3.2:1b; the conversation continues. Dropped effort, which ollama doesn't accept.",
+    );
+    expect(session.options).toEqual({});
+  });
+
   it("/model rejects an unknown provider or model", async () => {
     const { commands } = setup();
+    // Names on Object.prototype are not providers.
+    await expect(commands.run("/model constructor")).rejects.toThrow(
+      'Unknown anthropic model "constructor"',
+    );
+    await expect(commands.run("/model toString x")).rejects.toThrow(
+      'Unknown provider "toString"',
+    );
     await expect(commands.run("/model openai gpt-5")).rejects.toThrow(
       'Unknown provider "openai"',
     );

@@ -12,7 +12,7 @@
  * into a client component: an API key passed to a factory must stay on the server.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import OpenAI from "openai";
+import type OpenAI from "openai";
 
 /**
  * A model a provider offers, with its published price in US dollars per million tokens.
@@ -46,12 +46,22 @@ export type Completion = {
  * The tokens one completion used. `inputTokens` counts every input token, including
  * those read from or written to the prompt cache.
  */
-export type Usage = { inputTokens: number; outputTokens: number };
+export type Usage = {
+  inputTokens: number;
+  outputTokens: number;
+  /** Set when the server reported no usage, so both counts are 0 but tokens were spent. */
+  unreported?: true;
+};
+
+/** The optional Completion settings a provider may or may not accept. */
+export type CompletionOption = "effort" | "temperature";
 
 export type Provider = {
   name: string;
   /** The models this provider offers; the first is the default. */
   models: readonly [Model, ...Model[]];
+  /** The optional settings this provider accepts; others must be left out. */
+  accepts: readonly CompletionOption[];
   /** Streams the reply's text to `onText`, in order, and resolves with the tokens used. */
   stream(
     completion: Completion,
@@ -102,6 +112,7 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
   return {
     name: "anthropic",
     models: ANTHROPIC_MODELS,
+    accepts: ["effort"],
     async stream(completion, onText) {
       const model = completion.model ?? ANTHROPIC_MODELS[0].id;
       checkModel("Anthropic", ANTHROPIC_MODELS, model);
@@ -142,25 +153,38 @@ export type OpenAICompatibleOptions = {
   /** Local servers need none; the SDK requires a value, so a placeholder is sent. */
   apiKey?: string;
   models: readonly [Model, ...Model[]];
+  /** The optional settings the server accepts; both by default. */
+  accepts?: readonly CompletionOption[];
   /** Replaces the global fetch; tests pass a fake that never touches the network. */
   fetch?: typeof fetch;
 };
 
+/**
+ * Loads the OpenAI SDK only when an OpenAI-format provider is used, so a chat on Anthropic
+ * never pays for parsing it.
+ */
+async function loadOpenAI(): Promise<typeof OpenAI> {
+  return (await import("openai")).default;
+}
+
 /** A Provider over the Chat Completions format, which OpenAI and Ollama both serve. */
 export function openaiCompatible(options: OpenAICompatibleOptions): Provider {
-  const client = new OpenAI({
-    apiKey: options.apiKey ?? "none",
-    baseURL: options.baseURL,
-    fetch: options.fetch,
-    maxRetries: MAX_RETRIES,
-  });
+  let client: OpenAI | undefined;
 
   return {
     name: options.name,
     models: options.models,
+    accepts: options.accepts ?? ["effort", "temperature"],
     async stream(completion, onText) {
       const model = completion.model ?? options.models[0].id;
       checkModel(options.name, options.models, model);
+      const SDK = await loadOpenAI();
+      client ??= new SDK({
+        apiKey: options.apiKey ?? "none",
+        baseURL: options.baseURL,
+        fetch: options.fetch,
+        maxRetries: MAX_RETRIES,
+      });
       const stream = await client.chat.completions.create({
         model,
         stream: true,
@@ -178,7 +202,7 @@ export function openaiCompatible(options: OpenAICompatibleOptions): Provider {
           ...completion.messages,
         ],
       });
-      let usage: Usage = { inputTokens: 0, outputTokens: 0 };
+      let usage: Usage = { inputTokens: 0, outputTokens: 0, unreported: true };
       for await (const chunk of stream) {
         const text = chunk.choices[0]?.delta?.content;
         if (text) onText(text);
@@ -205,7 +229,8 @@ export async function ollama(
   options: { baseURL?: string; fetch?: typeof fetch } = {},
 ): Promise<Provider> {
   const baseURL = options.baseURL ?? OLLAMA_BASE_URL;
-  const client = new OpenAI({
+  const SDK = await loadOpenAI();
+  const client = new SDK({
     apiKey: "none",
     baseURL,
     fetch: options.fetch,
@@ -215,7 +240,7 @@ export async function ollama(
   try {
     for await (const model of client.models.list()) ids.push(model.id);
   } catch (error) {
-    if (error instanceof OpenAI.APIConnectionError) {
+    if (error instanceof SDK.APIConnectionError) {
       throw new Error(
         `Ollama is not running at ${baseURL}. Start it with \`ollama serve\`.`,
       );
@@ -232,6 +257,9 @@ export async function ollama(
     name: "ollama",
     baseURL,
     models: [{ id: first }, ...rest.map((id) => ({ id }))],
+    // Ollama rejects reasoning_effort for every model that doesn't think, and it can't
+    // say which do through this API, so effort is never sent to it.
+    accepts: ["temperature"],
     fetch: options.fetch,
   });
 }

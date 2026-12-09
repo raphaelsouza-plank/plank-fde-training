@@ -108,6 +108,7 @@ describe("anthropic", () => {
   it("offers Claude Haiku 5.5 first, as the default, with prices per million tokens", () => {
     const provider = anthropic({ apiKey: "test" });
     expect(provider.name).toBe("anthropic");
+    expect(provider.accepts).toEqual(["effort"]);
     expect(provider.models[0]).toEqual({
       id: "claude-haiku-5-5",
       inputPrice: 0.1,
@@ -378,6 +379,27 @@ describe("openaiCompatible", () => {
     });
   });
 
+  it("marks the usage as unreported when the server sends no usage chunk", async () => {
+    const { fetch } = fakeFetch(
+      () =>
+        new Response(
+          `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 0, model: "llama3.2:1b", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    const usage = await openaiCompatible({
+      name: "ollama",
+      baseURL: "http://localhost:11434/v1",
+      models: LOCAL_MODELS,
+      fetch,
+    }).stream(COMPLETION, () => {});
+    expect(usage).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      unreported: true,
+    });
+  });
+
   it("rejects a model that is not in the list, without sending a request", async () => {
     const { fetch, bodies } = fakeFetch(() => chatStream(["ok"]));
     await expect(
@@ -423,6 +445,8 @@ describe("ollama", () => {
       { id: "llama3.2:1b" },
       { id: "qwen3:0.6b" },
     ]);
+    // Ollama rejects reasoning_effort on models that don't think, so it never gets one.
+    expect(provider.accepts).toEqual(["temperature"]);
   });
 
   it("says to pull a model when none is pulled", async () => {

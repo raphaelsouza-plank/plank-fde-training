@@ -21,7 +21,9 @@ import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
 let session: Session;
 try {
   const flags = parseChatArgs(process.argv.slice(2));
-  const load = PROVIDERS[flags.provider];
+  const load = Object.hasOwn(PROVIDERS, flags.provider)
+    ? PROVIDERS[flags.provider]
+    : undefined;
   if (!load) {
     throw new Error(
       `Unknown provider "${flags.provider}". Expected one of: ${Object.keys(PROVIDERS).join(", ")}.`,

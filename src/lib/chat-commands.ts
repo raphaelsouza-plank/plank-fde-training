@@ -23,8 +23,19 @@ const FlagsSchema = z.object({
   provider: z.string().default("anthropic"),
   model: z.string().min(1).optional(),
   effort: z.enum(EFFORTS).optional(),
-  temperature: z.coerce.number().min(0).max(2).optional(),
-  maxTokens: z.coerce.number().int().positive().optional(),
+  // An empty value would coerce to 0, so it must be a non-empty string first.
+  temperature: z
+    .string()
+    .trim()
+    .min(1)
+    .pipe(z.coerce.number<string>().min(0).max(2))
+    .optional(),
+  maxTokens: z
+    .string()
+    .trim()
+    .min(1)
+    .pipe(z.coerce.number<string>().int().positive())
+    .optional(),
 });
 
 export type ChatFlags = z.infer<typeof FlagsSchema>;
@@ -111,12 +122,14 @@ export class ChatCommands {
     if (args.length === 0) return this.list();
     const [name = "", id] = args;
     // `/model <model>` alone switches models on the current provider.
-    if (!(name in this.loaders) && id === undefined) {
-      this.session.use(this.session.provider, name);
-    } else {
-      this.session.use(await this.provider(name), id);
-    }
-    return `Now on ${this.session.provider.name}/${this.session.model.id}; the conversation continues.`;
+    const dropped =
+      !Object.hasOwn(this.loaders, name) && id === undefined
+        ? this.session.use(this.session.provider, name)
+        : this.session.use(await this.provider(name), id);
+    const now = `Now on ${this.session.provider.name}/${this.session.model.id}; the conversation continues.`;
+    return dropped.length === 0
+      ? now
+      : `${now} Dropped ${dropped.join(" and ")}, which ${this.session.provider.name} doesn't accept.`;
   }
 
   private async list(): Promise<string> {
@@ -146,7 +159,9 @@ export class ChatCommands {
   private async provider(name: string): Promise<Provider> {
     const cached = this.loaded.get(name);
     if (cached) return cached;
-    const load = this.loaders[name];
+    const load = Object.hasOwn(this.loaders, name)
+      ? this.loaders[name]
+      : undefined;
     if (!load) {
       throw new Error(
         `Unknown provider "${name}". Expected one of: ${Object.keys(this.loaders).join(", ")}.`,

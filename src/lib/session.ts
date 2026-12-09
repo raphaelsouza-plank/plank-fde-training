@@ -7,7 +7,14 @@
  * Like `providers.ts`, it reads no environment, so plain Node scripts can use it
  * (`cli/chat.ts`).
  */
-import type { Effort, Message, Model, Provider, Usage } from "./providers.ts";
+import type {
+  CompletionOption,
+  Effort,
+  Message,
+  Model,
+  Provider,
+  Usage,
+} from "./providers.ts";
 
 /** One answered turn: who answered it, at what price, and the tokens it used. */
 export type Turn = {
@@ -31,6 +38,8 @@ export type ModelCost = {
   outputTokens: number;
   /** Null when the model has no published price. */
   dollars: number | null;
+  /** Turns whose server reported no usage, so their tokens are missing from the counts. */
+  unreportedTurns: number;
 };
 
 export type Cost = {
@@ -63,11 +72,19 @@ export class Session {
     this.model = findModel(init.provider, init.model);
     this.system = init.system ?? "";
     this.options = init.options ?? {};
+    const refused = unaccepted(this.provider, this.options);
+    if (refused.length > 0) {
+      throw new Error(
+        `${this.provider.name} doesn't accept ${refused.join(" or ")}.`,
+      );
+    }
   }
 
   /**
    * Sends `text` with the whole conversation, streams the reply to `onText`, and keeps
    * both messages. A turn that fails throws and leaves the history and turns unchanged.
+   * An empty reply also throws and stays out of the history, since Anthropic rejects an
+   * empty assistant message, but its turn is kept: its tokens were still spent.
    */
   async send(text: string, onText: (text: string) => void): Promise<Usage> {
     const messages: Message[] = [
@@ -87,15 +104,26 @@ export class Session {
         onText(delta);
       },
     );
-    this.messages = [...messages, { role: "assistant", content: reply }];
     this.turns.push({ provider: this.provider.name, model: this.model, usage });
+    if (!reply.trim()) {
+      throw new Error(
+        "The model sent an empty reply; it was left out of the conversation.",
+      );
+    }
+    this.messages = [...messages, { role: "assistant", content: reply }];
     return usage;
   }
 
-  /** Switches to `provider` and one of its models (its first when left out). */
-  use(provider: Provider, model?: string): void {
+  /**
+   * Switches to `provider` and one of its models (its first when left out). Drops the
+   * options the new provider doesn't accept, and returns their names.
+   */
+  use(provider: Provider, model?: string): CompletionOption[] {
     this.model = findModel(provider, model);
     this.provider = provider;
+    const dropped = unaccepted(provider, this.options);
+    for (const option of dropped) delete this.options[option];
+    return dropped;
   }
 
   /** Tokens and dollars per model, each turn priced by the model that answered it. */
@@ -109,7 +137,9 @@ export class Session {
         inputTokens: 0,
         outputTokens: 0,
         dollars: null,
+        unreportedTurns: 0,
       };
+      if (turn.usage.unreported) entry.unreportedTurns += 1;
       entry.inputTokens += turn.usage.inputTokens;
       entry.outputTokens += turn.usage.outputTokens;
       const { inputPrice, outputPrice } = turn.model;
@@ -147,6 +177,13 @@ export function formatCost(cost: Cost): string {
   lines.push(
     `Total: ${cost.inputTokens} input, ${cost.outputTokens} output tokens, ${dollars(cost.dollars)}`,
   );
+  for (const entry of cost.models) {
+    if (entry.unreportedTurns > 0) {
+      lines.push(
+        `${entry.provider}/${entry.model} reported no usage for ${entry.unreportedTurns} turn(s), so its tokens are under-counted.`,
+      );
+    }
+  }
   if (cost.unpriced.length > 0) {
     lines.push(`Unpriced, so not in the total: ${cost.unpriced.join(", ")}`);
   }
@@ -162,6 +199,17 @@ function findModel(provider: Provider, id: string | undefined): Model {
     );
   }
   return model;
+}
+
+/** The options set in `options` that `provider` doesn't accept. */
+function unaccepted(
+  provider: Provider,
+  options: SessionOptions,
+): CompletionOption[] {
+  return (["effort", "temperature"] as const).filter(
+    (option) =>
+      options[option] !== undefined && !provider.accepts.includes(option),
+  );
 }
 
 function sum(values: number[]): number {
