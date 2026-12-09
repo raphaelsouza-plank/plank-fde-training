@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import { existsSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { PassThrough } from "node:stream";
 
 import { describe, expect, it } from "vitest";
@@ -126,6 +128,35 @@ describe("claudeCli", () => {
       "--no-session-persistence",
     ]);
     expect(runs[0]!.stdin).toBe("Say hello.");
+  });
+
+  it("runs each call in a fresh private folder, and removes it afterwards", async () => {
+    const { spawn, runs } = fakeSpawn(REPLY);
+    const seen: { exists: boolean; mode: number }[] = [];
+    const watched: typeof spawn = (command, args, options) => {
+      const stat = statSync(options.cwd);
+      seen.push({ exists: stat.isDirectory(), mode: stat.mode & 0o777 });
+      return spawn(command, args, options);
+    };
+    const provider = claudeCli({ spawn: watched });
+    await provider.stream(COMPLETION, () => {});
+    await provider.stream(COMPLETION, () => {});
+
+    expect(runs[0]!.cwd.startsWith(`${tmpdir()}/workbot-claude-`)).toBe(true);
+    expect(runs[1]!.cwd).not.toBe(runs[0]!.cwd);
+    expect(seen).toEqual([
+      { exists: true, mode: 0o700 },
+      { exists: true, mode: 0o700 },
+    ]);
+    expect(runs.map((run) => existsSync(run.cwd))).toEqual([false, false]);
+  });
+
+  it("removes its folder when the CLI fails too", async () => {
+    const { spawn, runs } = fakeSpawn([], { code: 1, stderr: "boom\n" });
+    await expect(
+      claudeCli({ spawn }).stream(COMPLETION, () => {}),
+    ).rejects.toThrow("exited with code 1");
+    expect(existsSync(runs[0]!.cwd)).toBe(false);
   });
 
   it("sends the whole conversation on stdin, as a transcript", async () => {

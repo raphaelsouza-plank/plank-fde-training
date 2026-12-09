@@ -16,7 +16,9 @@ import {
   type ChildProcessWithoutNullStreams,
   spawn as nodeSpawn,
 } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 import Anthropic from "@anthropic-ai/sdk";
@@ -327,7 +329,7 @@ export type ClaudeCliOptions = {
   /** The command to run; `claude` on the PATH by default. */
   command?: string;
   spawn?: Spawn;
-  /** Where the CLI runs: an empty temporary folder, so no project CLAUDE.md or hooks load. */
+  /** Where the CLI runs; by default a fresh private folder per run, removed afterwards. */
   cwd?: string;
 };
 
@@ -365,95 +367,124 @@ export function claudeCli(options: ClaudeCliOptions = {}): Provider {
       ]
         .filter(Boolean)
         .join("\n\n");
-      const child = spawnCli(
-        command,
-        [
-          "-p",
-          "--output-format",
-          "stream-json",
-          "--verbose",
-          "--include-partial-messages",
-          "--model",
-          model,
-          "--system-prompt",
-          system,
-          "--tools",
-          "",
-          "--strict-mcp-config",
-          "--no-session-persistence",
-        ],
-        { cwd: options.cwd ?? tmpdir(), stdio: ["pipe", "pipe", "pipe"] },
-      );
-
-      const exited = new Promise<number | null>((resolve, reject) => {
-        child.on("error", (error: NodeJS.ErrnoException) =>
-          reject(
-            error.code === "ENOENT"
-              ? new Error(
-                  `The ${command} command was not found. Install Claude Code and sign in by running \`claude\`.`,
-                )
-              : error,
-          ),
-        );
-        child.on("close", (code) => resolve(code));
-      });
-      // Read errors are reported through `exited`; this keeps them from going unhandled.
-      exited.catch(() => {});
-
-      let stderr = "";
-      child.stderr.on("data", (chunk: Buffer) => {
-        if (stderr.length < 4_000) stderr += chunk.toString();
-      });
-      child.stdin.on("error", () => {}); // a CLI that exits early closes stdin
-      child.stdin.end(transcript(completion.messages));
-
-      let result: CliEvent | undefined;
-      let streamed = false;
-      for await (const line of createInterface({ input: child.stdout })) {
-        let event: CliEvent;
-        try {
-          event = JSON.parse(line) as CliEvent;
-        } catch {
-          continue; // not a JSON event line
-        }
-        const delta = event.event?.delta;
-        if (
-          event.type === "stream_event" &&
-          delta?.type === "text_delta" &&
-          delta.text
-        ) {
-          streamed = true;
-          onText(delta.text);
-        } else if (event.type === "result") {
-          result = event;
-        }
+      const args = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--model",
+        model,
+        "--system-prompt",
+        system,
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+      ];
+      // A fresh private folder per run (mkdtemp makes it readable only by you), so no
+      // CLAUDE.md or hooks that someone else left in a shared folder can load.
+      const ownDir = options.cwd
+        ? null
+        : await mkdtemp(join(tmpdir(), "workbot-claude-"));
+      try {
+        return await runClaude({
+          spawnCli,
+          command,
+          args,
+          cwd: options.cwd ?? ownDir!,
+          input: transcript(completion.messages),
+          onText,
+        });
+      } finally {
+        if (ownDir) await rm(ownDir, { recursive: true, force: true });
       }
-      const code = await exited;
-
-      if (result?.is_error) {
-        const detail =
-          result.result ||
-          result.errors?.map(String).join("; ") ||
-          result.subtype ||
-          "unknown error";
-        throw new Error(`The Claude CLI failed: ${detail}`);
-      }
-      if (code !== 0) {
-        const last = stderr.trim().split("\n").pop() || "no error output";
-        throw new Error(`The Claude CLI exited with code ${code}: ${last}`);
-      }
-      if (!result) throw new Error("The Claude CLI ended without a result.");
-      // Without partial messages (an older CLI), the whole reply is in the result.
-      if (!streamed && result.result) onText(result.result);
-      const usage = result.usage ?? {};
-      return {
-        inputTokens:
-          (usage.input_tokens ?? 0) +
-          (usage.cache_read_input_tokens ?? 0) +
-          (usage.cache_creation_input_tokens ?? 0),
-        outputTokens: usage.output_tokens ?? 0,
-        ...(result.usage ? {} : { unreported: true as const }),
-      };
     },
+  };
+}
+
+/** Runs the CLI once in `cwd`, writes `input` to its stdin, and reads its stream-json output. */
+async function runClaude(run: {
+  spawnCli: Spawn;
+  command: string;
+  args: string[];
+  cwd: string;
+  input: string;
+  onText: (text: string) => void;
+}): Promise<Usage> {
+  const { spawnCli, command, args, cwd, input, onText } = run;
+  const child = spawnCli(command, args, {
+    cwd,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+
+  const exited = new Promise<number | null>((resolve, reject) => {
+    child.on("error", (error: NodeJS.ErrnoException) =>
+      reject(
+        error.code === "ENOENT"
+          ? new Error(
+              `The ${command} command was not found. Install Claude Code and sign in by running \`claude\`.`,
+            )
+          : error,
+      ),
+    );
+    child.on("close", (code) => resolve(code));
+  });
+  // Read errors are reported through `exited`; this keeps them from going unhandled.
+  exited.catch(() => {});
+
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => {
+    if (stderr.length < 4_000) stderr += chunk.toString();
+  });
+  child.stdin.on("error", () => {}); // a CLI that exits early closes stdin
+  child.stdin.end(input);
+
+  let result: CliEvent | undefined;
+  let streamed = false;
+  for await (const line of createInterface({ input: child.stdout })) {
+    let event: CliEvent;
+    try {
+      event = JSON.parse(line) as CliEvent;
+    } catch {
+      continue; // not a JSON event line
+    }
+    const delta = event.event?.delta;
+    if (
+      event.type === "stream_event" &&
+      delta?.type === "text_delta" &&
+      delta.text
+    ) {
+      streamed = true;
+      onText(delta.text);
+    } else if (event.type === "result") {
+      result = event;
+    }
+  }
+  const code = await exited;
+
+  if (result?.is_error) {
+    const detail =
+      result.result ||
+      result.errors?.map(String).join("; ") ||
+      result.subtype ||
+      "unknown error";
+    throw new Error(`The Claude CLI failed: ${detail}`);
+  }
+  if (code !== 0) {
+    const last = stderr.trim().split("\n").pop() || "no error output";
+    throw new Error(`The Claude CLI exited with code ${code}: ${last}`);
+  }
+  if (!result) throw new Error("The Claude CLI ended without a result.");
+  // Without partial messages (an older CLI), the whole reply is in the result.
+  if (!streamed && result.result) onText(result.result);
+  const usage = result.usage ?? {};
+  return {
+    inputTokens:
+      (usage.input_tokens ?? 0) +
+      (usage.cache_read_input_tokens ?? 0) +
+      (usage.cache_creation_input_tokens ?? 0),
+    outputTokens: usage.output_tokens ?? 0,
+    ...(result.usage ? {} : { unreported: true as const }),
   };
 }

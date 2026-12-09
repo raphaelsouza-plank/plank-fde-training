@@ -169,6 +169,25 @@ describe("config.llmProvider", () => {
     },
   );
 
+  it("refuses claude-cli when NODE_ENV is unset, though the environment defaults to development", async () => {
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("NODE_ENV", undefined);
+    vi.stubEnv("LLM_PROVIDER", "claude-cli");
+    const config = await loadConfig();
+    expect(config.environment).toBe("development");
+    expect(() => config.llmProvider).toThrow(
+      "allowed only in development, not in an environment without NODE_ENV=development",
+    );
+  });
+
+  it("refuses claude-cli on a Vercel deployment even with NODE_ENV=development", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("LLM_PROVIDER", "claude-cli");
+    const config = await loadConfig();
+    expect(() => config.llmProvider).toThrow("not in preview");
+  });
+
   it("rejects an unknown provider", async () => {
     vi.stubEnv("LLM_PROVIDER", "openai");
     const config = await loadConfig();

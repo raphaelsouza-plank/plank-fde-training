@@ -98,11 +98,18 @@ function readLlmProvider(): LlmProvider {
       `Invalid LLM_PROVIDER "${value}". Expected one of: ${LLM_PROVIDERS.join(", ")}.`,
     );
   }
-  const environment = readEnvironment();
-  if (value === "claude-cli" && environment !== "development") {
-    throw new Error(
-      `LLM_PROVIDER=claude-cli uses your own Claude subscription, so it is allowed only in development, not in ${environment}.`,
-    );
+  if (value === "claude-cli") {
+    // Not readEnvironment(): it falls back to "development" when NODE_ENV is unset, and a
+    // server started without NODE_ENV must not count as development here.
+    const vercel = optional(process.env.VERCEL_ENV);
+    const node = optional(process.env.NODE_ENV);
+    if (node !== "development" || (vercel && vercel !== "development")) {
+      const where =
+        vercel ?? node ?? "an environment without NODE_ENV=development";
+      throw new Error(
+        `LLM_PROVIDER=claude-cli uses your own Claude subscription, so it is allowed only in development, not in ${where}.`,
+      );
+    }
   }
   return value as LlmProvider;
 }
