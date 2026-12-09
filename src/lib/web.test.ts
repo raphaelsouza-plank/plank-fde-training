@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import type { lookup as dnsLookup } from "node:dns";
+
 import {
   BRAVE_SEARCH_URL,
   isPrivateAddress,
   MAX_PAGE_BYTES,
+  publicOnlyLookup,
   readPage,
   ReadPageError,
   searchWeb,
@@ -262,5 +265,105 @@ describe("searchWeb", () => {
     await expect(searchWeb("x", { apiKey: "wrong", fetch })).rejects.toThrow(
       "Brave Search answered 401.",
     );
+  });
+});
+
+/** A fetch that never answers on its own: it rejects only when its signal aborts. */
+const hangingFetch = (async (_input: RequestInfo | URL, init?: RequestInit) =>
+  new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+  })) as typeof globalThis.fetch;
+
+describe("readPage: DNS rebinding and timeouts", () => {
+  /** A fake dns.lookup answering with `addresses`, as an `all: true` lookup does. */
+  const resolver = (addresses: string[]) =>
+    ((
+      _hostname: string,
+      _options: unknown,
+      callback: (error: null, addresses: object[]) => void,
+    ) =>
+      callback(
+        null,
+        addresses.map((address) => ({
+          address,
+          family: address.includes(":") ? 6 : 4,
+        })),
+      )) as unknown as typeof dnsLookup;
+
+  it("connects only to the public address it checked", async () => {
+    const lookup = publicOnlyLookup(resolver(["93.184.216.34"]));
+    const result = await new Promise((resolve, reject) =>
+      lookup("example.com", { family: 0 }, (error, address, family) =>
+        error ? reject(error) : resolve({ address, family }),
+      ),
+    );
+    expect(result).toEqual({ address: "93.184.216.34", family: 4 });
+  });
+
+  it("refuses the connection when the answer now holds a private address", async () => {
+    // The check saw a public address; at connect time the DNS answer has changed.
+    const lookup = publicOnlyLookup(
+      resolver(["93.184.216.34", "169.254.169.254"]),
+    );
+    const error = await new Promise((resolve) =>
+      lookup("rebind.example", { family: 0 }, (failure) => resolve(failure)),
+    );
+    expect(error).toBeInstanceOf(ReadPageError);
+    expect(String(error)).toContain(
+      "rebind.example is a private or local address",
+    );
+  });
+
+  it("reports a connection refused at connect time as the refusal, not a fetch error", async () => {
+    const fetch = (async () => {
+      throw new TypeError("fetch failed", {
+        cause: new ReadPageError(
+          "rebind.example is a private or local address, which can't be read.",
+        ),
+      });
+    }) as typeof globalThis.fetch;
+    await expect(
+      readPage("https://rebind.example/", { fetch, lookup: publicLookup }),
+    ).rejects.toThrow("rebind.example is a private or local address");
+  });
+
+  it("gives up on a server that never answers", async () => {
+    await expect(
+      readPage("https://slow.example/", {
+        fetch: hangingFetch,
+        lookup: publicLookup,
+        timeoutMs: 50,
+      }),
+    ).rejects.toThrow("The page took longer than 0.05 seconds to load.");
+  });
+
+  it("gives up on a body that stops arriving", async () => {
+    const fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("partial"));
+          // Like a real fetch, the timeout signal also stops the body.
+          init?.signal?.addEventListener("abort", () =>
+            controller.error(init.signal?.reason),
+          );
+        },
+      });
+      return new Response(body, { headers: { "content-type": "text/plain" } });
+    }) as typeof globalThis.fetch;
+    await expect(
+      readPage("https://trickle.example/", {
+        fetch,
+        lookup: publicLookup,
+        timeoutMs: 50,
+      }),
+    ).rejects.toThrow("The page took longer than 0.05 seconds to load.");
+  });
+});
+
+describe("searchWeb: timeout", () => {
+  it("gives up when Brave does not answer in time", async () => {
+    await expect(
+      searchWeb("x", { apiKey: "k", fetch: hangingFetch, timeoutMs: 50 }),
+    ).rejects.toThrow();
   });
 });

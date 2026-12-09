@@ -6,15 +6,25 @@
  * link-local address (checked after DNS, and again on every redirect), and only HTML or
  * plain text. It stops reading after `MAX_PAGE_BYTES` and returns at most
  * `MAX_PAGE_CHARACTERS` of text.
+ *
+ * The check before each fetch gives a clear refusal; the default fetch also checks the
+ * address it actually connects to (`publicOnlyLookup`), so a host whose DNS answer changes
+ * between the two (DNS rebinding) still can't reach a private address.
  */
 import { lookup as dnsLookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { lookup as dnsLookupCallback, type LookupAddress } from "node:dns";
+import { isIP, type LookupFunction } from "node:net";
 
+import { Agent, fetch as undiciFetch } from "undici";
 import { z } from "zod";
 
 export const MAX_PAGE_BYTES = 1_000_000;
 export const MAX_PAGE_CHARACTERS = 10_000;
 const MAX_REDIRECTS = 5;
+/** Each hop of `readPage`, body included, must finish within this. */
+export const PAGE_TIMEOUT_MS = 10_000;
+/** A Brave Search request must answer within this. */
+export const SEARCH_TIMEOUT_MS = 5_000;
 
 /** A URL `readPage` won't fetch, or a page it can't read. */
 export class ReadPageError extends Error {
@@ -32,6 +42,7 @@ export type ReadPageOptions = {
   lookup?: Lookup;
   maxBytes?: number;
   maxCharacters?: number;
+  timeoutMs?: number;
 };
 
 export type Page = {
@@ -96,6 +107,60 @@ async function checkUrl(url: URL, lookup: Lookup): Promise<void> {
       `${hostname} is a private or local address, which can't be read.`,
     );
   }
+}
+
+/**
+ * A `dns.lookup` for socket connections that fails when any address of the host is
+ * private, so the connection can only ever go to the public address that was checked.
+ */
+export function publicOnlyLookup(
+  resolve: typeof dnsLookupCallback = dnsLookupCallback,
+): LookupFunction {
+  return (hostname, options, callback) => {
+    resolve(hostname, { ...options, all: true }, (error, found) => {
+      const addresses = found as unknown as LookupAddress[];
+      if (error) return callback(error, "", 0);
+      if (
+        addresses.length === 0 ||
+        addresses.some((entry) => isPrivateAddress(entry.address))
+      ) {
+        return callback(
+          new ReadPageError(
+            `${hostname} is a private or local address, which can't be read.`,
+          ),
+          "",
+          0,
+        );
+      }
+      if (options.all) return callback(null, addresses);
+      callback(null, addresses[0]!.address, addresses[0]!.family);
+    });
+  };
+}
+
+const publicOnlyAgent = new Agent({ connect: { lookup: publicOnlyLookup() } });
+
+/** The default fetch for `readPage`: connections go only to public addresses. */
+const publicOnlyFetch = ((input: URL, init?: RequestInit) =>
+  undiciFetch(input, {
+    ...(init as Parameters<typeof undiciFetch>[1]),
+    dispatcher: publicOnlyAgent,
+  })) as unknown as typeof fetch;
+
+/** Turns a fetch or body-read failure into a ReadPageError the model can read. */
+function pageError(error: unknown, timeoutMs: number): ReadPageError {
+  if (error instanceof ReadPageError) return error;
+  if (error instanceof Error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      return new ReadPageError(
+        `The page took longer than ${timeoutMs / 1000} seconds to load.`,
+      );
+    }
+    // A refused connection comes wrapped: fetch failed, caused by our lookup's error.
+    if (error.cause instanceof ReadPageError) return error.cause;
+    return new ReadPageError(`The page could not be read: ${error.message}`);
+  }
+  return new ReadPageError("The page could not be read.");
 }
 
 /** The body's first `maxBytes` bytes, and whether there was more. */
@@ -182,7 +247,8 @@ export async function readPage(
   address: string,
   options: ReadPageOptions = {},
 ): Promise<Page> {
-  const fetchPage = options.fetch ?? fetch;
+  const fetchPage = options.fetch ?? publicOnlyFetch;
+  const timeoutMs = options.timeoutMs ?? PAGE_TIMEOUT_MS;
   const lookup = options.lookup ?? defaultLookup;
   const maxBytes = options.maxBytes ?? MAX_PAGE_BYTES;
   const maxCharacters = options.maxCharacters ?? MAX_PAGE_CHARACTERS;
@@ -198,10 +264,16 @@ export async function readPage(
   let response: Response;
   for (let hops = 0; ; hops += 1) {
     await checkUrl(url, lookup);
-    response = await fetchPage(url, {
-      redirect: "manual",
-      headers: { accept: "text/html, text/plain;q=0.9" },
-    });
+    try {
+      // One timeout per hop; it also covers reading the body of the last one.
+      response = await fetchPage(url, {
+        redirect: "manual",
+        headers: { accept: "text/html, text/plain;q=0.9" },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      throw pageError(error, timeoutMs);
+    }
     const location = response.headers.get("location");
     if (response.status < 300 || response.status >= 400 || !location) break;
     if (hops >= MAX_REDIRECTS) {
@@ -225,7 +297,13 @@ export async function readPage(
     );
   }
 
-  const { bytes, truncated: cut } = await readCapped(response, maxBytes);
+  let bytes: Uint8Array;
+  let cut: boolean;
+  try {
+    ({ bytes, truncated: cut } = await readCapped(response, maxBytes));
+  } catch (error) {
+    throw pageError(error, timeoutMs);
+  }
   const body = new TextDecoder().decode(bytes);
   const { title, text } = isHtml
     ? htmlToText(body)
@@ -260,7 +338,12 @@ const BraveResponseSchema = z.object({
 /** Searches the web with Brave Search and returns the top `count` results. */
 export async function searchWeb(
   query: string,
-  options: { apiKey: string; fetch?: typeof fetch; count?: number },
+  options: {
+    apiKey: string;
+    fetch?: typeof fetch;
+    count?: number;
+    timeoutMs?: number;
+  },
 ): Promise<SearchResult[]> {
   const url = new URL(BRAVE_SEARCH_URL);
   url.searchParams.set("q", query);
@@ -270,6 +353,7 @@ export async function searchWeb(
       accept: "application/json",
       "x-subscription-token": options.apiKey,
     },
+    signal: AbortSignal.timeout(options.timeoutMs ?? SEARCH_TIMEOUT_MS),
   });
   if (!response.ok) {
     throw new Error(`Brave Search answered ${response.status}.`);
