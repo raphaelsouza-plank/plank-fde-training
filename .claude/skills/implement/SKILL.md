@@ -19,7 +19,7 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
 **Live API calls: as few as possible, ideally one.** A call that uses a real API key
 (`pnpm try:anthropic`, or any request to Anthropic or another paid API) spends the key
 owner's credit. Tests never make one (step 7). Make one only for a criterion that can't be
-checked otherwise, in step 10, at most once per task, with the smallest prompt. Never call
+checked otherwise, in step 11, at most once per task, with the smallest prompt. Never call
 live to debug, explore or retry; if the call fails, report the error as the evidence and
 stop calling. If a `Fix:` section carries the output of an earlier live call and the code
 on that call's path hasn't changed, reuse that output instead of calling again; if it has
@@ -88,11 +88,17 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
    On a failure, fix the code (or a test whose old behaviour the task changes on purpose)
    and run the gate again. Never commit while a step fails.
 
-9. **Commit** in small, clear commits, each subject ending with `(WB-N)`. This skill
-   stops at local commits: do not run `git push`, `gh pr create` or anything else that
-   publishes the branch.
+9. **Explain it like I'm five.** Write the ticket's entry in `docs/explain-like-five.md`
+   (move it out of "Not built yet" if /setup put it there), following the style and the
+   rules in `/explainlikeiam5`: the title and a simple picture, then a few short sentences
+   about what people can now do. Write only what the criteria and the code show. On a
+   `Fix:` round, update the entry only if the fix changes what the feature does.
 
-10. **Evaluate the acceptance criteria.** Report a table with one row per criterion:
+10. **Commit** in small, clear commits, each subject ending with `(WB-N)`. This skill
+    stops at local commits: do not run `git push`, `gh pr create` or anything else that
+    publishes the branch.
+
+11. **Evaluate the acceptance criteria.** Report a table with one row per criterion:
 
     | Criterion | Evidence | Result |
     | --------- | -------- | ------ |

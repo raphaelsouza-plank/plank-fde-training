@@ -82,7 +82,11 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    2. <criterion>
    ```
 
-   Commit it on the new branch as `Add <title> to the backlog (WB-N)`. This skill
+   Also add it to the `## Not built yet` section of `docs/explain-like-five.md`: the
+   title and a simple picture in bold, then one or two plain sentences about what it will
+   do, in the `/explainlikeiam5` style. /implement writes the full entry once it is built.
+
+   Commit both on the new branch as `Add <title> to the backlog (WB-N)`. This skill
    stops at this local commit: do not run `git push`, `gh pr create` or anything else
    that publishes the branch.
 
