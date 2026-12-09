@@ -16,6 +16,7 @@ import {
   type Provider,
   type ToolCall,
 } from "./providers.ts";
+import { research } from "./research.ts";
 import { formatCost, type Session } from "./session.ts";
 
 /** Builds each provider by name; async because Ollama lists its models first. */
@@ -110,6 +111,8 @@ export const HELP = `Commands:
   /model <provider> [model]  switch provider and model; the conversation continues
   /system                    show the system prompt
   /system <text>             replace the system prompt
+  /research <question>       research the policies (and the web, with a Brave key) and
+                             answer with numbered citations
   /cost                      tokens and dollars so far, per model
   /help                      this list
   /exit                      quit
@@ -125,14 +128,28 @@ export class ChatCommands {
   private readonly loaders: ProviderLoaders;
   private readonly loaded = new Map<string, Provider>();
 
-  constructor(session: Session, loaders: ProviderLoaders = PROVIDERS) {
+  private readonly braveSearchApiKey: string | null;
+
+  constructor(
+    session: Session,
+    loaders: ProviderLoaders = PROVIDERS,
+    options: { braveSearchApiKey?: string | null } = {},
+  ) {
     this.session = session;
     this.loaders = loaders;
+    this.braveSearchApiKey = options.braveSearchApiKey ?? null;
     this.loaded.set(session.provider.name, session.provider);
   }
 
   /** Runs `line` when it is a `/` command; returns null for a message to send. */
-  async run(line: string): Promise<CommandResult | null> {
+  /**
+   * Runs `line` when it is a `/` command; returns null for a message to send. Commands
+   * that stream, such as /research, write their progress and answer to `write` as they go.
+   */
+  async run(
+    line: string,
+    write: (text: string) => void = () => {},
+  ): Promise<CommandResult | null> {
     const trimmed = line.trim();
     if (!trimmed.startsWith("/")) return null;
     const [command = "", ...args] = trimmed.split(/\s+/);
@@ -146,6 +163,22 @@ export class ChatCommands {
         }
         this.session.system = text;
         return { output: "System prompt replaced." };
+      }
+      case "/research": {
+        const question = trimmed.slice("/research".length).trim();
+        if (!question) return { output: "Usage: /research <question>" };
+        await research(
+          question,
+          this.session.provider,
+          {
+            step: (message) => write(`${DIM}· ${message}${UNDIM}\n`),
+            text: write,
+            // Each call goes into the session, so /cost counts the whole chain.
+            spend: (model, usage) => this.session.record(model, usage),
+          },
+          { braveSearchApiKey: this.braveSearchApiKey },
+        );
+        return { output: "" };
       }
       case "/cost":
         return { output: formatCost(this.session.cost()) };
