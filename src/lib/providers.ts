@@ -1,7 +1,9 @@
 /**
  * LLM providers behind one small interface: a Provider has a name, the models it offers
  * (the first is the default) and a `stream` method that sends a completion, passes the
- * reply's text to `onText` as it arrives, and resolves with the tokens used.
+ * reply's text and each tool call to `events` as they happen, and resolves with the
+ * tokens used. With tools, `stream` runs the tool loop: the model asks for tools, they
+ * run (through `runTool`), their results go back, up to `MAX_TOOL_ROUNDS` requests.
  *
  * Three kinds of provider: `claudeCli()` over the Claude CLI on your own subscription
  * (local use only), `anthropic()` over Anthropic's Messages API, and
@@ -23,6 +25,9 @@ import { createInterface } from "node:readline";
 
 import Anthropic from "@anthropic-ai/sdk";
 import type OpenAI from "openai";
+
+// A type-only import: nothing from tools.ts (or the database it uses) loads with this module.
+import type { Tool } from "./tools.ts";
 
 /**
  * A model a provider offers, with its published price in US dollars per million tokens.
@@ -52,7 +57,78 @@ export type Completion = {
   effort?: Effort;
   /** Sampling temperature; only `openaiCompatible()` providers accept it. */
   temperature?: number;
+  /** Tools the model may call; the Claude CLI provider ignores them. */
+  tools?: readonly Tool[];
 };
+
+/** One tool call: what the model asked for, and what came back. */
+export type ToolCall = {
+  name: string;
+  input: unknown;
+  /** The text the model reads as the tool's result, or what went wrong. */
+  result: string;
+  /** True when the tool was unknown, the input invalid, or the tool threw. */
+  isError: boolean;
+};
+
+/** What `stream` reports as it happens: text as it arrives, and each finished tool call. */
+export type StreamEvents = {
+  text(delta: string): void;
+  tool?(call: ToolCall): void;
+};
+
+/** Model requests per turn at most; a model that keeps calling tools stops here. */
+export const MAX_TOOL_ROUNDS = 8;
+
+/**
+ * Runs one tool call for any provider: finds the tool, parses the input with its schema,
+ * runs it and catches what it throws. It never throws itself: an unknown tool, invalid
+ * input and a failure all come back as error results, so the model sees what went wrong.
+ */
+export async function runTool(
+  tools: readonly Tool[],
+  name: string,
+  input: unknown,
+): Promise<ToolCall> {
+  const tool = tools.find((known) => known.name === name);
+  if (!tool) {
+    return {
+      name,
+      input,
+      result: `Unknown tool "${name}". The tools are: ${tools.map((known) => known.name).join(", ") || "none"}.`,
+      isError: true,
+    };
+  }
+  const parsed = tool.input.safeParse(input);
+  if (!parsed.success) {
+    const problems = parsed.error.issues
+      .map((issue) =>
+        issue.path.length > 0
+          ? `${issue.path.join(".")}: ${issue.message}`
+          : issue.message,
+      )
+      .join("; ");
+    return {
+      name,
+      input,
+      result: `Invalid input for ${name}: ${problems}`,
+      isError: true,
+    };
+  }
+  try {
+    return { name, input, result: await tool.run(parsed.data), isError: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { name, input, result: `${name} failed: ${message}`, isError: true };
+  }
+}
+
+/** A tool's JSON Schema without the `$schema` key, which tool definitions don't need. */
+function parametersOf(tool: Tool): Record<string, unknown> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { $schema, ...schema } = tool.inputSchema;
+  return schema;
+}
 
 /**
  * The tokens one completion used. `inputTokens` counts every input token, including
@@ -74,11 +150,11 @@ export type Provider = {
   models: readonly [Model, ...Model[]];
   /** The optional settings this provider accepts; others must be left out. */
   accepts: readonly CompletionOption[];
-  /** Streams the reply's text to `onText`, in order, and resolves with the tokens used. */
-  stream(
-    completion: Completion,
-    onText: (text: string) => void,
-  ): Promise<Usage>;
+  /**
+   * Streams the reply's text and each tool call to `events`, in order, and resolves with
+   * the tokens used across every round.
+   */
+  stream(completion: Completion, events: StreamEvents): Promise<Usage>;
 };
 
 /** Retries for rate limits (429), server errors (5xx) and dropped connections. */
@@ -125,7 +201,7 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
     name: "anthropic",
     models: ANTHROPIC_MODELS,
     accepts: ["effort"],
-    async stream(completion, onText) {
+    async stream(completion, events) {
       const model = completion.model ?? ANTHROPIC_MODELS[0].id;
       checkModel("Anthropic", ANTHROPIC_MODELS, model);
       if (completion.temperature !== undefined) {
@@ -134,25 +210,69 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
           "Claude models don't accept a temperature; leave it out for anthropic.",
         );
       }
-      const stream = client.messages.stream({
-        model,
-        max_tokens: completion.maxTokens ?? DEFAULT_MAX_TOKENS,
-        ...(completion.system ? { system: completion.system } : {}),
-        ...(completion.effort
-          ? { output_config: { effort: completion.effort } }
-          : {}),
-        messages: completion.messages,
-      });
-      stream.on("text", (delta) => onText(delta));
-      // The SDK updates the message's usage from each event, ending with message_delta.
-      const { usage } = await stream.finalMessage();
-      return {
-        inputTokens:
+      const tools = completion.tools ?? [];
+      const messages: Anthropic.MessageParam[] = [...completion.messages];
+      const total: Usage = { inputTokens: 0, outputTokens: 0 };
+      for (let round = 1; round <= MAX_TOOL_ROUNDS; round += 1) {
+        const stream = client.messages.stream({
+          model,
+          max_tokens: completion.maxTokens ?? DEFAULT_MAX_TOKENS,
+          ...(completion.system ? { system: completion.system } : {}),
+          ...(completion.effort
+            ? { output_config: { effort: completion.effort } }
+            : {}),
+          ...(tools.length > 0
+            ? {
+                tools: tools.map((tool) => ({
+                  name: tool.name,
+                  description: tool.description,
+                  input_schema: parametersOf(
+                    tool,
+                  ) as Anthropic.Tool.InputSchema,
+                })),
+              }
+            : {}),
+          messages,
+        });
+        stream.on("text", (delta) => events.text(delta));
+        // The SDK updates the message's usage from each event, ending with message_delta.
+        const message = await stream.finalMessage();
+        const { usage } = message;
+        total.inputTokens +=
           usage.input_tokens +
           (usage.cache_read_input_tokens ?? 0) +
-          (usage.cache_creation_input_tokens ?? 0),
-        outputTokens: usage.output_tokens,
-      };
+          (usage.cache_creation_input_tokens ?? 0);
+        total.outputTokens += usage.output_tokens;
+
+        // Any other stop reason ends the turn, max_tokens included: a reply cut off in
+        // the middle of a tool call has incomplete input, so nothing runs.
+        if (message.stop_reason !== "tool_use") break;
+        const uses = message.content.filter(
+          (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
+        );
+        // The round's tools run at once; each call is reported as it finishes, and the
+        // results go back in the order the model asked for them.
+        const calls = await Promise.all(
+          uses.map((block) =>
+            runTool(tools, block.name, block.input).then((call) => {
+              events.tool?.(call);
+              return call;
+            }),
+          ),
+        );
+        const results: Anthropic.ToolResultBlockParam[] = calls.map(
+          (call, index) => ({
+            type: "tool_result",
+            tool_use_id: uses[index]!.id,
+            content: call.result,
+            ...(call.isError ? { is_error: true } : {}),
+          }),
+        );
+        // The whole reply goes back unchanged (thinking blocks included), then the results.
+        messages.push({ role: "assistant", content: message.content });
+        messages.push({ role: "user", content: results });
+      }
+      return total;
     },
   };
 }
@@ -187,7 +307,7 @@ export function openaiCompatible(options: OpenAICompatibleOptions): Provider {
     name: options.name,
     models: options.models,
     accepts: options.accepts ?? ["effort", "temperature"],
-    async stream(completion, onText) {
+    async stream(completion, events) {
       const model = completion.model ?? options.models[0].id;
       checkModel(options.name, options.models, model);
       const SDK = await loadOpenAI();
@@ -197,36 +317,117 @@ export function openaiCompatible(options: OpenAICompatibleOptions): Provider {
         fetch: options.fetch,
         maxRetries: MAX_RETRIES,
       });
-      const stream = await client.chat.completions.create({
-        model,
-        stream: true,
-        stream_options: { include_usage: true },
-        // Ollama reads max_tokens; OpenAI's reasoning models want max_completion_tokens.
-        max_tokens: completion.maxTokens ?? DEFAULT_MAX_TOKENS,
-        ...(completion.effort ? { reasoning_effort: completion.effort } : {}),
-        ...(completion.temperature !== undefined
-          ? { temperature: completion.temperature }
-          : {}),
-        messages: [
-          ...(completion.system
-            ? [{ role: "system" as const, content: completion.system }]
-            : []),
-          ...completion.messages,
-        ],
-      });
-      let usage: Usage = { inputTokens: 0, outputTokens: 0, unreported: true };
-      for await (const chunk of stream) {
-        const text = chunk.choices[0]?.delta?.content;
-        if (text) onText(text);
-        // With include_usage, the last chunk carries the usage and no choices.
-        if (chunk.usage) {
-          usage = {
-            inputTokens: chunk.usage.prompt_tokens,
-            outputTokens: chunk.usage.completion_tokens,
-          };
+      const tools = completion.tools ?? [];
+      const messages: OpenAI.ChatCompletionMessageParam[] = [
+        ...(completion.system
+          ? [{ role: "system" as const, content: completion.system }]
+          : []),
+        ...completion.messages,
+      ];
+      const total: Usage = { inputTokens: 0, outputTokens: 0 };
+      for (let round = 1; round <= MAX_TOOL_ROUNDS; round += 1) {
+        const stream = await client.chat.completions.create({
+          model,
+          stream: true,
+          stream_options: { include_usage: true },
+          // Ollama reads max_tokens; OpenAI's reasoning models want max_completion_tokens.
+          max_tokens: completion.maxTokens ?? DEFAULT_MAX_TOKENS,
+          ...(completion.effort ? { reasoning_effort: completion.effort } : {}),
+          ...(completion.temperature !== undefined
+            ? { temperature: completion.temperature }
+            : {}),
+          ...(tools.length > 0
+            ? {
+                tools: tools.map((tool) => ({
+                  type: "function" as const,
+                  function: {
+                    name: tool.name,
+                    description: tool.description,
+                    parameters: parametersOf(tool),
+                  },
+                })),
+              }
+            : {}),
+          messages,
+        });
+        let text = "";
+        let finishReason: string | null = null;
+        let reported = false;
+        // Tool calls arrive in pieces, keyed by index: the id and name first, then the
+        // arguments as JSON text spread over many chunks.
+        const calls: { id: string; name: string; arguments: string }[] = [];
+        for await (const chunk of stream) {
+          const choice = chunk.choices[0];
+          const delta = choice?.delta;
+          if (delta?.content) {
+            text += delta.content;
+            events.text(delta.content);
+          }
+          for (const piece of delta?.tool_calls ?? []) {
+            const call = (calls[piece.index] ??= {
+              id: "",
+              name: "",
+              arguments: "",
+            });
+            if (piece.id) call.id = piece.id;
+            if (piece.function?.name) call.name += piece.function.name;
+            if (piece.function?.arguments)
+              call.arguments += piece.function.arguments;
+          }
+          if (choice?.finish_reason) finishReason = choice.finish_reason;
+          // With include_usage, the last chunk carries the usage and no choices.
+          if (chunk.usage) {
+            reported = true;
+            total.inputTokens += chunk.usage.prompt_tokens;
+            total.outputTokens += chunk.usage.completion_tokens;
+          }
         }
+        if (!reported) total.unreported = true;
+
+        // Any other finish reason ends the turn, "length" included: a reply cut off in
+        // the middle of a tool call has incomplete arguments, so nothing runs.
+        if (finishReason !== "tool_calls" || calls.length === 0) break;
+        messages.push({
+          role: "assistant",
+          content: text || null,
+          tool_calls: calls.map((call) => ({
+            id: call.id,
+            type: "function" as const,
+            function: { name: call.name, arguments: call.arguments },
+          })),
+        });
+        // The round's tools run at once; each call is reported as it finishes, and the
+        // results go back in the order the model asked for them.
+        const results = await Promise.all(
+          calls.map(async (call) => {
+            let input: unknown;
+            try {
+              input = call.arguments ? JSON.parse(call.arguments) : {};
+            } catch {
+              input = undefined;
+            }
+            const toolCall: ToolCall =
+              input === undefined
+                ? {
+                    name: call.name,
+                    input: call.arguments,
+                    result: `Invalid input for ${call.name}: the arguments are not valid JSON.`,
+                    isError: true,
+                  }
+                : await runTool(tools, call.name, input);
+            events.tool?.(toolCall);
+            return toolCall;
+          }),
+        );
+        results.forEach((toolCall, index) =>
+          messages.push({
+            role: "tool",
+            tool_call_id: calls[index]!.id,
+            content: toolCall.result,
+          }),
+        );
       }
-      return usage;
+      return total;
     },
   };
 }
@@ -337,7 +538,8 @@ export type ClaudeCliOptions = {
  * A Provider over the Claude CLI (`claude -p`), on the developer's own subscription: for
  * local use only (`pnpm chat --provider claude`, or LLM_PROVIDER=claude-cli under
  * `pnpm dev`), never for a deployed server. The CLI runs with no tools and no MCP servers,
- * so the model can only answer, and keeps no session. It has no output-token limit, so
+ * so the model can only answer, and keeps no session; it ignores `completion.tools`. It
+ * has no output-token limit, so
  * `maxTokens` is ignored, and it accepts neither effort nor temperature.
  */
 export function claudeCli(options: ClaudeCliOptions = {}): Provider {
@@ -348,7 +550,7 @@ export function claudeCli(options: ClaudeCliOptions = {}): Provider {
     name: "claude",
     models: CLAUDE_CLI_MODELS,
     accepts: [],
-    async stream(completion, onText) {
+    async stream(completion, events) {
       const model = completion.model ?? CLAUDE_CLI_MODELS[0].id;
       checkModel("claude", CLAUDE_CLI_MODELS, model);
       if (
@@ -394,7 +596,7 @@ export function claudeCli(options: ClaudeCliOptions = {}): Provider {
           args,
           cwd: options.cwd ?? ownDir!,
           input: transcript(completion.messages),
-          onText,
+          onText: (text) => events.text(text),
         });
       } finally {
         if (ownDir) await rm(ownDir, { recursive: true, force: true });

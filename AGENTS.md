@@ -20,7 +20,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   in `.env.local`). `pnpm test`, the gate and CI never run them. Run them only when a change
   touches a provider's request path or an acceptance criterion needs a live reply, and only
   after the key owner agrees to the cost. `LIVE_PROVIDER=claude pnpm test:live` runs it
-  through the Claude CLI on your own subscription instead
+  through the Claude CLI on your own subscription instead; `pnpm test:live -t calculator`
+  runs only the tool-loop checks (Haiku, and a local Ollama model when one is running).
+  Their output is printed
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -32,7 +34,11 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   can switch models mid-way. `/help` lists its commands (`/model`, `/system`, `/cost`,
   `/exit`). Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
   Ollama server with a pulled model (`ollama pull <model>`); `claude` runs `claude -p` on
-  your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only
+  your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only.
+  The model gets every tool in `src/lib/tools.ts` (the Claude CLI gets none), and each
+  call shows dimmed, as it happens. Notes go to the app's database (`DATABASE_URL`, or
+  `.data/pg`), owned by your username; with the embedded `.data/pg`, don't run `pnpm chat`
+  while `pnpm dev` has it open
 
 Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
 runs the same four steps in that order, so unit tests fail fast before the slow build.
@@ -48,7 +54,11 @@ runs the same four steps in that order, so unit tests fail fast before the slow 
   `owner`, `updated`); the file name is the slug. Only `src/lib/policies.ts` reads them
 - `public/`: static files served as-is
 - `cli/`: terminal programs run with plain Node (`cli/chat.ts`); their logic lives in
-  `src/lib/` (`session.ts`, `chat-commands.ts`) so it is unit tested
+  `src/lib/` (`session.ts`, `chat-commands.ts`) so it is unit tested. They run with
+  `--conditions=react-server`, under which `server-only` is an empty module, so they can
+  load `config`, the database and the tools; client components still can't. Every module
+  on that path imports the others with relative `./x.ts` paths, not `@/`, which plain
+  Node can't resolve
 - `site/`: `workbot-site`, a separate Next.js app on port 3001 and a pnpm workspace
   package with its own configs. `pnpm check` checks it last; run its other scripts with
   `pnpm --filter workbot-site <script>` (e.g. `dev`, `build`)

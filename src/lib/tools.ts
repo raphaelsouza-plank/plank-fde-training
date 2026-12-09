@@ -2,10 +2,12 @@ import "server-only";
 
 import { z } from "zod";
 
-import { calculate } from "@/lib/calculator";
-import { config } from "@/lib/config";
-import { NewNoteSchema, saveNote } from "@/lib/notes";
-import { MAX_PAGE_CHARACTERS, readPage, searchWeb } from "@/lib/web";
+// Relative `.ts` imports, not `@/`, so plain Node can load this module too (`pnpm chat`
+// runs it with --conditions=react-server, under which `server-only` is an empty module).
+import { calculate } from "./calculator.ts";
+import { config } from "./config.ts";
+import { NewNoteSchema, saveNote } from "./notes.ts";
+import { MAX_PAGE_CHARACTERS, readPage, searchWeb } from "./web.ts";
 
 /**
  * The tools WorkBot's model can call. Each one has a name, a description, an input schema

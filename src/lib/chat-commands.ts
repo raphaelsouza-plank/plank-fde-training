@@ -14,6 +14,7 @@ import {
   EFFORTS,
   ollama,
   type Provider,
+  type ToolCall,
 } from "./providers.ts";
 import { formatCost, type Session } from "./session.ts";
 
@@ -71,6 +72,37 @@ export function parseChatArgs(args: string[]): ChatFlags {
   });
   if (!result.success) throw new Error(z.prettifyError(result.error));
   return result.data;
+}
+
+const DIM = "\u001b[2m";
+const UNDIM = "\u001b[22m";
+/** Longer inputs and results are cut in the terminal; the model still gets them whole. */
+const SHOWN_LENGTH = 160;
+
+/**
+ * C0 and C1 control characters other than whitespace: ESC, BEL and the rest that make up
+ * terminal escape sequences. Web text in a tool result could otherwise clear the screen,
+ * retitle the window or hide text, including the tool-call line itself.
+ */
+const CONTROL_CHARACTERS =
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
+
+function shorten(text: string): string {
+  const line = text.replace(CONTROL_CHARACTERS, "").replace(/\s+/g, " ").trim();
+  return line.length > SHOWN_LENGTH
+    ? `${line.slice(0, SHOWN_LENGTH - 1)}…`
+    : line;
+}
+
+/**
+ * One tool call as the terminal shows it, dimmed: the tool, its input and its result,
+ * e.g. `↳ calculator {"expression":"1234 * 5678"} → 7006652`.
+ */
+export function formatToolCall(call: ToolCall): string {
+  const input = shorten(JSON.stringify(call.input) ?? "");
+  const result = shorten(call.result);
+  const name = call.name.replace(CONTROL_CHARACTERS, "");
+  return `${DIM}↳ ${name} ${input} ${call.isError ? "✗" : "→"} ${result}${UNDIM}`;
 }
 
 export const HELP = `Commands:

@@ -2,7 +2,9 @@ import "server-only";
 
 import { z } from "zod";
 
-import { query, type Row } from "@/lib/db";
+// Relative `.ts` imports, not `@/`, so plain Node can load this module too (`pnpm chat`
+// runs it with --conditions=react-server, under which `server-only` is an empty module).
+import { query, type Row } from "./db.ts";
 
 /**
  * Notes the `save_note` tool keeps, in the `notes` table (see `src/lib/schema.ts`). The

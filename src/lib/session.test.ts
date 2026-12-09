@@ -26,11 +26,11 @@ function fakeProvider(
     name,
     models,
     accepts,
-    async stream(completion, onText) {
+    async stream(completion, events) {
       completions.push(structuredClone(completion));
       const reply = replies.shift();
       if (!reply) throw new Error("No reply left");
-      for (const text of reply.text) onText(text);
+      for (const text of reply.text) events.text(text);
       if (reply.error) throw reply.error;
       return reply.usage ?? { inputTokens: 0, outputTokens: 0 };
     },
