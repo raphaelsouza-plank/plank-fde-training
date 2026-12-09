@@ -115,6 +115,13 @@ High · M · Feature
 3. With a fake fetch, `anthropic().stream` passes the text deltas to `onText` in order, resolves with the usage from the final event, and sends a request body with the model, the messages and `stream: true`.
 4. A real call to `claude-haiku-5-5` through `anthropic().stream` prints a reply.
 
+### System Prompt
+
+High · S · Feature
+
+1. Asked through `pnpm try:anthropic` with `SYSTEM_PROMPT`, "What refund limit can a support agent approve?" and "What is my colleague's salary?" each get a reply that declines and names a team to ask, with no figure and no personal detail.
+2. `SYSTEM_PROMPT` in `src/lib/system-prompt.ts` is under 200 words, checked by a unit test that counts its words.
+
 ## Backlog
 
 ### Detail Page
