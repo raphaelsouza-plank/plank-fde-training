@@ -18,4 +18,12 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS requests_created_at_idx ON requests (created_at DESC)`,
   // Insertion order, to break ties between requests created in the same instant.
   `ALTER TABLE requests ADD COLUMN IF NOT EXISTS seq bigint GENERATED ALWAYS AS IDENTITY`,
+  // Notes the save_note tool keeps for the person chatting with WorkBot.
+  `CREATE TABLE IF NOT EXISTS notes (
+    id uuid PRIMARY KEY,
+    title text NOT NULL,
+    content text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    seq bigint GENERATED ALWAYS AS IDENTITY
+  )`,
 ];
