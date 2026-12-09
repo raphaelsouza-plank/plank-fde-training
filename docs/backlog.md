@@ -140,6 +140,14 @@ High · S · Feature
 2. `pnpm test:live` runs `vitest.live.config.ts` (it includes `src/**/*.live.test.ts`, reads `.env.local` into `test.env` and allows 3 minutes per test), and `src/lib/providers.live.test.ts` passes with the key: asked "What color is a clear daytime sky?" with the system prompt "Answer in one word." and at most 1,000 output tokens, `claude-haiku-5-5` replies with text containing "blue", both usage counts are above zero, and the cost priced from `ANTHROPIC_MODELS` is under $0.01.
 3. `AGENTS.md` lists `pnpm test:live` and says when to run it.
 
+### Tools
+
+High · M · Feature
+
+1. `src/lib/tools.ts` exports `Tool` (name, a description that says when to call it, a Zod input schema also given as JSON Schema, and `run`), `tool()`, which types `run`'s input from the schema, and the registered tools: `calculator` (its description says to call it for any calculation), `read_url` and `save_note`, plus `web_search` only when `config.braveSearchApiKey` is set; with `BRAVE_SEARCH_API_KEY` unset the registry has 3 tools.
+2. `save_note` stores `{ title, content }` in a `notes` table, created by a statement appended to `SCHEMA` and written through `query()`; `src/lib/notes.test.ts` checks it on the in-memory database.
+3. `pnpm test` covers, with no network: the calculator's precedence and errors (`calculator.test.ts`), the page reader's refusals (non-http(s), localhost and private addresses, non-HTML/text content) and its 1 MB byte cap (`web.test.ts`), and the shape of the Brave search request (`web.test.ts`, with a fake `fetch`).
+
 ## Backlog
 
 ### Detail Page
