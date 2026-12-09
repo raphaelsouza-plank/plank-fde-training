@@ -16,6 +16,22 @@ the user and ask, before development continues. For example: changing the data m
 API contract or the acceptance criteria; adding a dependency, service, or authentication;
 deleting data or files; rewriting history or force-pushing; anything hard to undo.
 
+**Live API calls: as few as possible, ideally one.** A call that uses a real API key
+(`pnpm try:anthropic`, or any request to Anthropic or another paid API) spends the key
+owner's credit. Tests never make one (step 7). Make one only for a criterion that can't be
+checked otherwise, in step 10, at most once per task, with the smallest prompt. Never call
+live to debug, explore or retry; if the call fails, report the error as the evidence and
+stop calling. If a `Fix:` section carries the output of an earlier live call and the code
+on that call's path hasn't changed, reuse that output instead of calling again; if it has
+changed, or the call failed, ask the user before calling again.
+
+**Always ask before a live call.** Even when a criterion needs it, stop and ask the user
+first, stating what the call will do (the command, the model, the prompt, how many calls)
+and its estimated cost: input tokens × the model's input price plus output tokens × its
+output price (prices per million tokens in `ANTHROPIC_MODELS`, `src/lib/providers.ts`),
+both the expected cost and the worst case at the call's max tokens. Make the call only
+after a yes; on a no, mark the criterion PENDING with the reason.
+
 ## Steps
 
 1. **Find the issue and its branch.**
@@ -61,7 +77,9 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    - an end-to-end test in `e2e/` when a criterion is about a page, a route or a flow on
      the production build (`e2e/submit-request.ts` submits the intake form)
 
-   Every criterion a test can check gets at least one test that checks it.
+   Every criterion a test can check gets at least one test that checks it. Tests never
+   reach a real API or need a real key: pass a fake `fetch`, as
+   `src/lib/providers.test.ts` does.
 
 8. **Run the gate,** each step only after the one before passes:
    `pnpm check`, then `pnpm test:unit`, then `pnpm build`, then `pnpm test:e2e`.
@@ -79,8 +97,10 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
 
     Evidence is the test(s) that check it, by name, or a command you ran and what it
     returned (for example a curl of the route on `pnpm build && pnpm start`). A criterion
-    nothing checks is FAIL, never assumed to pass. Then list the gate results and the
-    commits, and end with exactly one line in this form, for skills that chain after
-    this one:
+    that needs a live API call gets that one call, made here and only here, after the user
+    approves it (see "Always ask before a live call" above), and its exact output is the
+    evidence. A criterion nothing checks is FAIL, never assumed to pass. Then
+    list the gate results and the commits, and end with exactly one line in this form, for
+    skills that chain after this one:
 
     `IMPLEMENT: WB-N | <branch> | <passed>/<total> criteria passed`

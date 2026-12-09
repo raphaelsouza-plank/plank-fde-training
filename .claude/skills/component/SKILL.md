@@ -48,6 +48,7 @@ subject with the task's `(WB-N)`. Follow every other step as written.
      link `href`s, accessible names (`aria-label`) and every prop or variant branch.
    - If the component reads `config`, mock `@/lib/config` with `vi.mock`, as
      `site-footer.test.tsx` does.
+   - Never call a real API or need a real key; mock anything that would.
    - To check a variant, assert on the `data-variant="<name>"` attribute the primitive
      renders, not on class strings: `cn` merges and drops classes, so a variant's classes
      never appear verbatim.

@@ -32,6 +32,8 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    - The PR title, if there is one, so it knows what the change is meant to do.
    - To review only the changed lines and the code they affect, from its own angle, and to
      answer in its usual one-line format, or `No findings.`
+   - To review by reading only: never run scripts, tests or anything that calls a real API
+     (`pnpm try:anthropic`), since those calls spend the key owner's credit.
 
    Do not review the code yourself or add findings of your own: the review is what the
    three agents report.
