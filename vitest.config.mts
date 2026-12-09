@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -13,6 +13,8 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["src/**/*.test.{ts,tsx}"],
+          // Live tests call paid APIs; only `pnpm test:live` runs them.
+          exclude: [...configDefaults.exclude, "src/**/*.live.test.ts"],
           setupFiles: ["./vitest.setup.ts"],
           // A throwaway in-memory database per test run, never .data/pg or a server.
           env: { DATABASE_URL: "memory://" },

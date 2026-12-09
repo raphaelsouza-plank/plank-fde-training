@@ -16,6 +16,10 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm test`: every test (`vitest run`): unit and e2e. Run `pnpm build` first, since e2e tests use the production build
 - `pnpm test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed
 - `pnpm test:e2e`: end-to-end tests in `e2e/` against the production build (run `pnpm build` first)
+- `pnpm test:live`: tests that call real, paid APIs (`src/**/*.live.test.ts`, with the keys
+  in `.env.local`). `pnpm test`, the gate and CI never run them. Run them only when a change
+  touches a provider's request path or an acceptance criterion needs a live reply, and only
+  after the key owner agrees to the cost
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
