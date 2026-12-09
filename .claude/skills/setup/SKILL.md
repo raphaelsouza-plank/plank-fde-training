@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Starts a WorkBot task from a description. Drafts a Linear issue for the WorkBotSquad team with 2 to 5 acceptance criteria, shows the draft and waits for approval, then creates the issue in Todo, a branch named like the existing ones, and a commit adding the ticket to docs/backlog.md. Use when the user wants to start, file or set up a new task, or runs /setup <task description>.
+description: Starts a WorkBot task from a description. Drafts a Linear issue for the WorkBotSquad team with 2 to 5 acceptance criteria, asks for its size label and due date, shows the draft and waits for approval, then creates the issue in Todo, a branch named like the existing ones, and a commit adding the ticket to docs/backlog.md. Use when the user wants to start, file or set up a new task, or runs /setup <task description>.
 argument-hint: <task description>
 ---
 
@@ -35,7 +35,10 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
      implementation steps, no "should work well".
    - **Type label:** `Feature` for new behaviour, `Improvement` for a change to something
      that exists, `Bug` for a fix.
-   - **Size label:** `S` for one small area with at most 2 criteria, otherwise `M`.
+   - **Size label:** ask the user which one to use. List the labels in the team's `Size`
+     group (`list_issue_labels`, team WorkBotSquad; today `S` and `M`) and suggest one:
+     `S` for one small area with at most 2 criteria, otherwise `M`.
+   - **Due date:** ask the user for one, as `YYYY-MM-DD`, or none. Don't make one up.
    - **Priority:** High, unless the description says otherwise.
    - **Branch:** a prefix from the type, then the title in kebab-case, at most 5 words:
      `feature/` (Feature), `update/` (Improvement), `fix/` (Bug), `docs/` (documentation
@@ -45,13 +48,15 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
      another short name.
 
 4. **Show the draft and wait.** Print the title, the numbered criteria, the labels,
-   the priority, the status (Todo) and the branch name, then ask for approval. Apply any
-   edits and show the result again. On no, stop. **Create nothing before the user says
-   yes.**
+   the priority, the due date (or none), the status (Todo) and the branch name, then ask
+   for approval. Ask for the size label and the due date in the same message, if the
+   user hasn't given them yet. Apply any edits and show the result again. On no, stop.
+   **Create nothing before the user says yes.**
 
 5. **Create the issue** with `save_issue`: `team` WorkBotSquad, the title, the
    description as the numbered criteria (`1. …` on separate lines, nothing else),
-   `labels` [type, size], the priority (High = 2, Medium = 3, Low = 4), `state` Todo.
+   `labels` [type, size], the priority (High = 2, Medium = 3, Low = 4), `state` Todo,
+   and `dueDate` (`YYYY-MM-DD`) when the user gave one.
    Note the new issue's id (`WB-N`) and URL.
 
 6. **Create the branch** from the latest main:

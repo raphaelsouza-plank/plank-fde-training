@@ -64,8 +64,8 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   reports a failure (at most 3 rounds), until the PR is open with CI passing after the
   review. Every skill stops and asks before a major or critical decision
 - `/setup <task description>`: drafts a WorkBotSquad Linear issue with 2 to 5 acceptance
-  criteria, waits for approval, then creates it in Todo, a `<type>/<kebab-title>` branch
-  and a commit adding it to `docs/backlog.md`
+  criteria, asks for its size label and due date, waits for approval, then creates it in
+  Todo, a `<type>/<kebab-title>` branch and a commit adding it to `docs/backlog.md`
 - `/implement <WB-N> [description]`: implements that issue on its branch (using the
   skills below where they fit), writes its tests, runs the full gate and grades every
   acceptance criterion with evidence
