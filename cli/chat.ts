@@ -1,0 +1,77 @@
+/**
+ * WorkBot in the terminal: `pnpm chat [--provider anthropic|ollama] [--model <id>]
+ * [--effort low|medium|high|xhigh|max] [--temperature <0-2>] [--max-tokens <n>]`.
+ *
+ * Each line you type is sent with the whole conversation and WorkBot's system prompt, and
+ * the reply streams back. Lines that start with `/` are commands; `/help` lists them.
+ * The `chat` script starts Node with `--env-file-if-exists=.env.local`, so the keys come
+ * from that file.
+ */
+import { stdin, stdout } from "node:process";
+import { createInterface } from "node:readline/promises";
+
+import {
+  ChatCommands,
+  parseChatArgs,
+  PROVIDERS,
+} from "../src/lib/chat-commands.ts";
+import { Session } from "../src/lib/session.ts";
+import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
+
+let session: Session;
+try {
+  const flags = parseChatArgs(process.argv.slice(2));
+  const load = PROVIDERS[flags.provider];
+  if (!load) {
+    throw new Error(
+      `Unknown provider "${flags.provider}". Expected one of: ${Object.keys(PROVIDERS).join(", ")}.`,
+    );
+  }
+  session = new Session({
+    provider: await load(),
+    model: flags.model,
+    system: SYSTEM_PROMPT,
+    options: {
+      effort: flags.effort,
+      temperature: flags.temperature,
+      maxTokens: flags.maxTokens,
+    },
+  });
+} catch (error) {
+  console.error(`chat: ${(error as Error).message}`);
+  process.exit(1);
+}
+
+const commands = new ChatCommands(session);
+const rl = createInterface({ input: stdin, output: stdout });
+rl.setPrompt("you> ");
+// Piped input can end while a reply is still streaming; prompting after that throws.
+let closed = false;
+rl.on("close", () => {
+  closed = true;
+});
+
+console.log(
+  `WorkBot on ${session.provider.name}/${session.model.id}. Type /help for commands.`,
+);
+rl.prompt();
+for await (const line of rl) {
+  if (line.trim()) {
+    try {
+      const result = await commands.run(line);
+      if (result) {
+        console.log(result.output);
+        if (result.exit) break;
+      } else {
+        stdout.write("workbot> ");
+        await session.send(line, (text) => stdout.write(text));
+        stdout.write("\n");
+      }
+    } catch (error) {
+      // API errors, an unknown model, Ollama not running: one line, and the chat goes on.
+      console.error(`\nerror: ${(error as Error).message}`);
+    }
+  }
+  if (!closed) rl.prompt();
+}
+rl.close();

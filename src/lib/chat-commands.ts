@@ -1,0 +1,159 @@
+/**
+ * The terminal chat's flags and `/` commands, kept apart from the readline loop in
+ * `cli/chat.ts` so tests can run them with fake providers.
+ *
+ * Like `providers.ts`, it reads no environment, so plain Node scripts can use it.
+ */
+import { parseArgs } from "node:util";
+
+import { z } from "zod";
+
+import { anthropic, EFFORTS, ollama, type Provider } from "./providers.ts";
+import { formatCost, type Session } from "./session.ts";
+
+/** Builds each provider by name; async because Ollama lists its models first. */
+export type ProviderLoaders = Record<string, () => Promise<Provider>>;
+
+export const PROVIDERS: ProviderLoaders = {
+  anthropic: async () => anthropic(),
+  ollama: () => ollama(),
+};
+
+const FlagsSchema = z.object({
+  provider: z.string().default("anthropic"),
+  model: z.string().min(1).optional(),
+  effort: z.enum(EFFORTS).optional(),
+  temperature: z.coerce.number().min(0).max(2).optional(),
+  maxTokens: z.coerce.number().int().positive().optional(),
+});
+
+export type ChatFlags = z.infer<typeof FlagsSchema>;
+
+/** Parses `--provider`, `--model`, `--effort`, `--temperature` and `--max-tokens`. */
+export function parseChatArgs(args: string[]): ChatFlags {
+  const { values } = parseArgs({
+    args,
+    options: {
+      provider: { type: "string" },
+      model: { type: "string" },
+      effort: { type: "string" },
+      temperature: { type: "string" },
+      "max-tokens": { type: "string" },
+    },
+    strict: true,
+    allowPositionals: false,
+  });
+  const result = FlagsSchema.safeParse({
+    provider: values.provider,
+    model: values.model,
+    effort: values.effort,
+    temperature: values.temperature,
+    maxTokens: values["max-tokens"],
+  });
+  if (!result.success) throw new Error(z.prettifyError(result.error));
+  return result.data;
+}
+
+export const HELP = `Commands:
+  /model                     list the models of every provider
+  /model <provider> [model]  switch provider and model; the conversation continues
+  /system                    show the system prompt
+  /system <text>             replace the system prompt
+  /cost                      tokens and dollars so far, per model
+  /help                      this list
+  /exit                      quit
+Anything else is sent to the model.`;
+
+/** What a command printed, and whether the chat should end. */
+export type CommandResult = { output: string; exit?: boolean };
+
+export class ChatCommands {
+  // Plain fields, not constructor parameter properties: Node's type stripping, which runs
+  // `cli/chat.ts`, does not support those.
+  private readonly session: Session;
+  private readonly loaders: ProviderLoaders;
+  private readonly loaded = new Map<string, Provider>();
+
+  constructor(session: Session, loaders: ProviderLoaders = PROVIDERS) {
+    this.session = session;
+    this.loaders = loaders;
+    this.loaded.set(session.provider.name, session.provider);
+  }
+
+  /** Runs `line` when it is a `/` command; returns null for a message to send. */
+  async run(line: string): Promise<CommandResult | null> {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("/")) return null;
+    const [command = "", ...args] = trimmed.split(/\s+/);
+    switch (command) {
+      case "/model":
+        return { output: await this.model(args) };
+      case "/system": {
+        const text = trimmed.slice("/system".length).trim();
+        if (!text) {
+          return { output: this.session.system || "(no system prompt)" };
+        }
+        this.session.system = text;
+        return { output: "System prompt replaced." };
+      }
+      case "/cost":
+        return { output: formatCost(this.session.cost()) };
+      case "/help":
+        return { output: HELP };
+      case "/exit":
+        return { output: "Bye.", exit: true };
+      default:
+        return { output: `Unknown command ${command}. Type /help.` };
+    }
+  }
+
+  private async model(args: string[]): Promise<string> {
+    if (args.length === 0) return this.list();
+    const [name = "", id] = args;
+    // `/model <model>` alone switches models on the current provider.
+    if (!(name in this.loaders) && id === undefined) {
+      this.session.use(this.session.provider, name);
+    } else {
+      this.session.use(await this.provider(name), id);
+    }
+    return `Now on ${this.session.provider.name}/${this.session.model.id}; the conversation continues.`;
+  }
+
+  private async list(): Promise<string> {
+    const lines: string[] = [];
+    for (const name of Object.keys(this.loaders)) {
+      try {
+        const provider = await this.provider(name);
+        for (const model of provider.models) {
+          const current =
+            provider.name === this.session.provider.name &&
+            model.id === this.session.model.id;
+          const price =
+            model.inputPrice === undefined || model.outputPrice === undefined
+              ? "no published price"
+              : `$${model.inputPrice} in, $${model.outputPrice} out per million tokens`;
+          lines.push(
+            `${current ? "*" : " "} ${provider.name} ${model.id} (${price})`,
+          );
+        }
+      } catch (error) {
+        lines.push(`  ${name}: ${(error as Error).message}`);
+      }
+    }
+    return lines.join("\n");
+  }
+
+  private async provider(name: string): Promise<Provider> {
+    const cached = this.loaded.get(name);
+    if (cached) return cached;
+    const load = this.loaders[name];
+    if (!load) {
+      throw new Error(
+        `Unknown provider "${name}". Expected one of: ${Object.keys(this.loaders).join(", ")}.`,
+      );
+    }
+    const provider = await load();
+    this.loaded.set(name, provider);
+    return provider;
+  }
+}
