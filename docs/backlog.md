@@ -167,6 +167,15 @@ High · M · Feature
 3. `pnpm chat` runs with the tools and shows each tool call as it happens, dimmed, with its input; a unit test checks the formatting.
 4. `pnpm test:live` shows both Haiku and a local Ollama model answering "What is 1234 \* 5678?" by calling the calculator, with the call and 7006652 in the output.
 
+### Research Chain
+
+High · M · Feature
+
+1. `research(question, provider, on)` in `src/lib/research.ts` plans on Haiku 5.5 (up to 3 policy slugs and 3 web searches as JSON, retried once when the JSON is invalid), reads the chosen policies from `content/policies` (and each search's top result when a Brave key is set), extracts bullet-point facts per source on Sonnet 5.5, and writes the answer on Sonnet 5.5 with a numbered citation after every fact and a source list at the end, firing `step` as each stage starts, `text` for the answer and `spend(model, usage)` for every call; tests with a scripted provider check the steps, the model of each call, the citations and the JSON retry.
+2. `Session.record(model, usage)` adds the chain's calls to `/cost`, and `pnpm chat` has `/research <question>`; unit tests check both.
+3. `content/policies/refunds.md` (owner `finance`) says a support agent can refund up to $200 without approval, and that above $200 they need Finance's approval first.
+4. In `pnpm chat`, `/research How much can a support agent refund without approval?` answers with the $200 limit and cites the refunds policy, and `/cost` afterwards lists the chain's Haiku and Sonnet calls.
+
 ## Backlog
 
 ### Detail Page
