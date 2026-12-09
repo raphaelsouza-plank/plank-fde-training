@@ -132,6 +132,14 @@ High · M · Feature
 4. `Session` in `src/lib/session.ts`, tested with a fake provider: `send` keeps both messages so the next turn sees the whole conversation, a failed turn leaves the history unchanged, `use()` switches models, and `cost()` prices each turn by the model that answered it.
 5. `pnpm chat` runs `cli/chat.ts` with `--env-file-if-exists=.env.local` and accepts `--provider`, `--model`, `--effort`, `--temperature` and `--max-tokens`; `/model` with no arguments lists the models, `/system` shows or replaces the prompt, `/help` lists the commands and `/exit` quits.
 
+### Live Tests
+
+High · S · Feature
+
+1. `pnpm test` stays offline and green: its unit project excludes `src/**/*.live.test.ts`, so no test reaches a real API or needs a key.
+2. `pnpm test:live` runs `vitest.live.config.ts` (it includes `src/**/*.live.test.ts`, reads `.env.local` into `test.env` and allows 3 minutes per test), and `src/lib/providers.live.test.ts` passes with the key: asked "What color is a clear daytime sky?" with the system prompt "Answer in one word." and at most 1,000 output tokens, `claude-haiku-5-5` replies with text containing "blue", both usage counts are above zero, and the cost priced from `ANTHROPIC_MODELS` is under $0.01.
+3. `AGENTS.md` lists `pnpm test:live` and says when to run it.
+
 ## Backlog
 
 ### Detail Page
