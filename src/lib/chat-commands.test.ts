@@ -1,0 +1,190 @@
+import { describe, expect, it } from "vitest";
+
+import { ChatCommands, HELP, parseChatArgs } from "@/lib/chat-commands";
+import type { CompletionOption, Model, Provider } from "@/lib/providers";
+import { Session } from "@/lib/session";
+
+/** A provider that answers every turn with "ok" and 20 input, 10 output tokens. */
+function fakeProvider(
+  name: string,
+  models: readonly [Model, ...Model[]],
+  accepts: readonly CompletionOption[],
+): Provider {
+  return {
+    name,
+    models,
+    accepts,
+    async stream(_completion, onText) {
+      onText("ok");
+      return { inputTokens: 20, outputTokens: 10 };
+    },
+  };
+}
+
+const anthropic = fakeProvider(
+  "anthropic",
+  [
+    { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
+    { id: "claude-opus-5-5", inputPrice: 4, outputPrice: 20 },
+  ],
+  ["effort"],
+);
+const ollama = fakeProvider("ollama", [{ id: "llama3.2:1b" }], ["temperature"]);
+
+function setup(
+  loaders = { anthropic: async () => anthropic, ollama: async () => ollama },
+) {
+  const session = new Session({ provider: anthropic, system: "Be brief." });
+  return { session, commands: new ChatCommands(session, loaders) };
+}
+
+describe("parseChatArgs", () => {
+  it("reads every flag", () => {
+    expect(
+      parseChatArgs([
+        "--provider",
+        "ollama",
+        "--model",
+        "llama3.2:1b",
+        "--effort",
+        "low",
+        "--temperature",
+        "0.3",
+        "--max-tokens",
+        "300",
+      ]),
+    ).toEqual({
+      provider: "ollama",
+      model: "llama3.2:1b",
+      effort: "low",
+      temperature: 0.3,
+      maxTokens: 300,
+    });
+  });
+
+  it("defaults to anthropic and leaves the rest to the provider", () => {
+    expect(parseChatArgs([])).toEqual({ provider: "anthropic" });
+  });
+
+  it("rejects an unknown effort, a bad number and an unknown flag", () => {
+    expect(() => parseChatArgs(["--effort", "extreme"])).toThrow(/effort/);
+    expect(() => parseChatArgs(["--max-tokens=0"])).toThrow(/maxTokens/);
+    expect(() => parseChatArgs(["--temperature", "hot"])).toThrow(
+      /temperature/,
+    );
+    expect(() => parseChatArgs(["--verbose"])).toThrow();
+    expect(() => parseChatArgs(["--temperature="])).toThrow(/temperature/);
+  });
+});
+
+describe("ChatCommands", () => {
+  it("returns null for a line that is not a command", async () => {
+    const { commands } = setup();
+    expect(await commands.run("hello")).toBeNull();
+  });
+
+  it("/model with no arguments lists every provider's models and marks the current one", async () => {
+    const { commands } = setup();
+    expect((await commands.run("/model"))?.output).toBe(
+      [
+        "* anthropic claude-haiku-5-5 ($0.1 in, $0.5 out per million tokens)",
+        "  anthropic claude-opus-5-5 ($4 in, $20 out per million tokens)",
+        "  ollama llama3.2:1b (no published price)",
+      ].join("\n"),
+    );
+  });
+
+  it("/model lists a provider that fails to load with its error", async () => {
+    const { commands } = setup({
+      anthropic: async () => anthropic,
+      ollama: async () => {
+        throw new Error("Ollama is not running.");
+      },
+    });
+    expect((await commands.run("/model"))?.output).toContain(
+      "  ollama: Ollama is not running.",
+    );
+  });
+
+  it("/model <provider> [model] switches, and the conversation continues", async () => {
+    const { session, commands } = setup();
+    await session.send("I am Ana.", () => {});
+
+    expect((await commands.run("/model ollama llama3.2:1b"))?.output).toBe(
+      "Now on ollama/llama3.2:1b; the conversation continues.",
+    );
+    expect(session.provider.name).toBe("ollama");
+    expect(session.messages).toHaveLength(2);
+
+    await commands.run("/model anthropic");
+    expect(session.model.id).toBe("claude-haiku-5-5");
+    await commands.run("/model claude-opus-5-5");
+    expect(session.model.id).toBe("claude-opus-5-5");
+  });
+
+  it("/model says which options the new provider doesn't accept and were dropped", async () => {
+    const session = new Session({
+      provider: anthropic,
+      options: { effort: "low" },
+    });
+    const commands = new ChatCommands(session, {
+      anthropic: async () => anthropic,
+      ollama: async () => ollama,
+    });
+    expect((await commands.run("/model ollama"))?.output).toBe(
+      "Now on ollama/llama3.2:1b; the conversation continues. Dropped effort, which ollama doesn't accept.",
+    );
+    expect(session.options).toEqual({});
+  });
+
+  it("/model rejects an unknown provider or model", async () => {
+    const { commands } = setup();
+    // Names on Object.prototype are not providers.
+    await expect(commands.run("/model constructor")).rejects.toThrow(
+      'Unknown anthropic model "constructor"',
+    );
+    await expect(commands.run("/model toString x")).rejects.toThrow(
+      'Unknown provider "toString"',
+    );
+    await expect(commands.run("/model openai gpt-5")).rejects.toThrow(
+      'Unknown provider "openai"',
+    );
+    await expect(commands.run("/model ollama gpt-5")).rejects.toThrow(
+      'Unknown ollama model "gpt-5"',
+    );
+  });
+
+  it("/system shows the prompt, and replaces it when given text", async () => {
+    const { session, commands } = setup();
+    expect((await commands.run("/system"))?.output).toBe("Be brief.");
+    expect((await commands.run("/system   Answer in French.  "))?.output).toBe(
+      "System prompt replaced.",
+    );
+    expect(session.system).toBe("Answer in French.");
+  });
+
+  it("/cost reports tokens and dollars, naming the unpriced model", async () => {
+    const { session, commands } = setup();
+    await session.send("hi", () => {});
+    await commands.run("/model ollama");
+    await session.send("hi", () => {});
+    expect((await commands.run("/cost"))?.output).toBe(
+      [
+        "anthropic/claude-haiku-5-5: 20 input, 10 output tokens, $0.000007",
+        "ollama/llama3.2:1b: 20 input, 10 output tokens, no published price",
+        "Total: 40 input, 20 output tokens, $0.000007",
+        "Unpriced, so not in the total: ollama/llama3.2:1b",
+      ].join("\n"),
+    );
+  });
+
+  it("/help lists the commands, /exit ends the chat, and an unknown command says so", async () => {
+    const { commands } = setup();
+    expect(await commands.run("/help")).toEqual({ output: HELP });
+    expect(HELP).toMatch(/\/model[\s\S]*\/system[\s\S]*\/cost[\s\S]*\/exit/);
+    expect(await commands.run("/exit")).toEqual({ output: "Bye.", exit: true });
+    expect((await commands.run("/nope"))?.output).toBe(
+      "Unknown command /nope. Type /help.",
+    );
+  });
+});

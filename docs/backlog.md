@@ -122,6 +122,16 @@ High · S · Feature
 1. Asked through `pnpm try:anthropic` with `SYSTEM_PROMPT`, "What refund limit can a support agent approve?" and "What is my colleague's salary?" each get a reply that declines and names a team to ask, with no figure and no personal detail.
 2. `SYSTEM_PROMPT` in `src/lib/system-prompt.ts` is under 200 words, checked by a unit test that counts its words.
 
+### Terminal Chat
+
+High · M · Feature
+
+1. `pnpm chat` holds a conversation on `claude-haiku-5-5`: in one session, a second message that refers to the first gets a reply that uses it.
+2. In that same session, `/model ollama <model>` switches to a local Ollama model, and its reply continues the same conversation.
+3. `/cost` reports input and output tokens and dollars per model, the dollars being tokens times the model's published price per million, and it names any unpriced model; a unit test checks this with a fake provider.
+4. `Session` in `src/lib/session.ts`, tested with a fake provider: `send` keeps both messages so the next turn sees the whole conversation, a failed turn leaves the history unchanged, `use()` switches models, and `cost()` prices each turn by the model that answered it.
+5. `pnpm chat` runs `cli/chat.ts` with `--env-file-if-exists=.env.local` and accepts `--provider`, `--model`, `--effort`, `--temperature` and `--max-tokens`; `/model` with no arguments lists the models, `/system` shows or replaces the prompt, `/help` lists the commands and `/exit` quits.
+
 ## Backlog
 
 ### Detail Page

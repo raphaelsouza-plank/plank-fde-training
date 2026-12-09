@@ -21,6 +21,11 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
   `anthropic()` in `src/lib/providers.ts`, with WorkBot's system prompt from
   `src/lib/system-prompt.ts` (needs `ANTHROPIC_API_KEY` in `.env.local`)
+- `pnpm chat [--provider anthropic|ollama] [--model <id>] [--effort <level>] [--temperature <n>] [--max-tokens <n>]`:
+  WorkBot in the terminal (`cli/chat.ts`), a conversation with the system prompt that
+  can switch models mid-way. `/help` lists its commands (`/model`, `/system`, `/cost`,
+  `/exit`). Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
+  Ollama server with a pulled model (`ollama pull <model>`)
 
 Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
 runs the same four steps in that order, so unit tests fail fast before the slow build.
@@ -35,6 +40,8 @@ runs the same four steps in that order, so unit tests fail fast before the slow 
 - `content/policies/`: company policies as Markdown with front matter (`title`, `summary`,
   `owner`, `updated`); the file name is the slug. Only `src/lib/policies.ts` reads them
 - `public/`: static files served as-is
+- `cli/`: terminal programs run with plain Node (`cli/chat.ts`); their logic lives in
+  `src/lib/` (`session.ts`, `chat-commands.ts`) so it is unit tested
 - `site/`: `workbot-site`, a separate Next.js app on port 3001 and a pnpm workspace
   package with its own configs. `pnpm check` checks it last; run its other scripts with
   `pnpm --filter workbot-site <script>` (e.g. `dev`, `build`)
