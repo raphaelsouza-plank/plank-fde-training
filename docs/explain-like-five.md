@@ -270,3 +270,7 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Visitor Id (a name tag for your browser).** Each browser will get its own name tag the
+first time it opens WorkBot, so WorkBot can tell it apart on later visits. Anyone calling
+without one stays nameless, never lumped together with strangers.
