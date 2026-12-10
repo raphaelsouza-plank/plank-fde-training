@@ -1,4 +1,5 @@
-import { safeValidateUIMessages } from "ai";
+import { safeValidateUIMessages, type UIMessage } from "ai";
+import { after } from "next/server";
 
 import {
   ChatModelError,
@@ -14,6 +15,8 @@ import {
   takeChatRequest,
 } from "@/lib/chat-access";
 import { readBody } from "@/lib/http";
+import { listMemories, memoryNote, rememberExchange } from "@/lib/memory";
+import { visitorId } from "@/lib/visitor";
 
 import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
 
@@ -35,6 +38,11 @@ export const maxDuration = 60;
  * messages, or messages that don't match their schemas. A 503 means the chat isn't
  * configured (provider, CHAT_MODEL or API key); the detail goes to the server log only.
  * A client that disconnects stops the model and the tools.
+ *
+ * With a visitor id (the browser's cookie), the reply knows what earlier conversations
+ * taught WorkBot about the person, and once the reply has gone out, the provider's small
+ * model picks up to 3 new facts from the question and the reply to keep. Without one,
+ * such as a curl, nothing is read or kept.
  */
 export async function POST(request: Request) {
   const access = checkChatAccess(request.headers.get("Authorization"));
@@ -141,13 +149,59 @@ export async function POST(request: Request) {
     );
   }
 
+  // The visitor's memory: read before the reply, added to after it. No visitor id (an
+  // API call without the cookie): no memory read or kept.
+  const visitor = await visitorId();
+  let note = "";
+  let finished: (reply: UIMessage | null) => void = () => {};
+  if (visitor) {
+    try {
+      note = memoryNote(await listMemories(visitor));
+    } catch (error) {
+      console.error(`/api/chat: the memories can't be read: ${error}`);
+    }
+    const reply = new Promise<UIMessage | null>((resolve) => {
+      finished = resolve;
+    });
+    // A client that leaves before the end: nothing to remember.
+    request.signal.addEventListener("abort", () => finished(null));
+    // Runs once the response has gone out, so remembering adds nothing to the reply's
+    // time; the next conversation sees what it keeps, this one doesn't.
+    after(async () => {
+      const message = await reply;
+      if (!message) return;
+      try {
+        await rememberExchange({
+          visitor,
+          model: chatModel("small"),
+          exchange: {
+            user: textOf(messages.data.findLast((m) => m.role === "user")),
+            assistant: textOf(message),
+          },
+        });
+      } catch (error) {
+        console.error(`/api/chat: the memories can't be updated: ${error}`);
+      }
+    });
+  }
+
   return streamChat({
     model,
     messages: messages.data,
     tools,
+    memoryNote: note,
+    onEnd: (message, aborted) => finished(aborted ? null : message),
     headers,
     signal: request.signal,
   });
+}
+
+/** A message's text, its text parts joined. */
+function textOf(message: UIMessage | undefined): string {
+  return (message?.parts ?? [])
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n")
+    .trim();
 }
 
 /** Characters of a request's tool name an error message repeats at most. */

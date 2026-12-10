@@ -54,14 +54,21 @@ export class ChatModelError extends Error {
  * The AI SDK model for the configured provider (LLM_PROVIDER): its default model, the
  * first in its list, or the id in CHAT_MODEL, with ANTHROPIC_API_KEY from config. Throws
  * a ChatModelError for an id that isn't in the provider's list, for a missing key, and
- * for `claude-cli`, which has no AI SDK adapter.
+ * for `claude-cli`, which has no AI SDK adapter. `chatModel("small")` is the provider's
+ * small model, for side jobs such as remembering facts, while replies keep theirs.
  */
 export function chatModel(
-  options: {
-    provider?: LlmProvider;
-    model?: string | null;
-  } = {},
+  options:
+    | {
+        provider?: LlmProvider;
+        model?: string | null;
+      }
+    | "small" = {},
 ): LanguageModel {
+  // "small": the provider's small model, the first in its list, whatever CHAT_MODEL says.
+  if (options === "small") {
+    return chatModel({ model: ANTHROPIC_MODELS[0].id });
+  }
   let provider: LlmProvider;
   try {
     provider = options.provider ?? config.llmProvider;
@@ -141,13 +148,19 @@ export async function streamChat(options: {
   model: LanguageModel;
   messages: UIMessage[];
   tools: ToolSet;
+  /** What WorkBot remembers about the person (`memoryNote`), added to the instructions. */
+  memoryNote?: string;
+  /** Called with the finished reply once the stream ends; true when it was cut short. */
+  onEnd?: (reply: UIMessage, aborted: boolean) => void;
   headers?: HeadersInit;
   /** The request's signal: a client that disconnects stops the model and the tools. */
   signal?: AbortSignal;
 }): Promise<Response> {
   const result = streamText({
     model: options.model,
-    system: SYSTEM_PROMPT,
+    system: options.memoryNote
+      ? `${SYSTEM_PROMPT}\n\n${options.memoryNote}`
+      : SYSTEM_PROMPT,
     messages: await convertToModelMessages(options.messages, {
       tools: options.tools,
       // A tool call the client stopped before its result arrived is left out; the
@@ -160,7 +173,12 @@ export async function streamChat(options: {
     abortSignal: options.signal,
   });
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream, tools: options.tools }),
+    stream: toUIMessageStream({
+      stream: result.stream,
+      tools: options.tools,
+      onEnd: ({ responseMessage, isAborted }) =>
+        options.onEnd?.(responseMessage, isAborted),
+    }),
     headers: options.headers,
   });
 }
