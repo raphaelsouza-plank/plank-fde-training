@@ -4,6 +4,7 @@ import {
   CHAT_REQUESTS_PER_HOUR,
   checkChatAccess,
   clientIp,
+  peekChatRequest,
   takeChatRequest,
 } from "@/lib/chat-access";
 import { query } from "@/lib/db";
@@ -134,5 +135,30 @@ describe("takeChatRequest", () => {
     );
     // Only the two rows inside the hour are left.
     expect(rows.map((row) => row.ip)).toEqual(["198.51.100.9", IP]);
+  });
+});
+
+describe("peekChatRequest", () => {
+  const IP = "203.0.113.20";
+
+  beforeEach(async () => {
+    await query("DELETE FROM chat_requests");
+  });
+
+  it("says whether a request is left, without counting one", async () => {
+    expect(await peekChatRequest(IP)).toEqual({ allowed: true });
+    expect(await peekChatRequest(IP)).toEqual({ allowed: true });
+    const [{ count }] = (await query(
+      "SELECT count(*)::int AS count FROM chat_requests WHERE ip = $1",
+      [IP],
+    )) as [{ count: number }];
+    expect(count).toBe(0);
+
+    for (let n = 0; n < CHAT_REQUESTS_PER_HOUR; n += 1) {
+      await takeChatRequest(IP, { purge: false });
+    }
+    const peek = await peekChatRequest(IP);
+    expect(peek.allowed).toBe(false);
+    if (!peek.allowed) expect(peek.retryAfterSeconds).toBeGreaterThan(3_500);
   });
 });

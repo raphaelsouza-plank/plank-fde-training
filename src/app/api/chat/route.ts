@@ -131,7 +131,7 @@ export async function POST(request: Request) {
   if (!quota.allowed) {
     return Response.json(
       {
-        error: `At most ${CHAT_REQUESTS_PER_HOUR} chat requests an hour; try again later.`,
+        error: `At most ${CHAT_REQUESTS_PER_HOUR} chats and views an hour; try again later.`,
         issues: [],
       } satisfies ErrorResponse,
       {

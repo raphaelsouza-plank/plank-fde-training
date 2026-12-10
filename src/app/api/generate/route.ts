@@ -1,12 +1,12 @@
-import type { Spec } from "@json-render/core";
-
 import { catalog } from "@/lib/catalog";
 import { ChatModelError, chatModel } from "@/lib/chat";
 import {
   CHAT_REQUESTS_PER_HOUR,
   checkChatAccess,
   clientIp,
+  peekChatRequest,
   takeChatRequest,
+  type ChatQuota,
 } from "@/lib/chat-access";
 import { streamView } from "@/lib/generate";
 import { readBody } from "@/lib/http";
@@ -76,15 +76,20 @@ export async function POST(request: Request) {
   const input = PostRequestSchema.safeParse(body);
   if (!input.success) return invalid(input.error.issues);
 
-  const { prompt, currentSpec } = input.data;
-  if (currentSpec && !catalog.validate(currentSpec).success) {
-    return invalid([
-      {
-        code: "invalid_spec",
-        message: "The current page doesn't match WorkBot's components.",
-        path: ["currentSpec"],
-      },
-    ]);
+  const { prompt } = input.data;
+  let currentSpec;
+  if (input.data.currentSpec) {
+    const page = catalog.validate(input.data.currentSpec);
+    if (!page.success) {
+      return invalid([
+        {
+          code: "invalid_spec",
+          message: "The current page doesn't match WorkBot's components.",
+          path: ["currentSpec"],
+        },
+      ]);
+    }
+    currentSpec = page.data;
   }
 
   let model;
@@ -96,6 +101,13 @@ export async function POST(request: Request) {
     return unavailable();
   }
 
+  // Check the hour's budget before reading the figures, so a caller over the limit costs
+  // no queries; the request is counted only once it is about to be served.
+  const ip = clientIp(request.headers);
+  const peek = await quotaOr503(() => peekChatRequest(ip));
+  if (peek instanceof Response) return peek;
+  if (!peek.allowed) return limited(peek.retryAfterSeconds);
+
   let summary;
   try {
     summary = await requestSummary();
@@ -104,37 +116,46 @@ export async function POST(request: Request) {
     return unavailable();
   }
 
-  // Counted only now, so a request turned away above doesn't use up the caller's hour.
-  let quota;
+  const quota = await quotaOr503(() => takeChatRequest(ip));
+  if (quota instanceof Response) return quota;
+  if (!quota.allowed) return limited(quota.retryAfterSeconds);
+
+  return streamView({
+    model,
+    summary,
+    prompt,
+    currentSpec,
+    headers,
+    signal: request.signal,
+  });
+}
+
+/** The hour's budget, or a 503 when it can't be read. */
+async function quotaOr503(
+  read: () => Promise<ChatQuota>,
+): Promise<ChatQuota | Response> {
   try {
-    quota = await takeChatRequest(clientIp(request.headers));
+    return await read();
   } catch (error) {
     console.error(
       `/api/generate: the request limit can't be checked: ${error}`,
     );
     return unavailable();
   }
-  if (!quota.allowed) {
-    return Response.json(
-      {
-        error: `At most ${CHAT_REQUESTS_PER_HOUR} chat requests an hour; try again later.`,
-        issues: [],
-      } satisfies ErrorResponse,
-      {
-        status: 429,
-        headers: { ...headers, "Retry-After": String(quota.retryAfterSeconds) },
-      },
-    );
-  }
+}
 
-  return streamView({
-    model,
-    summary,
-    prompt,
-    currentSpec: currentSpec as Spec | undefined,
-    headers,
-    signal: request.signal,
-  });
+/** 429: this IP used its hour's budget, shared by the chat and views. */
+function limited(retryAfterSeconds: number) {
+  return Response.json(
+    {
+      error: `At most ${CHAT_REQUESTS_PER_HOUR} chats and views an hour; try again later.`,
+      issues: [],
+    } satisfies ErrorResponse,
+    {
+      status: 429,
+      headers: { ...headers, "Retry-After": String(retryAfterSeconds) },
+    },
+  );
 }
 
 /** 503: the view can't be built here; the detail is in the log. */
