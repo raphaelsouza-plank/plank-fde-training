@@ -4,7 +4,10 @@ import ReactMarkdown, {
   type Components,
   type ExtraProps,
 } from "react-markdown";
+import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
+
+import { CodeBlock } from "@/components/code-block";
 
 /**
  * An element with fixed classes. react-markdown also passes the syntax tree `node`,
@@ -39,7 +42,17 @@ const components: Components = {
   ol: styled("ol", "my-4 list-decimal space-y-1.5 pl-6"),
   li: styled("li", "leading-7"),
   strong: styled("strong", "font-semibold"),
-  code: styled("code", "rounded bg-muted px-1.5 py-0.5 font-mono text-sm"),
+  // Fenced code keeps the highlighter's classes (hljs, language-…) inside a CodeBlock;
+  // inline code gets a tinted background.
+  code: ({ className, children }) =>
+    className?.includes("hljs") || className?.includes("language-") ? (
+      <code className={className}>{children}</code>
+    ) : (
+      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm">
+        {children}
+      </code>
+    ),
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   // Links inside the app navigate client-side; any other link opens in a new tab.
   a: ({ href = "", children }) =>
     href.startsWith("/") ? (
@@ -68,12 +81,18 @@ const components: Components = {
 };
 
 /**
- * Renders trusted Markdown (with GitHub tables and lists) as styled HTML on the
- * server. Raw HTML in the source is escaped, not rendered.
+ * Renders Markdown (with GitHub tables and lists) as styled HTML: the policies on the
+ * server, and the chat's replies in the browser. Raw HTML in the source is escaped, not
+ * rendered. Fenced code is highlighted (rehype-highlight, for code blocks that name their
+ * language) and shown in a CodeBlock with a Copy button.
  */
 export function Markdown({ children }: { children: string }) {
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      rehypePlugins={[rehypeHighlight]}
+      components={components}
+    >
       {children}
     </ReactMarkdown>
   );
