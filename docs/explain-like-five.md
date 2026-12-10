@@ -207,3 +207,7 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Component Catalog (a box of building blocks).** WorkBot will get a list of 22 building
+blocks it may use to draw answers on screen, such as cards, charts, tables and a request
+form, each with a note saying when to use it.

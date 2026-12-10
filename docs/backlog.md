@@ -221,6 +221,14 @@ High · M · Feature
 3. `pnpm build` prerenders `/chat` with `Conversations` inside Suspense, and the prerendered HTML holds no conversation id (`io()` runs before `crypto.randomUUID()`); an e2e test checks the HTML has no UUID.
 4. Manual (by the owner): after a reload, the conversation is in the list, and New chat starts another one.
 
+### Component Catalog
+
+High · M · Feature
+
+1. As the developer, when I print `catalog.prompt()`, I see the 22 components (Page, Stack, Grid, Card, Heading, Text, Metric, Progress, Badge, Alert, Table, BarChart, LineChart, PieChart, Timeline, Tabs, Form, Input, Textarea, Select, Checkbox, Button) with their props, and the `submit_request` action, so that I know exactly what WorkBot's model can build.
+2. As the developer, I can read for every component when to use it, and its props stay narrow (badges and alerts pick from a fixed set of tones, a grid has 2 to 4 columns, a metric shows either "$1,240" or 17, and the model sends every prop, with null when there is nothing), so that the model picks the right component and fills it correctly.
+3. `pnpm test` passes, including a test that the catalog has at least 15 components and that `catalog.prompt()` names the main ones and the `submit_request` action.
+
 ## Backlog
 
 ### Detail Page
