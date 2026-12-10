@@ -107,6 +107,9 @@ export async function streamChat(options: {
     system: SYSTEM_PROMPT,
     messages: await convertToModelMessages(options.messages, {
       tools: options.tools,
+      // A tool call the client stopped before its result arrived is left out; the
+      // model API refuses a call with no result.
+      ignoreIncompleteToolCalls: true,
     }),
     tools: options.tools,
     stopWhen: isStepCount(MAX_TOOL_ROUNDS),

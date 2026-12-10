@@ -213,6 +213,40 @@ describe("POST /api/chat", () => {
     expect(response.status).toBe(400);
   });
 
+  it("skips a tool call the client stopped before it finished, instead of failing", async () => {
+    const fake = fakeModel("text");
+    model.current = fake;
+    const response = await post({
+      id: "chat-1",
+      messages: [
+        userMessage,
+        {
+          id: "m2",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-calculator",
+              toolCallId: "call-1",
+              state: "input-available",
+              input: { expression: "1 + 1" },
+            },
+          ],
+        },
+        {
+          id: "m3",
+          role: "user",
+          parts: [{ type: "text", text: "Never mind" }],
+        },
+      ],
+    });
+
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(JSON.stringify(fake.doStreamCalls[0]!.prompt)).not.toContain(
+      "call-1",
+    );
+  });
+
   it("answers 400 when the body is not JSON or has no messages", async () => {
     expect((await post("{not json")).status).toBe(400);
     expect((await post({ id: "chat-1", messages: [] })).status).toBe(400);
