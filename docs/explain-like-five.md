@@ -170,3 +170,6 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Protect the Chat API (a lock on the phone line).** Only people who are signed in should
+be able to use the web chat, each with a fair limit, and their notes should be their own.

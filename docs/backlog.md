@@ -258,3 +258,11 @@ High · M
    `check-event-fired`.
 2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
 3. `mcp/posthog.ts` works as an endpoint.
+
+### Protect the Chat API
+
+High · M · Improvement
+
+1. `/api/chat` only serves a signed-in user (or a shared secret until login exists), and answers 401 otherwise.
+2. A per-user limit on chat requests, stored in a way that holds across Vercel instances, answers 429 when exceeded.
+3. `save_note` from the web saves for the signed-in user instead of `web`.
