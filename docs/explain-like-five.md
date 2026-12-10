@@ -172,6 +172,14 @@ by mistake. Each address gets at most 10 answers an hour, and then has to wait (
 how long to wait); calls turned away for a mistake don't use up the 10. The web chat can't
 save notes until people can sign in.
 
+## The landing page
+
+**Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
+to WorkBot, and when it was built it grabbed WorkBot's own front-door rules by mistake, so
+it never went online. Now it has its own front door, one that lets everyone straight
+through, so it builds and can go live as its own website. Every change also checks that
+the landing page still builds, so the mix-up can't sneak back.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -179,7 +187,3 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Site Build (a mix-up between two houses).** The landing page lives next door to WorkBot,
-and when it was built it grabbed WorkBot's own front-door rules by mistake, so it never
-went online. It will get its own, and every change will check that it still builds.
