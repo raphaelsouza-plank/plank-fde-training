@@ -231,3 +231,7 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 
 **Empty Page Message (a note instead of a blank).** When WorkBot's answer comes back with
 no page at all, you'll see "No page came back" instead of an empty screen.
+
+**Protect the Requests API (a lock on the request box's back door).** Only callers with
+WorkBot's key will be able to file requests through the API, while the form on the website
+keeps working for everyone.

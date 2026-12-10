@@ -316,3 +316,10 @@ High · M
 High · S · Feature
 
 1. As an admin, when WorkBot's reply has no page at all, I see "No page came back" instead of a blank screen, so I know to ask again.
+
+### Protect the Requests API
+
+High · S · Improvement
+
+1. As an admin, only callers with WorkBot's access key can file requests through the API (others are refused), so strangers can't fill the request list, or the figures generated views are built from, with junk or planted text.
+2. As an employee, I can still file a request through the intake form as before.
