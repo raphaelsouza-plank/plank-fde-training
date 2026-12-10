@@ -45,7 +45,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   while `pnpm dev` has it open
 
 Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
-runs the same four steps in that order, so unit tests fail fast before the slow build.
+runs the same four steps in that order, so unit tests fail fast before the slow build, and
+also builds `site/` (`pnpm --filter workbot-site build`) after the app's build; run that
+too when you change `site/`.
 
 ## Where files go
 

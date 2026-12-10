@@ -194,6 +194,14 @@ High · M · Improvement
 2. Each client IP (the first `x-forwarded-for` entry) may make at most 10 chat requests per hour, counted in a `chat_requests` table added to `SCHEMA` and written through `query()`; the 11th gets 429 with a `Retry-After` header; tests on the in-memory database check the limit, the window and the header.
 3. The web chat's tools are the registry's without `save_note` (`calculator` and `read_url`, plus `web_search` with a Brave key); a unit test checks `chatTools()` has no `save_note`, and a message with a `tool-save_note` part gets 400.
 
+### Site Build
+
+High · S · Bug
+
+1. `pnpm --filter workbot-site build` succeeds: `site/src/proxy.ts` is the site's own proxy, passing every request through with an empty matcher, so the build no longer picks up the main app's `src/proxy.ts`.
+2. CI runs `pnpm --filter workbot-site build` after the main app's build, so a broken site build fails the PR's `check` job.
+3. The `workbot-site` Vercel project (Root Directory `site`) deploys from the PR's branch, and its URL answers 200 with the landing page's text.
+
 ## Backlog
 
 ### Detail Page
