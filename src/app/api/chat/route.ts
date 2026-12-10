@@ -15,7 +15,7 @@ import {
   takeChatRequest,
 } from "@/lib/chat-access";
 import { readBody } from "@/lib/http";
-import { listMemories, memoryNote, rememberExchange } from "@/lib/memory";
+import { chatMemoryNote, rememberExchange } from "@/lib/memory";
 import { visitorId } from "@/lib/visitor";
 
 import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
@@ -40,9 +40,10 @@ export const maxDuration = 60;
  * A client that disconnects stops the model and the tools.
  *
  * With a visitor id (the browser's cookie), the reply knows what earlier conversations
- * taught WorkBot about the person, and once the reply has gone out, the provider's small
- * model picks up to 3 new facts from the question and the reply to keep. Without one,
- * such as a curl, nothing is read or kept.
+ * taught WorkBot about the person, as it stood when this chat began (the note never
+ * changes mid-chat), and once the reply has gone out, the provider's small model picks
+ * up to 3 new facts from the question and the reply to keep. Without one, such as a
+ * curl, nothing is read or kept.
  */
 export async function POST(request: Request) {
   const access = checkChatAccess(request.headers.get("Authorization"));
@@ -156,9 +157,14 @@ export async function POST(request: Request) {
   let finished: (reply: UIMessage | null) => void = () => {};
   if (visitor) {
     try {
-      note = memoryNote(await listMemories(visitor));
+      // The note this chat started with, so its system prompt never changes mid-chat.
+      note = await chatMemoryNote(visitor, input.data.id);
     } catch (error) {
-      console.error(`/api/chat: the memories can't be read: ${error}`);
+      // Going on without it would change the note mid-chat and fail the next turn.
+      console.error(
+        `/api/chat: the chat's memory note can't be read: ${error}`,
+      );
+      return unavailable();
     }
     const reply = new Promise<UIMessage | null>((resolve) => {
       finished = resolve;

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
@@ -130,7 +132,10 @@ export async function forgetById(
   return deleted.length > 0;
 }
 
-/** Forgets everything about the visitor. Answers how many memories went. */
+/**
+ * Forgets everything about the visitor. New chats start without it; a chat already open
+ * keeps the note it started with (see `chatMemoryNote`). Answers how many memories went.
+ */
 export async function forgetAll(visitor: string): Promise<number> {
   const deleted = await query(
     `DELETE FROM memories WHERE visitor = $1 RETURNING text`,
@@ -153,6 +158,69 @@ export function memoryNote(memories: readonly Pick<Memory, "text">[]): string {
     ...lines,
     "</memories>",
   ].join("\n");
+}
+
+/** Days a chat's note is kept after its last use; a chat resumed later starts over. */
+export const CHAT_NOTE_DAYS = 30;
+
+/** About one new chat in this many also deletes notes unused for CHAT_NOTE_DAYS. */
+const PURGE_EVERY = 50;
+
+/**
+ * The memory note for one chat: rendered from the visitor's memories on the chat's first
+ * request, stored, and the same words on every later turn, even "" with no memories.
+ * The model signs its thinking against the system prompt; a note that changed
+ * mid-conversation (a fact learned after the first reply) would void those signatures
+ * and fail the next request. So new facts reach only new chats, and forgetting a fact
+ * (`forget`, `forgetAll`) leaves chats already open as they were: their notes keep it
+ * until they end. The chat id comes from the browser, so it is stored as a hash,
+ * whatever its length.
+ *
+ * Notes unused for CHAT_NOTE_DAYS are deleted now and then (`purge`, about 1 new chat in
+ * PURGE_EVERY); a use refreshes the date at most once a day. Throws on a database
+ * error: the caller must not go on without the note, which would change it mid-chat.
+ */
+export async function chatMemoryNote(
+  visitor: string,
+  chatId: string,
+  options: { purge?: boolean } = {},
+): Promise<string> {
+  const chat = createHash("sha256").update(chatId).digest("hex");
+  const stored = async () =>
+    (
+      await query<{ note: string; stale: boolean }>(
+        `SELECT note, used_at < now() - interval '1 day' AS stale
+         FROM chat_notes WHERE visitor = $1 AND chat = $2`,
+        [visitor, chat],
+      )
+    )[0];
+
+  const existing = await stored();
+  if (existing) {
+    if (existing.stale) {
+      await query(
+        `UPDATE chat_notes SET used_at = now() WHERE visitor = $1 AND chat = $2`,
+        [visitor, chat],
+      );
+    }
+    return existing.note;
+  }
+
+  if (options.purge ?? Math.random() < 1 / PURGE_EVERY) {
+    await query(
+      `DELETE FROM chat_notes WHERE used_at <= now() - make_interval(days => $1)`,
+      [CHAT_NOTE_DAYS],
+    );
+  }
+  const note = memoryNote(await listMemories(visitor));
+  // Two first requests at once: the first to insert wins, and both use its note.
+  const inserted = await query<{ note: string }>(
+    `INSERT INTO chat_notes (visitor, chat, note) VALUES ($1, $2, $3)
+     ON CONFLICT (visitor, chat) DO NOTHING
+     RETURNING note`,
+    [visitor, chat, note],
+  );
+  return inserted[0]?.note ?? (await stored())?.note ?? note;
 }
 
 /** One exchange of a conversation: the person's question and WorkBot's reply. */

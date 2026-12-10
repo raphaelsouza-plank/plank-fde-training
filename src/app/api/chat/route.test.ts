@@ -145,6 +145,7 @@ beforeEach(async () => {
   visitor.id = undefined;
   model.small = null;
   await query("DELETE FROM memories");
+  await query("DELETE FROM chat_notes");
   vi.stubEnv("CHAT_API_SECRET", SECRET);
   // The unit project runs against an in-memory database; every test starts uncounted.
   await query("DELETE FROM chat_requests");
@@ -622,6 +623,48 @@ describe("POST /api/chat memory", () => {
     );
   });
 
+  it("sends the same system prompt on every turn of a chat, even after it learns a fact", async () => {
+    visitor.id = ANA;
+    await remember(ANA, [
+      { kind: "work", text: "The person works on the design team." },
+    ]);
+    const first = fakeModel("text");
+    model.current = first;
+    model.small = smallModel([
+      { kind: "preference", text: "The person prefers short answers." },
+    ]);
+    await (
+      await post({ id: "chat-1", messages: [said("Keep it short, please.")] })
+    ).text();
+    await finishResponse();
+    expect(await listMemories(ANA)).toHaveLength(2);
+
+    // The same chat's next turn: its instructions haven't moved, so the reply's signed
+    // thinking from the first turn still matches.
+    const second = fakeModel("text");
+    model.current = second;
+    model.small = smallModel([]);
+    await (
+      await post({
+        id: "chat-1",
+        messages: [
+          said("Keep it short, please."),
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [{ type: "text", text: "Sure." }],
+          },
+          { ...said("What team am I on?"), id: "m2" },
+        ],
+      })
+    ).text();
+
+    const system = (model: typeof first) =>
+      model.doStreamCalls[0]!.prompt[0]!.content;
+    expect(system(second)).toBe(system(first));
+    expect(String(system(second))).not.toContain("short answers");
+  });
+
   it("gives a caller without the visitor cookie no memory: nothing read, nothing kept", async () => {
     await remember(ANA, [
       { kind: "work", text: "The person works on the design team." },
@@ -644,6 +687,23 @@ describe("POST /api/chat memory", () => {
     expect(small.doGenerateCalls).toHaveLength(0);
     const [row] = await query("SELECT count(*)::int AS count FROM memories");
     expect(row?.count).toBe(1);
+  });
+
+  it("answers 503 when the chat's memory note can't be read, rather than change it", async () => {
+    visitor.id = ANA;
+    model.current = fakeModel("text");
+    await query("DROP TABLE chat_notes");
+    try {
+      const response = await post({ id: "chat-1", messages: [said("Hi")] });
+      expect(response.status).toBe(503);
+      ErrorResponseSchema.parse(await response.json());
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("memory note can't be read"),
+      );
+    } finally {
+      const { SCHEMA } = await import("@/lib/schema");
+      for (const statement of SCHEMA) await query(statement);
+    }
   });
 
   it("still answers when remembering fails, and logs it", async () => {

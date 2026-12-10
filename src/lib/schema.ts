@@ -52,4 +52,16 @@ export const SCHEMA: readonly string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS memories_id_idx ON memories (id)`,
   // Insertion order, to break ties between memories kept in the same instant.
   `ALTER TABLE memories ADD COLUMN IF NOT EXISTS seq bigint GENERATED ALWAYS AS IDENTITY`,
+  // Each chat's memory note, as rendered on its first message: every later turn sends the
+  // same words, since a changed system prompt voids the model's earlier thinking blocks.
+  `CREATE TABLE IF NOT EXISTS chat_notes (
+    visitor text NOT NULL,
+    chat text NOT NULL,
+    note text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (visitor, chat)
+  )`,
+  // When a chat's note was last used, for pruning notes of chats left untouched.
+  `ALTER TABLE chat_notes ADD COLUMN IF NOT EXISTS used_at timestamptz NOT NULL DEFAULT now()`,
+  `CREATE INDEX IF NOT EXISTS chat_notes_used_at_idx ON chat_notes (used_at)`,
 ];
