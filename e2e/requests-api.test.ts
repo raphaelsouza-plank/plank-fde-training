@@ -35,4 +35,25 @@ describe("/api/requests (production build)", () => {
     });
     expect(listed.status).toBe(200);
   });
+
+  it("shows a request filed as the Dashboards form files it on /requests", async () => {
+    // The body the form sends once its values pass the intake form's rules.
+    const filed = await fetch(`${BASE_URL}/api/requests`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ACCESS_KEY}`,
+      },
+      body: JSON.stringify({
+        title: "Dashboards form check",
+        details: "Filed from a generated form.",
+        team: "design",
+        priority: "high",
+      }),
+    });
+    expect(filed.status).toBe(201);
+
+    const html = await (await fetch(`${BASE_URL}/requests`)).text();
+    expect(html).toContain("Dashboards form check");
+  });
 });
