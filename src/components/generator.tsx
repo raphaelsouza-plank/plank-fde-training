@@ -43,7 +43,7 @@ function hasPage(spec: Spec | null): spec is Spec {
 /**
  * Asks WorkBot for a page and draws it as it streams in. The reader picks an example or
  * types a request; with a page on screen, the next request edits it (the page goes along
- * with it), and Start over begins a new one. The chat's
+ * with it), and Start over begins a new one. A reply with no page says so. The chat's
  * access key, asked for on a 401, goes along as a Bearer token.
  */
 export function Generator() {
@@ -100,18 +100,21 @@ export function Generator() {
     const reader = response.body
       .pipeThrough(new TextDecoderStream())
       .getReader();
+    let patches = 0;
     try {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         const { result, newPatches } = compiler.push(value);
         if (newPatches.length > 0) {
+          patches += newPatches.length;
           setSpec({ ...result });
         }
       }
       // A last line without a newline.
       const { result, newPatches } = compiler.push("\n");
       if (newPatches.length > 0) {
+        patches += newPatches.length;
         setSpec({ ...result });
       }
     } catch {
@@ -119,6 +122,8 @@ export function Generator() {
     }
 
     setStatus("done");
+    const final = compiler.getResult();
+    if (patches === 0 || !hasPage(final)) setMessage(NO_PAGE);
   }
 
   function onSubmit(event: FormEvent) {

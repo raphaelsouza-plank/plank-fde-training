@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ACCESS_KEY_STORAGE } from "@/lib/access-key";
 
-import { EXAMPLES, Generator } from "./generator";
+import { EXAMPLES, Generator, NO_PAGE } from "./generator";
 
 /** A /api/generate reply: the given lines as a text stream, sent in small pieces. */
 function reply(lines: string[]) {
@@ -132,6 +132,27 @@ describe("Generator", () => {
     expect(screen.getByText("engineering")).toBeDefined();
     expect(body(1).prompt).toBe("Call it this week");
     expect(body(1).currentSpec?.root).toBe("page");
+  });
+
+  it('says "No page came back" when a reply has no page at all', async () => {
+    fetch.mockResolvedValue(reply(["Sorry, I can't build that."]));
+    const user = userEvent.setup();
+    render(<Generator />);
+
+    await user.click(screen.getByRole("button", { name: "Request timeline" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(NO_PAGE);
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+  });
+
+  it("says so when a reply has a root but no element for it", async () => {
+    fetch.mockResolvedValue(
+      reply([patch({ op: "add", path: "/root", value: "page" })]),
+    );
+    const user = userEvent.setup();
+    render(<Generator />);
+    await user.click(screen.getByRole("button", { name: "Request timeline" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(NO_PAGE);
   });
 
   it("asks for the access key on a 401, then sends the request again with it", async () => {
