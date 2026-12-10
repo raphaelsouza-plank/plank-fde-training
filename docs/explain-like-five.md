@@ -233,6 +233,13 @@ New facts show up in your next conversation, and a fact you forget on the Settin
 leaves conversations that are already open as they were. A conversation left untouched
 for 30 days loses its saved notes, so it has to be started again.
 
+**Context Compaction (a recap for long chats).** When a conversation grows past about
+24,000 tokens (roughly 18,000 words, or a few long pages WorkBot read), WorkBot keeps your
+first message and the newest ones, and a quick, cheap helper writes a recap of the middle
+in under 150 words. The reply reads your opening words, the recap and the latest
+messages, so it still remembers what you said at the start while each message stays
+cheap. Shorter chats are sent exactly as they are.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -302,7 +309,3 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Context Compaction (a recap for long chats).** When a conversation gets very long,
-WorkBot will keep your first message and the latest ones, and replace the middle with a
-short recap, so long chats keep working and each message stays cheap.
