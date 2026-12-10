@@ -122,7 +122,8 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   reports a failure (at most 3 rounds), until the PR is open with CI passing after the
   review. Every skill stops and asks before a major or critical decision
 - `/setup <task description>`: drafts a WorkBotSquad Linear issue with 2 to 5 acceptance
-  criteria, asks for its size label and due date, waits for approval, then creates it in
+  criteria written as plain-language user stories (technical ones only when the
+  description spells them out), asks for its size label and due date, waits for approval, then creates it in
   Todo, a `<type>/<kebab-title>` branch and a commit adding it to `docs/backlog.md`
 - `/implement <WB-N> [description]`: implements that issue on its branch (using the
   skills below where they fit), writes its tests, runs the full gate and grades every
@@ -133,8 +134,9 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   it reports and stops; it never implements or merges
 - `/explainlikeiam5 [topic | WB-N]`: explains a feature in plain words, or writes a
   ticket's entry in `docs/explain-like-five.md`, the plain-words guide to every ticket.
-  `/setup` adds each new ticket under "Not built yet", `/implement` writes its full entry
-  in the ticket's PR, and `/deliver` updates it when a review fix changes the feature
+  `/setup`, `/implement` and `/deliver` run it with the Skill tool: `/setup` adds each new
+  ticket under "Not built yet", `/implement` writes its full entry in the ticket's PR, and
+  `/deliver` updates it when a review fix changes the feature
 - `/component <Name>`: a shared UI component from shadcn/ui primitives, with a colocated test
 - `/api-route <name> [methods]`: an API route with Zod schemas, a 400 on bad input, and tests
 - `/pre-deploy`: typecheck, unit tests, stray `console.log` under `src/` and missing env

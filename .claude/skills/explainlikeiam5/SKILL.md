@@ -10,7 +10,9 @@ Arguments: `$ARGUMENTS`: a topic, a ticket (`WB-N`), or nothing.
 
 - **A topic or a question:** answer it in the style below, in the chat. Change no files.
 - **A ticket (`WB-N`):** write or update that ticket's entry in
-  `docs/explain-like-five.md` (see "The file"), then show the entry in the chat.
+  `docs/explain-like-five.md` (see "The file"), then show the entry in the chat. A ticket
+  that isn't built yet (no commits for it beyond adding it to the backlog) gets the short
+  "Not built yet" entry; a built one gets its full entry, moved out of "Not built yet".
 - **Nothing:** bring the file up to date. Every ticket that is Done in Linear (team
   WorkBotSquad, `list_issues`) should have an entry, and the "Not built yet" section
   should hold only open tickets. Add, move or fix entries, then say what changed.
@@ -63,8 +65,16 @@ Example:
 
 ## When other skills use it
 
-`/implement` writes or updates the ticket's entry before its last commit, so the entry
-ships in the same PR as the feature. `/deliver` updates it when a review fix changes what
-the feature does. Both commit it on the ticket's branch as
-`Explain <title> in docs/explain-like-five.md (WB-N)`, or together with the change that
+The workflow skills run this skill with the Skill tool, `/explainlikeiam5 WB-N`, rather
+than writing entries themselves, so these rules apply every time:
+
+- `/setup` runs it after creating the issue, for the short "Not built yet" entry, and
+  commits it with the backlog entry.
+- `/implement` runs it after the gate passes, for the full entry, so the entry ships in
+  the same PR as the feature.
+- `/deliver` runs it when a review fix changes what the feature does.
+
+When another skill runs it, it only edits `docs/explain-like-five.md`: no commit, no
+other file. The calling skill commits it, as
+`Explain <title> in docs/explain-like-five.md (WB-N)` or together with the change that
 needed it.
