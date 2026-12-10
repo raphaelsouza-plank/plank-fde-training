@@ -302,3 +302,7 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Context Compaction (a recap for long chats).** When a conversation gets very long,
+WorkBot will keep your first message and the latest ones, and replace the middle with a
+short recap, so long chats keep working and each message stays cheap.

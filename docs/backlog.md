@@ -311,6 +311,15 @@ High · S · Bug
 2. As an employee, a new conversation knows the facts WorkBot learned in earlier ones, while an open conversation keeps what it knew when it started.
 3. A real two-message conversation on the small model, where a fact is learned after the first reply, gets an answer to the second message. (A live check of 3 Haiku calls, asked about with its cost before it runs.)
 
+### Context Compaction
+
+High · M · Feature
+
+1. As an employee, I can keep a long conversation going past WorkBot's size budget, with a few page reads, and still get an answer that refers to something I said at the start. (Live check.)
+2. As an employee, a long conversation keeps working after its older messages are summarized, so it never fails with an error.
+3. Tests: a history within budget comes back untouched; over budget, the first message and the latest stay; a large tool result counts; and compact summarizes only what was dropped.
+4. A live test summarizes 3 real messages on the small model.
+
 ## Backlog
 
 ### Detail Page
