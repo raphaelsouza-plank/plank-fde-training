@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ChatModelError, chatModel, chatTools } from "@/lib/chat";
+import { calculator, createTools } from "@/lib/tools";
+
+const registry = createTools({ braveSearchApiKey: null, noteOwner: "web" });
+
+// The SDK's options type is internal; execute only reads the call id.
+const callOptions = { toolCallId: "call-1", messages: [] } as never;
+
+beforeEach(() => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** The model id and provider of a model chatModel returned. */
+function describeModel(model: ReturnType<typeof chatModel>) {
+  if (typeof model === "string") return { modelId: model, provider: "" };
+  return { modelId: model.modelId, provider: model.provider };
+}
+
+describe("chatModel", () => {
+  it("is the configured provider's default model: the first in its list", () => {
+    vi.stubEnv("LLM_PROVIDER", undefined);
+    vi.stubEnv("CHAT_MODEL", undefined);
+    const model = describeModel(chatModel());
+    expect(model.modelId).toBe("claude-haiku-5-5");
+    expect(model.provider).toContain("anthropic");
+  });
+
+  it("is the id in CHAT_MODEL when it is set", () => {
+    vi.stubEnv("CHAT_MODEL", "claude-sonnet-5-5");
+    expect(describeModel(chatModel()).modelId).toBe("claude-sonnet-5-5");
+  });
+
+  it("throws for an id that is not in the provider's list", () => {
+    vi.stubEnv("CHAT_MODEL", "gpt-4o");
+    expect(() => chatModel()).toThrow(ChatModelError);
+    expect(() => chatModel()).toThrow('Unknown anthropic model "gpt-4o"');
+  });
+
+  it("throws when ANTHROPIC_API_KEY is missing, so the route answers 503", () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", undefined);
+    expect(() => chatModel()).toThrow(ChatModelError);
+    expect(() => chatModel()).toThrow("ANTHROPIC_API_KEY");
+  });
+
+  it("throws for claude-cli, which has no AI SDK adapter", () => {
+    expect(() => chatModel({ provider: "claude-cli" })).toThrow(
+      "no AI SDK adapter for LLM_PROVIDER=claude-cli",
+    );
+    // Outside development, config refuses claude-cli itself; that is a ChatModelError too.
+    vi.stubEnv("LLM_PROVIDER", "claude-cli");
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => chatModel()).toThrow(ChatModelError);
+  });
+});
+
+describe("chatTools", () => {
+  it("has every registered tool, with the registry's description", () => {
+    const tools = chatTools(registry);
+    expect(Object.keys(tools)).toEqual(registry.map((tool) => tool.name));
+    expect(Object.keys(tools)).toEqual(["calculator", "read_url", "save_note"]);
+    expect(tools.calculator!.description).toBe(calculator.description);
+  });
+
+  it("uses the registry's own schema", () => {
+    expect(chatTools(registry).calculator!.inputSchema).toBe(calculator.input);
+  });
+
+  it("runs the registry's tool: the calculator returns its result", async () => {
+    const result = await chatTools(registry).calculator!.execute!(
+      { expression: "1234 * 5678" },
+      callOptions,
+    );
+    expect(result).toBe("7006652");
+  });
+
+  it("throws a failed call's message, so the stream shows a tool error", async () => {
+    await expect(
+      chatTools(registry).calculator!.execute!(
+        { expression: "2 +" },
+        callOptions,
+      ),
+    ).rejects.toThrow(/^calculator failed:/);
+  });
+
+  it("defaults to the environment's tools, with web_search only with a Brave key", () => {
+    vi.stubEnv("BRAVE_SEARCH_API_KEY", undefined);
+    expect(Object.keys(chatTools())).not.toContain("web_search");
+    vi.stubEnv("BRAVE_SEARCH_API_KEY", "BSA-test");
+    expect(Object.keys(chatTools())).toContain("web_search");
+  });
+});

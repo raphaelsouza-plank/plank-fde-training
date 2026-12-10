@@ -176,6 +176,16 @@ High · M · Feature
 3. `content/policies/refunds.md` (owner `finance`) says a support agent can refund up to $200 without approval, and that above $200 they need Finance's approval first.
 4. In `pnpm chat`, `/research How much can a support agent refund without approval?` answers with the $200 limit and cites the refunds policy, and `/cost` afterwards lists the chain's Haiku and Sonnet calls.
 
+### Chat API Route
+
+High · M · Feature
+
+1. `chatModel()` in `src/lib/chat.ts` returns the AI SDK model for the configured provider's default model from `src/lib/providers.ts` (`claude-haiku-5-5` for `anthropic`), or the id in `CHAT_MODEL` when set; it throws for an id not in that provider's list, and for `LLM_PROVIDER=claude-cli`, which has no AI SDK adapter, so `/api/chat` answers 503; unit tests check each case.
+2. `chatTools` in `src/lib/chat.ts` maps every tool in the `src/lib/tools.ts` registry to the SDK's `tool()`, with the same schema and an `execute` that runs the registry's own tool; a unit test checks the names and that `calculator` returns the registry's result.
+3. `POST /api/chat` validates the body's `id` and `messages` with Zod, then the messages with `safeValidateUIMessages` against `chatTools`; a body without an `id` and a message without `parts` each get a 400 whose body names the failure, checked by unit tests.
+4. With `MockLanguageModelV4`, `POST /api/chat` sends the system prompt and the tools, stops at `isStepCount(8)`, and answers a UI message stream from `createUIMessageStreamResponse`; a unit test checks the stream's shape (`start`, `text-delta` and `finish` events).
+5. On `pnpm build && pnpm start`, `curl -N` to `/api/chat` with one user message prints a UI message stream, and `pnpm test:live` with `CHAT_MODEL=claude-haiku-5-5`, asked "What is 1234 \* 5678?", shows the `calculator` call in the stream.
+
 ## Backlog
 
 ### Detail Page
@@ -248,3 +258,11 @@ High · M
    `check-event-fired`.
 2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
 3. `mcp/posthog.ts` works as an endpoint.
+
+### Protect the Chat API
+
+High · M · Improvement
+
+1. `/api/chat` only serves a signed-in user (or a shared secret until login exists), and answers 401 otherwise.
+2. A per-user limit on chat requests, stored in a way that holds across Vercel instances, answers 429 when exceeded.
+3. `save_note` from the web saves for the signed-in user instead of `web`.
