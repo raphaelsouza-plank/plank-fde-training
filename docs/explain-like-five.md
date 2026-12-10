@@ -288,3 +288,7 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Memory Settings (an eraser for the notebook).** The Settings page will show what the
+chat remembers about you, sorted by kind, with a button to forget any one fact or all of
+them.
