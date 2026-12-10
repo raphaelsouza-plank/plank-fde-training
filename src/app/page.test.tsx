@@ -18,6 +18,10 @@ describe("Home (landing page)", () => {
     expect(intro).toContain("WorkBot is for the work that falls between teams");
   });
 
+  it("has a button to the chat", () => {
+    expect(html).toMatch(/<a[^>]*href="\/chat"[^>]*>.*?Chat<\/a>/);
+  });
+
   it("has buttons for the settings and health check pages", () => {
     expect(html).toMatch(
       /<a[^>]*href="\/admin\/settings"[^>]*>.*?Settings<\/a>/,

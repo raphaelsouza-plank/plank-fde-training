@@ -1,4 +1,4 @@
-import { HeartPulse, Settings } from "lucide-react";
+import { HeartPulse, MessageSquare, Settings } from "lucide-react";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -30,9 +30,13 @@ export default function Home() {
           it is waiting on.
         </p>
         <div className="flex flex-wrap gap-3">
+          <Link href="/chat" className={buttonVariants({ size: "lg" })}>
+            <MessageSquare aria-hidden data-icon="inline-start" />
+            Chat
+          </Link>
           <Link
             href="/admin/settings"
-            className={buttonVariants({ size: "lg" })}
+            className={buttonVariants({ variant: "outline", size: "lg" })}
           >
             <Settings aria-hidden data-icon="inline-start" />
             Settings
