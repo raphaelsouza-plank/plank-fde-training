@@ -75,6 +75,11 @@ too when you change `site/`.
   signed-in users. `src/lib/chat-access.ts` guards the route: callers send
   `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`
+- `src/lib/catalog.ts`: the json-render catalog, the 22 components and the
+  `submit_request` action the model may build views from. It is the contract between the
+  prompt (`catalog.prompt()`) and the renderer (`defineRegistry`, typed by it). Props are
+  nullable, not optional. Print the prompt with
+  `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e "console.log((await import('./src/lib/catalog.ts')).catalog.prompt())"`
 - `site/`: `workbot-site`, a separate Next.js app on port 3001 and a pnpm workspace
   package with its own configs. `pnpm check` checks it last; run its other scripts with
   `pnpm --filter workbot-site <script>` (e.g. `dev`, `build`)

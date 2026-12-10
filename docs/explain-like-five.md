@@ -200,6 +200,17 @@ it never went online. Now it has its own front door, one that lets everyone stra
 through, so it builds and can go live as its own website. Every change also checks that
 the landing page still builds, so the mix-up can't sneak back.
 
+## Drawing answers
+
+**Component Catalog (a box of building blocks).** WorkBot now has a box of 22 building
+blocks it may use to draw an answer on screen instead of only writing it: pages, cards
+and grids to lay things out, headings and text, big numbers and progress bars, coloured
+labels and warnings, tables, bar, line and pie charts, timelines, tabs, and a request form
+with fields and a button that files a request. Each block comes with a note saying when to
+use it, and strict rules, such as a grid of 2 to 4 columns or a label colour picked from
+five, so the model can't make up something the screen can't show. Nothing draws these
+blocks yet: the part that turns them into a real page comes next.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
