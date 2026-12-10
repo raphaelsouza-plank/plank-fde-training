@@ -8,6 +8,7 @@ import {
   forgetById,
   forgetAll,
   listMemories,
+  MAX_MEMORIES_IN_NOTE,
   MAX_NEW_MEMORIES,
   memoryNote,
   remember,
@@ -110,6 +111,29 @@ describe("the memories table", () => {
     expect(await forgetAll(ANA)).toBe(1);
     expect(await listMemories(ANA)).toEqual([]);
     expect(await listMemories(BEN)).toHaveLength(1);
+  });
+});
+
+describe("listMemories", () => {
+  it("lists the newest 50 by default, oldest first, or every one with no limit", async () => {
+    await remember(
+      ANA,
+      Array.from({ length: MAX_MEMORIES_IN_NOTE + 2 }, (_, i) => ({
+        kind: "other" as const,
+        text: `The person said fact ${i}.`,
+      })),
+    );
+
+    const newest = await listMemories(ANA);
+    expect(newest).toHaveLength(MAX_MEMORIES_IN_NOTE);
+    expect(newest[0]?.text).toBe("The person said fact 2.");
+    expect(newest.at(-1)?.text).toBe(
+      `The person said fact ${MAX_MEMORIES_IN_NOTE + 1}.`,
+    );
+
+    const all = await listMemories(ANA, { limit: null });
+    expect(all).toHaveLength(MAX_MEMORIES_IN_NOTE + 2);
+    expect(all[0]?.text).toBe("The person said fact 0.");
   });
 });
 

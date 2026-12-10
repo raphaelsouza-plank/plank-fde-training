@@ -52,8 +52,14 @@ export const ExtractionSchema = z.object({
   memories: z.array(MemorySchema).max(MAX_NEW_MEMORIES),
 });
 
-/** The visitor's memories, oldest first, at most MAX_MEMORIES_IN_NOTE of the newest. */
-export async function listMemories(visitor: string): Promise<Memory[]> {
+/**
+ * The visitor's memories, oldest first: at most `limit` of the newest, MAX_MEMORIES_IN_NOTE
+ * by default (the chat's note), or every one with `limit: null` (the Settings page).
+ */
+export async function listMemories(
+  visitor: string,
+  { limit = MAX_MEMORIES_IN_NOTE }: { limit?: number | null } = {},
+): Promise<Memory[]> {
   const rows = await query<{
     id: string;
     kind: string;
@@ -67,7 +73,7 @@ export async function listMemories(visitor: string): Promise<Memory[]> {
        LIMIT $2
      ) newest
      ORDER BY created_at, seq`,
-    [visitor, MAX_MEMORIES_IN_NOTE],
+    [visitor, limit],
   );
   return rows.map((row) => ({
     id: row.id,

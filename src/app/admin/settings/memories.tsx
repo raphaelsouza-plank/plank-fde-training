@@ -20,7 +20,8 @@ const KIND_LABEL: Record<Memory["kind"], string> = {
  */
 export async function MemorySettings() {
   const visitor = await visitorId();
-  const memories = visitor ? await listMemories(visitor) : [];
+  // Every memory, not just the chat's newest 50, so each one can be seen and forgotten.
+  const memories = visitor ? await listMemories(visitor, { limit: null }) : [];
 
   if (memories.length === 0) {
     return (
