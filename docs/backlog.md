@@ -238,6 +238,21 @@ High · M · Feature
 3. As an admin, a request without the chat's access key is refused, and at most 10 an hour from one address are answered (the same lock and budget as the chat), so strangers can't spend WorkBot's budget.
 4. `curl -N` against `/api/generate` with a prompt prints JSON patches, and the first one sets `/root`; `pnpm test:live` on `claude-haiku-5-5` creates a request, asks for a dashboard, and finds the root, a chart or table, and that request's title in the stream.
 
+### Dashboards Page
+
+High · M · Feature
+
+1. As an admin, I can open a Dashboards page from the header, pick one of 3 examples (an operations dashboard of the requests, a request intake form, a timeline of recent requests) or type my own, and watch the page build itself below as WorkBot answers, so I get a view of the requests without coding it.
+2. As an admin, I see the page drawn in WorkBot's own look (cards, numbers, coloured labels, tables, tabs, and simple bar, line and pie charts), and parts whose data arrives after them still appear once it does, so nothing stays blank for good.
+3. As an admin, I can change the page with a follow-up request (such as "make the chart a pie"), and switching tabs or filling in the form updates the page right away, so I can adjust a view without starting over.
+4. Manual (by the owner, in the browser): each of the 3 examples builds a page.
+
+### Empty Page Message
+
+High · S · Feature
+
+1. As an admin, when WorkBot's reply has no page at all, I see "No page came back" instead of a blank screen, so I know to ask again.
+
 ## Backlog
 
 ### Detail Page
@@ -310,12 +325,6 @@ High · M
    `check-event-fired`.
 2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
 3. `mcp/posthog.ts` works as an endpoint.
-
-### Empty Page Message
-
-High · S · Feature
-
-1. As an admin, when WorkBot's reply has no page at all, I see "No page came back" instead of a blank screen, so I know to ask again.
 
 ### Protect the Requests API
 

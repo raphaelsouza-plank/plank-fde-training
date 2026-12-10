@@ -221,6 +221,22 @@ a pie", and WorkBot changes that part instead of starting over, with the same co
 front of it. It has the same lock and the same 10-an-hour budget as the chat. There's no
 screen that draws these pages yet: that comes next.
 
+**Dashboards Page (a canvas for those drawings).** There's now a Dashboards page, linked
+at the top of every page, where WorkBot's drawings finally appear on screen. Pick one of
+three examples (an operations dashboard of the requests, a form to file a request, or a
+timeline of the latest requests) or describe your own, and watch the page fill in as
+WorkBot answers: cards, big numbers, coloured labels, tables, tabs, and simple bar, line
+and pie charts. Parts whose numbers arrive a moment later still fill in when they do. With
+a page on screen, ask for a change like "make the chart a pie" and only that part changes;
+Start over begins a fresh one. Tabs switch, and a form you fill in can file a real
+request, but only after you press its button and then confirm the exact request shown to
+you; a drawn page can never file anything on its own. It asks for the chat's password
+once, like the chat does.
+
+**Empty Page Message (a note instead of a blank).** Built with the Dashboards page: when
+WorkBot's answer comes back with no page at all, you see "No page came back" and a nudge to
+ask again, instead of an empty space.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -228,9 +244,6 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Empty Page Message (a note instead of a blank).** When WorkBot's answer comes back with
-no page at all, you'll see "No page came back" instead of an empty screen.
 
 **Protect the Requests API (a lock on the request box's back door).** Only callers with
 WorkBot's key will be able to file requests through the API, while the form on the website

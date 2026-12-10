@@ -17,9 +17,9 @@ import { Message } from "@/components/message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { accessKeyHeaders, saveAccessKey } from "@/lib/access-key";
 
-/** Where the access key is kept for the browser tab, so it is typed once per session. */
-export const ACCESS_KEY_STORAGE = "workbot-chat-key";
+export { ACCESS_KEY_STORAGE } from "@/lib/access-key";
 
 /** How close to the bottom, in pixels, still counts as "at the bottom". */
 const BOTTOM_SLACK = 32;
@@ -41,14 +41,6 @@ function hasReply(messages: UIMessage[]): boolean {
         : part.type !== "step-start",
     )
   );
-}
-
-function readKey(): string {
-  try {
-    return sessionStorage.getItem(ACCESS_KEY_STORAGE) ?? "";
-  } catch {
-    return "";
-  }
 }
 
 /**
@@ -81,10 +73,7 @@ export const Chat = memo(function Chat({
     () =>
       new DefaultChatTransport({
         api: "/api/chat",
-        headers: (): Record<string, string> => {
-          const key = readKey();
-          return key ? { Authorization: `Bearer ${key}` } : {};
-        },
+        headers: accessKeyHeaders,
         // Reads the status before useChat sees the response: a 401 asks for the key, a
         // 429 says the hourly limit was reached.
         fetch: async (url, init) => {
@@ -185,11 +174,7 @@ export const Chat = memo(function Chat({
     event.preventDefault();
     const key = keyDraft.trim();
     if (!key) return;
-    try {
-      sessionStorage.setItem(ACCESS_KEY_STORAGE, key);
-    } catch {
-      // Without storage the key can't be kept; the next request asks again.
-    }
+    saveAccessKey(key);
     setKeyDraft("");
     setNeedsKey(false);
     const refused = takeRefused();
