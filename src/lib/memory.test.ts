@@ -203,6 +203,21 @@ describe("chatMemoryNote", () => {
     expect(await chatMemoryNote(BEN, "chat-1")).toBe("");
   });
 
+  it("deletes notes unused for 30 days now and then, and refreshes a used one", async () => {
+    await chatMemoryNote(ANA, "old");
+    await chatMemoryNote(ANA, "busy");
+    await query(`UPDATE chat_notes SET used_at = now() - interval '31 days'`);
+    // A use of the busy chat refreshes it; the old chat stays untouched.
+    await chatMemoryNote(ANA, "busy");
+
+    await chatMemoryNote(ANA, "new", { purge: true });
+
+    const rows = await query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM chat_notes",
+    );
+    expect(rows[0]?.n).toBe(2);
+  });
+
   it("stores a chat id of any length", async () => {
     const long = "x".repeat(10_000);
     expect(await chatMemoryNote(ANA, long)).toBe("");

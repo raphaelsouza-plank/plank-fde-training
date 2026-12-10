@@ -230,7 +230,8 @@ Memory: when the chat learned a fact about you mid-conversation, your very next 
 in that chat failed, because the notes it started with had changed under it. Now each
 conversation keeps the notes it had on its first message, word for word, until it ends.
 New facts show up in your next conversation, and a fact you forget on the Settings page
-leaves conversations that are already open as they were.
+leaves conversations that are already open as they were. A conversation left untouched
+for 30 days loses its saved notes, so it has to be started again.
 
 ## The landing page
 

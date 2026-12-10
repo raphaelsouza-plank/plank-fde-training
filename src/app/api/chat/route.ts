@@ -160,7 +160,11 @@ export async function POST(request: Request) {
       // The note this chat started with, so its system prompt never changes mid-chat.
       note = await chatMemoryNote(visitor, input.data.id);
     } catch (error) {
-      console.error(`/api/chat: the memories can't be read: ${error}`);
+      // Going on without it would change the note mid-chat and fail the next turn.
+      console.error(
+        `/api/chat: the chat's memory note can't be read: ${error}`,
+      );
+      return unavailable();
     }
     const reply = new Promise<UIMessage | null>((resolve) => {
       finished = resolve;

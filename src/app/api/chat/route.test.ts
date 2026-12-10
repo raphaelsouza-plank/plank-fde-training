@@ -689,6 +689,23 @@ describe("POST /api/chat memory", () => {
     expect(row?.count).toBe(1);
   });
 
+  it("answers 503 when the chat's memory note can't be read, rather than change it", async () => {
+    visitor.id = ANA;
+    model.current = fakeModel("text");
+    await query("DROP TABLE chat_notes");
+    try {
+      const response = await post({ id: "chat-1", messages: [said("Hi")] });
+      expect(response.status).toBe(503);
+      ErrorResponseSchema.parse(await response.json());
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("memory note can't be read"),
+      );
+    } finally {
+      const { SCHEMA } = await import("@/lib/schema");
+      for (const statement of SCHEMA) await query(statement);
+    }
+  });
+
   it("still answers when remembering fails, and logs it", async () => {
     visitor.id = ANA;
     model.current = fakeModel("text");

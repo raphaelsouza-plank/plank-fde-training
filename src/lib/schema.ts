@@ -61,4 +61,7 @@ export const SCHEMA: readonly string[] = [
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (visitor, chat)
   )`,
+  // When a chat's note was last used, for pruning notes of chats left untouched.
+  `ALTER TABLE chat_notes ADD COLUMN IF NOT EXISTS used_at timestamptz NOT NULL DEFAULT now()`,
+  `CREATE INDEX IF NOT EXISTS chat_notes_used_at_idx ON chat_notes (used_at)`,
 ];
