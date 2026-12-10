@@ -14,7 +14,10 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm format`: format all files with Prettier (`format:check` only checks)
 - `pnpm typecheck`: generate Next.js route types, then `tsc --noEmit`
 - `pnpm test`: every test (`vitest run`): unit and e2e. Run `pnpm build` first, since e2e tests use the production build
-- `pnpm test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed
+- `pnpm test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed.
+  Components render to static HTML (`renderToStaticMarkup`); a test that clicks or types
+  starts with `// @vitest-environment jsdom` and uses Testing Library, as
+  `src/components/chat.test.tsx` does
 - `pnpm test:e2e`: end-to-end tests in `e2e/` against the production build (run `pnpm build` first)
 - `pnpm test:live`: tests that call real, paid APIs (`src/**/*.live.test.ts`, with the keys
   in `.env.local`). `pnpm test`, the gate and CI never run them. Run them only when a change
