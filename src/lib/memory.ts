@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
@@ -153,6 +155,42 @@ export function memoryNote(memories: readonly Pick<Memory, "text">[]): string {
     ...lines,
     "</memories>",
   ].join("\n");
+}
+
+/**
+ * The memory note for one chat: rendered from the visitor's memories on the chat's first
+ * request, stored, and the same words on every later turn, even "" with no memories.
+ * The model signs its thinking against the system prompt; a note that changed
+ * mid-conversation (a fact learned after the first reply) would void those signatures
+ * and fail the next request. So new facts reach only new chats, and a forgotten fact
+ * stays in a chat already open. The chat id comes from the browser, so it is stored as
+ * a hash, whatever its length.
+ */
+export async function chatMemoryNote(
+  visitor: string,
+  chatId: string,
+): Promise<string> {
+  const chat = createHash("sha256").update(chatId).digest("hex");
+  const stored = async () =>
+    (
+      await query<{ note: string }>(
+        `SELECT note FROM chat_notes WHERE visitor = $1 AND chat = $2`,
+        [visitor, chat],
+      )
+    )[0]?.note;
+
+  const existing = await stored();
+  if (existing !== undefined) return existing;
+
+  const note = memoryNote(await listMemories(visitor));
+  // Two first requests at once: the first to insert wins, and both use its note.
+  const inserted = await query<{ note: string }>(
+    `INSERT INTO chat_notes (visitor, chat, note) VALUES ($1, $2, $3)
+     ON CONFLICT (visitor, chat) DO NOTHING
+     RETURNING note`,
+    [visitor, chat, note],
+  );
+  return inserted[0]?.note ?? (await stored()) ?? note;
 }
 
 /** One exchange of a conversation: the person's question and WorkBot's reply. */

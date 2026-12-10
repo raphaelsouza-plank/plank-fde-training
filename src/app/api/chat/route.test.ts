@@ -145,6 +145,7 @@ beforeEach(async () => {
   visitor.id = undefined;
   model.small = null;
   await query("DELETE FROM memories");
+  await query("DELETE FROM chat_notes");
   vi.stubEnv("CHAT_API_SECRET", SECRET);
   // The unit project runs against an in-memory database; every test starts uncounted.
   await query("DELETE FROM chat_requests");
@@ -620,6 +621,48 @@ describe("POST /api/chat memory", () => {
     expect(String(next.doStreamCalls[0]!.prompt[0]!.content)).toContain(
       "- The person prefers short answers.",
     );
+  });
+
+  it("sends the same system prompt on every turn of a chat, even after it learns a fact", async () => {
+    visitor.id = ANA;
+    await remember(ANA, [
+      { kind: "work", text: "The person works on the design team." },
+    ]);
+    const first = fakeModel("text");
+    model.current = first;
+    model.small = smallModel([
+      { kind: "preference", text: "The person prefers short answers." },
+    ]);
+    await (
+      await post({ id: "chat-1", messages: [said("Keep it short, please.")] })
+    ).text();
+    await finishResponse();
+    expect(await listMemories(ANA)).toHaveLength(2);
+
+    // The same chat's next turn: its instructions haven't moved, so the reply's signed
+    // thinking from the first turn still matches.
+    const second = fakeModel("text");
+    model.current = second;
+    model.small = smallModel([]);
+    await (
+      await post({
+        id: "chat-1",
+        messages: [
+          said("Keep it short, please."),
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [{ type: "text", text: "Sure." }],
+          },
+          { ...said("What team am I on?"), id: "m2" },
+        ],
+      })
+    ).text();
+
+    const system = (model: typeof first) =>
+      model.doStreamCalls[0]!.prompt[0]!.content;
+    expect(system(second)).toBe(system(first));
+    expect(String(system(second))).not.toContain("short answers");
   });
 
   it("gives a caller without the visitor cookie no memory: nothing read, nothing kept", async () => {
