@@ -38,4 +38,13 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS chat_requests_ip_created_at_idx ON chat_requests (ip, created_at)`,
   // For the purge of expired rows across all IPs.
   `CREATE INDEX IF NOT EXISTS chat_requests_created_at_idx ON chat_requests (created_at)`,
+  // Facts the web chat keeps about a visitor (src/lib/memory.ts): one sentence each, and
+  // the same sentence twice is one memory, whatever its kind.
+  `CREATE TABLE IF NOT EXISTS memories (
+    visitor text NOT NULL,
+    kind text NOT NULL,
+    text text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (visitor, text)
+  )`,
 ];

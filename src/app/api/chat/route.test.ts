@@ -4,23 +4,52 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
+import { listMemories, remember } from "@/lib/memory";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 
 import { POST } from "./route";
 import { ErrorResponseSchema, MAX_BODY_BYTES, MAX_MESSAGES } from "./types";
 
-// The real chatTools and streamChat; only the model is replaced by the SDK's fake.
-const model = vi.hoisted(() => ({ current: null as unknown }));
+// The real chatTools and streamChat; only the models are replaced by the SDK's fakes:
+// the reply's, and the small one that picks facts to remember.
+const model = vi.hoisted(() => ({
+  current: null as unknown,
+  small: null as unknown,
+}));
 vi.mock("@/lib/chat", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/chat")>();
   return {
     ...actual,
-    chatModel: () => {
+    chatModel: (options?: unknown) => {
+      if (options === "small") return model.small;
       if (model.current instanceof Error) throw model.current;
       return model.current;
     },
   };
 });
+
+// after() only runs inside a Next.js request: collect its callbacks to run by hand,
+// which also shows nothing runs until the response is done.
+const pending = vi.hoisted(() => ({
+  callbacks: [] as (() => Promise<void>)[],
+}));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: vi.fn((callback: () => Promise<void>) =>
+    pending.callbacks.push(callback),
+  ),
+}));
+
+// The request's visitor cookie, set per test; none by default, as for a curl.
+const visitor = vi.hoisted(() => ({ id: undefined as string | undefined }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) =>
+      name === "workbot_visitor" && visitor.id
+        ? { name, value: visitor.id }
+        : undefined,
+  }),
+}));
 
 const usage = {
   inputTokens: {
@@ -112,6 +141,10 @@ async function events(response: Response) {
 }
 
 beforeEach(async () => {
+  pending.callbacks = [];
+  visitor.id = undefined;
+  model.small = null;
+  await query("DELETE FROM memories");
   vi.stubEnv("CHAT_API_SECRET", SECRET);
   // The unit project runs against an in-memory database; every test starts uncounted.
   await query("DELETE FROM chat_requests");
@@ -517,5 +550,119 @@ describe("POST /api/chat access", () => {
     expect(response.status).toBe(400);
     const issue = ErrorResponseSchema.parse(await response.json()).issues[0]!;
     expect(issue.message.length).toBeLessThan(120);
+  });
+});
+
+describe("POST /api/chat memory", () => {
+  const ANA = "0b6b4b8e-3c1f-4d2a-9e5f-7a8b9c0d1e2f";
+
+  /** A fake small model that finds `facts` in any exchange. */
+  function smallModel(facts: { kind: string; text: string }[]) {
+    return new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: "text", text: JSON.stringify({ memories: facts }) }],
+        finishReason: { unified: "stop", raw: undefined },
+        usage,
+        warnings: [],
+      }),
+    });
+  }
+
+  /** Runs what after() was given, as Next.js does once the response is sent. */
+  async function finishResponse() {
+    for (const callback of pending.callbacks.splice(0)) await callback();
+  }
+
+  const said = (text: string) => ({
+    id: "m1",
+    role: "user",
+    parts: [{ type: "text", text }],
+  });
+
+  it("knows what earlier conversations taught it, and keeps new facts once the reply is out", async () => {
+    visitor.id = ANA;
+    await remember(ANA, [
+      { kind: "work", text: "The person works on the design team." },
+    ]);
+    const reply = fakeModel("text");
+    model.current = reply;
+    const small = smallModel([
+      { kind: "preference", text: "The person prefers short answers." },
+    ]);
+    model.small = small;
+
+    const response = await post({
+      id: "chat-1",
+      messages: [said("Keep answers short, please.")],
+    });
+    await response.text();
+
+    // The reply was written with the memory in its instructions.
+    const system = String(reply.doStreamCalls[0]!.prompt[0]!.content);
+    expect(system.startsWith(SYSTEM_PROMPT)).toBe(true);
+    expect(system).toContain("- The person works on the design team.");
+    // Remembering waits until the response has gone out.
+    expect(small.doGenerateCalls).toHaveLength(0);
+    expect(await listMemories(ANA)).toHaveLength(1);
+
+    await finishResponse();
+
+    expect(small.doGenerateCalls).toHaveLength(1);
+    expect((await listMemories(ANA)).map((memory) => memory.text)).toEqual([
+      "The person works on the design team.",
+      "The person prefers short answers.",
+    ]);
+
+    // The next conversation sees the new fact.
+    const next = fakeModel("text");
+    model.current = next;
+    await (await post({ id: "chat-2", messages: [said("Hi")] })).text();
+    expect(String(next.doStreamCalls[0]!.prompt[0]!.content)).toContain(
+      "- The person prefers short answers.",
+    );
+  });
+
+  it("gives a caller without the visitor cookie no memory: nothing read, nothing kept", async () => {
+    await remember(ANA, [
+      { kind: "work", text: "The person works on the design team." },
+    ]);
+    const reply = fakeModel("text");
+    model.current = reply;
+    const small = smallModel([{ kind: "other", text: "The person said hi." }]);
+    model.small = small;
+
+    const response = await post({ id: "chat-1", messages: [said("Hi")] });
+    expect(response.status).toBe(200);
+    await response.text();
+    await finishResponse();
+
+    expect(reply.doStreamCalls[0]!.prompt[0]).toEqual({
+      role: "system",
+      content: SYSTEM_PROMPT,
+    });
+    expect(pending.callbacks).toHaveLength(0);
+    expect(small.doGenerateCalls).toHaveLength(0);
+    const [row] = await query("SELECT count(*)::int AS count FROM memories");
+    expect(row?.count).toBe(1);
+  });
+
+  it("still answers when remembering fails, and logs it", async () => {
+    visitor.id = ANA;
+    model.current = fakeModel("text");
+    model.small = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new Error("model down");
+      },
+    });
+
+    const response = await post({ id: "chat-1", messages: [said("Hi")] });
+    expect(response.status).toBe(200);
+    await response.text();
+    await finishResponse();
+
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("the memories can't be updated"),
+    );
+    expect(await listMemories(ANA)).toEqual([]);
   });
 });

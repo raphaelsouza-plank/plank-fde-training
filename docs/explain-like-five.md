@@ -209,6 +209,16 @@ live only in that browser, not on WorkBot's servers. The shelf holds the 50 newe
 raw pages a tool read are kept only as a short snippet; and if the browser's storage is
 full, the page says the chat couldn't be saved.
 
+**Chat Memory (a notebook about you).** The web chat now keeps a small notebook about
+each browser. After it answers, a quick, cheap helper reads what you said and writes down
+up to 3 new facts about you, such as "The person works on the design team." Your next
+conversation from the same browser starts with those facts, so you don't have to repeat
+them; the current one doesn't change. The same sentence is never written down twice, and
+the note-taking happens after the reply has gone out, so answers aren't any slower.
+Programs that call the chat without a browser's name tag, such as a `curl`, get no
+notebook: nothing is read for them and nothing kept. There's no page yet to see or erase
+what it remembers.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door

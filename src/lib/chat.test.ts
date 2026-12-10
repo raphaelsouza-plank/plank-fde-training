@@ -36,6 +36,13 @@ describe("chatModel", () => {
     expect(describeModel(chatModel()).modelId).toBe("claude-sonnet-5-5");
   });
 
+  it('is the provider\'s small model for "small", whatever CHAT_MODEL says', () => {
+    vi.stubEnv("CHAT_MODEL", "claude-sonnet-5-5");
+    expect(describeModel(chatModel("small")).modelId).toBe("claude-haiku-5-5");
+    // The reply's model is still CHAT_MODEL.
+    expect(describeModel(chatModel()).modelId).toBe("claude-sonnet-5-5");
+  });
+
   it("throws for an id that is not in the provider's list", () => {
     vi.stubEnv("CHAT_MODEL", "gpt-4o");
     expect(() => chatModel()).toThrow(ChatModelError);
