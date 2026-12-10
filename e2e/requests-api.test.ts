@@ -13,7 +13,7 @@ function post(headers: Record<string, string>) {
   });
 }
 
-describe("POST /api/requests (production build)", () => {
+describe("/api/requests (production build)", () => {
   it("refuses a request without the access key", async () => {
     const response = await post({});
     expect(response.status).toBe(401);
@@ -25,5 +25,14 @@ describe("POST /api/requests (production build)", () => {
   it("files a request with the access key", async () => {
     const response = await post({ Authorization: `Bearer ${ACCESS_KEY}` });
     expect(response.status).toBe(201);
+  });
+
+  it("lists requests only with the access key", async () => {
+    const url = `${BASE_URL}/api/requests`;
+    expect((await fetch(url)).status).toBe(401);
+    const listed = await fetch(url, {
+      headers: { Authorization: `Bearer ${ACCESS_KEY}` },
+    });
+    expect(listed.status).toBe(200);
   });
 });

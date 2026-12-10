@@ -69,10 +69,12 @@ so you can share it.
 
 **Protect the Requests API (a lock on the request box's back door).** Besides the form on
 the website, requests can be filed by other programs through WorkBot's API; that back door
-now has the same lock as the chat. Only callers who send WorkBot's password get through,
-and anyone else is turned away, so strangers can't fill the list, or the dashboards drawn
-from it, with junk. The form on the website works exactly as before, and a request you
-confirm in a Dashboards form goes through with the password you already typed.
+now has the same lock as the chat, for reading the list as well as adding to it. Only
+callers who send WorkBot's password get through, so strangers can't read the requests or
+fill the list, or the dashboards drawn from it, with junk. Each wrong password counts
+against the same 10-an-hour allowance as the chat, so nobody can guess it over and over.
+The form on the website works exactly as before, and a request you confirm in a
+Dashboards form goes through with the password you already typed.
 
 ## The company's rules
 
