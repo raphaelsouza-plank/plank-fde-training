@@ -313,3 +313,7 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Console Assistant (a help desk inside the admin console).** The admin console will get
+its own Assistant page with the chat built in, kept apart from the public chat, and the
+landing page will link to the chat too.

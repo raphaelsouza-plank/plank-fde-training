@@ -320,6 +320,14 @@ High · M · Feature
 3. Tests: a history within budget comes back untouched; over budget, the first message and the latest stay; a large tool result counts; and compact summarizes only what was dropped.
 4. A live test summarizes 3 real messages on the small model.
 
+### Console Assistant
+
+High · S · Feature
+
+1. As an admin, I can open Assistant from the console's side navigation and chat with WorkBot in a fixed-height panel at /admin/assistant, so that I can ask questions without leaving the console.
+2. As an employee, I can reach the chat from the site header and from the landing page, so that I find it from anywhere.
+3. The console's assistant answers, and its conversation is separate from the public chat page's. (Checked manually on the deploy.)
+
 ## Backlog
 
 ### Detail Page
