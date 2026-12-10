@@ -5,11 +5,15 @@ import { z } from "zod";
 import { query } from "@/lib/db";
 import {
   NewRequestSchema,
+  PRIORITIES,
   STATUSES,
+  TEAMS,
   WorkRequestSchema,
   type NewRequestInput,
+  type Priority,
   type RequestFilters,
   type Status,
+  type Team,
   type WorkRequest,
 } from "@/lib/request-model";
 
@@ -110,4 +114,73 @@ export async function countRequestsByStatus(): Promise<Record<Status, number>> {
     counts[status] = count;
   }
   return counts;
+}
+
+/** How many requests there are, split each way, and the newest few. */
+export type RequestSummary = {
+  total: number;
+  byStatus: Record<Status, number>;
+  byTeam: Record<Team, number>;
+  byPriority: Record<Priority, number>;
+  /** The LATEST_IN_SUMMARY newest requests, newest first. */
+  latest: WorkRequest[];
+};
+
+export const LATEST_IN_SUMMARY = 10;
+
+// One row per group of the grouping sets: which column it groups by shows in the
+// grouping bits (0 for the grouped column, 1 for the others), and the empty set is the
+// total.
+const SummaryRowSchema = z.object({
+  byStatus: z.number(),
+  byTeam: z.number(),
+  byPriority: z.number(),
+  status: z.enum(STATUSES).nullable(),
+  team: z.enum(TEAMS).nullable(),
+  priority: z.enum(PRIORITIES).nullable(),
+  count: z.number(),
+});
+
+const zeros = <Key extends string>(keys: readonly Key[]) =>
+  Object.fromEntries(keys.map((key) => [key, 0])) as Record<Key, number>;
+
+/**
+ * The requests in figures: the total and the counts by status, team and priority, from
+ * one grouped query (every value present, 0 if none), and the 10 newest requests.
+ */
+export async function requestSummary(): Promise<RequestSummary> {
+  const [rows, latest] = await Promise.all([
+    query(
+      `SELECT GROUPING(status) AS "byStatus", GROUPING(team) AS "byTeam",
+              GROUPING(priority) AS "byPriority", status, team, priority,
+              count(*)::int AS count
+       FROM requests
+       GROUP BY GROUPING SETS ((status), (team), (priority), ())`,
+    ),
+    query(
+      `SELECT ${COLUMNS} FROM requests ORDER BY created_at DESC, seq DESC LIMIT $1`,
+      [LATEST_IN_SUMMARY],
+    ),
+  ]);
+
+  const summary: RequestSummary = {
+    total: 0,
+    byStatus: zeros(STATUSES),
+    byTeam: zeros(TEAMS),
+    byPriority: zeros(PRIORITIES),
+    latest: toRequests(latest),
+  };
+  for (const row of rows) {
+    const group = SummaryRowSchema.parse(row);
+    if (group.byStatus === 0 && group.status) {
+      summary.byStatus[group.status] = group.count;
+    } else if (group.byTeam === 0 && group.team) {
+      summary.byTeam[group.team] = group.count;
+    } else if (group.byPriority === 0 && group.priority) {
+      summary.byPriority[group.priority] = group.count;
+    } else if (group.byStatus + group.byTeam + group.byPriority === 3) {
+      summary.total = group.count;
+    }
+  }
+  return summary;
 }

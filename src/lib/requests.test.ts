@@ -10,6 +10,8 @@ import {
 import {
   countRequestsByStatus,
   createRequest,
+  LATEST_IN_SUMMARY,
+  requestSummary,
   getRequest,
   listRequests,
   updateRequest,
@@ -246,5 +248,63 @@ describe("rows from the database", () => {
     const fresh = await import("./requests");
 
     expect(await fresh.listRequests()).toEqual([request]);
+  });
+});
+
+describe("requestSummary", () => {
+  it("is all zeros, every key present, with nothing stored", async () => {
+    expect(await requestSummary()).toEqual({
+      total: 0,
+      byStatus: { open: 0, in_progress: 0, done: 0 },
+      byTeam: { engineering: 0, design: 0, product: 0, operations: 0 },
+      byPriority: { low: 0, medium: 0, high: 0, urgent: 0 },
+      latest: [],
+    });
+  });
+
+  it("counts by status, team and priority, from the same requests", async () => {
+    const a = await createRequest({
+      title: "A",
+      team: "engineering",
+      priority: "high",
+    });
+    await createRequest({ title: "B", team: "engineering" });
+    await createRequest({ title: "C", team: "design", priority: "urgent" });
+    await updateRequest(a.id, { status: "done" });
+
+    const summary = await requestSummary();
+    expect(summary.total).toBe(3);
+    expect(summary.byStatus).toEqual({ open: 2, in_progress: 0, done: 1 });
+    expect(summary.byTeam).toEqual({
+      engineering: 2,
+      design: 1,
+      product: 0,
+      operations: 0,
+    });
+    expect(summary.byPriority).toEqual({
+      low: 0,
+      medium: 1,
+      high: 1,
+      urgent: 1,
+    });
+    // Each split adds up to the total.
+    for (const split of [
+      summary.byStatus,
+      summary.byTeam,
+      summary.byPriority,
+    ]) {
+      expect(Object.values(split).reduce((sum, n) => sum + n, 0)).toBe(3);
+    }
+  });
+
+  it(`keeps the ${LATEST_IN_SUMMARY} newest requests, newest first`, async () => {
+    for (let n = 1; n <= LATEST_IN_SUMMARY + 2; n += 1) {
+      await createRequest({ title: `Request ${n}`, team: "product" });
+    }
+    const { total, latest } = await requestSummary();
+    expect(total).toBe(LATEST_IN_SUMMARY + 2);
+    expect(latest).toHaveLength(LATEST_IN_SUMMARY);
+    expect(latest[0]!.title).toBe(`Request ${LATEST_IN_SUMMARY + 2}`);
+    expect(latest.at(-1)!.title).toBe("Request 3");
   });
 });

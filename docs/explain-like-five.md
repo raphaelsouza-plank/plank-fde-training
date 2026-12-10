@@ -211,6 +211,16 @@ use it, and strict rules, such as a grid of 2 to 4 columns or a label colour pic
 five, so the model can't make up something the screen can't show. Nothing draws these
 blocks yet: the part that turns them into a real page comes next.
 
+**Generated Views (a dashboard drawn on request).** Now you can ask WorkBot for a view of
+the requests, like "a dashboard of open requests by team", and it answers with the
+building blocks for that page, piece by piece, first saying which block is the whole page.
+Before it starts, WorkBot is handed the real counts (how many requests there are by
+status, team and priority, and the 10 newest) with the rule to use them as they are and
+never invent a number. To change a page, send it back with your wish, like "make the chart
+a pie", and WorkBot changes that part instead of starting over, with the same counts in
+front of it. It has the same lock and the same 10-an-hour budget as the chat. There's no
+screen that draws these pages yet: that comes next.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -218,3 +228,10 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Empty Page Message (a note instead of a blank).** When WorkBot's answer comes back with
+no page at all, you'll see "No page came back" instead of an empty screen.
+
+**Protect the Requests API (a lock on the request box's back door).** Only callers with
+WorkBot's key will be able to file requests through the API, while the form on the website
+keeps working for everyone.

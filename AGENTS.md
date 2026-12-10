@@ -26,7 +26,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   through the Claude CLI on your own subscription instead; `pnpm test:live -t calculator`
   runs only the tool-loop checks (Haiku, and a local Ollama model when one is running),
   `-t research` only the research chain on Haiku, and `-t "web chat"` only `POST /api/chat`
-  on Haiku (`CHAT_MODEL`).
+  on Haiku (`CHAT_MODEL`), and `-t "generated view"` only `POST /api/generate` on Haiku.
   Their output is printed
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
@@ -80,6 +80,10 @@ too when you change `site/`.
   prompt (`catalog.prompt()`) and the renderer (`defineRegistry`, typed by it). Props are
   nullable, not optional. Print the prompt with
   `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e "console.log((await import('./src/lib/catalog.ts')).catalog.prompt())"`
+- `src/lib/generate.ts`: generated views for `POST /api/generate`: the catalog's prompt
+  and the request figures (`requestSummary()` in `src/lib/requests.ts`) go in the
+  instructions, an edit sends the page on screen too, and the reply streams back as JSON
+  patch lines. Same lock and hourly budget as the chat
 - `site/`: `workbot-site`, a separate Next.js app on port 3001 and a pnpm workspace
   package with its own configs. `pnpm check` checks it last; run its other scripts with
   `pnpm --filter workbot-site <script>` (e.g. `dev`, `build`)

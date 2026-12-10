@@ -54,6 +54,26 @@ export function clientIp(headers: Headers): string {
 export type ChatQuota =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
+/**
+ * Whether `ip` has a request left this hour, without counting one: a route checks it
+ * before costly work, and counts the request with takeChatRequest only once it serves.
+ */
+export async function peekChatRequest(ip: string): Promise<ChatQuota> {
+  const [row] = await query(
+    `SELECT count(*)::int AS count,
+            ceil(extract(epoch FROM min(created_at) + interval '1 hour' - now())) AS seconds
+     FROM chat_requests
+     WHERE ip = $1 AND created_at > now() - interval '1 hour'`,
+    [ip],
+  );
+  if (Number(row?.count ?? 0) < CHAT_REQUESTS_PER_HOUR)
+    return { allowed: true };
+  return {
+    allowed: false,
+    retryAfterSeconds: Math.max(1, Number(row?.seconds ?? 3600)),
+  };
+}
+
 /** About one request in this many also deletes every expired row, for all IPs. */
 const PURGE_EVERY = 50;
 

@@ -229,6 +229,15 @@ High · M · Feature
 2. As the developer, I can read for every component when to use it, and its props stay narrow (badges and alerts pick from a fixed set of tones, a grid has 2 to 4 columns, a metric shows either "$1,240" or 17, and the model sends every prop, with null when there is nothing), so that the model picks the right component and fills it correctly.
 3. `pnpm test` passes, including a test that the catalog has at least 15 components and that `catalog.prompt()` names the main ones and the `submit_request` action.
 
+### Generated Views
+
+High · M · Feature
+
+1. As an admin, I can ask WorkBot for a view of the requests (such as "a dashboard of open requests by team") and get a page built from the real figures: totals by status, team and priority, and the 10 latest requests. Nothing is invented, so I can trust the numbers I see.
+2. As an admin, I can ask to change the page on screen (such as "make the chart a pie"), and only that part changes, with the same numbers, so I keep the rest of my view.
+3. As an admin, a request without the chat's access key is refused, and at most 10 an hour from one address are answered (the same lock and budget as the chat), so strangers can't spend WorkBot's budget.
+4. `curl -N` against `/api/generate` with a prompt prints JSON patches, and the first one sets `/root`; `pnpm test:live` on `claude-haiku-5-5` creates a request, asks for a dashboard, and finds the root, a chart or table, and that request's title in the stream.
+
 ## Backlog
 
 ### Detail Page
@@ -301,3 +310,16 @@ High · M
    `check-event-fired`.
 2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
 3. `mcp/posthog.ts` works as an endpoint.
+
+### Empty Page Message
+
+High · S · Feature
+
+1. As an admin, when WorkBot's reply has no page at all, I see "No page came back" instead of a blank screen, so I know to ask again.
+
+### Protect the Requests API
+
+High · S · Improvement
+
+1. As an admin, only callers with WorkBot's access key can file requests through the API (others are refused), so strangers can't fill the request list, or the figures generated views are built from, with junk or planted text.
+2. As an employee, I can still file a request through the intake form as before.
