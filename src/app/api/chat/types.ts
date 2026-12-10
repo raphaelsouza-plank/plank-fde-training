@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+/** Messages in one chat request at most. */
+export const MAX_MESSAGES = 50;
+
+/** The request body's size at most, in bytes. */
+export const MAX_BODY_BYTES = 200_000;
+
 /**
  * The envelope of a chat request, as the AI SDK's `useChat` sends it: the chat's id and
  * its messages. The messages themselves are checked by `safeValidateUIMessages`, which
@@ -7,7 +13,10 @@ import { z } from "zod";
  */
 export const PostRequestSchema = z.object({
   id: z.string().trim().min(1, "The chat needs an id."),
-  messages: z.array(z.unknown()).min(1, "The chat needs at least one message."),
+  messages: z
+    .array(z.unknown())
+    .min(1, "The chat needs at least one message.")
+    .max(MAX_MESSAGES, `The chat can send at most ${MAX_MESSAGES} messages.`),
 });
 
 export type PostRequest = z.infer<typeof PostRequestSchema>;

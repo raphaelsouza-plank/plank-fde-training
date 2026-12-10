@@ -135,6 +135,10 @@ export const config = {
   get braveSearchApiKey(): string | null {
     return optional(process.env.BRAVE_SEARCH_API_KEY);
   },
+  /** The Anthropic API key, or null: without it, the web chat answers 503. */
+  get anthropicApiKey(): string | null {
+    return optional(process.env.ANTHROPIC_API_KEY);
+  },
   /**
    * The web chat's model id (CHAT_MODEL), or null for the provider's default model; the
    * live tests set it to run on the small model.

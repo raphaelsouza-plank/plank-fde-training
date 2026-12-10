@@ -1,11 +1,11 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 
 import { POST } from "./route";
-import { ErrorResponseSchema } from "./types";
+import { ErrorResponseSchema, MAX_BODY_BYTES, MAX_MESSAGES } from "./types";
 
 // The real chatTools and streamChat; only the model is replaced by the SDK's fake.
 const model = vi.hoisted(() => ({ current: null as unknown }));
@@ -75,12 +75,13 @@ const userMessage = {
   parts: [{ type: "text", text: "Hi" }],
 };
 
-function post(body: unknown) {
+function post(body: unknown, init: RequestInit = {}) {
   return POST(
     new Request("http://localhost/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
+      ...init,
     }),
   );
 }
@@ -97,6 +98,13 @@ async function events(response: Response) {
 
 beforeEach(() => {
   model.current = fakeModel("text");
+  // The route logs the details it keeps from callers.
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("POST /api/chat", () => {
@@ -187,7 +195,11 @@ describe("POST /api/chat", () => {
       code: "invalid_messages",
       path: ["messages"],
     });
-    expect(body.issues[0]!.message).toContain("parts");
+    // The SDK's detail goes to the server log, not to the caller.
+    expect(body.issues[0]!.message).toBe(
+      "The messages are not valid UI messages.",
+    );
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("parts"));
   });
 
   it("answers 400 for a tool part whose input does not match the tool", async () => {
@@ -247,6 +259,67 @@ describe("POST /api/chat", () => {
     );
   });
 
+  it(`answers 400 for more than ${MAX_MESSAGES} messages`, async () => {
+    const messages = Array.from({ length: MAX_MESSAGES + 1 }, (_, index) => ({
+      ...userMessage,
+      id: `m${index}`,
+    }));
+    const response = await post({ id: "chat-1", messages });
+    expect(response.status).toBe(400);
+    const body = ErrorResponseSchema.parse(await response.json());
+    expect(body.issues[0]!.path).toEqual(["messages"]);
+  });
+
+  it("answers 400 for a body over 200 KB, by its length or its declared length", async () => {
+    const big = {
+      id: "chat-1",
+      messages: [
+        {
+          ...userMessage,
+          parts: [{ type: "text", text: "x".repeat(MAX_BODY_BYTES) }],
+        },
+      ],
+    };
+    const response = await post(big);
+    expect(response.status).toBe(400);
+    expect(
+      ErrorResponseSchema.parse(await response.json()).issues[0]!.code,
+    ).toBe("too_big");
+
+    const declared = await post(
+      { id: "chat-1", messages: [userMessage] },
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": String(MAX_BODY_BYTES + 1),
+        },
+      },
+    );
+    expect(declared.status).toBe(400);
+  });
+
+  it("caps each step at 4,000 output tokens", async () => {
+    const fake = fakeModel("text");
+    model.current = fake;
+    await (await post({ id: "chat-1", messages: [userMessage] })).text();
+    expect(fake.doStreamCalls[0]!.maxOutputTokens).toBe(4_000);
+  });
+
+  it("stops the model when the client disconnects", async () => {
+    const fake = fakeModel("text");
+    model.current = fake;
+    const controller = new AbortController();
+    const response = await post(
+      { id: "chat-1", messages: [userMessage] },
+      { signal: controller.signal },
+    );
+    await response.text();
+    const signal = fake.doStreamCalls[0]!.abortSignal!;
+    expect(signal.aborted).toBe(false);
+    controller.abort();
+    expect(signal.aborted).toBe(true);
+  });
+
   it("answers 400 when the body is not JSON or has no messages", async () => {
     expect((await post("{not json")).status).toBe(400);
     expect((await post({ id: "chat-1", messages: [] })).status).toBe(400);
@@ -259,8 +332,12 @@ describe("POST /api/chat", () => {
 
     expect(response.status).toBe(503);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
+    // The configuration stays in the server log.
     expect(ErrorResponseSchema.parse(await response.json()).error).toBe(
-      "no AI SDK adapter",
+      "The chat is not available right now.",
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("no AI SDK adapter"),
     );
   });
 });

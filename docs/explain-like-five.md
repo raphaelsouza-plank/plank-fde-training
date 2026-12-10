@@ -158,10 +158,11 @@ cited that policy and cost about a third of a cent.
 has a line the website can call: `/api/chat`. It checks every message is well formed
 first, and turns a broken one away with a clear reason. Then WorkBot answers word by word,
 with the same rulebook and the same tools as in the terminal, and up to 8 rounds of tool
-use. It uses the same brain as the terminal, Haiku unless `CHAT_MODEL` picks another. There
-is no web chat page yet, and no login: notes saved from the web all go in one shared pile,
-and anyone who finds the address can use it, so a lock is planned before a page links to
-it.
+use. It uses the same brain as the terminal, Haiku unless `CHAT_MODEL` picks another. To
+keep the bill small, a chat can send at most 50 messages, each answer step is kept short
+(at most 4,000 tokens), and if you hang up, WorkBot stops working too. There is no web
+chat page yet, and no login: notes saved from the web all go in one shared pile, and
+anyone who finds the address can use it, so a lock is planned before a page links to it.
 
 ## Not built yet
 

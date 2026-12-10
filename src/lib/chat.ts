@@ -27,16 +27,22 @@ import { getTools, type Tool } from "@/lib/tools";
 /** Who the web chat's notes belong to: the web has no signed-in user yet. */
 export const WEB_NOTE_OWNER = "web";
 
-/** The web chat can't run: the provider has no AI SDK adapter, or the model is unknown. */
+/** Output tokens per step at most, so one request can't run up a large bill. */
+export const CHAT_MAX_OUTPUT_TOKENS = 4_000;
+
+/**
+ * The web chat can't run: the provider has no AI SDK adapter, the model is unknown, or
+ * the API key is missing. The message is for the server log, not for callers.
+ */
 export class ChatModelError extends Error {
   override name = "ChatModelError";
 }
 
 /**
  * The AI SDK model for the configured provider (LLM_PROVIDER): its default model, the
- * first in its list, or the id in CHAT_MODEL. The Anthropic adapter reads
- * ANTHROPIC_API_KEY itself, as `anthropic()` does. Throws a ChatModelError for an id
- * that isn't in the provider's list, and for `claude-cli`, which has no AI SDK adapter.
+ * first in its list, or the id in CHAT_MODEL, with ANTHROPIC_API_KEY from config. Throws
+ * a ChatModelError for an id that isn't in the provider's list, for a missing key, and
+ * for `claude-cli`, which has no AI SDK adapter.
  */
 export function chatModel(
   options: {
@@ -63,7 +69,11 @@ export function chatModel(
         `${ANTHROPIC_MODELS.map((model) => model.id).join(", ")}.`,
     );
   }
-  return createAnthropic()(id);
+  const apiKey = config.anthropicApiKey;
+  if (!apiKey) {
+    throw new ChatModelError("The web chat needs ANTHROPIC_API_KEY.");
+  }
+  return createAnthropic({ apiKey })(id);
 }
 
 /**
@@ -94,13 +104,15 @@ export function chatTools(
 /**
  * Streams the model's reply to validated UI messages as a UI message stream response:
  * with WorkBot's system prompt and `tools`, for up to MAX_TOOL_ROUNDS steps, the same 8
- * rounds as the terminal's tool loop.
+ * rounds as the terminal's tool loop, and CHAT_MAX_OUTPUT_TOKENS per step.
  */
 export async function streamChat(options: {
   model: LanguageModel;
   messages: UIMessage[];
   tools: ToolSet;
   headers?: HeadersInit;
+  /** The request's signal: a client that disconnects stops the model and the tools. */
+  signal?: AbortSignal;
 }): Promise<Response> {
   const result = streamText({
     model: options.model,
@@ -113,6 +125,8 @@ export async function streamChat(options: {
     }),
     tools: options.tools,
     stopWhen: isStepCount(MAX_TOOL_ROUNDS),
+    maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
+    abortSignal: options.signal,
   });
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({ stream: result.stream, tools: options.tools }),

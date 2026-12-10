@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatModelError, chatModel, chatTools } from "@/lib/chat";
 import { calculator, createTools } from "@/lib/tools";
@@ -7,6 +7,10 @@ const registry = createTools({ braveSearchApiKey: null, noteOwner: "web" });
 
 // The SDK's options type is internal; execute only reads the call id.
 const callOptions = { toolCallId: "call-1", messages: [] } as never;
+
+beforeEach(() => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -36,6 +40,12 @@ describe("chatModel", () => {
     vi.stubEnv("CHAT_MODEL", "gpt-4o");
     expect(() => chatModel()).toThrow(ChatModelError);
     expect(() => chatModel()).toThrow('Unknown anthropic model "gpt-4o"');
+  });
+
+  it("throws when ANTHROPIC_API_KEY is missing, so the route answers 503", () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", undefined);
+    expect(() => chatModel()).toThrow(ChatModelError);
+    expect(() => chatModel()).toThrow("ANTHROPIC_API_KEY");
   });
 
   it("throws for claude-cli, which has no AI SDK adapter", () => {
