@@ -152,6 +152,17 @@ It also added the Refunds policy: a support agent can refund up to **$200** with
 approval, and above that Finance must approve first. The one real run answered "$200",
 cited that policy and cost about a third of a cent.
 
+## The web chat
+
+**Chat API Route (a phone line for the website).** The chat you have in the terminal now
+has a line the website can call: `/api/chat`. It checks every message is well formed
+first, and turns a broken one away with a clear reason. Then WorkBot answers word by word,
+with the same rulebook and the same tools as in the terminal, and up to 8 rounds of tool
+use. It uses the same brain as the terminal, Haiku unless `CHAT_MODEL` picks another. There
+is no web chat page yet, and no login: notes saved from the web all go in one shared pile,
+and anyone who finds the address can use it, so a lock is planned before a page links to
+it.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -159,8 +170,3 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Chat API Route (a phone line for the website).** The chat you have in the terminal is
-coming to the website. `/api/chat` is the line the web page will call: it checks each
-message is well formed, lets WorkBot use the same tools as in the terminal, and sends the
-answer back word by word as it is written.

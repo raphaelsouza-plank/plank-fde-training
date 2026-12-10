@@ -22,7 +22,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   after the key owner agrees to the cost. `LIVE_PROVIDER=claude pnpm test:live` runs it
   through the Claude CLI on your own subscription instead; `pnpm test:live -t calculator`
   runs only the tool-loop checks (Haiku, and a local Ollama model when one is running),
-  and `-t research` only the research chain on Haiku.
+  `-t research` only the research chain on Haiku, and `-t "web chat"` only `POST /api/chat`
+  on Haiku (`CHAT_MODEL`).
   Their output is printed
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
@@ -62,6 +63,11 @@ runs the same four steps in that order, so unit tests fail fast before the slow 
   load `config`, the database and the tools; client components still can't. Every module
   on that path imports the others with relative `./x.ts` paths, not `@/`, which plain
   Node can't resolve
+- `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK: `chatModel()`
+  picks the configured provider's model from the same lists as `pnpm chat` (or
+  `CHAT_MODEL`), and `chatTools()` wraps the same tool registry, so the terminal and the
+  web share one set of tools. Web notes are saved for the shared owner `web` until the web
+  has signed-in users
 - `site/`: `workbot-site`, a separate Next.js app on port 3001 and a pnpm workspace
   package with its own configs. `pnpm check` checks it last; run its other scripts with
   `pnpm --filter workbot-site <script>` (e.g. `dev`, `build`)
