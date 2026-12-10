@@ -23,6 +23,9 @@ its three capabilities.
   sign-in or environment secrets.
 - **Not a shared codebase.** Never import from the root `src/`: here `@/` means
   `site/src/`, and the two apps share no components or styles. Copy what you need.
+- **Keep `src/proxy.ts`.** It does nothing (an empty matcher), but without it the build
+  picks up the app's `src/proxy.ts` from the repo root, Turbopack's root in this
+  workspace, and fails.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
