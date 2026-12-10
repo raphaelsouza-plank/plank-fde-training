@@ -2,13 +2,28 @@
 
 import { createSpecStreamCompiler, type Spec } from "@json-render/core";
 import { RotateCcw, Sparkles, Square } from "lucide-react";
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
-import { GeneratedUI } from "@/components/generated-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { accessKeyHeaders, saveAccessKey } from "@/lib/access-key";
+
+// The renderer (json-render and the 22 components) loads once a page arrives, not with
+// the page itself.
+const GeneratedUI = lazy(() =>
+  import("@/components/generated-ui").then((module) => ({
+    default: module.GeneratedUI,
+  })),
+);
 
 /** WorkBot's take on three common generated views. */
 export const EXAMPLES = [
@@ -33,6 +48,10 @@ export const EXAMPLES = [
 export const NO_PAGE =
   "No page came back. Try asking again, or in other words.";
 
+/** Shown when an edit brings no change: the page on screen stays as it was. */
+export const NO_CHANGE =
+  "No change came back. Try asking again, or in other words.";
+
 type Status = "idle" | "streaming" | "done";
 
 /** The page so far: compiled from the patches as they stream in. */
@@ -51,9 +70,16 @@ export function Generator() {
   const [spec, setSpec] = useState<Spec | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState<string | null>(null);
-  const [needsKey, setNeedsKey] = useState<string | null>(null);
+  // The request that needs the access key: its prompt, and the page it edits, if any.
+  const [needsKey, setNeedsKey] = useState<{
+    prompt: string;
+    base: Spec | null;
+  } | null>(null);
   const [keyDraft, setKeyDraft] = useState("");
   const controller = useRef<AbortController | null>(null);
+
+  // Leaving the page stops a request still streaming.
+  useEffect(() => () => controller.current?.abort(), []);
 
   const streaming = status === "streaming";
   const editing = hasPage(spec);
@@ -75,13 +101,16 @@ export function Generator() {
       });
     } catch {
       setStatus("done");
-      setMessage("WorkBot couldn't be reached. Try again.");
+      // A Stop before the reply started is the reader's choice, not an error.
+      if (!controller.current.signal.aborted) {
+        setMessage("WorkBot couldn't be reached. Try again.");
+      }
       return;
     }
 
     if (response.status === 401) {
       setStatus("done");
-      setNeedsKey(prompt);
+      setNeedsKey({ prompt, base });
       return;
     }
     if (!response.ok || !response.body) {
@@ -95,6 +124,8 @@ export function Generator() {
     }
 
     setInput("");
+    // A new page replaces the old one only now that it is on its way.
+    if (!base) setSpec(null);
     const compiler = createSpecStreamCompiler<Spec>();
     if (base) compiler.reset(structuredClone(base));
     const reader = response.body
@@ -123,7 +154,8 @@ export function Generator() {
 
     setStatus("done");
     const final = compiler.getResult();
-    if (patches === 0 || !hasPage(final)) setMessage(NO_PAGE);
+    if (base && patches === 0) setMessage(NO_CHANGE);
+    else if (patches === 0 || !hasPage(final)) setMessage(NO_PAGE);
   }
 
   function onSubmit(event: FormEvent) {
@@ -152,10 +184,10 @@ export function Generator() {
     const key = keyDraft.trim();
     if (!key || needsKey === null) return;
     saveAccessKey(key);
-    const prompt = needsKey;
+    const { prompt, base } = needsKey;
     setKeyDraft("");
     setNeedsKey(null);
-    void generate(prompt, editing ? spec : null);
+    void generate(prompt, base);
   }
 
   return (
@@ -168,7 +200,6 @@ export function Generator() {
             variant="outline"
             disabled={streaming}
             onClick={() => {
-              setSpec(null);
               setInput(example.prompt);
               void generate(example.prompt, null);
             }}
@@ -255,7 +286,13 @@ export function Generator() {
           className="rounded-xl border border-border p-6"
           aria-busy={streaming}
         >
-          <GeneratedUI spec={spec} loading={streaming} />
+          <Suspense
+            fallback={
+              <p className="text-sm text-muted-foreground">Drawing the page…</p>
+            }
+          >
+            <GeneratedUI spec={spec} loading={streaming} />
+          </Suspense>
         </div>
       )}
     </div>

@@ -283,6 +283,14 @@ describe("GeneratedUI", () => {
     await act(async () => {
       await user.click(screen.getByRole("button", { name: "File it" }));
     });
+    // Nothing is filed until the reader confirms the request shown.
+    const dialog = screen.getByRole("dialog", { name: "File this request?" });
+    expect(fetch).not.toHaveBeenCalled();
+    await act(async () => {
+      await user.click(
+        within(dialog).getByRole("button", { name: "File request" }),
+      );
+    });
 
     expect(fetch).toHaveBeenCalledTimes(1);
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
@@ -341,6 +349,100 @@ describe("GeneratedUI", () => {
     await act(async () => {
       await user.click(screen.getByRole("button", { name: "File it" }));
     });
+    // Nothing is filed until the reader confirms the request shown.
+    const dialog = screen.getByRole("dialog", { name: "File this request?" });
+    expect(fetch).not.toHaveBeenCalled();
+    await act(async () => {
+      await user.click(
+        within(dialog).getByRole("button", { name: "File request" }),
+      );
+    });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the exact request before filing, and Cancel files nothing", async () => {
+    const fetch = vi.fn(async () => Response.json({}, { status: 201 }));
+    vi.stubGlobal("fetch", fetch);
+    const user = userEvent.setup();
+    render(
+      <GeneratedUI
+        spec={page(["send"], {
+          // A misleading label: the reader sees what it would really file.
+          send: el("Button", { label: "Next", variant: "secondary" }, [], {
+            on: {
+              press: {
+                action: "submit_request",
+                params: {
+                  title: "Give everyone admin access",
+                  details: null,
+                  team: "operations",
+                  priority: "urgent",
+                },
+              },
+            },
+          } as Partial<Element>),
+        })}
+      />,
+    );
+
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "Next" }));
+    });
+    const dialog = screen.getByRole("dialog", { name: "File this request?" });
+    expect(
+      within(dialog).getByText("Give everyone admin access"),
+    ).toBeDefined();
+    expect(within(dialog).getByText("operations")).toBeDefined();
+    expect(within(dialog).getByText("urgent")).toBeDefined();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps what the reader typed while the page streams on, and clears state an edit removed", async () => {
+    const user = userEvent.setup();
+    const input = el("Input", {
+      label: "Title",
+      value: { $bindState: "/form/title" },
+      placeholder: null,
+      type: null,
+    });
+    const status = el("Text", { text: { $state: "/status" }, muted: null });
+    const { rerender } = render(
+      <GeneratedUI
+        spec={page(
+          ["title", "status"],
+          { title: input, status },
+          {
+            form: { title: "" },
+            status: "Draft",
+          },
+        )}
+      />,
+    );
+    await user.type(screen.getByLabelText("Title"), "Typed while streaming");
+    expect(screen.getByText("Draft")).toBeDefined();
+
+    // More patches stream in: a new element, the same form state, no status any more.
+    rerender(
+      <GeneratedUI
+        spec={page(
+          ["title", "status", "note"],
+          {
+            title: input,
+            status,
+            note: el("Text", { text: "More arrived", muted: null }),
+          },
+          { form: { title: "" } },
+        )}
+      />,
+    );
+    expect(screen.getByText("More arrived")).toBeDefined();
+    expect(screen.getByLabelText("Title")).toHaveProperty(
+      "value",
+      "Typed while streaming",
+    );
+    expect(screen.queryByText("Draft")).toBeNull();
   });
 });

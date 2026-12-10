@@ -228,8 +228,10 @@ timeline of the latest requests) or describe your own, and watch the page fill i
 WorkBot answers: cards, big numbers, coloured labels, tables, tabs, and simple bar, line
 and pie charts. Parts whose numbers arrive a moment later still fill in when they do. With
 a page on screen, ask for a change like "make the chart a pie" and only that part changes;
-Start over begins a fresh one. Tabs switch, and a form you fill in can file a real request.
-It asks for the chat's password once, like the chat does.
+Start over begins a fresh one. Tabs switch, and a form you fill in can file a real
+request, but only after you press its button and then confirm the exact request shown to
+you; a drawn page can never file anything on its own. It asks for the chat's password
+once, like the chat does.
 
 **Empty Page Message (a note instead of a blank).** Built with the Dashboards page: when
 WorkBot's answer comes back with no page at all, you see "No page came back" and a nudge to

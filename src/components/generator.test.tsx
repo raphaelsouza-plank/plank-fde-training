@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ACCESS_KEY_STORAGE } from "@/lib/access-key";
 
-import { EXAMPLES, Generator, NO_PAGE } from "./generator";
+import { EXAMPLES, Generator, NO_CHANGE, NO_PAGE } from "./generator";
 
 /** A /api/generate reply: the given lines as a text stream, sent in small pieces. */
 function reply(lines: string[]) {
@@ -213,5 +213,107 @@ describe("Generator", () => {
         screen.getByRole("button", { name: /build the page/i }),
       ).toBeDefined(),
     );
+  });
+
+  it("says nothing went wrong when the reader stops before the reply starts", async () => {
+    fetch.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_, reject) => {
+          init.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        }),
+    );
+    const user = userEvent.setup();
+    render(<Generator />);
+    await user.click(screen.getByRole("button", { name: "Request timeline" }));
+    await user.click(screen.getByRole("button", { name: /stop/i }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /stop/i })).toBeNull(),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says no change came back when an edit brings no patches, and keeps the page", async () => {
+    fetch
+      .mockResolvedValueOnce(reply(DASHBOARD))
+      .mockResolvedValueOnce(reply(["I'd rather not."]));
+    const user = userEvent.setup();
+    render(<Generator />);
+    await user.click(
+      screen.getByRole("button", { name: "Operations dashboard" }),
+    );
+    await screen.findByText("engineering");
+
+    await user.type(
+      screen.getByRole("textbox", { name: "What should the page show?" }),
+      "Do something odd{Enter}",
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(NO_CHANGE);
+    expect(screen.getByRole("heading", { name: "Operations" })).toBeDefined();
+  });
+
+  it("keeps the page on screen until a new one starts streaming", async () => {
+    fetch
+      .mockResolvedValueOnce(reply(DASHBOARD))
+      .mockResolvedValueOnce(
+        Response.json({ error: "x", issues: [] }, { status: 429 }),
+      );
+    const user = userEvent.setup();
+    render(<Generator />);
+    await user.click(
+      screen.getByRole("button", { name: "Operations dashboard" }),
+    );
+    await screen.findByText("engineering");
+
+    // A new example fails: the page that was there stays.
+    await user.click(screen.getByRole("button", { name: "Request timeline" }));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("heading", { name: "Operations" })).toBeDefined();
+  });
+
+  it("retries an edit as an edit after the access key is saved", async () => {
+    fetch
+      .mockResolvedValueOnce(reply(DASHBOARD))
+      .mockResolvedValueOnce(
+        Response.json({ error: "no", issues: [] }, { status: 401 }),
+      )
+      .mockResolvedValueOnce(reply(DASHBOARD));
+    const user = userEvent.setup();
+    render(<Generator />);
+    await user.click(
+      screen.getByRole("button", { name: "Operations dashboard" }),
+    );
+    await screen.findByText("engineering");
+
+    await user.type(
+      screen.getByRole("textbox", { name: "What should the page show?" }),
+      "Make it a pie{Enter}",
+    );
+    await user.type(
+      await screen.findByLabelText("Dashboards need the chat's access key."),
+      "s3cret",
+    );
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(body(2).prompt).toBe("Make it a pie");
+    expect(body(2).currentSpec?.root).toBe("page");
+  });
+
+  it("stops a request still streaming when the reader leaves the page", async () => {
+    let signal: AbortSignal | undefined;
+    fetch.mockImplementation((_url: string, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return new Promise(() => {});
+    });
+    const user = userEvent.setup();
+    const { unmount } = render(<Generator />);
+    await user.click(screen.getByRole("button", { name: "Request timeline" }));
+    expect(signal?.aborted).toBe(false);
+
+    unmount();
+    expect(signal?.aborted).toBe(true);
   });
 });

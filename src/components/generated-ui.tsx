@@ -7,7 +7,14 @@ import {
   Renderer,
   useBoundProp,
 } from "@json-render/react";
-import { Children, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  Children,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -313,16 +320,10 @@ function takePress(): boolean {
 }
 
 /**
- * Files the request a generated form describes, through the requests API, which checks
- * it with the intake form's rules. Only straight after the reader clicks a Button: a
- * generated page can't file a request on its own.
+ * Files a request through the requests API, which checks it with the intake form's
+ * rules. Only after the reader confirms it (see GeneratedUI).
  */
 async function fileRequest(params: Record<string, unknown> | undefined) {
-  if (!takePress()) {
-    throw new Error(
-      "A request is filed only when the reader presses its button.",
-    );
-  }
   const response = await fetch("/api/requests", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -628,7 +629,10 @@ export const { registry } = defineRegistry(catalog, {
     ),
   },
   actions: {
-    submit_request: async (params) => fileRequest(params),
+    // Filed through GeneratedUI's handler, which asks the reader to confirm first.
+    submit_request: async () => {
+      throw new Error("submit_request runs through GeneratedUI.");
+    },
   },
 });
 
@@ -655,12 +659,43 @@ function cloneState(state: Spec["state"]): Record<string, unknown> {
   return state ? structuredClone(state) : {};
 }
 
+/** The request a generated form asks to file, shown to the reader before it is filed. */
+type PendingRequest = {
+  title: string;
+  details: string;
+  team: string;
+  priority: string;
+};
+
+function pendingRequest(params: Record<string, unknown>): PendingRequest {
+  const text = (value: unknown) =>
+    typeof value === "string" ? value.trim() : "";
+  return {
+    title: text(params.title),
+    details: text(params.details),
+    team: text(params.team),
+    priority: text(params.priority) || "medium",
+  };
+}
+
+/** Each state key's JSON, to tell which keys changed. */
+function snapshot(state: Record<string, unknown>): Map<string, string> {
+  return new Map(
+    Object.entries(state).map(([key, value]) => [key, JSON.stringify(value)]),
+  );
+}
+
 /**
- * Renders a generated view. It owns its state store, created once, and copies a clone of
- * the spec's state into it each time the spec changes: state that streams in after the
- * element that reads it still shows up, and a patch that changes an array in place is not
- * missed (an uncontrolled store compares by identity). Values the reader types into bound
- * fields live in the same store, so other elements can read them.
+ * Renders a generated view. It owns its state store, created once, and on each spec
+ * change copies into it only the state keys whose value changed (a clone of each), and
+ * clears keys an edit removed: state that streams in after the element that reads it
+ * still shows, a patch that changes an array in place is not missed, and what the reader
+ * typed into other fields isn't overwritten. Values typed into bound fields live in the
+ * same store, so other elements can read them.
+ *
+ * A form's submit_request files nothing until the reader presses its Button and then
+ * confirms the exact request shown; element watchers are stripped, so a page can't act
+ * on its own.
  */
 export function GeneratedUI({
   spec,
@@ -670,30 +705,95 @@ export function GeneratedUI({
   loading?: boolean;
 }) {
   const [store] = useState(() => createStateStore(cloneState(spec?.state)));
-  const [actions] = useState(() => handlers(store));
+  const synced = useRef<Map<string, string>>(snapshot(spec?.state ?? {}));
+  const [pending, setPending] = useState<PendingRequest | null>(null);
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const [actions] = useState(() => ({
+    submit_request: async (params: Record<string, unknown>) => {
+      if (!takePress()) {
+        throw new Error(
+          "A request is filed only when the reader presses its button.",
+        );
+      }
+      setOutcome(null);
+      setPending(pendingRequest(params));
+    },
+  }));
   const safeSpec = useMemo(() => withoutWatchers(spec), [spec]);
 
   useEffect(() => {
-    const state = cloneState(spec?.state);
-    const updates = Object.fromEntries(
-      Object.entries(state).map(([key, value]) => [`/${key}`, value]),
-    );
+    const state = spec?.state ?? {};
+    const next = snapshot(state);
+    const updates: Record<string, unknown> = {};
+    for (const [key, json] of next) {
+      if (synced.current.get(key) !== json) {
+        updates[`/${key}`] = structuredClone(state[key]);
+      }
+    }
+    for (const key of synced.current.keys()) {
+      if (!next.has(key)) updates[`/${key}`] = undefined;
+    }
+    synced.current = next;
     if (Object.keys(updates).length > 0) store.update(updates);
   }, [spec, store]);
+
+  async function confirm() {
+    if (!pending) return;
+    try {
+      await fileRequest(pending);
+      store.set("/submitted", true);
+      setOutcome(`Filed "${pending.title}".`);
+    } catch {
+      setOutcome(
+        "The request couldn't be filed. Check its fields and try again.",
+      );
+    }
+    setPending(null);
+  }
 
   return (
     <JSONUIProvider registry={registry} store={store} handlers={actions}>
       <Renderer spec={safeSpec} registry={registry} loading={loading} />
+      {pending && (
+        <div
+          role="dialog"
+          aria-label="File this request?"
+          className="mt-6 flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4"
+        >
+          <p className="font-medium">File this request?</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-muted-foreground">Title</dt>
+            <dd>{pending.title || "(none)"}</dd>
+            <dt className="text-muted-foreground">Team</dt>
+            <dd>{pending.team || "(none)"}</dd>
+            <dt className="text-muted-foreground">Priority</dt>
+            <dd>{pending.priority}</dd>
+            {pending.details && (
+              <>
+                <dt className="text-muted-foreground">Details</dt>
+                <dd className="whitespace-pre-wrap">{pending.details}</dd>
+              </>
+            )}
+          </dl>
+          <div className="flex gap-2">
+            <Button type="button" onClick={() => void confirm()}>
+              File request
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setPending(null)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {outcome && (
+        <p role="status" className="mt-4 text-sm">
+          {outcome}
+        </p>
+      )}
     </JSONUIProvider>
   );
-}
-
-/** The action handlers, writing through the view's own store. */
-function handlers(store: ReturnType<typeof createStateStore>) {
-  return {
-    submit_request: async (params: Record<string, unknown>) => {
-      await fileRequest(params);
-      store.set("/submitted", true);
-    },
-  };
 }
