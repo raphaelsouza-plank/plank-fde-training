@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { accessKeyHeaders } from "@/lib/access-key";
 import { catalog, type TONES } from "@/lib/catalog";
 
 /**
@@ -326,7 +327,8 @@ function takePress(): boolean {
 async function fileRequest(params: Record<string, unknown> | undefined) {
   const response = await fetch("/api/requests", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    // The access key the reader entered for the page: the route needs it too.
+    headers: { "Content-Type": "application/json", ...accessKeyHeaders() },
     body: JSON.stringify({
       title: params?.title,
       details: params?.details ?? "",

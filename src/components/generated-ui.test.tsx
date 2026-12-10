@@ -4,6 +4,8 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ACCESS_KEY_STORAGE } from "@/lib/access-key";
+
 import { GeneratedUI } from "./generated-ui";
 
 afterEach(() => {
@@ -247,6 +249,7 @@ describe("GeneratedUI", () => {
   it("files the form's request through the requests API when its button is pressed", async () => {
     const fetch = vi.fn(async () => Response.json({}, { status: 201 }));
     vi.stubGlobal("fetch", fetch);
+    sessionStorage.setItem(ACCESS_KEY_STORAGE, "s3cret");
     const user = userEvent.setup();
     render(
       <GeneratedUI
@@ -295,6 +298,10 @@ describe("GeneratedUI", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/requests");
+    // The access key the reader entered for the page goes along.
+    expect(new Headers(init.headers).get("Authorization")).toBe(
+      "Bearer s3cret",
+    );
     expect(JSON.parse(String(init.body))).toEqual({
       title: "New logo",
       details: "",
