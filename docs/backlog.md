@@ -392,3 +392,10 @@ High · M
    `check-event-fired`.
 2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
 3. `mcp/posthog.ts` works as an endpoint.
+
+### Reusable Chat Summary
+
+Medium · S · Improvement
+
+1. As an employee, a long chat past the size budget answers without waiting for the whole middle of the conversation to be summarized again on every message, so long chats stay quick.
+2. As an employee, each new message past the budget adds only what newly dropped out to the chat's existing summary, so the summary still covers everything said before.
