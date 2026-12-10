@@ -179,3 +179,7 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Site Build (a mix-up between two houses).** The landing page lives next door to WorkBot,
+and when it was built it grabbed WorkBot's own front-door rules by mistake, so it never
+went online. It will get its own, and every change will check that it still builds.
