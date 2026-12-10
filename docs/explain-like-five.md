@@ -253,3 +253,8 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Generated Form Filing (a form that checks itself and says "sent").** A form drawn on the
+Dashboards page will check its own answers before sending, such as a missing title or an
+unknown team, and the page itself will say whether the request was filed or why not.
+Requests filed there will show up on the Requests page with all the others.
