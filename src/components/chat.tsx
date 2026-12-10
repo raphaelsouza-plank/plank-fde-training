@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { accessKeyHeaders, saveAccessKey } from "@/lib/access-key";
+import { cn } from "@/lib/utils";
 
 export { ACCESS_KEY_STORAGE } from "@/lib/access-key";
 
@@ -59,10 +60,13 @@ export const Chat = memo(function Chat({
   id,
   initialMessages,
   onMessages,
+  className,
 }: {
   id?: string;
   initialMessages?: UIMessage[];
   onMessages?: (messages: UIMessage[]) => void;
+  /** Classes for the chat's box, such as a fixed height in place of the page's. */
+  className?: string;
 } = {}) {
   const [needsKey, setNeedsKey] = useState(false);
   const [limited, setLimited] = useState(false);
@@ -190,7 +194,12 @@ export const Chat = memo(function Chat({
   }
 
   return (
-    <div className="flex h-[calc(100dvh-14rem)] min-h-96 flex-col gap-4">
+    <div
+      className={cn(
+        "flex h-[calc(100dvh-14rem)] min-h-96 flex-col gap-4",
+        className,
+      )}
+    >
       <div
         ref={list}
         onScroll={onScroll}

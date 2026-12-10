@@ -17,12 +17,19 @@ describe("GET /admin/settings (production build)", () => {
 
   it("sits in the admin shell, with Settings marked in the side navigation", async () => {
     const html = await (await fetch(`${BASE_URL}/admin/settings`)).text();
-    const nav = html.match(/<nav aria-label="Admin">.*?<\/nav>/)?.[0];
+    // The layout first sends a plain nav (the Suspense fallback, nothing marked), then
+    // streams the marked one in; where each lands in the HTML depends on the page's
+    // size, so look at every Admin nav.
+    const navs = [...html.matchAll(/<nav aria-label="Admin">.*?<\/nav>/g)].map(
+      (match) => match[0],
+    );
+    const marked = navs.filter((nav) => nav.includes('aria-current="page"'));
 
-    expect(nav).toMatch(
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toMatch(
       /<a(?=[^>]*href="\/admin\/settings")(?=[^>]*aria-current="page")[^>]*>/,
     );
-    expect(nav?.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(marked[0]!.match(/aria-current="page"/g)).toHaveLength(1);
   });
 });
 

@@ -31,7 +31,12 @@ describe("AdminNav", () => {
     const html = renderToStaticMarkup(<AdminNav />);
     const links = [...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map((m) => m[1]);
 
-    expect(links).toEqual(["/admin", "/requests", "/admin/settings"]);
+    expect(links).toEqual([
+      "/admin",
+      "/requests",
+      "/admin/assistant",
+      "/admin/settings",
+    ]);
   });
 
   it.each([
@@ -39,6 +44,7 @@ describe("AdminNav", () => {
     ["/requests", "Requests"],
     ["/requests/new", "Requests"],
     ["/admin/settings", "Settings"],
+    ["/admin/assistant", "Assistant"],
   ])("marks the current section on %s", (pathname, label) => {
     navigation.pathname = pathname;
 

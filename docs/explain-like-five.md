@@ -240,6 +240,13 @@ in under 150 words. The reply reads your opening words, the recap and the latest
 messages, so it still remembers what you said at the start while each message stays
 cheap. Shorter chats are sent exactly as they are.
 
+**Console Assistant (a help desk inside the admin console).** The admin console's side
+menu now has an Assistant page (`/admin/assistant`) with WorkBot's chat in a fixed-size
+box, so you can ask a question without leaving the console. Its conversation is its own:
+it starts fresh every visit and never shows up among your conversations on the public
+chat page. The landing page now has a Chat button too, next to the one already in the
+header.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
