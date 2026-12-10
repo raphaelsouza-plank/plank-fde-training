@@ -1,15 +1,30 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { POSTHOG_ASSETS_HOST, POSTHOG_INGEST_HOST } from "@/lib/posthog";
+import {
+  isVisitorId,
+  newVisitorId,
+  VISITOR_COOKIE,
+  VISITOR_COOKIE_MAX_AGE,
+} from "@/lib/visitor";
 
 /**
- * A reverse proxy for PostHog: the browser sends analytics to `/ingest/*` on WorkBot's
- * own domain, and this forwards it to PostHog's US servers. Requests to our own domain
- * are not blocked by ad blockers the way requests to a tracking domain are, so the
- * intake funnel sees every visitor. posthog-js is pointed at `/ingest` as its api_host.
+ * Two jobs, before a request reaches the app:
+ *
+ * - A reverse proxy for PostHog: the browser sends analytics to `/ingest/*` on WorkBot's
+ *   own domain, and this forwards it to PostHog's US servers. Requests to our own domain
+ *   are not blocked by ad blockers the way requests to a tracking domain are, so the
+ *   intake funnel sees every visitor. posthog-js is pointed at `/ingest` as its api_host.
+ * - The visitor id: a page request from a browser without a valid id gets a new one, in
+ *   an httpOnly cookie that lasts a year. The page rendering for that same request
+ *   already sees it. API routes are skipped, so an API caller is never given an id.
  */
-
 export function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname.startsWith("/ingest")) return toPostHog(request);
+  return withVisitorId(request);
+}
+
+function toPostHog(request: NextRequest) {
   const url = request.nextUrl.clone();
   const host = url.pathname.startsWith("/ingest/static/")
     ? POSTHOG_ASSETS_HOST
@@ -27,7 +42,29 @@ export function proxy(request: NextRequest) {
   return NextResponse.rewrite(url, { request: { headers } });
 }
 
-// Only PostHog's traffic passes through the proxy; every page and API route skips it.
+function withVisitorId(request: NextRequest) {
+  if (isVisitorId(request.cookies.get(VISITOR_COOKIE)?.value)) {
+    return NextResponse.next();
+  }
+
+  const id = newVisitorId();
+  // The page rendering for this request reads the new id from its cookies.
+  request.cookies.set(VISITOR_COOKIE, id);
+  const response = NextResponse.next({
+    request: { headers: new Headers(request.headers) },
+  });
+  response.cookies.set(VISITOR_COOKIE, id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: request.nextUrl.protocol === "https:",
+    path: "/",
+    maxAge: VISITOR_COOKIE_MAX_AGE,
+  });
+  return response;
+}
+
+// PostHog's traffic, and pages. API routes, Next.js's own files and files with an
+// extension (icons, robots.txt) skip the proxy.
 export const config = {
-  matcher: "/ingest/:path*",
+  matcher: ["/ingest/:path*", "/((?!api/|_next/|ingest/|.*\\..*).*)"],
 };
