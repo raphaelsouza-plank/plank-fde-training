@@ -1,12 +1,16 @@
 import { describe, expect, inject, it } from "vitest";
 
 const BASE_URL = inject("baseUrl");
+const ACCESS_KEY = inject("accessKey");
 
 /** Stores a request through the API and returns its detail page URL. */
 async function createRequest() {
   const response = await fetch(`${BASE_URL}/api/requests`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${ACCESS_KEY}`,
+    },
     body: JSON.stringify({ title: "Status check", team: "operations" }),
   });
   const { request } = (await response.json()) as { request: { id: string } };

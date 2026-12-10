@@ -8,9 +8,13 @@ import type { TestProject } from "vitest/node";
 const PORT = 3999;
 const BASE_URL = `http://localhost:${PORT}`;
 
+/** The access key the e2e server runs with; tests send it to the protected routes. */
+const ACCESS_KEY = "e2e-access-key";
+
 declare module "vitest" {
   export interface ProvidedContext {
     baseUrl: string;
+    accessKey: string;
   }
 }
 
@@ -22,7 +26,11 @@ export default async function setup(project: TestProject) {
     {
       stdio: "ignore",
       // A fresh in-memory database for every run, never .data/pg or a real server.
-      env: { ...process.env, DATABASE_URL: "memory://" },
+      env: {
+        ...process.env,
+        DATABASE_URL: "memory://",
+        CHAT_API_SECRET: ACCESS_KEY,
+      },
     },
   );
 
@@ -46,6 +54,7 @@ export default async function setup(project: TestProject) {
   }
 
   project.provide("baseUrl", BASE_URL);
+  project.provide("accessKey", ACCESS_KEY);
 
   return () => {
     server.kill();
