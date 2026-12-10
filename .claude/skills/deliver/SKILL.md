@@ -87,8 +87,9 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
      different data model or API contract, or behaviour the criteria did not ask for.
    - **Medium and low: ask first.** List them and ask which to apply; change only what
      the user approves.
-   - If a fix changes what the feature does for its users, update its entry in
-     `docs/explain-like-five.md` in the same commit, in the `/explainlikeiam5` style.
+   - If a fix changes what the feature does for its users, run `/explainlikeiam5 WB-N`
+     with the Skill tool to update its entry in `docs/explain-like-five.md`, and commit
+     the entry with the fix.
    - After any fix: run the four-step gate from step 2 again, commit as
      `Fix <what> (WB-N)`, push, and watch CI again (step 5). If a fix breaks the gate,
      revert it and report it. Do not run the review again: looping is the chaining

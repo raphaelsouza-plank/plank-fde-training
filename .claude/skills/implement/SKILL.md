@@ -88,11 +88,11 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
    On a failure, fix the code (or a test whose old behaviour the task changes on purpose)
    and run the gate again. Never commit while a step fails.
 
-9. **Explain it like I'm five.** Write the ticket's entry in `docs/explain-like-five.md`
-   (move it out of "Not built yet" if /setup put it there), following the style and the
-   rules in `/explainlikeiam5`: the title and a simple picture, then a few short sentences
-   about what people can now do. Write only what the criteria and the code show. On a
-   `Fix:` round, update the entry only if the fix changes what the feature does.
+9. **Explain it like I'm five.** Run `/explainlikeiam5 WB-N` with the Skill tool, after
+   the gate passes. It writes the ticket's full entry in `docs/explain-like-five.md`
+   (moving it out of "Not built yet"), in its own style and from the criteria and the
+   code. Don't write the entry yourself. On a `Fix:` round, run it only if the fix
+   changes what the feature does.
 
 10. **Commit** in small, clear commits, each subject ending with `(WB-N)`. This skill
     stops at local commits: do not run `git push`, `gh pr create` or anything else that
