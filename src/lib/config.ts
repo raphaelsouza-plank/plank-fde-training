@@ -151,6 +151,10 @@ export const config = {
   get chatApiSecret(): string | null {
     return optional(process.env.CHAT_API_SECRET);
   },
+  /** True on Vercel, which sets VERCEL_ENV on every deployment, development included. */
+  get isVercel(): boolean {
+    return optional(process.env.VERCEL_ENV) !== null;
+  },
   /** True only on a local development server (NODE_ENV=development, not on Vercel). */
   get isLocalDevelopment(): boolean {
     return isLocalDevelopment();

@@ -406,8 +406,7 @@ describe("POST /api/chat access", () => {
   });
 
   it(`answers 429 with Retry-After after ${CHAT_REQUESTS_PER_HOUR} requests an hour from one IP`, async () => {
-    const from = (ip: string) =>
-      post(body, { headers: { "x-forwarded-for": `${ip}, 10.0.0.1` } });
+    const from = (ip: string) => post(body, { headers: { "x-real-ip": ip } });
     for (let n = 0; n < CHAT_REQUESTS_PER_HOUR; n += 1) {
       const response = await from("203.0.113.7");
       expect(response.status).toBe(200);
@@ -448,5 +447,66 @@ describe("POST /api/chat access", () => {
     const issue = ErrorResponseSchema.parse(await response.json()).issues[0]!;
     expect(issue).toMatchObject({ code: "unknown_tool", path: ["messages"] });
     expect(issue.message).toContain("save_note");
+  });
+
+  it("counts only served requests: refused bodies don't use up the hour", async () => {
+    const headers = { "x-real-ip": "203.0.113.8" };
+    for (let n = 0; n < CHAT_REQUESTS_PER_HOUR + 5; n += 1) {
+      expect((await post({ messages: [] }, { headers })).status).toBe(400);
+    }
+    const served = await post(body, { headers });
+    expect(served.status).toBe(200);
+    await served.text();
+  });
+
+  it("stops reading a body with no length once it passes 200 KB", async () => {
+    let pulled = 0;
+    const chunk = new TextEncoder().encode("x".repeat(64_000));
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(chunk);
+      },
+    });
+    const response = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${SECRET}` },
+        body: stream,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(400);
+    expect(
+      ErrorResponseSchema.parse(await response.json()).issues[0]!.code,
+    ).toBe("too_big");
+    // An endless body: reading stopped just past the cap.
+    expect(pulled).toBeLessThan(10);
+  });
+
+  it("cuts a long unknown tool name in the 400", async () => {
+    const name = "x".repeat(1_000);
+    const response = await post({
+      id: "chat-1",
+      messages: [
+        userMessage,
+        {
+          id: "m2",
+          role: "assistant",
+          parts: [
+            {
+              type: `tool-${name}`,
+              toolCallId: "call-1",
+              state: "output-available",
+              input: {},
+              output: "",
+            },
+          ],
+        },
+      ],
+    });
+    expect(response.status).toBe(400);
+    const issue = ErrorResponseSchema.parse(await response.json()).issues[0]!;
+    expect(issue.message.length).toBeLessThan(120);
   });
 });

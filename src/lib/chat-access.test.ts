@@ -49,12 +49,22 @@ describe("checkChatAccess", () => {
 });
 
 describe("clientIp", () => {
-  it("is the first x-forwarded-for entry, then x-real-ip, else unknown", () => {
+  it("on Vercel, is the first x-forwarded-for entry, which Vercel's edge sets", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
     expect(
       clientIp(new Headers({ "x-forwarded-for": " 203.0.113.7 , 10.0.0.1" })),
     ).toBe("203.0.113.7");
-    expect(clientIp(new Headers({ "x-real-ip": "198.51.100.2" }))).toBe(
-      "198.51.100.2",
+  });
+
+  it("elsewhere, ignores x-forwarded-for, which a caller could fake, for x-real-ip", () => {
+    vi.stubEnv("VERCEL_ENV", undefined);
+    const headers = new Headers({
+      "x-forwarded-for": "1.2.3.4",
+      "x-real-ip": "198.51.100.2",
+    });
+    expect(clientIp(headers)).toBe("198.51.100.2");
+    expect(clientIp(new Headers({ "x-forwarded-for": "1.2.3.4" }))).toBe(
+      "unknown",
     );
     expect(clientIp(new Headers())).toBe("unknown");
   });
@@ -77,7 +87,9 @@ describe("takeChatRequest", () => {
 
   it(`counts up to ${CHAT_REQUESTS_PER_HOUR} requests an hour per IP, then refuses`, async () => {
     for (let n = 0; n < CHAT_REQUESTS_PER_HOUR; n += 1) {
-      expect(await takeChatRequest(IP)).toEqual({ allowed: true });
+      expect(await takeChatRequest(IP, { purge: false })).toEqual({
+        allowed: true,
+      });
     }
     const refused = await takeChatRequest(IP);
     expect(refused.allowed).toBe(false);
@@ -103,13 +115,24 @@ describe("takeChatRequest", () => {
     expect(refused.retryAfterSeconds).toBeLessThanOrEqual(30 * 60);
   });
 
-  it("forgets requests older than an hour, and deletes them", async () => {
+  it("forgets requests older than an hour", async () => {
     for (let n = 0; n < CHAT_REQUESTS_PER_HOUR; n += 1) await madeAgo(61);
+    expect(await takeChatRequest(IP, { purge: false })).toEqual({
+      allowed: true,
+    });
+  });
 
-    expect(await takeChatRequest(IP)).toEqual({ allowed: true });
-    const rows = await query("SELECT ip FROM chat_requests WHERE ip = $1", [
-      IP,
-    ]);
-    expect(rows).toHaveLength(1);
+  it("now and then deletes expired rows for every IP, not only the caller's", async () => {
+    await madeAgo(61);
+    await query(
+      `INSERT INTO chat_requests (ip, created_at) VALUES ('198.51.100.9', now() - interval '2 hours'), ('198.51.100.9', now())`,
+    );
+
+    await takeChatRequest(IP, { purge: true });
+    const rows = await query(
+      "SELECT ip FROM chat_requests ORDER BY created_at",
+    );
+    // Only the two rows inside the hour are left.
+    expect(rows.map((row) => row.ip)).toEqual(["198.51.100.9", IP]);
   });
 });

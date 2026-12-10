@@ -154,6 +154,15 @@ describe("config.chatApiSecret", () => {
   });
 });
 
+describe("config.isVercel", () => {
+  it("is true when VERCEL_ENV is set, for any Vercel environment", async () => {
+    vi.stubEnv("VERCEL_ENV", "development");
+    expect((await loadConfig()).isVercel).toBe(true);
+    vi.stubEnv("VERCEL_ENV", undefined);
+    expect((await loadConfig()).isVercel).toBe(false);
+  });
+});
+
 describe("config.isLocalDevelopment", () => {
   it("is true only with NODE_ENV=development and no other Vercel environment", async () => {
     vi.stubEnv("NODE_ENV", "development");
