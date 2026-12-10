@@ -159,3 +159,8 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Chat API Route (a phone line for the website).** The chat you have in the terminal is
+coming to the website. `/api/chat` is the line the web page will call: it checks each
+message is well formed, lets WorkBot use the same tools as in the terminal, and sends the
+answer back word by word as it is written.
