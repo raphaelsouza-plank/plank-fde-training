@@ -1,12 +1,16 @@
 import { describe, expect, inject, it } from "vitest";
 
 const BASE_URL = inject("baseUrl");
+const ACCESS_KEY = inject("accessKey");
 
 /** Creates a request through the API and returns its id. */
 async function create(fields: Record<string, string>) {
   const response = await fetch(`${BASE_URL}/api/requests`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${ACCESS_KEY}`,
+    },
     body: JSON.stringify(fields),
   });
   expect(response.status).toBe(201);

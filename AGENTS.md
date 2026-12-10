@@ -74,7 +74,8 @@ too when you change `site/`.
   web share one set of tools, except `save_note`, which the web leaves out until it has
   signed-in users. `src/lib/chat-access.ts` guards the route: callers send
   `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
-  dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`
+  dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`. `POST /api/requests` needs the same key (the intake form
+  files through its Server Action, and the e2e server runs with a throwaway key)
 - `src/lib/catalog.ts`: the json-render catalog, the 22 components and the
   `submit_request` action the model may build views from. It is the contract between the
   prompt (`catalog.prompt()`) and the renderer (`defineRegistry`, typed by it). Props are
