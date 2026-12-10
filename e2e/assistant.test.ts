@@ -18,7 +18,8 @@ describe("GET /admin/assistant (production build)", () => {
 describe("links to the chat (production build)", () => {
   it("are in the header and on the landing page", async () => {
     const html = await (await fetch(`${BASE_URL}/`)).text();
-    expect(html).toMatch(/<nav aria-label="Main"[\s\S]*href="\/chat"/);
+    const header = html.match(/<nav aria-label="Main"[\s\S]*?<\/nav>/)?.[0];
+    expect(header).toMatch(/href="\/chat"/);
     const main = html.slice(html.indexOf("<main"));
     expect(main).toMatch(/<a[^>]*href="\/chat"[^>]*>[\s\S]*?Chat<\/a>/);
   });
