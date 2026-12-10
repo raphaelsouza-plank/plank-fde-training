@@ -294,3 +294,8 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Stable Memory Note (a notebook page that stays put).** Today, if the chat learns a fact
+about you mid-conversation, your next message in that same chat fails. The fix keeps each
+conversation's notes fixed from its first message, so new facts show up in your next
+conversation instead.

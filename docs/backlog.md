@@ -303,6 +303,14 @@ High · S · Feature
 
 1. As an employee, on the Settings page (/admin/settings) I see the facts WorkBot remembers about me, grouped by kind, with a way to forget each one and one to forget them all. (Checked manually.)
 
+### Stable Memory Note
+
+High · S · Bug
+
+1. As an employee, I can keep chatting after WorkBot learns something about me in the same conversation, so that a fact I mention never makes the next message fail.
+2. As an employee, a new conversation knows the facts WorkBot learned in earlier ones, while an open conversation keeps what it knew when it started.
+3. A real two-message conversation on the small model, where a fact is learned after the first reply, gets an answer to the second message. (A live check of 3 Haiku calls, asked about with its cost before it runs.)
+
 ## Backlog
 
 ### Detail Page
