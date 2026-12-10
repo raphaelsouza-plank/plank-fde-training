@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 
-import { catalog, TONES } from "./catalog";
+import { catalog, TONES, withLeftOutProps } from "./catalog";
 
 const COMPONENTS = [
   "Page",
@@ -266,5 +266,52 @@ describe("review fixes", () => {
         requestForm({ props: { label: "Send", variant: "huge" } }),
       ).success,
     ).toBe(false);
+  });
+});
+
+describe("withLeftOutProps", () => {
+  const page = (elements: Record<string, { type: string; props: object }>) => ({
+    root: "page",
+    elements: Object.fromEntries(
+      Object.entries(elements).map(([key, element]) => [
+        key,
+        { ...element, children: [] as string[] },
+      ]),
+    ),
+    state: {},
+  });
+
+  it("sets each left-out prop that may be null to null, so the page passes the catalog", () => {
+    const spec = page({
+      page: { type: "Page", props: { title: "Ops" } },
+      chart: {
+        type: "BarChart",
+        props: { title: "By team", data: { $state: "/byTeam" } },
+      },
+    });
+    expect(catalog.validate(spec).success).toBe(false);
+
+    const filled = withLeftOutProps(spec);
+    expect(filled.elements.page!.props).toEqual({
+      title: "Ops",
+      description: null,
+    });
+    expect(filled.elements.chart!.props).toMatchObject({ unit: null });
+    expect(catalog.validate(filled).success).toBe(true);
+    // The page it was given is left as it was.
+    expect(spec.elements.page!.props).toEqual({ title: "Ops" });
+  });
+
+  it("leaves real mistakes for the catalog to refuse", () => {
+    for (const spec of [
+      // A required prop left out: null isn't a valid title.
+      page({ page: { type: "Page", props: { description: null } } }),
+      // A wrong value.
+      page({ page: { type: "Page", props: { title: 42, description: null } } }),
+      // A component WorkBot doesn't have.
+      page({ page: { type: "Carousel", props: {} } }),
+    ]) {
+      expect(catalog.validate(withLeftOutProps(spec)).success).toBe(false);
+    }
   });
 });

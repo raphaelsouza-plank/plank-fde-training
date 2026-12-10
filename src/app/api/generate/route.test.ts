@@ -239,6 +239,66 @@ describe("POST /api/generate", () => {
     });
   });
 
+  it("edits a page on screen whose model left out props that may be null", async () => {
+    const fake = twoPatches();
+    model.current = fake;
+    // As the model sometimes streams it: no description, no unit.
+    const leftOut = {
+      ...CURRENT_SPEC,
+      elements: {
+        page: {
+          type: "Page",
+          props: { title: "Requests by team" },
+          children: ["chart"],
+        },
+        chart: {
+          type: "BarChart",
+          props: {
+            title: "Per team",
+            data: [{ label: "engineering", value: 2 }],
+          },
+          children: [],
+        },
+      },
+    };
+
+    const response = await post({
+      prompt: "Make the requests by team a pie chart",
+      currentSpec: leftOut,
+    });
+
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(fake.doStreamCalls).toHaveLength(1);
+    expect(sent(fake).user).toContain("Make the requests by team a pie chart");
+  });
+
+  it.each([
+    ["a wrong value", { title: "Per team", data: "lots", unit: null }],
+    ["a required prop left out", { data: [], unit: null }],
+  ])(
+    "still answers 400 for a page on screen with %s",
+    async (_, chartProps) => {
+      const fake = twoPatches();
+      model.current = fake;
+      const response = await post({
+        prompt: "Edit",
+        currentSpec: {
+          ...CURRENT_SPEC,
+          elements: {
+            ...CURRENT_SPEC.elements,
+            chart: { type: "BarChart", props: chartProps, children: [] },
+          },
+        },
+      });
+      expect(response.status).toBe(400);
+      expect(
+        ErrorResponseSchema.parse(await response.json()).issues[0]?.code,
+      ).toBe("invalid_spec");
+      expect(fake.doStreamCalls).toHaveLength(0);
+    },
+  );
+
   it("answers 400 for a body that isn't JSON", async () => {
     expect((await post("{nope")).status).toBe(400);
   });
