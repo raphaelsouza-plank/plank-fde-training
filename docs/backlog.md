@@ -202,6 +202,16 @@ High · S · Bug
 2. CI runs `pnpm --filter workbot-site build` after the main app's build, so a broken site build fails the PR's `check` job.
 3. The `workbot-site` Vercel project (Root Directory `site`) deploys from the PR's branch, and its URL answers 200 with the landing page's text.
 
+### Chat UI
+
+High · M · Feature
+
+1. `Message` shows a user message as a bubble, an assistant message's text parts through `Markdown`, and each tool part as a collapsible `ToolCall` labelled by state (Running / Done / Failed): the input while running, the output or the error once done; component tests check each state.
+2. `Markdown` highlights fenced code with `rehype-highlight` inside `CodeBlock`, whose Copy button writes the `pre`'s `textContent` (the code, not the highlighting markup) to the clipboard; a jsdom test checks the copied text.
+3. `Chat` (new `/chat` page, linked from the header) wraps `useChat`: a Textarea that grows with its content, Enter sends and Shift+Enter adds a new line; a pulsing dot while the request is pending and a Stop button while the reply streams; the list follows the stream while the reader is at the bottom and stops when they scroll up; jsdom tests check each.
+4. `Chat` sends an access key typed once (kept in `sessionStorage`) as `Authorization: Bearer <key>`, and on a 401 asks for the key again; tests check the header and the prompt.
+5. Manual (by the owner, in the browser): "What is 1234 \* 5678?" shows the calculator call running, then its result, then the answer with Markdown.
+
 ## Backlog
 
 ### Detail Page

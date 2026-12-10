@@ -187,3 +187,6 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Chat UI (a window to talk through).** A `/chat` page on the website where you type to
+WorkBot and watch it answer, see each tool it uses, and copy code from its replies.
