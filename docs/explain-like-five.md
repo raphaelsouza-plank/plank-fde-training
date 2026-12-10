@@ -225,6 +225,13 @@ preferences" and "Other". Each fact has a Forget button, and Forget all wipes th
 notebook. The buttons only ever erase your own browser's facts, never anyone else's, and
 they work even with JavaScript turned off.
 
+**Stable Memory Note (a notebook page that stays put).** Built as a fix for Chat
+Memory: when the chat learned a fact about you mid-conversation, your very next message
+in that chat failed, because the notes it started with had changed under it. Now each
+conversation keeps the notes it had on its first message, word for word, until it ends.
+New facts show up in your next conversation, and a fact you forget on the Settings page
+leaves conversations that are already open as they were.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -294,8 +301,3 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Stable Memory Note (a notebook page that stays put).** Today, if the chat learns a fact
-about you mid-conversation, your next message in that same chat fails. The fix keeps each
-conversation's notes fixed from its first message, so new facts show up in your next
-conversation instead.
