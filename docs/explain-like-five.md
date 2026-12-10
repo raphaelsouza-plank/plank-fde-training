@@ -183,6 +183,13 @@ you scroll up to reread something, the page stays put instead of yanking you dow
 first time, it asks for the chat's password, and remembers it until you close the tab; if
 you don't have it, Cancel gives you your message back.
 
+**Chat Conversations (a shelf of notebooks).** Every chat is now kept, like a notebook on
+a shelf, in your own browser: after each answer it's saved, named after your first
+question, and moved to the top of the list. The list sits beside the chat on a big screen,
+and in a drop-down on a phone. Pick an old one to carry on where you left off, or press
+New chat for a fresh notebook. Reloading the page doesn't lose anything, but the notebooks
+live only in that browser, not on WorkBot's servers.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -198,7 +205,3 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Chat Conversations (a shelf of notebooks).** Each chat will be kept in your browser
-with a title from its first question, so you can come back to it after a reload or start
-a fresh one.
