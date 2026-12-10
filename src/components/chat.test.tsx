@@ -280,3 +280,68 @@ describe("Chat access key", () => {
     ).toBeNull();
   });
 });
+
+describe("Chat onMessages", () => {
+  it("reports the messages once per reply, when it ends, not once per token", async () => {
+    const reply = streamed();
+    fetch.mockResolvedValue(reply.response);
+    const onMessages = vi.fn();
+    const user = userEvent.setup();
+    render(<Chat id="c1" onMessages={onMessages} />);
+
+    await user.type(box(), "Count to three{Enter}");
+    await reply.send({ type: "start" });
+    await reply.send({ type: "text-start", id: "t" });
+    for (const delta of ["One", ", two", ", three."]) {
+      await reply.send({ type: "text-delta", id: "t", delta });
+    }
+    expect(onMessages).not.toHaveBeenCalled();
+
+    await reply.send({ type: "text-end", id: "t" });
+    await reply.send({ type: "finish" });
+    await reply.end();
+
+    await waitFor(() => expect(onMessages).toHaveBeenCalledTimes(1));
+    const [messages] = onMessages.mock.calls[0]!;
+    expect(messages.map((m: { role: string }) => m.role)).toEqual([
+      "user",
+      "assistant",
+    ]);
+    // The request carried the conversation's id.
+    expect(requests(fetch)[0]!.body).toMatchObject({ id: "c1" });
+  });
+
+  it("doesn't report a reply stopped before anything arrived", async () => {
+    const reply = streamed();
+    fetch.mockResolvedValue(reply.response);
+    const onMessages = vi.fn();
+    const user = userEvent.setup();
+    render(<Chat id="c1" onMessages={onMessages} />);
+
+    await user.type(box(), "Never mind{Enter}");
+    await reply.send({ type: "start" });
+    await reply.send({ type: "text-start", id: "t" });
+    await user.click(await screen.findByRole("button", { name: /stop/i }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /stop/i })).toBeNull(),
+    );
+    expect(onMessages).not.toHaveBeenCalled();
+  });
+
+  it("starts from the conversation's saved messages", () => {
+    render(
+      <Chat
+        id="c2"
+        initialMessages={[
+          {
+            id: "m1",
+            role: "user",
+            parts: [{ type: "text", text: "Saved question" }],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Saved question")).toBeDefined();
+  });
+});
