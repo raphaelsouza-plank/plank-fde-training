@@ -181,6 +181,30 @@ describe("Generator", () => {
     expect(sessionStorage.getItem(ACCESS_KEY_STORAGE)).toBe("s3cret");
   });
 
+  it("says why WorkBot refused a request, from its answer", async () => {
+    fetch.mockResolvedValue(
+      Response.json(
+        {
+          error: "Invalid request",
+          issues: [
+            {
+              code: "invalid_spec",
+              message: "The current page doesn't match WorkBot's components.",
+              path: ["currentSpec"],
+            },
+          ],
+        },
+        { status: 400 },
+      ),
+    );
+    const user = userEvent.setup();
+    render(<Generator />);
+    await user.click(screen.getByRole("button", { name: "Request timeline" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "WorkBot couldn't use that: The current page doesn't match WorkBot's components.",
+    );
+  });
+
   it("says when the hourly limit is reached", async () => {
     fetch.mockResolvedValue(
       Response.json({ error: "x", issues: [] }, { status: 429 }),

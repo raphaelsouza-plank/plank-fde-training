@@ -288,3 +288,35 @@ export const catalog = defineCatalog(schema, {
     },
   },
 });
+
+/**
+ * The page with each left-out prop that may be null set to null. The model sometimes
+ * leaves out a nullable prop instead of sending null; the renderer draws such a page, but
+ * `catalog.validate` needs every prop, so without this a page that drew could never be
+ * edited. Only props a known component declares are filled, and only when null is a valid
+ * value: an unknown component or a wrong value still fails validation.
+ */
+export function withLeftOutProps<
+  T extends { elements: Record<string, { type: string; props: object }> },
+>(spec: T): T {
+  const components = catalog.data.components as Record<
+    string,
+    { props: z.ZodObject }
+  >;
+  const elements = Object.fromEntries(
+    Object.entries(spec.elements).map(([key, element]) => {
+      const shape = Object.hasOwn(components, element.type)
+        ? components[element.type]!.props.shape
+        : null;
+      if (!shape) return [key, element];
+      const props: Record<string, unknown> = { ...element.props };
+      for (const [name, prop] of Object.entries(shape)) {
+        if (props[name] === undefined && prop.safeParse(null).success) {
+          props[name] = null;
+        }
+      }
+      return [key, { ...element, props }];
+    }),
+  );
+  return { ...spec, elements };
+}

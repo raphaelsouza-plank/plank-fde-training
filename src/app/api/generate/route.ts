@@ -1,4 +1,4 @@
-import { catalog } from "@/lib/catalog";
+import { catalog, withLeftOutProps } from "@/lib/catalog";
 import { ChatModelError, chatModel } from "@/lib/chat";
 import {
   CHAT_REQUESTS_PER_HOUR,
@@ -79,7 +79,8 @@ export async function POST(request: Request) {
   const { prompt } = input.data;
   let currentSpec;
   if (input.data.currentSpec) {
-    const page = catalog.validate(input.data.currentSpec);
+    // A left-out nullable prop draws fine, so it mustn't block an edit.
+    const page = catalog.validate(withLeftOutProps(input.data.currentSpec));
     if (!page.success) {
       return invalid([
         {

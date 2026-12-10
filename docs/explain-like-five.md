@@ -255,6 +255,14 @@ filed or why it wasn't, such as a missing access key or the hourly limit. A draw
 can't fake that message, and a filed request shows up on the Requests page with all the
 others.
 
+**Editable Generated Pages (fixing a sticky page).** Sometimes WorkBot draws a page but
+skips a few optional bits, like a chart's unit or a page's subtitle. The page looked fine,
+but asking to change it, such as "make the requests by team a pie chart", failed with
+"Something went wrong". Now those skipped bits count as empty, so every page that was drawn
+can be edited, while a page with a real mistake (a part WorkBot doesn't have, or a wrong
+value) is still turned away. When a request is turned away, the page now says why instead
+of "Something went wrong".
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8

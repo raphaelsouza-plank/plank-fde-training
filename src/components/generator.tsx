@@ -54,6 +54,26 @@ export const NO_CHANGE =
 
 type Status = "idle" | "streaming" | "done";
 
+/**
+ * Why WorkBot refused a request (a 400): the first issue's message, which says what was
+ * wrong, or the error, or a general line when the body can't be read.
+ */
+async function refusedReason(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as {
+      error?: unknown;
+      issues?: { message?: unknown }[];
+    };
+    const reason = body.issues?.[0]?.message ?? body.error;
+    if (typeof reason === "string" && reason.trim()) {
+      return `WorkBot couldn't use that: ${reason}`;
+    }
+  } catch {
+    // Not JSON: fall through.
+  }
+  return "WorkBot couldn't use that request. Try again, or in other words.";
+}
+
 /** The page so far: compiled from the patches as they stream in. */
 function hasPage(spec: Spec | null): spec is Spec {
   return Boolean(spec?.root && spec.elements?.[spec.root]);
@@ -118,7 +138,9 @@ export function Generator() {
       setMessage(
         response.status === 429
           ? "You reached the hourly limit for chats and views. Try again later."
-          : "Something went wrong. Try again.",
+          : response.status === 400
+            ? await refusedReason(response)
+            : "Something went wrong. Try again.",
       );
       return;
     }
