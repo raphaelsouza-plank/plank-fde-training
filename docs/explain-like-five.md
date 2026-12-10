@@ -107,6 +107,14 @@ don't lose them.
 this time for those counts: Claude can list what happened and check that an event was
 counted.
 
+**Visitor Id (a name tag for your browser).** The first time a browser opens a WorkBot
+page, it now gets its own random name tag, kept in a cookie for a year, so WorkBot can tell
+it's the same browser on later visits. The request funnel counts your visits under that
+tag, even across days; a visit without one is still counted under the old daily guess.
+Programs that call WorkBot directly, such as a `curl` to the chat, still get answers but
+never get a tag, and they are never lumped together under a shared "anonymous" one.
+Nothing uses the tag to remember things yet; that is for later.
+
 ## The brain
 
 **LLM Providers (a phone to call the brain).** The smart part of WorkBot is an AI model

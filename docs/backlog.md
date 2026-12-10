@@ -278,6 +278,15 @@ High · S · Bug
 2. As an admin, a page that really doesn't fit WorkBot's components (an unknown component or a wrong value) is still refused for editing, so that broken pages aren't sent on.
 3. As an admin, when an edit is refused, I see the actual reason on the page instead of "Something went wrong", so that I know what happened.
 
+### Visitor Id
+
+High · M · Feature
+
+1. As an employee, my browser gets its own lasting visitor id the first time I open WorkBot, so that WorkBot can recognise my browser on later visits.
+2. As an admin, the intake funnel counts page views and submissions under that visitor id when the browser has one, and under today's anonymous daily id otherwise, so that the funnel still counts everyone.
+3. A curl to /api/chat without the cookie still gets an answer. (Checked with a stand-in model; no live call.)
+4. As an employee, a caller without the id is treated as having no id at all, never put in a shared "anonymous" group, so that strangers' information can't mix with mine.
+
 ## Backlog
 
 ### Detail Page

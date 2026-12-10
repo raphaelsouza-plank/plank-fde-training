@@ -2,6 +2,12 @@ import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
 import { POSTHOG_ASSETS_HOST, POSTHOG_INGEST_HOST } from "@/lib/posthog";
+import {
+  isVisitorId,
+  newVisitorId,
+  VISITOR_COOKIE,
+  VISITOR_COOKIE_MAX_AGE,
+} from "@/lib/visitor";
 
 import { config, proxy } from "./proxy";
 
@@ -22,8 +28,8 @@ function forwardedHost(path: string) {
 }
 
 describe("the PostHog proxy", () => {
-  it("only runs on /ingest", () => {
-    expect(config.matcher).toBe("/ingest/:path*");
+  it("runs on /ingest", () => {
+    expect(config.matcher).toContain("/ingest/:path*");
   });
 
   it("forwards events to PostHog's US ingest host, without /ingest", () => {
@@ -48,5 +54,104 @@ describe("the PostHog proxy", () => {
 
   it("forwards the bare /ingest to the ingest host's root", () => {
     expect(destination("/ingest")).toBe(`https://${POSTHOG_INGEST_HOST}/`);
+  });
+});
+
+describe("the visitor id", () => {
+  const page = (url: string, cookie?: string) =>
+    proxy(new NextRequest(url, { headers: cookie ? { cookie } : undefined }));
+
+  it("gives a browser without one a lasting, random id in an httpOnly cookie", () => {
+    const response = page("https://workbot.example/requests");
+    const cookie = response.cookies.get(VISITOR_COOKIE);
+
+    expect(isVisitorId(cookie?.value)).toBe(true);
+    expect(cookie).toMatchObject({
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+      path: "/",
+      maxAge: VISITOR_COOKIE_MAX_AGE,
+    });
+    expect(VISITOR_COOKIE_MAX_AGE).toBe(365 * 24 * 60 * 60);
+    // The page rendering for this same request sees the new id.
+    expect(response.headers.get("x-middleware-request-cookie")).toContain(
+      `${VISITOR_COOKIE}=${cookie?.value}`,
+    );
+  });
+
+  it("gives each new browser its own id", () => {
+    const first = page("https://workbot.example/").cookies.get(VISITOR_COOKIE);
+    const second = page("https://workbot.example/").cookies.get(VISITOR_COOKIE);
+    expect(first?.value).not.toBe(second?.value);
+  });
+
+  it("keeps the id a browser already has", () => {
+    const id = newVisitorId();
+    const response = page(
+      "https://workbot.example/chat",
+      `${VISITOR_COOKIE}=${id}`,
+    );
+    expect(response.cookies.get(VISITOR_COOKIE)).toBeUndefined();
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("replaces a cookie WorkBot didn't make", () => {
+    const response = page(
+      "https://workbot.example/",
+      `${VISITOR_COOKIE}=anonymous`,
+    );
+    expect(isVisitorId(response.cookies.get(VISITOR_COOKIE)?.value)).toBe(true);
+  });
+
+  it("marks the cookie Secure only over https", () => {
+    const cookie = page("http://localhost:3000/").cookies.get(VISITOR_COOKIE);
+    expect(cookie?.secure).toBe(false);
+  });
+
+  it("skips API routes, Next.js's files, the share images and files with an extension", () => {
+    const pages = config.matcher[1];
+    if (typeof pages === "string") throw new Error("expected a matcher object");
+    const matches = (path: string) =>
+      new RegExp(`^${pages.source.replace("/(", "/(?:")}$`).test(path);
+    expect(matches("/")).toBe(true);
+    expect(matches("/requests/new")).toBe(true);
+    for (const path of [
+      "/api",
+      "/api/chat",
+      "/_next/static/chunk.js",
+      "/icon.svg",
+      "/opengraph-image",
+      "/apple-icon",
+      "/ingest",
+    ]) {
+      expect(matches(path)).toBe(false);
+    }
+    // Prefetches skip it before it runs.
+    expect(pages.missing).toContainEqual({
+      type: "header",
+      key: "next-router-prefetch",
+    });
+  });
+
+  it("gives a prefetch no id, so a new browser's prefetches don't each mint one", () => {
+    for (const headers of [
+      { "next-router-prefetch": "1" } as Record<string, string>,
+      { purpose: "prefetch" },
+      { "sec-purpose": "prefetch;prerender" },
+    ]) {
+      const response = proxy(
+        new NextRequest("https://workbot.example/requests", { headers }),
+      );
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+  });
+
+  it("sends only /ingest and what's under it to PostHog", () => {
+    const response = proxy(
+      new NextRequest("https://workbot.example/ingestion"),
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(response.cookies.get(VISITOR_COOKIE)).toBeDefined();
   });
 });
