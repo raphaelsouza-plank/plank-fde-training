@@ -213,4 +213,43 @@ describe("Conversations", () => {
     expect(select().value).toMatch(/^[0-9a-f-]{36}$/);
     expect(within(sidebar()).getAllByRole("listitem")).toHaveLength(1);
   });
+
+  it("keeps the open chat as it is when its first reply is saved", async () => {
+    fetch.mockResolvedValue(reply("Up to $200 without approval."));
+    const user = userEvent.setup();
+    await renderConversations();
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Message" }),
+      "Refund limit?{Enter}",
+    );
+    await screen.findByText(/without approval/);
+    await waitFor(() =>
+      expect(within(sidebar()).getAllByRole("listitem")).toHaveLength(1),
+    );
+
+    // Saving didn't reset or repeat the conversation on screen.
+    expect(
+      screen.getAllByText("Refund limit?", { selector: "p" }),
+    ).toHaveLength(1);
+    expect(screen.getAllByText(/without approval/)).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeDefined();
+  });
+
+  it("says when the conversation couldn't be saved", async () => {
+    fetch.mockResolvedValue(reply("Up to $200."));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    const user = userEvent.setup();
+    await renderConversations();
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Message" }),
+      "Refund limit?{Enter}",
+    );
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /couldn.t be saved/,
+    );
+  });
 });

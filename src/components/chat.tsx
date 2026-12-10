@@ -4,6 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart, type UIMessage } from "ai";
 import { ArrowUp, Square } from "lucide-react";
 import {
+  memo,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -26,6 +27,22 @@ const BOTTOM_SLACK = 32;
 /** The tallest the message box grows, in pixels, before it scrolls. */
 const MAX_INPUT_HEIGHT = 200;
 
+/**
+ * True when the last message is a reply with something in it: a Stop pressed before any
+ * text or tool arrived leaves nothing worth keeping.
+ */
+function hasReply(messages: UIMessage[]): boolean {
+  const last = messages.at(-1);
+  return (
+    last?.role === "assistant" &&
+    last.parts.some((part) =>
+      part.type === "text"
+        ? part.text.trim() !== ""
+        : part.type !== "step-start",
+    )
+  );
+}
+
 function readKey(): string {
   try {
     return sessionStorage.getItem(ACCESS_KEY_STORAGE) ?? "";
@@ -46,7 +63,7 @@ function readKey(): string {
  * messages each time a reply ends (the status returns to ready), once per reply, not per
  * token.
  */
-export function Chat({
+export const Chat = memo(function Chat({
   id,
   initialMessages,
   onMessages,
@@ -91,7 +108,7 @@ export function Chat({
     // useChat calls this right after the status returns to ready: once per reply, not
     // per token, however quickly the reply arrived. A failed request isn't reported.
     onFinish: ({ messages, isError }) => {
-      if (!isError) reportMessages.current?.(messages);
+      if (!isError && hasReply(messages)) reportMessages.current?.(messages);
     },
   });
 
@@ -267,4 +284,4 @@ export function Chat({
       )}
     </div>
   );
-}
+});

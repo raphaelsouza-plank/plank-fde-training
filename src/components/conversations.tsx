@@ -29,7 +29,13 @@ export function Conversations() {
   // or every visitor would share the one baked into the page: io() suspends there, and
   // the page's Suspense boundary ships the fallback instead.
   use(io());
-  const [activeId, setActiveId] = useState(() => crypto.randomUUID());
+  // The open conversation, and the messages it opened with. Those are taken once, when it
+  // opens, so saving its replies doesn't hand Chat new props mid-conversation.
+  const [open, setOpen] = useState<{ id: string; messages?: UIMessage[] }>(
+    () => ({ id: crypto.randomUUID() }),
+  );
+  const activeId = open.id;
+  const [saveFailed, setSaveFailed] = useState(false);
 
   const conversations = useSyncExternalStore(
     subscribe,
@@ -42,13 +48,24 @@ export function Conversations() {
 
   const onMessages = useCallback(
     (messages: UIMessage[]) =>
-      saveConversations(
-        upsertConversation(getConversations(), { id: activeId, messages }),
+      setSaveFailed(
+        !saveConversations(
+          upsertConversation(getConversations(), { id: activeId, messages }),
+        ),
       ),
     [activeId],
   );
 
-  const newChat = () => setActiveId(crypto.randomUUID());
+  function openConversation(id: string) {
+    const conversation = getConversations().find((entry) => entry.id === id);
+    setSaveFailed(false);
+    setOpen({ id, messages: conversation?.messages });
+  }
+
+  const newChat = () => {
+    setSaveFailed(false);
+    setOpen({ id: crypto.randomUUID() });
+  };
 
   return (
     <div className="flex gap-6">
@@ -64,7 +81,7 @@ export function Conversations() {
             <li key={conversation.id}>
               <button
                 type="button"
-                onClick={() => setActiveId(conversation.id)}
+                onClick={() => openConversation(conversation.id)}
                 aria-current={conversation.id === activeId ? "page" : undefined}
                 className="w-full truncate rounded-md px-3 py-2 text-left text-sm hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:font-medium"
               >
@@ -81,7 +98,7 @@ export function Conversations() {
             aria-label="Conversation"
             className="min-w-0 flex-1"
             value={activeId}
-            onChange={(event) => setActiveId(event.target.value)}
+            onChange={(event) => openConversation(event.target.value)}
           >
             {!active && (
               <NativeSelectOption value={activeId}>New chat</NativeSelectOption>
@@ -97,11 +114,18 @@ export function Conversations() {
           </Button>
         </div>
 
+        {saveFailed && (
+          <p role="alert" className="mb-4 text-sm text-destructive">
+            This conversation couldn&apos;t be saved in this browser: its
+            storage is full or blocked.
+          </p>
+        )}
+
         {/* Keyed by the conversation, so one useChat never holds two of them. */}
         <Chat
           key={activeId}
           id={activeId}
-          initialMessages={active?.messages}
+          initialMessages={open.messages}
           onMessages={onMessages}
         />
       </div>

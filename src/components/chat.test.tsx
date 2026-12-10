@@ -311,6 +311,24 @@ describe("Chat onMessages", () => {
     expect(requests(fetch)[0]!.body).toMatchObject({ id: "c1" });
   });
 
+  it("doesn't report a reply stopped before anything arrived", async () => {
+    const reply = streamed();
+    fetch.mockResolvedValue(reply.response);
+    const onMessages = vi.fn();
+    const user = userEvent.setup();
+    render(<Chat id="c1" onMessages={onMessages} />);
+
+    await user.type(box(), "Never mind{Enter}");
+    await reply.send({ type: "start" });
+    await reply.send({ type: "text-start", id: "t" });
+    await user.click(await screen.findByRole("button", { name: /stop/i }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /stop/i })).toBeNull(),
+    );
+    expect(onMessages).not.toHaveBeenCalled();
+  });
+
   it("starts from the conversation's saved messages", () => {
     render(
       <Chat

@@ -20,6 +20,18 @@ export const CONVERSATIONS_STORAGE = "workbot-conversations";
 /** Characters a title keeps from the first question. */
 export const TITLE_LENGTH = 60;
 
+/** Conversations kept: saving one more drops the oldest. */
+export const MAX_CONVERSATIONS = 50;
+
+/**
+ * Characters of a tool's output that are kept: the reply already says what mattered, and
+ * a tool's raw output (a whole web page, say) shouldn't stay on the device.
+ */
+export const TOOL_OUTPUT_LENGTH = 500;
+
+/** A conversation's title until it has a question with text. */
+export const UNTITLED = "New chat";
+
 /** The list when nothing is stored, and on the server: one constant, so it never changes. */
 const EMPTY: readonly Conversation[] = Object.freeze([]);
 
@@ -30,14 +42,36 @@ let cached: readonly Conversation[] = EMPTY;
 
 const listeners = new Set<() => void>();
 
-function isConversation(value: unknown): value is Conversation {
-  if (typeof value !== "object" || value === null) return false;
-  const entry = value as Record<string, unknown>;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** The shape useChat and Message rely on: an id, a role, and parts that each have a type. */
+function isMessage(value: unknown): value is UIMessage {
   return (
-    typeof entry.id === "string" &&
-    typeof entry.title === "string" &&
-    typeof entry.updatedAt === "number" &&
-    Array.isArray(entry.messages)
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    (value.role === "user" ||
+      value.role === "assistant" ||
+      value.role === "system") &&
+    Array.isArray(value.parts) &&
+    value.parts.every((part) => isRecord(part) && typeof part.type === "string")
+  );
+}
+
+/**
+ * A stored conversation the chat can open. Anything else, such as an entry from an older
+ * version or one edited by hand, is skipped rather than crashing the chat or being sent
+ * back to the model as history.
+ */
+function isConversation(value: unknown): value is Conversation {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.title === "string" &&
+    typeof value.updatedAt === "number" &&
+    Array.isArray(value.messages) &&
+    value.messages.every(isMessage)
   );
 }
 
@@ -91,16 +125,20 @@ export function subscribe(listener: () => void): () => void {
   };
 }
 
-/** Stores the list and tells the subscribers. A full or blocked storage keeps the old list. */
+/**
+ * Stores the list and tells the subscribers. Returns false when the storage is full or
+ * blocked: the old list stays, and the caller can say the conversation wasn't kept.
+ */
 export function saveConversations(
   conversations: readonly Conversation[],
-): void {
+): boolean {
   try {
     localStorage.setItem(CONVERSATIONS_STORAGE, JSON.stringify(conversations));
   } catch {
-    return;
+    return false;
   }
   for (const listener of listeners) listener();
+  return true;
 }
 
 /** A title from the first question: its text on one line, cut to TITLE_LENGTH. */
@@ -111,15 +149,39 @@ export function titleFrom(messages: readonly UIMessage[]): string {
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
-  if (!text) return "New chat";
+  if (!text) return UNTITLED;
   return text.length > TITLE_LENGTH
     ? `${text.slice(0, TITLE_LENGTH - 1).trimEnd()}…`
     : text;
 }
 
+/** A tool output cut to TOOL_OUTPUT_LENGTH characters, as text. */
+function shortOutput(output: unknown): string {
+  const text =
+    typeof output === "string" ? output : (JSON.stringify(output) ?? "");
+  return text.length > TOOL_OUTPUT_LENGTH
+    ? `${text.slice(0, TOOL_OUTPUT_LENGTH - 1)}…`
+    : text;
+}
+
+/** The messages as they are stored: each tool's output cut short. */
+function forStorage(messages: UIMessage[]): UIMessage[] {
+  return messages.map((message) => ({
+    ...message,
+    parts: message.parts.map((part) =>
+      (part.type.startsWith("tool-") || part.type === "dynamic-tool") &&
+      "output" in part &&
+      part.output !== undefined
+        ? { ...part, output: shortOutput(part.output) }
+        : part,
+    ) as UIMessage["parts"],
+  }));
+}
+
 /**
- * The list with this conversation's messages saved and the conversation moved to the
- * front. A conversation keeps the title it got from its first question.
+ * The list with this conversation's messages saved (tool outputs cut short) and the
+ * conversation moved to the front, keeping the MAX_CONVERSATIONS newest. A conversation
+ * keeps the title it got from its first question, once it has one.
  */
 export function upsertConversation(
   conversations: readonly Conversation[],
@@ -132,10 +194,13 @@ export function upsertConversation(
   return [
     {
       id: update.id,
-      title: existing?.title ?? titleFrom(update.messages),
-      messages: update.messages,
+      title:
+        existing && existing.title !== UNTITLED
+          ? existing.title
+          : titleFrom(update.messages),
+      messages: forStorage(update.messages),
       updatedAt: now,
     },
     ...conversations.filter((conversation) => conversation.id !== update.id),
-  ];
+  ].slice(0, MAX_CONVERSATIONS);
 }

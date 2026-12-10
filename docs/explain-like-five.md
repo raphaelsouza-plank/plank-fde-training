@@ -188,7 +188,9 @@ a shelf, in your own browser: after each answer it's saved, named after your fir
 question, and moved to the top of the list. The list sits beside the chat on a big screen,
 and in a drop-down on a phone. Pick an old one to carry on where you left off, or press
 New chat for a fresh notebook. Reloading the page doesn't lose anything, but the notebooks
-live only in that browser, not on WorkBot's servers.
+live only in that browser, not on WorkBot's servers. The shelf holds the 50 newest; the
+raw pages a tool read are kept only as a short snippet; and if the browser's storage is
+full, the page says the chat couldn't be saved.
 
 ## The landing page
 
