@@ -19,8 +19,14 @@ describe("the visitor cookie (production build)", () => {
     expect(again.headers.get("set-cookie")).toBeNull();
   });
 
-  it("gives API callers no visitor id", async () => {
-    const response = await fetch(`${BASE_URL}/api/health`);
-    expect(response.headers.get("set-cookie")).toBeNull();
+  it("gives API callers, the share image and prefetches no visitor id", async () => {
+    for (const [path, headers] of [
+      ["/api/health", {}],
+      ["/opengraph-image", {}],
+      ["/requests", { "next-router-prefetch": "1", rsc: "1" }],
+    ] as const) {
+      const response = await fetch(`${BASE_URL}${path}`, { headers });
+      expect(response.headers.get("set-cookie"), path).toBeNull();
+    }
   });
 });

@@ -20,8 +20,23 @@ import {
  *   already sees it. API routes are skipped, so an API caller is never given an id.
  */
 export function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname.startsWith("/ingest")) return toPostHog(request);
+  const { pathname } = request.nextUrl;
+  if (pathname === "/ingest" || pathname.startsWith("/ingest/")) {
+    return toPostHog(request);
+  }
+  // A prefetch isn't a visit: the page the browser opens sets the id, so a new browser's
+  // prefetches don't each mint one.
+  if (isPrefetch(request)) return NextResponse.next();
   return withVisitorId(request);
+}
+
+/** Next.js's own link prefetches, and browsers' speculative ones. */
+function isPrefetch(request: NextRequest): boolean {
+  return (
+    request.headers.has("next-router-prefetch") ||
+    request.headers.get("purpose") === "prefetch" ||
+    request.headers.get("sec-purpose")?.includes("prefetch") === true
+  );
 }
 
 function toPostHog(request: NextRequest) {
@@ -63,8 +78,17 @@ function withVisitorId(request: NextRequest) {
   return response;
 }
 
-// PostHog's traffic, and pages. API routes, Next.js's own files and files with an
-// extension (icons, robots.txt) skip the proxy.
+// PostHog's traffic, and pages. API routes, Next.js's own files, the share and Apple
+// icon images, files with an extension (robots.txt, icon.svg) and prefetches skip it.
 export const config = {
-  matcher: ["/ingest/:path*", "/((?!api/|_next/|ingest/|.*\\..*).*)"],
+  matcher: [
+    "/ingest/:path*",
+    {
+      source: "/((?!api|_next/|ingest|opengraph-image|apple-icon|.*\\..*).*)",
+      missing: [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ],
+    },
+  ],
 };

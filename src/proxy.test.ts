@@ -109,14 +109,49 @@ describe("the visitor id", () => {
     expect(cookie?.secure).toBe(false);
   });
 
-  it("skips API routes, Next.js's files and files with an extension", () => {
-    const pages = config.matcher[1]!;
+  it("skips API routes, Next.js's files, the share images and files with an extension", () => {
+    const pages = config.matcher[1];
+    if (typeof pages === "string") throw new Error("expected a matcher object");
     const matches = (path: string) =>
-      new RegExp(`^${pages.replace("/(", "/(?:")}$`).test(path);
+      new RegExp(`^${pages.source.replace("/(", "/(?:")}$`).test(path);
     expect(matches("/")).toBe(true);
     expect(matches("/requests/new")).toBe(true);
-    expect(matches("/api/chat")).toBe(false);
-    expect(matches("/_next/static/chunk.js")).toBe(false);
-    expect(matches("/icon.svg")).toBe(false);
+    for (const path of [
+      "/api",
+      "/api/chat",
+      "/_next/static/chunk.js",
+      "/icon.svg",
+      "/opengraph-image",
+      "/apple-icon",
+      "/ingest",
+    ]) {
+      expect(matches(path)).toBe(false);
+    }
+    // Prefetches skip it before it runs.
+    expect(pages.missing).toContainEqual({
+      type: "header",
+      key: "next-router-prefetch",
+    });
+  });
+
+  it("gives a prefetch no id, so a new browser's prefetches don't each mint one", () => {
+    for (const headers of [
+      { "next-router-prefetch": "1" } as Record<string, string>,
+      { purpose: "prefetch" },
+      { "sec-purpose": "prefetch;prerender" },
+    ]) {
+      const response = proxy(
+        new NextRequest("https://workbot.example/requests", { headers }),
+      );
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+  });
+
+  it("sends only /ingest and what's under it to PostHog", () => {
+    const response = proxy(
+      new NextRequest("https://workbot.example/ingestion"),
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(response.cookies.get(VISITOR_COOKIE)).toBeDefined();
   });
 });
