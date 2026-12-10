@@ -176,10 +176,12 @@ save notes until people can sign in.
 every page, where you can talk to WorkBot in the browser. Your messages show as bubbles,
 and WorkBot's answers appear word by word, with bold, lists and code nicely formatted.
 When it uses a tool, like the calculator, a little box shows it working, then what came
-back; click it to see the details. Code in an answer has a Copy button. Press Enter to
-send, Shift+Enter for a new line, and Stop to cut a long answer short. If you scroll up to
-reread something, the page stays put instead of yanking you down. The first time, it asks
-for the chat's password, and remembers it until you close the tab.
+back; click it to see the details. Code in an answer has a Copy button, and a picture
+shows as a link you can choose to open, so an answer can't quietly send anything away.
+Press Enter to send, Shift+Enter for a new line, and Stop to cut a long answer short. If
+you scroll up to reread something, the page stays put instead of yanking you down. The
+first time, it asks for the chat's password, and remembers it until you close the tab; if
+you don't have it, Cancel gives you your message back.
 
 ## The landing page
 

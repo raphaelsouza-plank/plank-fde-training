@@ -96,15 +96,18 @@ export function Chat() {
 
   const busy = status === "submitted" || status === "streaming";
 
-  function send(text: string) {
-    if (!text.trim() || busy) return;
+  /** Sends `text`, unless it is blank or a reply is still coming; true when it sent. */
+  function send(text: string): boolean {
+    if (!text.trim() || busy) return false;
     following.current = true;
     void sendMessage({ text });
+    return true;
   }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    send(input);
+    // While a reply streams the text stays in the box, to send once it ends.
+    if (!send(input)) return;
     setInput("");
     requestAnimationFrame(resize);
   }
@@ -119,6 +122,20 @@ export function Chat() {
     }
   }
 
+  /**
+   * Takes back the message the server refused with a 401: the last message, when it is
+   * the user's and got no reply. Returns its text, or null when there is none.
+   */
+  function takeRefused(): string | null {
+    const last = messages.at(-1);
+    if (last?.role !== "user") return null;
+    setMessages(messages.slice(0, -1));
+    return last.parts
+      .filter(isTextUIPart)
+      .map((part) => part.text)
+      .join("\n");
+  }
+
   /** Saves the key, then sends again the message the server refused. */
   function onSaveKey(event: FormEvent) {
     event.preventDefault();
@@ -131,15 +148,16 @@ export function Chat() {
     }
     setKeyDraft("");
     setNeedsKey(false);
-    const last = messages.at(-1);
-    if (last?.role === "user") {
-      const text = last.parts
-        .filter(isTextUIPart)
-        .map((part) => part.text)
-        .join("\n");
-      setMessages(messages.slice(0, -1));
-      send(text);
-    }
+    const refused = takeRefused();
+    if (refused !== null && !send(refused)) setInput(refused);
+  }
+
+  /** Closes the key form, putting the refused message back in the box to keep it. */
+  function onCancelKey() {
+    setKeyDraft("");
+    setNeedsKey(false);
+    const refused = takeRefused();
+    if (refused !== null) setInput(refused);
   }
 
   return (
@@ -189,6 +207,9 @@ export function Chat() {
               onChange={(event) => setKeyDraft(event.target.value)}
             />
             <Button type="submit">Save key</Button>
+            <Button type="button" variant="ghost" onClick={onCancelKey}>
+              Cancel
+            </Button>
           </div>
         </form>
       ) : (

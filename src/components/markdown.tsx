@@ -53,6 +53,19 @@ const components: Components = {
       </code>
     ),
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+  // Never load an image a reply names: fetching it would send its URL, which text injected
+  // into the model could fill with the conversation. It shows as a link to open instead.
+  img: ({ src, alt }) =>
+    typeof src === "string" && src ? (
+      <a
+        href={src}
+        className={LINK_CLASS}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+      >
+        {alt ? `Image: ${alt}` : "Image"}
+      </a>
+    ) : null,
   // Links inside the app navigate client-side; any other link opens in a new tab.
   a: ({ href = "", children }) =>
     href.startsWith("/") ? (

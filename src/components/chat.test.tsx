@@ -101,6 +101,22 @@ describe("Chat input", () => {
     expect(box()).toHaveProperty("value", "");
   });
 
+  it("keeps the typed text when Enter is pressed while a reply streams", async () => {
+    const reply = streamed();
+    fetch.mockResolvedValue(reply.response);
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "First{Enter}");
+    await reply.send({ type: "start" });
+    await reply.send({ type: "text-start", id: "t" });
+    await reply.send({ type: "text-delta", id: "t", delta: "Working" });
+
+    await user.type(box(), "Second{Enter}");
+    expect(box()).toHaveProperty("value", "Second");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("grows with its content, up to a limit", async () => {
     const user = userEvent.setup();
     render(<Chat />);
@@ -207,6 +223,26 @@ describe("Chat access key", () => {
     await user.type(box(), "Hello{Enter}");
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(requests(fetch)[0]!.authorization).toBe("Bearer s3cret");
+  });
+
+  it("Cancel closes the key form and puts the refused message back in the box", async () => {
+    fetch.mockResolvedValueOnce(
+      Response.json(
+        { error: "Send the chat's secret", issues: [] },
+        { status: 401 },
+      ),
+    );
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "What is 2 + 2?{Enter}");
+    await screen.findByLabelText("This chat needs its access key.");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(box()).toHaveProperty("value", "What is 2 + 2?");
+    // The refused message left the list; it waits in the box instead.
+    expect(screen.queryByText("What is 2 + 2?", { selector: "p" })).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("on a 401 asks for the key, keeps it, and sends the message again with it", async () => {
