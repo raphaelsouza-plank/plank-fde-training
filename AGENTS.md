@@ -26,7 +26,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   through the Claude CLI on your own subscription instead; `pnpm test:live -t calculator`
   runs only the tool-loop checks (Haiku, and a local Ollama model when one is running),
   `-t research` only the research chain on Haiku, and `-t "web chat"` only `POST /api/chat`
-  on Haiku (`CHAT_MODEL`), and `-t "generated view"` only `POST /api/generate` on Haiku.
+  on Haiku (`CHAT_MODEL`), `-t "generated view"` only `POST /api/generate` on Haiku, and `-t memory` only
+  the chat memory's extraction and round trip on Haiku.
   Their output is printed
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
@@ -77,6 +78,12 @@ too when you change `site/`.
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`. `/api/requests` (GET and POST) needs the same key, and each
   wrong key counts against that hourly budget (the intake form files through its Server
   Action, and the e2e server runs with a throwaway key)
+- `src/lib/memory.ts`: what the web chat remembers about a visitor, in the `memories`
+  table: `listMemories`, `remember` (a sentence a visitor already has is skipped),
+  `forget`, `forgetAll`, `memoryNote` for the instructions, and `extractMemories`, which
+  asks the provider's small model (`chatModel("small")`) for up to 3 new facts per
+  exchange. `/api/chat` reads them before the reply and extracts in `after()`, once the
+  reply has gone out; a caller without a visitor id gets no memory
 - `src/lib/visitor.ts`: who a browser is across visits. `src/proxy.ts` gives each
   browser a random id in an httpOnly `workbot_visitor` cookie (a year) on its first page
   visit; `visitorId()` reads it, and is undefined for API calls without it. There is no
