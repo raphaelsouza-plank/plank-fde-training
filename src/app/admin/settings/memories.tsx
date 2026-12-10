@@ -1,0 +1,78 @@
+import { Button } from "@/components/ui/button";
+import { listMemories, MEMORY_KINDS, type Memory } from "@/lib/memory";
+import { visitorId } from "@/lib/visitor";
+
+import { forgetAllMemories, forgetMemory } from "./actions";
+
+/** How each kind of memory is headed on the page. */
+const KIND_LABEL: Record<Memory["kind"], string> = {
+  identity: "About you",
+  work: "Your work",
+  preference: "Your preferences",
+  other: "Other",
+};
+
+/**
+ * What the chat remembers about this browser, grouped by kind, with a Forget button per
+ * memory and one to forget them all. It reads the visitor's cookie, so it renders per
+ * request, inside the page's Suspense boundary. The buttons are forms that call Server
+ * Functions, so they work without JavaScript.
+ */
+export async function MemorySettings() {
+  const visitor = await visitorId();
+  const memories = visitor ? await listMemories(visitor) : [];
+
+  if (memories.length === 0) {
+    return (
+      <p className="mt-6 text-sm text-muted-foreground">
+        WorkBot doesn&apos;t remember anything about you yet. When you tell the
+        chat about yourself, such as your team, it keeps a few short facts here.
+      </p>
+    );
+  }
+
+  const groups = MEMORY_KINDS.map((kind) => ({
+    kind,
+    memories: memories.filter((memory) => memory.kind === kind),
+  })).filter((group) => group.memories.length > 0);
+
+  return (
+    <div className="mt-6 flex flex-col gap-6">
+      {groups.map((group) => (
+        <section key={group.kind} aria-labelledby={`memories-${group.kind}`}>
+          <h3
+            id={`memories-${group.kind}`}
+            className="text-sm font-medium text-muted-foreground"
+          >
+            {KIND_LABEL[group.kind]}
+          </h3>
+          <ul className="mt-2 divide-y divide-border rounded-lg border border-border bg-card text-card-foreground">
+            {group.memories.map((memory) => (
+              <li
+                key={memory.id}
+                className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
+              >
+                <span className="min-w-0">{memory.text}</span>
+                <form action={forgetMemory.bind(null, memory.id)}>
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Forget: ${memory.text}`}
+                  >
+                    Forget
+                  </Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <form action={forgetAllMemories}>
+        <Button type="submit" variant="destructive">
+          Forget all
+        </Button>
+      </form>
+    </div>
+  );
+}

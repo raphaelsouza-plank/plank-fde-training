@@ -26,6 +26,22 @@ describe("GET /admin/settings (production build)", () => {
   });
 });
 
+describe("What WorkBot remembers, on /admin/settings (production build)", () => {
+  it("shows a new browser that nothing is remembered yet, and keeps the deployment section", async () => {
+    const html = await (
+      await fetch(`${BASE_URL}/admin/settings`, {
+        headers: {
+          cookie: "workbot_visitor=0b6b4b8e-3c1f-4d2a-9e5f-7a8b9c0d1e2f",
+        },
+      })
+    ).text();
+
+    expect(html).toContain(">What WorkBot remembers</h2>");
+    expect(html).toContain("remember anything about you yet");
+    expect(html).toContain(">Deployment</h2>");
+  });
+});
+
 describe("GET /settings (production build)", () => {
   it("redirects permanently to /admin/settings", async () => {
     const response = await fetch(`${BASE_URL}/settings`, {
