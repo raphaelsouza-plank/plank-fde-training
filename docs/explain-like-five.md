@@ -218,3 +218,10 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Generated Views (a dashboard drawn on request).** You'll be able to ask WorkBot for a
+view of the requests, like "open requests by team", and get a page drawn from the real
+counts, then ask to change part of it, like "make the chart a pie".
+
+**Empty Page Message (a note instead of a blank).** When WorkBot's answer comes back with
+no page at all, you'll see "No page came back" instead of an empty screen.
