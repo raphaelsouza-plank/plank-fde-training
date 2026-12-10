@@ -270,6 +270,14 @@ High · M · Improvement
 3. As an admin, I see what to fix on the page when a generated form's values break the request rules (such as a missing title or an unknown team), before anything is sent, so that I don't file a broken request.
 4. As an admin, I see on the generated page itself whether my request was filed or why it wasn't, so that I know it went through.
 
+### Editable Generated Pages
+
+High · S · Bug
+
+1. As an admin, I can edit any page WorkBot drew on the Dashboards page, even one where WorkBot left some optional parts out, so that a follow-up like "make the requests by team a pie chart" changes the page instead of failing. (Checked with a saved page that leaves parts out; no model call.)
+2. As an admin, a page that really doesn't fit WorkBot's components (an unknown component or a wrong value) is still refused for editing, so that broken pages aren't sent on.
+3. As an admin, when an edit is refused, I see the actual reason on the page instead of "Something went wrong", so that I know what happened.
+
 ## Backlog
 
 ### Detail Page

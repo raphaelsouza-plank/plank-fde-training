@@ -262,3 +262,7 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Editable Generated Pages (fixing a sticky page).** Some drawn pages on the Dashboards
+page can't be changed today: asking for an edit just says "Something went wrong". Every
+page that was drawn should take edits, and when one really can't, the page should say why.
