@@ -148,6 +148,15 @@ describe("POST /api/chat", () => {
     ]);
   });
 
+  it("answers a caller without the visitor cookie, such as a curl", async () => {
+    // No Cookie header at all: the chat doesn't need a visitor id.
+    const response = await post({ id: "chat-curl", messages: [userMessage] });
+    expect(response.status).toBe(200);
+    const types = (await events(response)).map((event) => event.type);
+    expect(types).toContain("text-delta");
+    expect(types.at(-1)).toBe("finish");
+  });
+
   it("sends the model the system prompt, the conversation and every tool", async () => {
     const fake = fakeModel("text");
     model.current = fake;

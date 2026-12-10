@@ -77,6 +77,11 @@ too when you change `site/`.
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`. `/api/requests` (GET and POST) needs the same key, and each
   wrong key counts against that hourly budget (the intake form files through its Server
   Action, and the e2e server runs with a throwaway key)
+- `src/lib/visitor.ts`: who a browser is across visits. `src/proxy.ts` gives each
+  browser a random id in an httpOnly `workbot_visitor` cookie (a year) on its first page
+  visit; `visitorId()` reads it, and is undefined for API calls without it. There is no
+  shared "anonymous" id: anything keyed by visitor treats no id as nothing to read or keep.
+  Analytics sends events under it, or under a daily IP and browser hash without one
 - `src/lib/catalog.ts`: the json-render catalog, the 22 components and the
   `submit_request` action the model may build views from. It is the contract between the
   prompt (`catalog.prompt()`) and the renderer (`defineRegistry`, typed by it). Props are
