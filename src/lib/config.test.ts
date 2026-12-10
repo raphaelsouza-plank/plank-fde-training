@@ -144,6 +144,34 @@ describe("config.posthogKey", () => {
   });
 });
 
+describe("config.chatApiSecret", () => {
+  it("is the CHAT_API_SECRET value, or null when unset or blank", async () => {
+    vi.stubEnv("CHAT_API_SECRET", "s3cret");
+    expect((await loadConfig()).chatApiSecret).toBe("s3cret");
+
+    vi.stubEnv("CHAT_API_SECRET", " ");
+    expect((await loadConfig()).chatApiSecret).toBeNull();
+  });
+});
+
+describe("config.isLocalDevelopment", () => {
+  it("is true only with NODE_ENV=development and no other Vercel environment", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    expect((await loadConfig()).isLocalDevelopment).toBe(true);
+    vi.stubEnv("VERCEL_ENV", "development");
+    expect((await loadConfig()).isLocalDevelopment).toBe(true);
+
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect((await loadConfig()).isLocalDevelopment).toBe(false);
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("NODE_ENV", undefined);
+    expect((await loadConfig()).isLocalDevelopment).toBe(false);
+    vi.stubEnv("NODE_ENV", "test");
+    expect((await loadConfig()).isLocalDevelopment).toBe(false);
+  });
+});
+
 describe("config.anthropicApiKey", () => {
   it("is the ANTHROPIC_API_KEY value, or null when unset or blank", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
