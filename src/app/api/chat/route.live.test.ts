@@ -6,7 +6,7 @@
  * spends the key owner's credit, about $0.0003. The Claude CLI has no AI SDK adapter, so
  * it is skipped with LIVE_PROVIDER=claude.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ANTHROPIC_MODELS } from "@/lib/providers";
 
@@ -14,6 +14,10 @@ import { POST } from "./route";
 
 // Tests may read the environment; app code goes through src/lib/config.ts.
 const viaCli = process.env.LIVE_PROVIDER === "claude";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe.skipIf(viaCli)("web chat", () => {
   it("streams the calculator call for 1234 * 5678 from the small model", async () => {
