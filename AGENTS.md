@@ -66,8 +66,10 @@ runs the same four steps in that order, so unit tests fail fast before the slow 
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK: `chatModel()`
   picks the configured provider's model from the same lists as `pnpm chat` (or
   `CHAT_MODEL`), and `chatTools()` wraps the same tool registry, so the terminal and the
-  web share one set of tools. Web notes are saved for the shared owner `web` until the web
-  has signed-in users
+  web share one set of tools, except `save_note`, which the web leaves out until it has
+  signed-in users. `src/lib/chat-access.ts` guards the route: callers send
+  `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
+  dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`
 - `site/`: `workbot-site`, a separate Next.js app on port 3001 and a pnpm workspace
   package with its own configs. `pnpm check` checks it last; run its other scripts with
   `pnpm --filter workbot-site <script>` (e.g. `dev`, `build`)

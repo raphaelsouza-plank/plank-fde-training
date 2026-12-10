@@ -43,10 +43,14 @@ export default defineConfig({
     include: ["src/**/*.live.test.ts"],
     // `server-only` is a no-op outside a client bundle; the tools use it.
     setupFiles: ["./vitest.setup.ts"],
-    env: pick(
-      readEnvFile(fileURLToPath(new URL("./.env.local", import.meta.url))),
-      LIVE_KEYS,
-    ),
+    env: {
+      ...pick(
+        readEnvFile(fileURLToPath(new URL("./.env.local", import.meta.url))),
+        LIVE_KEYS,
+      ),
+      // The web chat counts requests in the database: a throwaway one, never .data/pg.
+      DATABASE_URL: "memory://",
+    },
     // A real model can take a while to answer, retries included.
     testTimeout: 3 * 60_000,
   },

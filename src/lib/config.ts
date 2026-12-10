@@ -91,6 +91,17 @@ export type LlmProvider = (typeof LLM_PROVIDERS)[number];
  * A subscription covers one person's own use, so `claude-cli` is refused outside the
  * development environment: it can never run on Vercel or serve other people.
  */
+/**
+ * True only on a local development server: NODE_ENV is `development` and Vercel, if
+ * present, says so too. Not readEnvironment(), which falls back to "development" when
+ * NODE_ENV is unset: a server started without NODE_ENV must not count as development.
+ */
+function isLocalDevelopment(): boolean {
+  const vercel = optional(process.env.VERCEL_ENV);
+  const node = optional(process.env.NODE_ENV);
+  return node === "development" && (!vercel || vercel === "development");
+}
+
 function readLlmProvider(): LlmProvider {
   const value = optional(process.env.LLM_PROVIDER) ?? "anthropic";
   if (!(LLM_PROVIDERS as readonly string[]).includes(value)) {
@@ -99,11 +110,9 @@ function readLlmProvider(): LlmProvider {
     );
   }
   if (value === "claude-cli") {
-    // Not readEnvironment(): it falls back to "development" when NODE_ENV is unset, and a
-    // server started without NODE_ENV must not count as development here.
-    const vercel = optional(process.env.VERCEL_ENV);
-    const node = optional(process.env.NODE_ENV);
-    if (node !== "development" || (vercel && vercel !== "development")) {
+    if (!isLocalDevelopment()) {
+      const vercel = optional(process.env.VERCEL_ENV);
+      const node = optional(process.env.NODE_ENV);
       const where =
         vercel ?? node ?? "an environment without NODE_ENV=development";
       throw new Error(
@@ -134,6 +143,21 @@ export const config = {
   /** The Brave Search API key, or null: without it, WorkBot has no web_search tool. */
   get braveSearchApiKey(): string | null {
     return optional(process.env.BRAVE_SEARCH_API_KEY);
+  },
+  /**
+   * The shared secret callers of /api/chat send as `Authorization: Bearer <secret>`, or
+   * null: then the chat is open on a local development server and refused elsewhere.
+   */
+  get chatApiSecret(): string | null {
+    return optional(process.env.CHAT_API_SECRET);
+  },
+  /** True on Vercel, which sets VERCEL_ENV on every deployment, development included. */
+  get isVercel(): boolean {
+    return optional(process.env.VERCEL_ENV) !== null;
+  },
+  /** True only on a local development server (NODE_ENV=development, not on Vercel). */
+  get isLocalDevelopment(): boolean {
+    return isLocalDevelopment();
   },
   /** The Anthropic API key, or null: without it, the web chat answers 503. */
   get anthropicApiKey(): string | null {

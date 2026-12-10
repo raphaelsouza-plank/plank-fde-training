@@ -186,6 +186,14 @@ High · M · Feature
 4. With `MockLanguageModelV4`, `POST /api/chat` sends the system prompt and the tools, stops at `isStepCount(8)`, and answers a UI message stream from `createUIMessageStreamResponse`; a unit test checks the stream's shape (`start`, `text-delta` and `finish` events).
 5. On `pnpm build && pnpm start`, `curl -N` to `/api/chat` with one user message prints a UI message stream, and `pnpm test:live` with `CHAT_MODEL=claude-haiku-5-5`, asked "What is 1234 \* 5678?", shows the `calculator` call in the stream.
 
+### Protect the Chat API
+
+High · M · Improvement
+
+1. `config.chatApiSecret` reads `CHAT_API_SECRET`, and `POST /api/chat` answers 401 (with `WWW-Authenticate: Bearer`) unless the request has `Authorization: Bearer <secret>`, compared in constant time; with no secret set, the route is open in development and answers 503 in any other environment; unit tests check each case.
+2. Each client IP (the first `x-forwarded-for` entry) may make at most 10 chat requests per hour, counted in a `chat_requests` table added to `SCHEMA` and written through `query()`; the 11th gets 429 with a `Retry-After` header; tests on the in-memory database check the limit, the window and the header.
+3. The web chat's tools are the registry's without `save_note` (`calculator` and `read_url`, plus `web_search` with a Brave key); a unit test checks `chatTools()` has no `save_note`, and a message with a `tool-save_note` part gets 400.
+
 ## Backlog
 
 ### Detail Page
@@ -258,11 +266,3 @@ High · M
    `check-event-fired`.
 2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
 3. `mcp/posthog.ts` works as an endpoint.
-
-### Protect the Chat API
-
-High · M · Improvement
-
-1. `/api/chat` only serves a signed-in user (or a shared secret until login exists), and answers 401 otherwise.
-2. A per-user limit on chat requests, stored in a way that holds across Vercel instances, answers 429 when exceeded.
-3. `save_note` from the web saves for the signed-in user instead of `web`.

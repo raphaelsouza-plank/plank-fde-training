@@ -164,6 +164,14 @@ keep the bill small, a chat can send at most 50 messages, each answer step is ke
 chat page yet, and no login: notes saved from the web all go in one shared pile, and
 anyone who finds the address can use it, so a lock is planned before a page links to it.
 
+**Protect the Chat API (a lock on the phone line).** The web chat's line now has a lock.
+Only callers who know a secret password (`CHAT_API_SECRET`) get through; anyone else hears
+"who are you?" (401). On your own computer, with no password set, the line stays open for
+testing, but a deployed site with no password refuses everyone, so it can't be left open
+by mistake. Each address gets at most 10 answers an hour, and then has to wait (429, with
+how long to wait); calls turned away for a mistake don't use up the 10. The web chat can't
+save notes until people can sign in.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -171,6 +179,3 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Protect the Chat API (a lock on the phone line).** Only people who are signed in should
-be able to use the web chat, each with a fair limit, and their notes should be their own.

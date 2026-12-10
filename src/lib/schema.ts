@@ -29,4 +29,13 @@ export const SCHEMA: readonly string[] = [
   // Whose note it is: the id of the person the tool loop runs for.
   `ALTER TABLE notes ADD COLUMN IF NOT EXISTS owner text NOT NULL DEFAULT ''`,
   `CREATE INDEX IF NOT EXISTS notes_owner_created_at_idx ON notes (owner, created_at DESC)`,
+  // One row per served /api/chat request, by client IP, for the hourly limit; rows past
+  // the hour are deleted now and then, for every IP (src/lib/chat-access.ts).
+  `CREATE TABLE IF NOT EXISTS chat_requests (
+    ip text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS chat_requests_ip_created_at_idx ON chat_requests (ip, created_at)`,
+  // For the purge of expired rows across all IPs.
+  `CREATE INDEX IF NOT EXISTS chat_requests_created_at_idx ON chat_requests (created_at)`,
 ];

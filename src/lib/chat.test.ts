@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ChatModelError, chatModel, chatTools } from "@/lib/chat";
+import { ChatModelError, chatModel, chatTools, unknownTools } from "@/lib/chat";
 import { calculator, createTools } from "@/lib/tools";
 
 const registry = createTools({ braveSearchApiKey: null, noteOwner: "web" });
@@ -88,10 +88,58 @@ describe("chatTools", () => {
     ).rejects.toThrow(/^calculator failed:/);
   });
 
+  it("leaves save_note out of the web chat's tools", () => {
+    vi.stubEnv("BRAVE_SEARCH_API_KEY", undefined);
+    expect(Object.keys(chatTools())).toEqual(["calculator", "read_url"]);
+  });
+
   it("defaults to the environment's tools, with web_search only with a Brave key", () => {
     vi.stubEnv("BRAVE_SEARCH_API_KEY", undefined);
     expect(Object.keys(chatTools())).not.toContain("web_search");
     vi.stubEnv("BRAVE_SEARCH_API_KEY", "BSA-test");
     expect(Object.keys(chatTools())).toContain("web_search");
+  });
+});
+
+describe("unknownTools", () => {
+  it("names the tools that message parts use but the tool set lacks", () => {
+    const tools = chatTools(
+      registry.filter((tool) => tool.name !== "save_note"),
+    );
+    const messages = [
+      {
+        id: "m1",
+        role: "assistant" as const,
+        parts: [
+          { type: "text" as const, text: "Done." },
+          {
+            type: "tool-calculator" as const,
+            toolCallId: "1",
+            state: "output-available" as const,
+            input: { expression: "1+1" },
+            output: "2",
+          },
+          {
+            type: "tool-save_note" as const,
+            toolCallId: "2",
+            state: "output-available" as const,
+            input: {},
+            output: "",
+          },
+          {
+            type: "dynamic-tool" as const,
+            toolName: "delete_everything",
+            toolCallId: "3",
+            state: "output-available" as const,
+            input: {},
+            output: "",
+          },
+        ],
+      },
+    ];
+    expect(unknownTools(messages as never, tools)).toEqual([
+      "save_note",
+      "delete_everything",
+    ]);
   });
 });
