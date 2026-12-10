@@ -25,6 +25,7 @@ function canonical(head: string) {
 describe("page metadata (production build)", () => {
   it.each([
     ["/", "WorkBot", "WorkBot", `${ORIGIN}`],
+    ["/chat", "Chat · WorkBot", "Chat · WorkBot", `${ORIGIN}/chat`],
     [
       "/admin/settings",
       "Settings · WorkBot",

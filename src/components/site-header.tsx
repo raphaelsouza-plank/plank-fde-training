@@ -22,6 +22,9 @@ export function SiteHeader() {
           >
             Requests
           </Link>
+          <Link href="/chat" className={buttonVariants({ variant: "ghost" })}>
+            Chat
+          </Link>
           <Link
             href="/policies"
             className={buttonVariants({ variant: "ghost" })}

@@ -1,0 +1,282 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ACCESS_KEY_STORAGE, Chat } from "./chat";
+
+/**
+ * A fake /api/chat reply: a UI message stream the test writes chunk by chunk, so it can
+ * look at the chat between chunks.
+ */
+function streamed() {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  const response = new Response(body, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "x-vercel-ai-ui-message-stream": "v1",
+    },
+  });
+  return {
+    response,
+    async send(chunk: object) {
+      await act(async () => {
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    },
+    async end() {
+      await act(async () => {
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        controller.close();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    },
+  };
+}
+
+/** The calls the chat made to fetch: their headers, their body and their signal. */
+function requests(fetch: ReturnType<typeof vi.fn>) {
+  return fetch.mock.calls.map((call) => {
+    const init = call[1] as RequestInit;
+    return {
+      authorization: new Headers(init.headers).get("Authorization"),
+      body: JSON.parse(String(init.body)) as {
+        messages: { role: string; parts: { type: string; text?: string }[] }[];
+      },
+      signal: init.signal,
+    };
+  });
+}
+
+/** The text of the last message a request sent. */
+const lastText = (request: ReturnType<typeof requests>[number]) =>
+  request.body.messages.at(-1)!.parts.find((part) => part.type === "text")
+    ?.text;
+
+let fetch: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  sessionStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const box = () => screen.getByRole("textbox", { name: "Message" });
+
+describe("Chat input", () => {
+  it("sends on Enter, and adds a new line on Shift+Enter", async () => {
+    const reply = streamed();
+    fetch.mockResolvedValue(reply.response);
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "Hi{Shift>}{Enter}{/Shift}there");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(box()).toHaveProperty("value", "Hi\nthere");
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(lastText(requests(fetch)[0]!)).toBe("Hi\nthere");
+    expect(box()).toHaveProperty("value", "");
+  });
+
+  it("keeps the typed text when Enter is pressed while a reply streams", async () => {
+    const reply = streamed();
+    fetch.mockResolvedValue(reply.response);
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "First{Enter}");
+    await reply.send({ type: "start" });
+    await reply.send({ type: "text-start", id: "t" });
+    await reply.send({ type: "text-delta", id: "t", delta: "Working" });
+
+    await user.type(box(), "Second{Enter}");
+    expect(box()).toHaveProperty("value", "Second");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("grows with its content, up to a limit", async () => {
+    const user = userEvent.setup();
+    render(<Chat />);
+    let height = 80;
+    Object.defineProperty(box(), "scrollHeight", {
+      configurable: true,
+      get: () => height,
+    });
+
+    await user.type(box(), "a");
+    expect(box().style.height).toBe("80px");
+
+    height = 500;
+    await user.type(box(), "b");
+    expect(box().style.height).toBe("200px");
+  });
+});
+
+describe("Chat status", () => {
+  it("shows a pulsing dot while the request is pending", async () => {
+    fetch.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "Hello{Enter}");
+
+    const dot = await screen.findByRole("status", {
+      name: "WorkBot is thinking",
+    });
+    expect(dot.className).toContain("animate-pulse");
+    expect(screen.queryByRole("button", { name: /stop/i })).toBeNull();
+  });
+
+  it("shows a Stop button while the reply streams, which stops it", async () => {
+    const reply = streamed();
+    fetch.mockResolvedValue(reply.response);
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "Hello{Enter}");
+    await reply.send({ type: "start" });
+    await reply.send({ type: "text-start", id: "t" });
+    await reply.send({ type: "text-delta", id: "t", delta: "Hi **there**" });
+
+    expect(await screen.findByText("there")).toBeDefined();
+    expect(
+      screen.queryByRole("status", { name: "WorkBot is thinking" }),
+    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: /stop/i }));
+
+    expect(requests(fetch)[0]!.signal?.aborted).toBe(true);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /stop/i })).toBeNull(),
+    );
+  });
+});
+
+describe("Chat scrolling", () => {
+  it("follows the stream at the bottom, and stops when the reader scrolls up", async () => {
+    const reply = streamed();
+    fetch.mockResolvedValue(reply.response);
+    const user = userEvent.setup();
+    render(<Chat />);
+    const list = screen.getByTestId("messages");
+    let height = 500;
+    Object.defineProperty(list, "scrollHeight", {
+      configurable: true,
+      get: () => height,
+    });
+    Object.defineProperty(list, "clientHeight", {
+      configurable: true,
+      get: () => 100,
+    });
+
+    await user.type(box(), "Tell me a story{Enter}");
+    await reply.send({ type: "start" });
+    await reply.send({ type: "text-start", id: "t" });
+    await reply.send({ type: "text-delta", id: "t", delta: "Once" });
+    expect(list.scrollTop).toBe(500);
+
+    // The reader scrolls up: the list stays where they are.
+    list.scrollTop = 100;
+    fireEvent.scroll(list);
+    height = 800;
+    await reply.send({ type: "text-delta", id: "t", delta: " upon" });
+    expect(list.scrollTop).toBe(100);
+
+    // Back at the bottom, it follows again.
+    list.scrollTop = 700;
+    fireEvent.scroll(list);
+    height = 900;
+    await reply.send({ type: "text-delta", id: "t", delta: " a time" });
+    expect(list.scrollTop).toBe(900);
+  });
+});
+
+describe("Chat access key", () => {
+  it("sends the stored key as a Bearer token", async () => {
+    sessionStorage.setItem(ACCESS_KEY_STORAGE, "s3cret");
+    fetch.mockResolvedValue(streamed().response);
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "Hello{Enter}");
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(requests(fetch)[0]!.authorization).toBe("Bearer s3cret");
+  });
+
+  it("Cancel closes the key form and puts the refused message back in the box", async () => {
+    fetch.mockResolvedValueOnce(
+      Response.json(
+        { error: "Send the chat's secret", issues: [] },
+        { status: 401 },
+      ),
+    );
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "What is 2 + 2?{Enter}");
+    await screen.findByLabelText("This chat needs its access key.");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(box()).toHaveProperty("value", "What is 2 + 2?");
+    // The refused message left the list; it waits in the box instead.
+    expect(screen.queryByText("What is 2 + 2?", { selector: "p" })).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("on a 401 asks for the key, keeps it, and sends the message again with it", async () => {
+    fetch
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: "Send the chat's secret", issues: [] },
+          { status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(streamed().response);
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "What is 2 + 2?{Enter}");
+    const keyInput = await screen.findByLabelText(
+      "This chat needs its access key.",
+    );
+    expect(requests(fetch)[0]!.authorization).toBeNull();
+
+    await user.type(keyInput, "s3cret");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    const retry = requests(fetch)[1]!;
+    expect(retry.authorization).toBe("Bearer s3cret");
+    expect(lastText(retry)).toBe("What is 2 + 2?");
+    // The refused message isn't sent twice.
+    expect(retry.body.messages.filter((m) => m.role === "user")).toHaveLength(
+      1,
+    );
+    expect(sessionStorage.getItem(ACCESS_KEY_STORAGE)).toBe("s3cret");
+    expect(
+      screen.queryByLabelText("This chat needs its access key."),
+    ).toBeNull();
+  });
+});
