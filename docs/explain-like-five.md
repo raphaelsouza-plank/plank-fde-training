@@ -235,3 +235,7 @@ no page at all, you'll see "No page came back" instead of an empty screen.
 **Protect the Requests API (a lock on the request box's back door).** Only callers with
 WorkBot's key will be able to file requests through the API, while the form on the website
 keeps working for everyone.
+
+**Dashboards Page (a canvas for those drawings).** A page called Dashboards will let you
+pick one of three examples or type your own request, and watch WorkBot's page appear below
+as it's built.
