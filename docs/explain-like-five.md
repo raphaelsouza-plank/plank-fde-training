@@ -198,3 +198,7 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Chat Conversations (a shelf of notebooks).** Each chat will be kept in your browser
+with a title from its first question, so you can come back to it after a reload or start
+a fresh one.

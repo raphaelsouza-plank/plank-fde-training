@@ -212,6 +212,15 @@ High · M · Feature
 4. `Chat` sends an access key typed once (kept in `sessionStorage`) as `Authorization: Bearer <key>`, and on a 401 asks for the key again; tests check the header and the prompt.
 5. Manual (by the owner, in the browser): "What is 1234 \* 5678?" shows the calculator call running, then its result, then the answer with Markdown.
 
+### Chat Conversations
+
+High · M · Feature
+
+1. `src/lib/conversations.ts` keeps conversations (`{ id, title, messages, updatedAt }`) in localStorage behind `subscribe`, `getConversations`, `getServerConversations` (a constant empty list) and `saveConversations`; `upsertConversation` keeps the title from the first question and moves the conversation to the front; the parsed list keeps the same array reference while the stored string is unchanged; jsdom unit tests check each.
+2. `Conversations` shows the list in a sidebar on wide screens, or a select and a New chat button on a phone, next to the open `Chat`, which is keyed by the active conversation id, starts from its saved messages, and saves through `onMessages` once per reply (when the status returns to ready); component tests check switching, New chat and one save per reply.
+3. `pnpm build` prerenders `/chat` with `Conversations` inside Suspense, and the prerendered HTML holds no conversation id (`io()` runs before `crypto.randomUUID()`); an e2e test checks the HTML has no UUID.
+4. Manual (by the owner): after a reload, the conversation is in the list, and New chat starts another one.
+
 ## Backlog
 
 ### Detail Page
