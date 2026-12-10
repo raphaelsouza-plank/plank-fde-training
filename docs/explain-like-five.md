@@ -309,3 +309,7 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
+keep their recap and add only what newly scrolled out of view, instead of rewriting the
+whole recap before every answer, so long chats reply faster.
