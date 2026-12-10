@@ -2,6 +2,8 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
+import { query } from "@/lib/db";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 
 import { POST } from "./route";
@@ -75,11 +77,24 @@ const userMessage = {
   parts: [{ type: "text", text: "Hi" }],
 };
 
-function post(body: unknown, init: RequestInit = {}) {
+const SECRET = "chat-secret-for-tests";
+
+/** Posts `body` with the chat's secret; `headers` add to or replace the defaults. */
+function post(
+  body: unknown,
+  {
+    headers = {},
+    ...init
+  }: RequestInit & { headers?: Record<string, string> } = {},
+) {
   return POST(
     new Request("http://localhost/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${SECRET}`,
+        ...headers,
+      },
       body: typeof body === "string" ? body : JSON.stringify(body),
       ...init,
     }),
@@ -96,7 +111,10 @@ async function events(response: Response) {
     .map((line) => JSON.parse(line.slice("data: ".length)));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.stubEnv("CHAT_API_SECRET", SECRET);
+  // The unit project runs against an in-memory database; every test starts uncounted.
+  await query("DELETE FROM chat_requests");
   model.current = fakeModel("text");
   // The route logs the details it keeps from callers.
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -105,6 +123,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("POST /api/chat", () => {
@@ -140,9 +159,11 @@ describe("POST /api/chat", () => {
       role: "user",
       content: [{ type: "text", text: "Hi" }],
     });
-    expect(call!.tools?.map((tool) => tool.name)).toEqual(
-      expect.arrayContaining(["calculator", "read_url", "save_note"]),
-    );
+    // The registry's tools, without save_note (no Brave key in tests).
+    expect(call!.tools?.map((tool) => tool.name)).toEqual([
+      "calculator",
+      "read_url",
+    ]);
   });
 
   it("runs a tool call and streams its input and output, then the answer", async () => {
@@ -289,10 +310,7 @@ describe("POST /api/chat", () => {
     const declared = await post(
       { id: "chat-1", messages: [userMessage] },
       {
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Length": String(MAX_BODY_BYTES + 1),
-        },
+        headers: { "Content-Length": String(MAX_BODY_BYTES + 1) },
       },
     );
     expect(declared.status).toBe(400);
@@ -339,5 +357,96 @@ describe("POST /api/chat", () => {
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining("no AI SDK adapter"),
     );
+  });
+});
+
+describe("POST /api/chat access", () => {
+  const body = { id: "chat-1", messages: [userMessage] };
+
+  it("answers 401 with WWW-Authenticate without the secret, or with a wrong one", async () => {
+    for (const authorization of ["", "Bearer wrong", SECRET, "Basic x"]) {
+      const response = await post(body, {
+        headers: { Authorization: authorization },
+      });
+      expect(response.status).toBe(401);
+      expect(response.headers.get("WWW-Authenticate")).toBe(
+        'Bearer realm="chat"',
+      );
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      ErrorResponseSchema.parse(await response.json());
+    }
+    // Refused requests don't reach the model.
+    expect((model.current as MockLanguageModelV4).doStreamCalls).toHaveLength(
+      0,
+    );
+  });
+
+  it("without a secret, is open on a local development server", async () => {
+    vi.stubEnv("CHAT_API_SECRET", undefined);
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    const response = await post(body, { headers: { Authorization: "" } });
+    expect(response.status).toBe(200);
+  });
+
+  it("without a secret, answers 503 anywhere else", async () => {
+    vi.stubEnv("CHAT_API_SECRET", undefined);
+    for (const [node, vercel] of [
+      ["production", undefined],
+      ["development", "preview"],
+    ] as const) {
+      vi.stubEnv("NODE_ENV", node);
+      vi.stubEnv("VERCEL_ENV", vercel);
+      const response = await post(body);
+      expect(response.status).toBe(503);
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("CHAT_API_SECRET"),
+      );
+    }
+  });
+
+  it(`answers 429 with Retry-After after ${CHAT_REQUESTS_PER_HOUR} requests an hour from one IP`, async () => {
+    const from = (ip: string) =>
+      post(body, { headers: { "x-forwarded-for": `${ip}, 10.0.0.1` } });
+    for (let n = 0; n < CHAT_REQUESTS_PER_HOUR; n += 1) {
+      const response = await from("203.0.113.7");
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    const limited = await from("203.0.113.7");
+    expect(limited.status).toBe(429);
+    const retryAfter = Number(limited.headers.get("Retry-After"));
+    expect(retryAfter).toBeGreaterThan(3500);
+    expect(retryAfter).toBeLessThanOrEqual(3600);
+    ErrorResponseSchema.parse(await limited.json());
+
+    // Another IP has its own limit.
+    expect((await from("198.51.100.2")).status).toBe(200);
+  });
+
+  it("leaves save_note out: a message with a save_note tool part gets 400", async () => {
+    const response = await post({
+      id: "chat-1",
+      messages: [
+        userMessage,
+        {
+          id: "m2",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-save_note",
+              toolCallId: "call-1",
+              state: "output-available",
+              input: { title: "x", content: "y" },
+              output: 'Saved the note "x".',
+            },
+          ],
+        },
+      ],
+    });
+    expect(response.status).toBe(400);
+    const issue = ErrorResponseSchema.parse(await response.json()).issues[0]!;
+    expect(issue).toMatchObject({ code: "unknown_tool", path: ["messages"] });
+    expect(issue.message).toContain("save_note");
   });
 });

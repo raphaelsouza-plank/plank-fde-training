@@ -1,6 +1,18 @@
 import { safeValidateUIMessages } from "ai";
 
-import { ChatModelError, chatModel, chatTools, streamChat } from "@/lib/chat";
+import {
+  ChatModelError,
+  chatModel,
+  chatTools,
+  streamChat,
+  unknownTools,
+} from "@/lib/chat";
+import {
+  CHAT_REQUESTS_PER_HOUR,
+  checkChatAccess,
+  clientIp,
+  takeChatRequest,
+} from "@/lib/chat-access";
 
 import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
 
@@ -12,7 +24,10 @@ export const maxDuration = 60;
 /**
  * Chat with WorkBot: POST /api/chat
  *
- * Takes `{ id, messages }`, the chat's id and its UI messages, as `useChat` sends them.
+ * Takes `{ id, messages }`, the chat's id and its UI messages, as `useChat` sends them,
+ * from callers with `Authorization: Bearer <CHAT_API_SECRET>` (401 otherwise; without a
+ * secret set, open in local development and 503 elsewhere), at most 10 an hour per
+ * client IP (429 with Retry-After).
  * Answers a UI message stream: the model's reply, with the system prompt and the
  * registry's tools, for up to 8 steps (the terminal's 8 tool rounds). A bad body gets a
  * 400 that names the failure before any stream starts: a body over 200 KB, more than 50
@@ -21,6 +36,46 @@ export const maxDuration = 60;
  * A client that disconnects stops the model and the tools.
  */
 export async function POST(request: Request) {
+  const access = checkChatAccess(request.headers.get("Authorization"));
+  if (access === "unauthorized") {
+    return Response.json(
+      {
+        error: "Send the chat's secret as Authorization: Bearer <secret>.",
+        issues: [],
+      } satisfies ErrorResponse,
+      {
+        status: 401,
+        headers: { ...headers, "WWW-Authenticate": 'Bearer realm="chat"' },
+      },
+    );
+  }
+  if (access === "unconfigured") {
+    console.error(
+      "/api/chat: CHAT_API_SECRET is not set; refusing outside development.",
+    );
+    return unavailable();
+  }
+
+  let quota;
+  try {
+    quota = await takeChatRequest(clientIp(request.headers));
+  } catch (error) {
+    console.error(`/api/chat: the request limit can't be checked: ${error}`);
+    return unavailable();
+  }
+  if (!quota.allowed) {
+    return Response.json(
+      {
+        error: `At most ${CHAT_REQUESTS_PER_HOUR} chat requests an hour; try again later.`,
+        issues: [],
+      } satisfies ErrorResponse,
+      {
+        status: 429,
+        headers: { ...headers, "Retry-After": String(quota.retryAfterSeconds) },
+      },
+    );
+  }
+
   // The declared length turns a large body away before it is read; the read text is
   // checked too, since the header can be missing or wrong.
   const declared = Number(request.headers.get("Content-Length") ?? 0);
@@ -64,19 +119,24 @@ export async function POST(request: Request) {
     ]);
   }
 
+  const unknown = unknownTools(messages.data, tools);
+  if (unknown.length > 0) {
+    return invalid([
+      {
+        code: "unknown_tool",
+        message: `The web chat has no tool named ${unknown.join(", ")}.`,
+        path: ["messages"],
+      },
+    ]);
+  }
+
   let model;
   try {
     model = chatModel();
   } catch (error) {
     if (!(error instanceof ChatModelError)) throw error;
     console.error(`/api/chat: ${error.message}`);
-    return Response.json(
-      {
-        error: "The chat is not available right now.",
-        issues: [],
-      } satisfies ErrorResponse,
-      { status: 503, headers },
-    );
+    return unavailable();
   }
 
   return streamChat({
@@ -86,6 +146,17 @@ export async function POST(request: Request) {
     headers,
     signal: request.signal,
   });
+}
+
+/** 503: the chat isn't configured or its database is down; the detail is in the log. */
+function unavailable() {
+  return Response.json(
+    {
+      error: "The chat is not available right now.",
+      issues: [],
+    } satisfies ErrorResponse,
+    { status: 503, headers },
+  );
 }
 
 function invalid(
