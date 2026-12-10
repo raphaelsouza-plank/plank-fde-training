@@ -1,0 +1,110 @@
+"use client";
+
+import type { UIMessage } from "ai";
+import { Plus } from "lucide-react";
+import { io } from "next/cache";
+import { use, useCallback, useState, useSyncExternalStore } from "react";
+
+import { Chat } from "@/components/chat";
+import { Button } from "@/components/ui/button";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import {
+  getConversations,
+  getServerConversations,
+  saveConversations,
+  subscribe,
+  upsertConversation,
+} from "@/lib/conversations";
+
+/**
+ * The chat with its saved conversations: a sidebar list on wide screens, or a select and
+ * a New chat button on a phone, next to the open Chat. Each reply saves the conversation
+ * to this browser (src/lib/conversations.ts), titled by its first question.
+ */
+export function Conversations() {
+  // A new conversation's id is random, so it must not be decided while /chat prerenders,
+  // or every visitor would share the one baked into the page: io() suspends there, and
+  // the page's Suspense boundary ships the fallback instead.
+  use(io());
+  const [activeId, setActiveId] = useState(() => crypto.randomUUID());
+
+  const conversations = useSyncExternalStore(
+    subscribe,
+    getConversations,
+    getServerConversations,
+  );
+  const active = conversations.find(
+    (conversation) => conversation.id === activeId,
+  );
+
+  const onMessages = useCallback(
+    (messages: UIMessage[]) =>
+      saveConversations(
+        upsertConversation(getConversations(), { id: activeId, messages }),
+      ),
+    [activeId],
+  );
+
+  const newChat = () => setActiveId(crypto.randomUUID());
+
+  return (
+    <div className="flex gap-6">
+      <aside
+        aria-label="Conversations"
+        className="hidden w-56 shrink-0 md:block"
+      >
+        <Button variant="outline" className="w-full" onClick={newChat}>
+          <Plus aria-hidden /> New chat
+        </Button>
+        <ul className="mt-4 flex flex-col gap-1">
+          {conversations.map((conversation) => (
+            <li key={conversation.id}>
+              <button
+                type="button"
+                onClick={() => setActiveId(conversation.id)}
+                aria-current={conversation.id === activeId ? "page" : undefined}
+                className="w-full truncate rounded-md px-3 py-2 text-left text-sm hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:font-medium"
+              >
+                {conversation.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <div className="mb-4 flex gap-2 md:hidden">
+          <NativeSelect
+            aria-label="Conversation"
+            className="min-w-0 flex-1"
+            value={activeId}
+            onChange={(event) => setActiveId(event.target.value)}
+          >
+            {!active && (
+              <NativeSelectOption value={activeId}>New chat</NativeSelectOption>
+            )}
+            {conversations.map((conversation) => (
+              <NativeSelectOption key={conversation.id} value={conversation.id}>
+                {conversation.title}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <Button variant="outline" onClick={newChat} aria-label="New chat">
+            <Plus aria-hidden />
+          </Button>
+        </div>
+
+        {/* Keyed by the conversation, so one useChat never holds two of them. */}
+        <Chat
+          key={activeId}
+          id={activeId}
+          initialMessages={active?.messages}
+          onMessages={onMessages}
+        />
+      </div>
+    </div>
+  );
+}
