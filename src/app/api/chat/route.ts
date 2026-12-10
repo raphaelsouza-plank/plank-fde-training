@@ -14,6 +14,7 @@ import {
   clientIp,
   takeChatRequest,
 } from "@/lib/chat-access";
+import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
 import { chatMemoryNote, rememberExchange } from "@/lib/memory";
 import { visitorId } from "@/lib/visitor";
@@ -191,9 +192,19 @@ export async function POST(request: Request) {
     });
   }
 
+  // A long chat: the first message and the newest that fit, and a summary of the rest
+  // from the small model. Within budget, the messages go as they came.
+  const history = await compact(messages.data, () => chatModel("small"), {
+    onError: (error) =>
+      console.error(
+        `/api/chat: the conversation can't be summarized: ${error}`,
+      ),
+  });
+
   return streamChat({
     model,
-    messages: messages.data,
+    messages: history.messages,
+    summary: history.summary,
     tools,
     memoryNote: note,
     onEnd: (message, aborted) => finished(aborted ? null : message),
