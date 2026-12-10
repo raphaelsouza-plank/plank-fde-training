@@ -287,6 +287,16 @@ High · M · Feature
 3. A curl to /api/chat without the cookie still gets an answer. (Checked with a stand-in model; no live call.)
 4. As an employee, a caller without the id is treated as having no id at all, never put in a shared "anonymous" group, so that strangers' information can't mix with mine.
 
+### Chat Memory
+
+High · M · Feature
+
+1. As an employee, when I tell the chat something about myself (such as my team or role), WorkBot knows it in my next conversation in the same browser, so that I don't have to repeat it.
+2. As an employee, the same fact said twice is kept once, and WorkBot keeps at most 3 new facts from each exchange, so that its memory stays short.
+3. As an employee, the reply doesn't wait for WorkBot to remember: remembering happens after the reply has gone out, and only later conversations see the new facts.
+4. As an employee, a caller without a browser id (such as a curl) gets no memory: WorkBot reads nothing for it and keeps nothing, so strangers' facts never mix.
+5. Live smoke tests on the small model: extraction returns at least one fact about the person, and the route stores at least one memory after a real reply. (Two live Haiku calls, asked about with their cost before they run.)
+
 ## Backlog
 
 ### Detail Page

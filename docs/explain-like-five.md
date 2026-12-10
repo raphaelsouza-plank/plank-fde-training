@@ -278,3 +278,7 @@ rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Chat Memory (a notebook about you).** The web chat will jot down a few facts you tell it
+about yourself, such as your team, and know them the next time you chat from the same
+browser. It writes them down after answering, so replies don't slow down.
