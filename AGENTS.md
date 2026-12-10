@@ -26,8 +26,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   through the Claude CLI on your own subscription instead; `pnpm test:live -t calculator`
   runs only the tool-loop checks (Haiku, and a local Ollama model when one is running),
   `-t research` only the research chain on Haiku, and `-t "web chat"` only `POST /api/chat`
-  on Haiku (`CHAT_MODEL`), `-t "generated view"` only `POST /api/generate` on Haiku, and `-t memory` only
-  the chat memory's extraction and round trip on Haiku.
+  on Haiku (`CHAT_MODEL`), `-t "generated view"` only `POST /api/generate` on Haiku, `-t memory` only
+  the chat memory's extraction and round trip on Haiku, and `-t compaction` only the
+  long-chat summary and a chat past the context budget on Haiku.
   Their output is printed
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
@@ -78,6 +79,11 @@ too when you change `site/`.
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`. `/api/requests` (GET and POST) needs the same key, and each
   wrong key counts against that hourly budget (the intake form files through its Server
   Action, and the e2e server runs with a throwaway key)
+- `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
+  first message and the newest that fit (`fitContext`, cut between turns), and a summary
+  of the rest from the small model (`summarize`), which goes in the instructions as
+  "Earlier in this conversation". Once anything is dropped, the kept replies' reasoning
+  parts are removed too: their signed thinking can't verify against a cut history
 - `src/lib/memory.ts`: what the web chat remembers about a visitor, in the `memories`
   table: `listMemories`, `remember` (a sentence a visitor already has is skipped),
   `forget`, `forgetAll`, `memoryNote` for the instructions, and `extractMemories`, which

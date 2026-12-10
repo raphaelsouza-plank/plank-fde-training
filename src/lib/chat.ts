@@ -14,6 +14,7 @@ import {
 } from "ai";
 
 import { config, type LlmProvider } from "@/lib/config";
+import { summaryNote } from "@/lib/context";
 import { ANTHROPIC_MODELS, MAX_TOOL_ROUNDS, runTool } from "@/lib/providers";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { getTools, type Tool } from "@/lib/tools";
@@ -150,6 +151,8 @@ export async function streamChat(options: {
   tools: ToolSet;
   /** What WorkBot remembers about the person (`memoryNote`), added to the instructions. */
   memoryNote?: string;
+  /** A summary of the messages left out to fit the budget (`summaryNote`), if any. */
+  summary?: string | null;
   /** Called with the finished reply once the stream ends; true when it was cut short. */
   onEnd?: (reply: UIMessage, aborted: boolean) => void;
   headers?: HeadersInit;
@@ -158,9 +161,13 @@ export async function streamChat(options: {
 }): Promise<Response> {
   const result = streamText({
     model: options.model,
-    system: options.memoryNote
-      ? `${SYSTEM_PROMPT}\n\n${options.memoryNote}`
-      : SYSTEM_PROMPT,
+    system: [
+      SYSTEM_PROMPT,
+      options.memoryNote,
+      options.summary ? summaryNote(options.summary) : null,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
     messages: await convertToModelMessages(options.messages, {
       tools: options.tools,
       // A tool call the client stopped before its result arrived is left out; the

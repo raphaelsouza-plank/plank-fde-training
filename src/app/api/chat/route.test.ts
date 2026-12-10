@@ -726,3 +726,99 @@ describe("POST /api/chat memory", () => {
     expect(await listMemories(ANA)).toEqual([]);
   });
 });
+
+describe("POST /api/chat long conversations", () => {
+  const summaryModel = (summary: string) =>
+    new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: "text", text: summary }],
+        finishReason: { unified: "stop", raw: undefined },
+        usage,
+        warnings: [],
+      }),
+    });
+
+  it("past the budget, sends the first and newest messages without old thinking, and the summary in the instructions", async () => {
+    const reply = fakeModel("text");
+    model.current = reply;
+    const small = summaryModel("The person read a long venue page.");
+    model.small = small;
+    const messages = [
+      {
+        id: "u1",
+        role: "user",
+        parts: [{ type: "text", text: "My project is BLUEFIN." }],
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "reasoning",
+            text: "",
+            providerMetadata: { anthropic: { signature: "sig-1" } },
+          },
+          {
+            type: "tool-read_url",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: { url: "https://venue.example" },
+            output: "v".repeat(120_000),
+          },
+          { type: "text", text: "I read the venue page." },
+        ],
+      },
+      { id: "u2", role: "user", parts: [{ type: "text", text: "Thanks." }] },
+      {
+        id: "a2",
+        role: "assistant",
+        parts: [
+          {
+            type: "reasoning",
+            text: "",
+            providerMetadata: { anthropic: { signature: "sig-2" } },
+          },
+          { type: "text", text: "You're welcome." },
+        ],
+      },
+      {
+        id: "u3",
+        role: "user",
+        parts: [{ type: "text", text: "What is my project?" }],
+      },
+    ];
+
+    const response = await post({ id: "long", messages });
+    expect(response.status).toBe(200);
+    await response.text();
+
+    expect(small.doGenerateCalls).toHaveLength(1);
+    const [call] = reply.doStreamCalls;
+    const system = String(call!.prompt[0]!.content);
+    expect(system.startsWith(SYSTEM_PROMPT)).toBe(true);
+    expect(system).toContain("Earlier in this conversation");
+    expect(system).toContain("The person read a long venue page.");
+    const rest = JSON.stringify(call!.prompt.slice(1));
+    expect(rest).toContain("My project is BLUEFIN.");
+    expect(rest).toContain("What is my project?");
+    expect(rest).not.toContain("vvvvvvvvvv");
+    // No thinking from earlier replies is sent once the history has been cut.
+    expect(rest).not.toContain("sig-1");
+    expect(rest).not.toContain("sig-2");
+  });
+
+  it("within the budget, sends the conversation as it came, with no summary call", async () => {
+    const reply = fakeModel("text");
+    model.current = reply;
+    const small = summaryModel("unused");
+    model.small = small;
+
+    await (await post({ id: "short", messages: [userMessage] })).text();
+
+    expect(small.doGenerateCalls).toHaveLength(0);
+    expect(reply.doStreamCalls[0]!.prompt[0]).toEqual({
+      role: "system",
+      content: SYSTEM_PROMPT,
+    });
+  });
+});

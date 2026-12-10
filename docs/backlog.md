@@ -311,6 +311,15 @@ High · S · Bug
 2. As an employee, a new conversation knows the facts WorkBot learned in earlier ones, while an open conversation keeps what it knew when it started.
 3. A real two-message conversation on the small model, where a fact is learned after the first reply, gets an answer to the second message. (A live check of 3 Haiku calls, asked about with its cost before it runs.)
 
+### Context Compaction
+
+High · M · Feature
+
+1. As an employee, I can keep a long conversation going past WorkBot's size budget, with a few page reads, and still get an answer that refers to something I said at the start. (Live check.)
+2. As an employee, a long conversation keeps working after its older messages are summarized, so it never fails with an error.
+3. Tests: a history within budget comes back untouched; over budget, the first message and the latest stay; a large tool result counts; and compact summarizes only what was dropped.
+4. A live test summarizes 3 real messages on the small model.
+
 ## Backlog
 
 ### Detail Page
@@ -383,3 +392,10 @@ High · M
    `check-event-fired`.
 2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
 3. `mcp/posthog.ts` works as an endpoint.
+
+### Reusable Chat Summary
+
+Medium · S · Improvement
+
+1. As an employee, a long chat past the size budget answers without waiting for the whole middle of the conversation to be summarized again on every message, so long chats stay quick.
+2. As an employee, each new message past the budget adds only what newly dropped out to the chat's existing summary, so the summary still covers everything said before.
