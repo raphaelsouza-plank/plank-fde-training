@@ -135,6 +135,13 @@ export const config = {
   get braveSearchApiKey(): string | null {
     return optional(process.env.BRAVE_SEARCH_API_KEY);
   },
+  /**
+   * The web chat's model id (CHAT_MODEL), or null for the provider's default model; the
+   * live tests set it to run on the small model.
+   */
+  get chatModel(): string | null {
+    return optional(process.env.CHAT_MODEL);
+  },
   /** The provider the server's model calls use; see readLlmProvider. */
   get llmProvider(): LlmProvider {
     return readLlmProvider();

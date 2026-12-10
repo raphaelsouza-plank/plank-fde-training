@@ -144,6 +144,19 @@ describe("config.posthogKey", () => {
   });
 });
 
+describe("config.chatModel", () => {
+  it("is the CHAT_MODEL value, or null when unset or blank", async () => {
+    vi.stubEnv("CHAT_MODEL", "claude-sonnet-5-5");
+    expect((await loadConfig()).chatModel).toBe("claude-sonnet-5-5");
+
+    vi.stubEnv("CHAT_MODEL", undefined);
+    expect((await loadConfig()).chatModel).toBeNull();
+
+    vi.stubEnv("CHAT_MODEL", "  ");
+    expect((await loadConfig()).chatModel).toBeNull();
+  });
+});
+
 describe("config.braveSearchApiKey", () => {
   it("is the BRAVE_SEARCH_API_KEY value", async () => {
     vi.stubEnv("BRAVE_SEARCH_API_KEY", "BSA-test");
