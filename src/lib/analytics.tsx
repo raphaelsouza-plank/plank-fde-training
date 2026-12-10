@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { config } from "@/lib/config";
 import { siteUrl } from "@/lib/metadata";
 import { POSTHOG_INGEST_HOST } from "@/lib/posthog";
+import { visitorId } from "@/lib/visitor";
 
 /**
  * Server-side analytics for the intake funnel, sent to PostHog.
@@ -28,11 +29,20 @@ export const PAGE_VIEW = "$pageview";
 export type Properties = Record<string, string | number | boolean | null>;
 
 /**
+ * The id a request's events go under: the browser's visitor id (its cookie, see
+ * `@/lib/visitor`), so its visits line up across days; without one, such as an API call,
+ * today's hash of the IP address and browser, so the funnel still counts it.
+ */
+async function distinctIdFor(key: string): Promise<string> {
+  return (await visitorId()) ?? (await dailyVisitorHash(key));
+}
+
+/**
  * Who the visitor is, without a cookie: a hash of their IP address and browser, salted
  * with the day. A page view and the submit that follows share it, so they line up in a
  * funnel, but it changes daily and the raw IP is never sent to PostHog.
  */
-async function visitorId(key: string): Promise<string> {
+async function dailyVisitorHash(key: string): Promise<string> {
   const request = await headers();
   const ip =
     request.get("x-forwarded-for")?.split(",")[0]?.trim() ??
@@ -60,7 +70,7 @@ export async function track(
   if (!key) return;
 
   // Request data must be read here: Server Components cannot read it inside after().
-  const distinctId = await visitorId(key);
+  const distinctId = await distinctIdFor(key);
   const timestamp = new Date().toISOString();
 
   after(async () => {

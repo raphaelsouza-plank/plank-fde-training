@@ -22,14 +22,26 @@ vi.mock("next/server", async (importOriginal) => ({
   connection: vi.fn(async () => {}),
 }));
 
-// The visitor's request headers, set per test.
-const request = vi.hoisted(() => ({ headers: new Headers() }));
-vi.mock("next/headers", () => ({ headers: async () => request.headers }));
+// The visitor's request headers and visitor cookie, set per test.
+const request = vi.hoisted(() => ({
+  headers: new Headers(),
+  visitor: undefined as string | undefined,
+}));
+vi.mock("next/headers", () => ({
+  headers: async () => request.headers,
+  cookies: async () => ({
+    get: (name: string) =>
+      name === "workbot_visitor" && request.visitor !== undefined
+        ? { name, value: request.visitor }
+        : undefined,
+  }),
+}));
 
 const fetchMock = vi.fn();
 
 beforeEach(() => {
   pending.callbacks = [];
+  request.visitor = undefined;
   request.headers = new Headers({
     "x-forwarded-for": "203.0.113.7, 10.0.0.1",
     "user-agent": "Mozilla/5.0 Test",
@@ -109,6 +121,28 @@ describe("track", () => {
 
     const [first, second] = posted();
     expect(first.distinct_id).not.toBe(second.distinct_id);
+  });
+
+  it("sends events under the browser's visitor id when it has one, the same on any day", async () => {
+    request.visitor = "0b6b4b8e-3c1f-4d2a-9e5f-7a8b9c0d1e2f";
+    await track("request_submitted");
+    vi.setSystemTime(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000));
+    await track("request_submitted");
+    vi.useRealTimers();
+    await finishResponse();
+
+    expect(posted().map((body) => body.distinct_id)).toEqual([
+      request.visitor,
+      request.visitor,
+    ]);
+  });
+
+  it("falls back to today's anonymous id without a visitor id, such as an API call", async () => {
+    await track("request_submitted");
+    await finishResponse();
+
+    const [body] = posted();
+    expect(body.distinct_id).toMatch(/^[0-9a-f]{32}$/);
   });
 
   it("never sends the visitor's IP address", async () => {
