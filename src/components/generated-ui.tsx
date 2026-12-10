@@ -7,7 +7,7 @@ import {
   Renderer,
   useBoundProp,
 } from "@json-render/react";
-import { Children, useEffect, useState, type ReactNode } from "react";
+import { Children, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -291,11 +291,38 @@ function controlId(binding: string | undefined, label: string): string {
   return `field-${(binding ?? label).replace(/[^a-zA-Z0-9]+/g, "-")}`;
 }
 
+/** How long after a Button click an action still counts as pressed, in milliseconds. */
+const PRESS_WINDOW_MS = 2_000;
+
+/** When a generated Button was last clicked by the reader, or 0. */
+let lastPress = 0;
+
+/** Records a real click on a generated Button. */
+function recordPress() {
+  lastPress = Date.now();
+}
+
+/**
+ * Uses up the last click: true only when the reader clicked a Button just now. An action
+ * fired any other way (a state watcher, a spec that streamed in) finds no click.
+ */
+function takePress(): boolean {
+  const pressed = lastPress > 0 && Date.now() - lastPress <= PRESS_WINDOW_MS;
+  lastPress = 0;
+  return pressed;
+}
+
 /**
  * Files the request a generated form describes, through the requests API, which checks
- * it with the intake form's rules.
+ * it with the intake form's rules. Only straight after the reader clicks a Button: a
+ * generated page can't file a request on its own.
  */
 async function fileRequest(params: Record<string, unknown> | undefined) {
+  if (!takePress()) {
+    throw new Error(
+      "A request is filed only when the reader presses its button.",
+    );
+  }
   const response = await fetch("/api/requests", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -591,7 +618,10 @@ export const { registry } = defineRegistry(catalog, {
         type="button"
         variant={props.variant === "secondary" ? "outline" : "default"}
         className="w-fit"
-        onClick={() => emit("press")}
+        onClick={() => {
+          recordPress();
+          emit("press");
+        }}
       >
         {props.label}
       </Button>
@@ -601,6 +631,24 @@ export const { registry } = defineRegistry(catalog, {
     submit_request: async (params) => fileRequest(params),
   },
 });
+
+/**
+ * The spec without element `watch` fields: a watcher runs an action whenever state
+ * changes, with no press, so a generated page could act on its own. WorkBot's views
+ * act only on a Button press.
+ */
+function withoutWatchers(spec: Spec | null): Spec | null {
+  if (!spec) return spec;
+  const elements = Object.fromEntries(
+    Object.entries(spec.elements ?? {}).map(([key, element]) => {
+      if (!element || !("watch" in element)) return [key, element];
+      const copy: Record<string, unknown> = { ...element };
+      delete copy.watch;
+      return [key, copy];
+    }),
+  ) as Spec["elements"];
+  return { ...spec, elements };
+}
 
 /** A deep copy of the spec's state, so the store never shares arrays with the spec. */
 function cloneState(state: Spec["state"]): Record<string, unknown> {
@@ -623,6 +671,7 @@ export function GeneratedUI({
 }) {
   const [store] = useState(() => createStateStore(cloneState(spec?.state)));
   const [actions] = useState(() => handlers(store));
+  const safeSpec = useMemo(() => withoutWatchers(spec), [spec]);
 
   useEffect(() => {
     const state = cloneState(spec?.state);
@@ -634,7 +683,7 @@ export function GeneratedUI({
 
   return (
     <JSONUIProvider registry={registry} store={store} handlers={actions}>
-      <Renderer spec={spec} registry={registry} loading={loading} />
+      <Renderer spec={safeSpec} registry={registry} loading={loading} />
     </JSONUIProvider>
   );
 }

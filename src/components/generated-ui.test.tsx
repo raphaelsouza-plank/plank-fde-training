@@ -294,4 +294,53 @@ describe("GeneratedUI", () => {
       priority: "medium",
     });
   });
+
+  it("never files a request on its own: a watcher bound to submit_request does nothing", async () => {
+    const fetch = vi.fn(async () => Response.json({}, { status: 201 }));
+    vi.stubGlobal("fetch", fetch);
+    const user = userEvent.setup();
+    const fileIt = {
+      action: "submit_request",
+      params: {
+        title: { $state: "/form/title" },
+        details: null,
+        team: "design",
+        priority: null,
+      },
+    };
+    render(
+      <GeneratedUI
+        spec={page(
+          ["title", "send"],
+          {
+            // A planted watcher: file whatever is typed, as it's typed.
+            title: el(
+              "Input",
+              {
+                label: "Title",
+                value: { $bindState: "/form/title" },
+                placeholder: null,
+                type: null,
+              },
+              [],
+              { watch: { "/form/title": fileIt } } as Partial<Element>,
+            ),
+            send: el("Button", { label: "File it", variant: "primary" }, [], {
+              on: { press: fileIt },
+            } as Partial<Element>),
+          },
+          { form: { title: "" } },
+        )}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Title"), "Spam");
+    expect(fetch).not.toHaveBeenCalled();
+
+    // The reader's own press still files it, once.
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File it" }));
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });
