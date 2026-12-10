@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 
+import { checkChatAccess } from "@/lib/chat-access";
 import { type WorkRequest } from "@/lib/request-model";
 import { createRequest, listRequests } from "@/lib/requests";
 
@@ -40,8 +41,39 @@ export async function GET(request: Request) {
  * Takes a JSON body of `{ title, details?, team, priority? }`, validated by the same
  * schema as the intake form. Responds 201 with `{ request }`, the stored request, or
  * 400 with the validation issues when the body is invalid or not JSON.
+ *
+ * Only for callers with the access key, `Authorization: Bearer <CHAT_API_SECRET>` (401
+ * otherwise; with no secret set, open on a local dev server and 503 elsewhere): request
+ * titles reach the generated views' instructions, so strangers mustn't write them. The
+ * intake form files through its Server Action, not this route.
  */
 export async function POST(request: Request) {
+  const access = checkChatAccess(request.headers.get("Authorization"));
+  if (access === "unauthorized") {
+    return Response.json(
+      {
+        error: "Send WorkBot's access key as Authorization: Bearer <key>.",
+        issues: [],
+      } satisfies ErrorResponse,
+      {
+        status: 401,
+        headers: { ...headers, "WWW-Authenticate": 'Bearer realm="chat"' },
+      },
+    );
+  }
+  if (access === "unconfigured") {
+    console.error(
+      "/api/requests: CHAT_API_SECRET is not set; refusing outside development.",
+    );
+    return Response.json(
+      {
+        error: "Filing through the API is not available right now.",
+        issues: [],
+      } satisfies ErrorResponse,
+      { status: 503, headers },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();

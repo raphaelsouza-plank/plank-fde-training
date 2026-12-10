@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "@/lib/db";
 
@@ -19,19 +19,31 @@ vi.mock("next/server", async (importOriginal) => ({
 
 const ENDPOINT = "http://localhost/api/requests";
 
-function post(body: unknown) {
+const SECRET = "requests-secret-for-tests";
+
+/** Posts `body` with the access key; `authorization` replaces the header. */
+function post(body: unknown, authorization = `Bearer ${SECRET}`) {
   return POST(
     new Request(ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: authorization,
+      },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
 }
 
-// Every test starts from an empty list.
+// Every test starts from an empty list, with the access key set.
 beforeEach(async () => {
+  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM requests");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe("GET /api/requests", () => {
@@ -126,5 +138,40 @@ describe("POST /api/requests", () => {
 
     expect(response.status).toBe(400);
     expect(body.issues[0]?.code).toBe("invalid_json");
+  });
+});
+
+describe("POST /api/requests access", () => {
+  const valid = { title: "Fix the login page", team: "engineering" };
+
+  it("answers 401 without the access key, or with a wrong one, and stores nothing", async () => {
+    for (const authorization of ["", "Bearer wrong", SECRET]) {
+      const response = await post(valid, authorization);
+      expect(response.status).toBe(401);
+      expect(response.headers.get("WWW-Authenticate")).toBe(
+        'Bearer realm="chat"',
+      );
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      ErrorResponseSchema.parse(await response.json());
+    }
+    const list = GetResponseSchema.parse(
+      await (await GET(new Request(ENDPOINT))).json(),
+    );
+    expect(list.requests).toHaveLength(0);
+  });
+
+  it("files the request with the key", async () => {
+    expect((await post(valid)).status).toBe(201);
+  });
+
+  it("without a secret set, answers 503 outside development and is open on a local dev server", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("CHAT_API_SECRET", undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    expect((await post(valid, "")).status).toBe(503);
+
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    expect((await post(valid, "")).status).toBe(201);
   });
 });
