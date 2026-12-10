@@ -261,6 +261,15 @@ High · S · Improvement
 2. As an employee, I can still file a request through the intake form as before.
 3. As an admin, a request I confirm in a Dashboards form is still filed, with the access key I already entered.
 
+### Generated Form Filing
+
+High · M · Improvement
+
+1. As an admin, I can file a request from the Dashboards form example, and it appears on the Requests page, so that requests made there join the rest. (Checked with a saved form, no model call.)
+2. As an admin, I can type a follow-up description and the page on screen changes instead of starting over, so that I can refine a view step by step. (Tested manually.)
+3. As an admin, I see what to fix on the page when a generated form's values break the request rules (such as a missing title or an unknown team), before anything is sent, so that I don't file a broken request.
+4. As an admin, I see on the generated page itself whether my request was filed or why it wasn't, so that I know it went through.
+
 ## Backlog
 
 ### Detail Page
