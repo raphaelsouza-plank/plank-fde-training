@@ -407,6 +407,107 @@ describe("GeneratedUI", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  /** A page with one button filing `params`, and a Text showing the outcome's message. */
+  function fileButton(params: Record<string, unknown>) {
+    return page(["send", "echo"], {
+      send: el("Button", { label: "File it", variant: "primary" }, [], {
+        on: { press: { action: "submit_request", params } },
+      } as Partial<Element>),
+      echo: el("Text", {
+        text: { $state: "/submission/message" },
+        muted: null,
+      }),
+    });
+  }
+
+  it("says what to fix on the page, before anything is sent, when the form breaks the request rules", async () => {
+    const fetch = vi.fn(async () => Response.json({}, { status: 201 }));
+    vi.stubGlobal("fetch", fetch);
+    const user = userEvent.setup();
+    render(
+      <GeneratedUI
+        spec={fileButton({
+          title: "  ",
+          details: null,
+          team: "marketing",
+          priority: null,
+        })}
+      />,
+    );
+
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File it" }));
+    });
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("Fix the form before filing it.");
+    expect(within(alert).getByText("Title: Title is required.")).toBeDefined();
+    expect(within(alert).getByText("Team: Choose a team.")).toBeDefined();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    // The outcome is in the page's state, where the generated page can show it too.
+    expect(
+      screen.getAllByText("Fix the form before filing it.").length,
+    ).toBeGreaterThan(1);
+  });
+
+  it("shows on the page that the request was filed, from the page's state", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({}, { status: 201 })),
+    );
+    const user = userEvent.setup();
+    render(
+      <GeneratedUI
+        spec={fileButton({
+          title: "New logo",
+          details: null,
+          team: "design",
+          priority: "high",
+        })}
+      />,
+    );
+
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File it" }));
+    });
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File request" }));
+    });
+
+    const filed = 'Filed "New logo". It is on the Requests page.';
+    expect(screen.getByRole("status").textContent).toBe(filed);
+    // The generated Text bound to /submission/message shows it as well.
+    expect(screen.getAllByText(filed)).toHaveLength(2);
+  });
+
+  it("says why a request wasn't filed when the requests API refuses it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({}, { status: 401 })),
+    );
+    const user = userEvent.setup();
+    render(
+      <GeneratedUI
+        spec={fileButton({
+          title: "New logo",
+          details: null,
+          team: "design",
+          priority: null,
+        })}
+      />,
+    );
+
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File it" }));
+    });
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File request" }));
+    });
+
+    expect(screen.getByRole("alert").textContent).toMatch(/access key/);
+  });
+
   it("keeps what the reader typed while the page streams on, and clears state an edit removed", async () => {
     const user = userEvent.setup();
     const input = el("Input", {

@@ -22,6 +22,9 @@ import {
 } from "./request-model.ts";
 
 /** The tone of a badge, an alert or a metric: its colour and how urgent it reads. */
+/** Where submit_request writes its outcome in a view's state, for the page to show. */
+export const SUBMISSION_PATH = "/submission";
+
 export const TONES = [
   "neutral",
   "info",
@@ -281,7 +284,7 @@ export const catalog = defineCatalog(schema, {
         team: z.enum(TEAMS),
         priority: z.enum(PRIORITIES).nullable(),
       }),
-      description: `Files a request for another team, as the intake form does: a title, optional details, the team (${TEAMS.join(", ")}) and a priority (${PRIORITIES.join(", ")}; medium when null). Bind its params to the Form's fields with { "$state": "/form/<field>" } and run it from the Form's Button press.`,
+      description: `Files a request for another team, as the intake form does: a title, optional details, the team (${TEAMS.join(", ")}) and a priority (${PRIORITIES.join(", ")}; medium when null). Bind its params to the Form's fields with { "$state": "/form/<field>" } and run it from the Form's Button press. WorkBot checks the request, asks the reader to confirm it, and writes the outcome to ${SUBMISSION_PATH} ({ status: "invalid" | "filed" | "failed", message }), which it shows under the page; a Text may also show { "$state": "${SUBMISSION_PATH}/message" }.`,
     },
   },
 });

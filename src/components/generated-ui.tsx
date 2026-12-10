@@ -2,10 +2,13 @@
 
 import { createStateStore, type Spec } from "@json-render/core";
 import {
+  ActionProvider,
   defineRegistry,
   JSONUIProvider,
   Renderer,
   useBoundProp,
+  useStateStore,
+  useStateValue,
 } from "@json-render/react";
 import {
   Children,
@@ -44,7 +47,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { accessKeyHeaders } from "@/lib/access-key";
-import { catalog, type TONES } from "@/lib/catalog";
+import { catalog, SUBMISSION_PATH, type TONES } from "@/lib/catalog";
+import { NewRequestSchema, type NewRequest } from "@/lib/request-model";
 
 /**
  * The renderer for generated views: one React component per catalog component, built
@@ -321,22 +325,31 @@ function takePress(): boolean {
 }
 
 /**
- * Files a request through the requests API, which checks it with the intake form's
- * rules. Only after the reader confirms it (see GeneratedUI).
+ * Files a checked request through the requests API, with the access key the reader
+ * entered for the page. Answers null when it was filed, or the reason it wasn't.
  */
-async function fileRequest(params: Record<string, unknown> | undefined) {
-  const response = await fetch("/api/requests", {
-    method: "POST",
-    // The access key the reader entered for the page: the route needs it too.
-    headers: { "Content-Type": "application/json", ...accessKeyHeaders() },
-    body: JSON.stringify({
-      title: params?.title,
-      details: params?.details ?? "",
-      team: params?.team,
-      priority: params?.priority ?? "medium",
-    }),
-  });
-  if (!response.ok) throw new Error("The request couldn't be filed.");
+async function fileRequest(request: NewRequest): Promise<string | null> {
+  let response: Response;
+  try {
+    response = await fetch("/api/requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...accessKeyHeaders() },
+      body: JSON.stringify(request),
+    });
+  } catch {
+    return "WorkBot couldn't be reached. Try again.";
+  }
+  if (response.ok) return null;
+  if (response.status === 401) {
+    return "The access key is missing or wrong. Enter it again and retry.";
+  }
+  if (response.status === 429) {
+    return "You reached the hourly limit. Try again later.";
+  }
+  if (response.status === 400) {
+    return "WorkBot refused the request's fields. Check them and try again.";
+  }
+  return "The request couldn't be filed. Try again.";
 }
 
 export const { registry } = defineRegistry(catalog, {
@@ -631,9 +644,10 @@ export const { registry } = defineRegistry(catalog, {
     ),
   },
   actions: {
-    // Filed through GeneratedUI's handler, which asks the reader to confirm first.
+    // Filed through RequestActions' handler, which checks the request and asks the
+    // reader to confirm it first.
     submit_request: async () => {
-      throw new Error("submit_request runs through GeneratedUI.");
+      throw new Error("submit_request runs through RequestActions.");
     },
   },
 });
@@ -661,29 +675,177 @@ function cloneState(state: Spec["state"]): Record<string, unknown> {
   return state ? structuredClone(state) : {};
 }
 
-/** The request a generated form asks to file, shown to the reader before it is filed. */
-type PendingRequest = {
-  title: string;
-  details: string;
-  team: string;
-  priority: string;
-};
+/** What became of the last submit_request, kept in the page's state at SUBMISSION_PATH. */
+export type Submission =
+  | { status: "invalid"; message: string; errors: Record<string, string> }
+  | { status: "confirming"; message: string }
+  | { status: "filed"; message: string; title: string }
+  | { status: "failed"; message: string };
 
-function pendingRequest(params: Record<string, unknown>): PendingRequest {
-  const text = (value: unknown) =>
-    typeof value === "string" ? value.trim() : "";
-  return {
-    title: text(params.title),
-    details: text(params.details),
-    team: text(params.team),
-    priority: text(params.priority) || "medium",
-  };
+/**
+ * The action's params as a request, checked with the intake form's rules. A null the
+ * model sent for an optional field reads as left out.
+ */
+export function parseSubmission(
+  params: Record<string, unknown> | undefined,
+):
+  | { success: true; request: NewRequest }
+  | { success: false; errors: Record<string, string> } {
+  const optional = (value: unknown) => (value === null ? undefined : value);
+  const result = NewRequestSchema.safeParse({
+    title: params?.title ?? "",
+    details: optional(params?.details),
+    team: params?.team,
+    priority: optional(params?.priority),
+  });
+  if (result.success) return { success: true, request: result.data };
+  const errors: Record<string, string> = {};
+  for (const issue of result.error.issues) {
+    const field = String(issue.path[0] ?? "request");
+    errors[field] ??= issue.message;
+  }
+  return { success: false, errors };
 }
 
 /** Each state key's JSON, to tell which keys changed. */
 function snapshot(state: Record<string, unknown>): Map<string, string> {
   return new Map(
     Object.entries(state).map(([key, value]) => [key, JSON.stringify(value)]),
+  );
+}
+
+/**
+ * The page's actions. Handlers need the state store, which exists only inside the
+ * provider, so this component builds them with useStateStore and hands them to an
+ * ActionProvider around the page. submit_request runs only on a Button press: it checks
+ * the form's values with the intake form's rules, and either writes what to fix to
+ * SUBMISSION_PATH or asks the reader to confirm the exact request. Filing writes the
+ * outcome there too, so the page can show it.
+ */
+function RequestActions({ children }: { children: ReactNode }) {
+  const { set } = useStateStore();
+  // The handlers are built once (ActionProvider keeps its first ones); they write
+  // through the latest setter.
+  const write = useRef(set);
+  useEffect(() => {
+    write.current = set;
+  }, [set]);
+  const [pending, setPending] = useState<NewRequest | null>(null);
+  const [handlers] = useState(() => ({
+    submit_request: async (params: Record<string, unknown>) => {
+      if (!takePress()) {
+        throw new Error(
+          "A request is filed only when the reader presses its button.",
+        );
+      }
+      const parsed = parseSubmission(params);
+      if (!parsed.success) {
+        setPending(null);
+        write.current(SUBMISSION_PATH, {
+          status: "invalid",
+          message: "Fix the form before filing it.",
+          errors: parsed.errors,
+        } satisfies Submission);
+        return;
+      }
+      write.current(SUBMISSION_PATH, {
+        status: "confirming",
+        message: "Check the request, then file it.",
+      } satisfies Submission);
+      setPending(parsed.request);
+    },
+  }));
+
+  async function confirm() {
+    if (!pending) return;
+    const request = pending;
+    setPending(null);
+    const failure = await fileRequest(request);
+    write.current(
+      SUBMISSION_PATH,
+      (failure === null
+        ? {
+            status: "filed",
+            message: `Filed "${request.title}". It is on the Requests page.`,
+            title: request.title,
+          }
+        : { status: "failed", message: failure }) satisfies Submission,
+    );
+  }
+
+  function cancel() {
+    setPending(null);
+    write.current(SUBMISSION_PATH, undefined);
+  }
+
+  return (
+    <ActionProvider handlers={handlers}>
+      {children}
+      {pending && (
+        <div
+          role="dialog"
+          aria-label="File this request?"
+          className="mt-6 flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4"
+        >
+          <p className="font-medium">File this request?</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-muted-foreground">Title</dt>
+            <dd>{pending.title}</dd>
+            <dt className="text-muted-foreground">Team</dt>
+            <dd>{pending.team}</dd>
+            <dt className="text-muted-foreground">Priority</dt>
+            <dd>{pending.priority}</dd>
+            {pending.details && (
+              <>
+                <dt className="text-muted-foreground">Details</dt>
+                <dd className="whitespace-pre-wrap">{pending.details}</dd>
+              </>
+            )}
+          </dl>
+          <div className="flex gap-2">
+            <Button type="button" onClick={() => void confirm()}>
+              File request
+            </Button>
+            <Button type="button" variant="ghost" onClick={cancel}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      <SubmissionStatus />
+    </ActionProvider>
+  );
+}
+
+const FIELD_LABEL: Record<string, string> = {
+  title: "Title",
+  details: "Details",
+  team: "Team",
+  priority: "Priority",
+};
+
+/** The last submission's outcome, read from the page's state, under the page. */
+function SubmissionStatus() {
+  const submission = useStateValue<Submission>(SUBMISSION_PATH);
+  if (!submission || submission.status === "confirming") return null;
+  const problem =
+    submission.status === "invalid" || submission.status === "failed";
+  return (
+    <div
+      role={problem ? "alert" : "status"}
+      className={`mt-4 rounded-lg border p-3 text-sm ${TONE_CLASS[problem ? "danger" : "success"]}`}
+    >
+      <p>{submission.message}</p>
+      {submission.status === "invalid" && (
+        <ul className="mt-1 list-disc pl-5">
+          {Object.entries(submission.errors).map(([field, message]) => (
+            <li key={field}>
+              {FIELD_LABEL[field] ?? field}: {message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -696,8 +858,8 @@ function snapshot(state: Record<string, unknown>): Map<string, string> {
  * same store, so other elements can read them.
  *
  * A form's submit_request files nothing until the reader presses its Button and then
- * confirms the exact request shown; element watchers are stripped, so a page can't act
- * on its own.
+ * confirms the exact request shown (see RequestActions); element watchers are stripped,
+ * so a page can't act on its own.
  */
 export function GeneratedUI({
   spec,
@@ -708,19 +870,6 @@ export function GeneratedUI({
 }) {
   const [store] = useState(() => createStateStore(cloneState(spec?.state)));
   const synced = useRef<Map<string, string>>(snapshot(spec?.state ?? {}));
-  const [pending, setPending] = useState<PendingRequest | null>(null);
-  const [outcome, setOutcome] = useState<string | null>(null);
-  const [actions] = useState(() => ({
-    submit_request: async (params: Record<string, unknown>) => {
-      if (!takePress()) {
-        throw new Error(
-          "A request is filed only when the reader presses its button.",
-        );
-      }
-      setOutcome(null);
-      setPending(pendingRequest(params));
-    },
-  }));
   const safeSpec = useMemo(() => withoutWatchers(spec), [spec]);
 
   useEffect(() => {
@@ -739,63 +888,11 @@ export function GeneratedUI({
     if (Object.keys(updates).length > 0) store.update(updates);
   }, [spec, store]);
 
-  async function confirm() {
-    if (!pending) return;
-    try {
-      await fileRequest(pending);
-      store.set("/submitted", true);
-      setOutcome(`Filed "${pending.title}".`);
-    } catch {
-      setOutcome(
-        "The request couldn't be filed. Check its fields and try again.",
-      );
-    }
-    setPending(null);
-  }
-
   return (
-    <JSONUIProvider registry={registry} store={store} handlers={actions}>
-      <Renderer spec={safeSpec} registry={registry} loading={loading} />
-      {pending && (
-        <div
-          role="dialog"
-          aria-label="File this request?"
-          className="mt-6 flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4"
-        >
-          <p className="font-medium">File this request?</p>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            <dt className="text-muted-foreground">Title</dt>
-            <dd>{pending.title || "(none)"}</dd>
-            <dt className="text-muted-foreground">Team</dt>
-            <dd>{pending.team || "(none)"}</dd>
-            <dt className="text-muted-foreground">Priority</dt>
-            <dd>{pending.priority}</dd>
-            {pending.details && (
-              <>
-                <dt className="text-muted-foreground">Details</dt>
-                <dd className="whitespace-pre-wrap">{pending.details}</dd>
-              </>
-            )}
-          </dl>
-          <div className="flex gap-2">
-            <Button type="button" onClick={() => void confirm()}>
-              File request
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setPending(null)}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-      {outcome && (
-        <p role="status" className="mt-4 text-sm">
-          {outcome}
-        </p>
-      )}
+    <JSONUIProvider registry={registry} store={store}>
+      <RequestActions>
+        <Renderer spec={safeSpec} registry={registry} loading={loading} />
+      </RequestActions>
     </JSONUIProvider>
   );
 }
