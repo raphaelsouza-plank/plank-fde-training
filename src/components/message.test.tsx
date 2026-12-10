@@ -1,8 +1,12 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
 import type { UIMessage } from "ai";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { Message } from "./message";
+
+afterEach(cleanup);
 
 describe("Message", () => {
   it("shows a user message as a bubble of plain text", () => {
@@ -19,7 +23,7 @@ describe("Message", () => {
     expect(html).not.toContain("<strong");
   });
 
-  it("shows an assistant message's text as Markdown and each tool part as a ToolCall, in order", () => {
+  it("shows an assistant message's text as Markdown and each tool part as a ToolCall, in order", async () => {
     const message: UIMessage = {
       id: "m2",
       role: "assistant",
@@ -34,10 +38,19 @@ describe("Message", () => {
         { type: "text", text: "1234 × 5678 = **7,006,652**." },
       ],
     };
-    const html = renderToStaticMarkup(<Message message={message} />);
+    // At first the text shows as it is, while Markdown loads.
+    const first = renderToStaticMarkup(<Message message={message} />);
+    expect(first).toContain("1234 × 5678 = **7,006,652**.");
+    expect(first.indexOf("<details")).toBeLessThan(
+      first.indexOf("**7,006,652**"),
+    );
+
+    // Then as Markdown, after the tool call.
+    const { container } = render(<Message message={message} />);
+    const strong = await screen.findByText("7,006,652");
+    expect(strong.tagName).toBe("STRONG");
+    const html = container.innerHTML;
     expect(html).toMatch(/data-role="assistant"/);
-    expect(html).toContain("<strong");
-    expect(html).toContain("7,006,652");
     expect(html.indexOf("<details")).toBeLessThan(html.indexOf("<strong"));
     expect(html).toContain("calculator");
   });
