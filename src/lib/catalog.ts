@@ -14,7 +14,12 @@ import { defineCatalog } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { z } from "zod";
 
-import { PRIORITIES, TEAMS } from "./request-model.ts";
+import {
+  DETAILS_MAX_LENGTH,
+  NewRequestSchema,
+  PRIORITIES,
+  TEAMS,
+} from "./request-model.ts";
 
 /** The tone of a badge, an alert or a metric: its colour and how urgent it reads. */
 export const TONES = [
@@ -28,9 +33,16 @@ const Tone = z.enum(TONES);
 
 const Gap = z.enum(["sm", "md", "lg"]);
 
+/** A short piece of text: a title, a label, a table cell, an option. */
+const Short = z.string().max(200);
+/** A sentence or two: a description, a caption, an alert's message. */
+const Medium = z.string().max(500);
+/** A paragraph. */
+const Long = z.string().max(2_000);
+
 /** A label and a number: one bar, point or slice of a chart. */
 const DataPoint = z.object({
-  label: z.string(),
+  label: Short,
   value: z.number(),
 });
 
@@ -39,8 +51,8 @@ export const catalog = defineCatalog(schema, {
     // Layout
     Page: {
       props: z.object({
-        title: z.string(),
-        description: z.string().nullable(),
+        title: Short,
+        description: Medium.nullable(),
       }),
       slots: ["default"],
       description:
@@ -62,12 +74,12 @@ export const catalog = defineCatalog(schema, {
       }),
       slots: ["default"],
       description:
-        "Lays its children out in 2 to 4 equal columns. Use it for side-by-side cards or metrics; on a phone they stack.",
+        "Lays its children out in 2 to 4 equal columns; columns is required, the one prop that is never null. Use it for side-by-side cards or metrics; on a phone they stack.",
     },
     Card: {
       props: z.object({
-        title: z.string().nullable(),
-        description: z.string().nullable(),
+        title: Short.nullable(),
+        description: Medium.nullable(),
       }),
       slots: ["default"],
       description:
@@ -77,7 +89,7 @@ export const catalog = defineCatalog(schema, {
     // Text
     Heading: {
       props: z.object({
-        text: z.string(),
+        text: Short,
         level: z.number().int().min(2).max(4).nullable(),
       }),
       description:
@@ -85,7 +97,7 @@ export const catalog = defineCatalog(schema, {
     },
     Text: {
       props: z.object({
-        text: z.string(),
+        text: Long,
         muted: z.boolean().nullable(),
       }),
       description:
@@ -95,9 +107,9 @@ export const catalog = defineCatalog(schema, {
     // Numbers
     Metric: {
       props: z.object({
-        label: z.string(),
-        value: z.union([z.string(), z.number()]),
-        change: z.string().nullable(),
+        label: Short,
+        value: z.union([Short, z.number()]),
+        change: Short.nullable(),
         tone: Tone.nullable(),
       }),
       description:
@@ -105,9 +117,9 @@ export const catalog = defineCatalog(schema, {
     },
     Progress: {
       props: z.object({
-        label: z.string(),
+        label: Short,
         value: z.number().min(0).max(100),
-        caption: z.string().nullable(),
+        caption: Medium.nullable(),
       }),
       description:
         'A bar filled to value percent (0 to 100), with a label and an optional caption such as "12 of 20 done". Use it for progress toward a goal, not for comparing things.',
@@ -116,7 +128,7 @@ export const catalog = defineCatalog(schema, {
     // Labels
     Badge: {
       props: z.object({
-        text: z.string(),
+        text: Short,
         tone: Tone,
       }),
       description:
@@ -124,8 +136,8 @@ export const catalog = defineCatalog(schema, {
     },
     Alert: {
       props: z.object({
-        title: z.string(),
-        message: z.string().nullable(),
+        title: Short,
+        message: Medium.nullable(),
         tone: Tone,
       }),
       description:
@@ -135,43 +147,41 @@ export const catalog = defineCatalog(schema, {
     // Data
     Table: {
       props: z.object({
-        caption: z.string().nullable(),
+        caption: Medium.nullable(),
         columns: z
-          .array(z.object({ key: z.string(), label: z.string() }))
+          .array(z.object({ key: Short, label: Short }))
           .min(1)
           .max(8),
         rows: z
-          .array(
-            z.record(z.string(), z.union([z.string(), z.number(), z.null()])),
-          )
+          .array(z.record(Short, z.union([Short, z.number(), z.null()])))
           .max(50),
       }),
       description:
-        "Rows of records under labelled columns; each row maps a column's key to its cell. Use it for lists of things with several fields, such as requests. At most 8 columns and 50 rows.",
+        "Rows of records under labelled columns; each row maps a column's key to its cell, using only the keys in columns. Use it for lists of things with several fields, such as requests. At most 8 columns and 50 rows.",
     },
     BarChart: {
       props: z.object({
-        title: z.string().nullable(),
+        title: Short.nullable(),
         data: z.array(DataPoint).min(1).max(24),
-        unit: z.string().nullable(),
+        unit: Short.nullable(),
       }),
       description:
         'Bars comparing one number across categories, such as requests per team. unit labels the values (for example "requests" or "$"). Use it when the categories have no order in time.',
     },
     LineChart: {
       props: z.object({
-        title: z.string().nullable(),
+        title: Short.nullable(),
         points: z.array(DataPoint).min(2).max(60),
-        unit: z.string().nullable(),
+        unit: Short.nullable(),
       }),
       description:
         "A line through values over time, in order, such as requests per week. Each point's label is its date or period. Use it for trends.",
     },
     PieChart: {
       props: z.object({
-        title: z.string().nullable(),
+        title: Short.nullable(),
         slices: z
-          .array(z.object({ label: z.string(), value: z.number().min(0) }))
+          .array(z.object({ label: Short, value: z.number().min(0) }))
           .min(2)
           .max(8),
       }),
@@ -183,9 +193,9 @@ export const catalog = defineCatalog(schema, {
         items: z
           .array(
             z.object({
-              date: z.string(),
-              title: z.string(),
-              description: z.string().nullable(),
+              date: Short,
+              title: Short,
+              description: Medium.nullable(),
             }),
           )
           .min(1)
@@ -196,17 +206,17 @@ export const catalog = defineCatalog(schema, {
     },
     Tabs: {
       props: z.object({
-        labels: z.array(z.string()).min(2).max(6),
+        labels: z.array(Short).min(2).max(6),
       }),
       slots: ["default"],
       description:
-        "Two to six tabs that show one panel at a time. Its children are the panels, in the order of labels: the first child is the first tab's content. Use it to split a long view into parts.",
+        "Two to six tabs that show one panel at a time. Give it exactly one child per label: the panels, in the order of labels, so the first child is the first tab's content. Use it to split a long view into parts.",
     },
 
     // A form
     Form: {
       props: z.object({
-        title: z.string().nullable(),
+        title: Short.nullable(),
       }),
       slots: ["default"],
       description:
@@ -214,9 +224,9 @@ export const catalog = defineCatalog(schema, {
     },
     Input: {
       props: z.object({
-        label: z.string(),
-        value: z.string().nullable(),
-        placeholder: z.string().nullable(),
+        label: Short,
+        value: Long.nullable(),
+        placeholder: Short.nullable(),
         type: z.enum(["text", "email", "number"]).nullable(),
       }),
       description:
@@ -224,9 +234,9 @@ export const catalog = defineCatalog(schema, {
     },
     Textarea: {
       props: z.object({
-        label: z.string(),
-        value: z.string().nullable(),
-        placeholder: z.string().nullable(),
+        label: Short,
+        value: Long.nullable(),
+        placeholder: Short.nullable(),
         rows: z.number().int().min(2).max(8).nullable(),
       }),
       description:
@@ -234,10 +244,10 @@ export const catalog = defineCatalog(schema, {
     },
     Select: {
       props: z.object({
-        label: z.string(),
-        value: z.string().nullable(),
+        label: Short,
+        value: Long.nullable(),
         options: z
-          .array(z.object({ value: z.string(), label: z.string() }))
+          .array(z.object({ value: Short, label: Short }))
           .min(1)
           .max(20),
       }),
@@ -246,7 +256,7 @@ export const catalog = defineCatalog(schema, {
     },
     Checkbox: {
       props: z.object({
-        label: z.string(),
+        label: Short,
         checked: z.boolean().nullable(),
       }),
       description:
@@ -254,7 +264,7 @@ export const catalog = defineCatalog(schema, {
     },
     Button: {
       props: z.object({
-        label: z.string(),
+        label: Short,
         variant: z.enum(["primary", "secondary"]).nullable(),
       }),
       events: ["press"],
@@ -264,9 +274,10 @@ export const catalog = defineCatalog(schema, {
   },
   actions: {
     submit_request: {
+      // The intake form's rules: a title of 1 to 120 characters, details of at most 2,000.
       params: z.object({
-        title: z.string(),
-        details: z.string().nullable(),
+        title: NewRequestSchema.shape.title,
+        details: z.string().trim().max(DETAILS_MAX_LENGTH).nullable(),
         team: z.enum(TEAMS),
         priority: z.enum(PRIORITIES).nullable(),
       }),

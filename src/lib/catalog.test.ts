@@ -157,3 +157,114 @@ describe("catalog props", () => {
     ).toBe(false);
   });
 });
+
+describe("review fixes", () => {
+  const submitRequest = catalog.data.actions.submit_request as {
+    params: z.ZodObject;
+  };
+  const request = (title: string, details: string | null) =>
+    submitRequest.params.safeParse({
+      title,
+      details,
+      team: "design",
+      priority: null,
+    }).success;
+
+  it("holds submit_request to the intake form's limits", () => {
+    expect(request("Fix the login page", null)).toBe(true);
+    expect(request("   ", null)).toBe(false);
+    expect(request("x".repeat(121), null)).toBe(false);
+    expect(request("Title", "x".repeat(2_001))).toBe(false);
+    expect(request("Title", "x".repeat(2_000))).toBe(true);
+  });
+
+  it("caps free text: labels and cells at 200 characters, a paragraph at 2,000", () => {
+    expect(
+      props("Badge").safeParse({ text: "x".repeat(201), tone: "info" }).success,
+    ).toBe(false);
+    expect(
+      props("Text").safeParse({ text: "x".repeat(2_000), muted: null }).success,
+    ).toBe(true);
+    expect(
+      props("Text").safeParse({ text: "x".repeat(2_001), muted: null }).success,
+    ).toBe(false);
+    expect(
+      props("Table").safeParse({
+        caption: null,
+        columns: [{ key: "title", label: "Title" }],
+        rows: [{ title: "x".repeat(201) }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("tells the model Tabs needs one panel per label, and Table rows use the column keys", () => {
+    expect(components.Tabs!.description).toContain(
+      "exactly one child per label",
+    );
+    expect(components.Table!.description).toContain("only the keys in columns");
+    expect(components.Grid!.description).toContain("columns is required");
+  });
+
+  /** A Page holding a Form with a bound Input and a Button that runs submit_request. */
+  const requestForm = (button: Record<string, unknown> = {}) => ({
+    root: "page",
+    elements: {
+      page: {
+        type: "Page",
+        props: { title: "New request", description: null },
+        children: ["form"],
+      },
+      form: {
+        type: "Form",
+        props: { title: null },
+        children: ["title", "send"],
+      },
+      title: {
+        type: "Input",
+        props: {
+          label: "Title",
+          value: { $bindState: "/form/title" },
+          placeholder: null,
+          type: null,
+        },
+        children: [],
+      },
+      send: {
+        type: "Button",
+        props: { label: "Send", variant: "primary" },
+        children: [],
+        on: {
+          press: {
+            action: "submit_request",
+            params: {
+              title: { $state: "/form/title" },
+              details: null,
+              team: "design",
+              priority: null,
+            },
+          },
+        },
+        ...button,
+      },
+    },
+    state: { form: { title: "" } },
+  });
+
+  it("validates a whole spec: a form with a bound field and a button that files a request", () => {
+    expect(catalog.validate(requestForm()).success).toBe(true);
+  });
+
+  it("rejects a spec with a component the catalog doesn't have, or a bad prop", () => {
+    expect(
+      catalog.validate({
+        root: "x",
+        elements: { x: { type: "Carousel", props: {}, children: [] } },
+      }).success,
+    ).toBe(false);
+    expect(
+      catalog.validate(
+        requestForm({ props: { label: "Send", variant: "huge" } }),
+      ).success,
+    ).toBe(false);
+  });
+});
