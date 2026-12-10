@@ -247,4 +247,4 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 
 **Protect the Requests API (a lock on the request box's back door).** Only callers with
 WorkBot's key will be able to file requests through the API, while the form on the website
-keeps working for everyone.
+and the forms on the Dashboards page keep working.
