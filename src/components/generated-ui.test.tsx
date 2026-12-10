@@ -1,0 +1,297 @@
+// @vitest-environment jsdom
+import type { Spec } from "@json-render/core";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { GeneratedUI } from "./generated-ui";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+type Element = Spec["elements"][string];
+const el = (
+  type: string,
+  props: Record<string, unknown>,
+  children: string[] = [],
+  extra: Partial<Element> = {},
+): Element => ({ type, props, children, ...extra }) as Element;
+
+/** A page holding `children`, with the other elements given. */
+function page(
+  children: string[],
+  elements: Record<string, Element>,
+  state: Record<string, unknown> = {},
+): Spec {
+  return {
+    root: "page",
+    elements: {
+      page: el(
+        "Page",
+        { title: "Requests", description: "This week" },
+        children,
+      ),
+      ...elements,
+    },
+    state,
+  } as Spec;
+}
+
+describe("GeneratedUI", () => {
+  it("draws every kind of component from the catalog", () => {
+    render(
+      <GeneratedUI
+        spec={page(
+          [
+            "grid",
+            "badge",
+            "alert",
+            "heading",
+            "text",
+            "progress",
+            "table",
+            "bars",
+            "line",
+            "pie",
+            "timeline",
+          ],
+          {
+            grid: el("Grid", { columns: 2, gap: null }, ["m1", "m2"]),
+            m1: el("Metric", {
+              label: "Spend",
+              value: "$1,240",
+              change: "+3%",
+              tone: null,
+            }),
+            m2: el("Metric", {
+              label: "Open",
+              value: 1700,
+              change: null,
+              tone: "warning",
+            }),
+            badge: el("Badge", { text: "Urgent", tone: "danger" }),
+            alert: el("Alert", {
+              title: "Limit",
+              message: "Refunds over $200 need Finance.",
+              tone: "info",
+            }),
+            heading: el("Heading", { text: "By team", level: 3 }),
+            text: el("Text", {
+              text: "Sources: the request list.",
+              muted: true,
+            }),
+            progress: el("Progress", {
+              label: "Done",
+              value: 40,
+              caption: "4 of 10",
+            }),
+            table: el("Table", {
+              caption: "Latest",
+              columns: [
+                { key: "title", label: "Title" },
+                { key: "team", label: "Team" },
+              ],
+              rows: [{ title: "Fix the login page", team: "engineering" }],
+            }),
+            bars: el("BarChart", {
+              title: "Per team",
+              data: [
+                { label: "engineering", value: 3 },
+                { label: "design", value: 1 },
+              ],
+              unit: "requests",
+            }),
+            line: el("LineChart", {
+              title: "Per week",
+              points: [
+                { label: "W1", value: 2 },
+                { label: "W2", value: 5 },
+              ],
+              unit: null,
+            }),
+            pie: el("PieChart", {
+              title: "By status",
+              slices: [
+                { label: "open", value: 3 },
+                { label: "done", value: 1 },
+              ],
+            }),
+            timeline: el("Timeline", {
+              items: [{ date: "Dec 9", title: "Filed", description: null }],
+            }),
+          },
+        )}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Requests" })).toBeDefined();
+    expect(screen.getByText("$1,240")).toBeDefined();
+    expect(screen.getByText("1,700")).toBeDefined();
+    expect(screen.getByText("Urgent")).toBeDefined();
+    expect(screen.getByText("Refunds over $200 need Finance.")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "By team" })).toBeDefined();
+    expect(screen.getByText("4 of 10")).toBeDefined();
+    expect(
+      screen.getByRole("cell", { name: "Fix the login page" }),
+    ).toBeDefined();
+    expect(
+      within(screen.getByLabelText("Bar chart")).getByText("3 requests"),
+    ).toBeDefined();
+    expect(screen.getByRole("img", { name: "Line chart" })).toBeDefined();
+    expect(screen.getByText("(75%)", { exact: false })).toBeDefined();
+    expect(screen.getByText("Filed")).toBeDefined();
+  });
+
+  it("waits for lists that haven't arrived, then shows them when they stream in", () => {
+    const table = el("Table", {
+      caption: null,
+      columns: [{ key: "title", label: "Title" }],
+      rows: { $state: "/rows" },
+    });
+    const bars = el("BarChart", {
+      title: null,
+      data: { $state: "/bars" },
+      unit: null,
+    });
+    const first = page(["table", "bars"], { table, bars });
+    const { rerender } = render(<GeneratedUI spec={first} />);
+    // Nothing threw: the table's header is there, with no rows yet.
+    expect(screen.getByRole("columnheader", { name: "Title" })).toBeDefined();
+    expect(screen.queryAllByRole("cell")).toHaveLength(0);
+
+    rerender(
+      <GeneratedUI
+        spec={page(
+          ["table", "bars"],
+          { table, bars },
+          {
+            rows: [{ title: "Arrived later" }],
+            bars: [{ label: "design", value: 2 }],
+          },
+        )}
+      />,
+    );
+    expect(screen.getByRole("cell", { name: "Arrived later" })).toBeDefined();
+    expect(screen.getByText("design")).toBeDefined();
+  });
+
+  it("shows a patch that changes a list in place", () => {
+    const table = el("Table", {
+      caption: null,
+      columns: [{ key: "title", label: "Title" }],
+      rows: { $state: "/rows" },
+    });
+    const state = { rows: [{ title: "First" }] as { title: string }[] };
+    const { rerender } = render(
+      <GeneratedUI spec={page(["table"], { table }, state)} />,
+    );
+    expect(screen.getByRole("cell", { name: "First" })).toBeDefined();
+
+    // The same array, changed in place, in a new spec, as a streamed "add" patch does.
+    state.rows.push({ title: "Second" });
+    rerender(<GeneratedUI spec={page(["table"], { table }, state)} />);
+    expect(screen.getByRole("cell", { name: "Second" })).toBeDefined();
+  });
+
+  it("switches tabs, showing one panel per label", async () => {
+    const user = userEvent.setup();
+    render(
+      <GeneratedUI
+        spec={page(["tabs"], {
+          tabs: el("Tabs", { labels: ["Open", "Done"] }, ["open", "done"]),
+          open: el("Text", { text: "Open panel", muted: null }),
+          done: el("Text", { text: "Done panel", muted: null }),
+        })}
+      />,
+    );
+    expect(screen.getByText("Open panel")).toBeDefined();
+    await user.click(screen.getByRole("tab", { name: "Done" }));
+    expect(screen.getByText("Done panel")).toBeDefined();
+    expect(
+      screen.getByRole("tab", { name: "Done" }).getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+
+  it("keeps a typed value in the page's state, where another element can read it", async () => {
+    const user = userEvent.setup();
+    render(
+      <GeneratedUI
+        spec={page(
+          ["title", "echo"],
+          {
+            title: el("Input", {
+              label: "Title",
+              value: { $bindState: "/form/title" },
+              placeholder: null,
+              type: null,
+            }),
+            echo: el("Text", { text: "Ready to file", muted: null }, [], {
+              visible: { $state: "/form/title" },
+            } as Partial<Element>),
+          },
+          { form: { title: "" } },
+        )}
+      />,
+    );
+    expect(screen.queryByText("Ready to file")).toBeNull();
+    await user.type(screen.getByLabelText("Title"), "New laptop");
+    expect(screen.getByLabelText("Title")).toHaveProperty(
+      "value",
+      "New laptop",
+    );
+    expect(screen.getByText("Ready to file")).toBeDefined();
+  });
+
+  it("files the form's request through the requests API when its button is pressed", async () => {
+    const fetch = vi.fn(async () => Response.json({}, { status: 201 }));
+    vi.stubGlobal("fetch", fetch);
+    const user = userEvent.setup();
+    render(
+      <GeneratedUI
+        spec={page(
+          ["form"],
+          {
+            form: el("Form", { title: "New request" }, ["title", "send"]),
+            title: el("Input", {
+              label: "Title",
+              value: { $bindState: "/form/title" },
+              placeholder: null,
+              type: null,
+            }),
+            send: el("Button", { label: "File it", variant: "primary" }, [], {
+              on: {
+                press: {
+                  action: "submit_request",
+                  params: {
+                    title: { $state: "/form/title" },
+                    details: null,
+                    team: "design",
+                    priority: null,
+                  },
+                },
+              },
+            } as Partial<Element>),
+          },
+          { form: { title: "" } },
+        )}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Title"), "New logo");
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File it" }));
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/requests");
+    expect(JSON.parse(String(init.body))).toEqual({
+      title: "New logo",
+      details: "",
+      team: "design",
+      priority: "medium",
+    });
+  });
+});

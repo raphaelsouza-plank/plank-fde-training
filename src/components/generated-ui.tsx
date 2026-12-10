@@ -1,0 +1,650 @@
+"use client";
+
+import { createStateStore, type Spec } from "@json-render/core";
+import {
+  defineRegistry,
+  JSONUIProvider,
+  Renderer,
+  useBoundProp,
+} from "@json-render/react";
+import { Children, useEffect, useState, type ReactNode } from "react";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Progress } from "@/components/ui/progress";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { catalog, type TONES } from "@/lib/catalog";
+
+/**
+ * The renderer for generated views: one React component per catalog component, built
+ * from the shadcn primitives, with charts drawn in SVG and CSS. `defineRegistry` is typed
+ * by the catalog, so a component in one and not the other fails `tsc`.
+ *
+ * Elements can arrive before the state they read, and the model may leave out a nullable
+ * prop, so every component reads its props defensively: lists default to [], so nothing
+ * throws while it waits (json-render's per-element error boundary would keep a throwing
+ * element hidden even after its data arrives).
+ */
+
+type Tone = (typeof TONES)[number];
+
+/** A tone's colours, from the theme, readable in light and dark. */
+const TONE_CLASS: Record<Tone, string> = {
+  neutral: "bg-muted text-foreground border-border",
+  info: "bg-sky-50 text-sky-900 border-sky-200 dark:bg-sky-950/40 dark:text-sky-100 dark:border-sky-900",
+  success:
+    "bg-emerald-50 text-emerald-900 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-100 dark:border-emerald-900",
+  warning:
+    "bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/40 dark:text-amber-100 dark:border-amber-900",
+  danger:
+    "bg-red-50 text-red-900 border-red-200 dark:bg-red-950/40 dark:text-red-100 dark:border-red-900",
+};
+
+/** Chart colours, cycled per bar or slice. */
+const CHART_COLORS = [
+  "var(--color-sky-500)",
+  "var(--color-emerald-500)",
+  "var(--color-amber-500)",
+  "var(--color-violet-500)",
+  "var(--color-rose-500)",
+  "var(--color-teal-500)",
+  "var(--color-orange-500)",
+  "var(--color-slate-500)",
+];
+
+const GAP = { sm: "gap-2", md: "gap-4", lg: "gap-6" } as const;
+const COLUMNS = {
+  2: "sm:grid-cols-2",
+  3: "sm:grid-cols-3",
+  4: "sm:grid-cols-2 lg:grid-cols-4",
+} as const;
+
+/** A list prop, or [] while it hasn't arrived (or the model sent something else). */
+function list<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/** A number for display, with thousands separators. */
+function formatNumber(value: number): string {
+  return value.toLocaleString("en-US");
+}
+
+type Point = { label: string; value: number };
+
+/** Horizontal bars, each as wide as its share of the largest value. */
+function Bars({ data, unit }: { data: Point[]; unit: string | null }) {
+  const max = Math.max(1, ...data.map((point) => point.value));
+  return (
+    <ul className="flex flex-col gap-2" aria-label="Bar chart">
+      {data.map((point, index) => (
+        <li
+          key={`${point.label}-${index}`}
+          className="grid grid-cols-[8rem_1fr_auto] items-center gap-3 text-sm"
+        >
+          <span className="truncate text-muted-foreground">{point.label}</span>
+          <span className="h-3 rounded-sm bg-muted">
+            <span
+              className="block h-3 rounded-sm"
+              style={{
+                width: `${(Math.max(0, point.value) / max) * 100}%`,
+                background: CHART_COLORS[index % CHART_COLORS.length],
+              }}
+            />
+          </span>
+          <span className="tabular-nums">
+            {formatNumber(point.value)}
+            {unit ? ` ${unit}` : ""}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A line through the points, in a 100×40 box, with the first and last labels. */
+function Line({ points, unit }: { points: Point[]; unit: string | null }) {
+  if (points.length < 2) return null;
+  const values = points.map((point) => point.value);
+  const min = Math.min(...values);
+  const span = Math.max(1, Math.max(...values) - min);
+  const path = points
+    .map((point, index) => {
+      const x = (index / (points.length - 1)) * 100;
+      const y = 38 - ((point.value - min) / span) * 36;
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    })
+    .join(" ");
+  return (
+    <figure className="flex flex-col gap-1">
+      <svg
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        className="h-40 w-full"
+        role="img"
+        aria-label="Line chart"
+      >
+        <polyline
+          points={path}
+          fill="none"
+          stroke={CHART_COLORS[0]}
+          strokeWidth={1.5}
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      <figcaption className="flex justify-between text-xs text-muted-foreground">
+        <span>
+          {points[0]!.label}: {formatNumber(points[0]!.value)}
+          {unit ? ` ${unit}` : ""}
+        </span>
+        <span>
+          {points.at(-1)!.label}: {formatNumber(points.at(-1)!.value)}
+          {unit ? ` ${unit}` : ""}
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/** A donut of the slices, drawn as dashed circle strokes, with a legend. */
+function Donut({ slices }: { slices: Point[] }) {
+  const total = slices.reduce(
+    (sum, slice) => sum + Math.max(0, slice.value),
+    0,
+  );
+  const circumference = 2 * Math.PI * 15.9155;
+  let offset = 0;
+  return (
+    <div className="flex flex-wrap items-center gap-6">
+      <svg
+        viewBox="0 0 42 42"
+        className="size-40 -rotate-90"
+        role="img"
+        aria-label="Pie chart"
+      >
+        <circle
+          cx="21"
+          cy="21"
+          r="15.9155"
+          fill="none"
+          stroke="var(--color-muted)"
+          strokeWidth="6"
+        />
+        {total > 0 &&
+          slices.map((slice, index) => {
+            const length = (Math.max(0, slice.value) / total) * circumference;
+            const dash = (
+              <circle
+                key={`${slice.label}-${index}`}
+                cx="21"
+                cy="21"
+                r="15.9155"
+                fill="none"
+                stroke={CHART_COLORS[index % CHART_COLORS.length]}
+                strokeWidth="6"
+                strokeDasharray={`${length} ${circumference - length}`}
+                strokeDashoffset={-offset}
+              />
+            );
+            offset += length;
+            return dash;
+          })}
+      </svg>
+      <ul className="flex flex-col gap-1 text-sm">
+        {slices.map((slice, index) => (
+          <li
+            key={`${slice.label}-${index}`}
+            className="flex items-center gap-2"
+          >
+            <span
+              className="size-3 rounded-sm"
+              style={{ background: CHART_COLORS[index % CHART_COLORS.length] }}
+            />
+            <span>{slice.label}</span>
+            <span className="tabular-nums text-muted-foreground">
+              {formatNumber(slice.value)}
+              {total > 0
+                ? ` (${Math.round((Math.max(0, slice.value) / total) * 100)}%)`
+                : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Tabs in controlled mode: one label per child panel, in order. */
+function GeneratedTabs({
+  labels,
+  children,
+}: {
+  labels: string[];
+  children?: ReactNode;
+}) {
+  const panels = Children.toArray(children);
+  const [active, setActive] = useState("0");
+  return (
+    <Tabs value={active} onValueChange={(value) => setActive(String(value))}>
+      <TabsList>
+        {labels.map((label, index) => (
+          <TabsTrigger key={`${label}-${index}`} value={String(index)}>
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {labels.map((label, index) => (
+        <TabsContent
+          key={`${label}-${index}`}
+          value={String(index)}
+          className="pt-4"
+        >
+          {panels[index] ?? null}
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+/** A form field's label and control, with an id that ties them. */
+function Field({
+  id,
+  label,
+  children,
+}: {
+  id: string;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+/** An id for a form control, from its binding path or its label. */
+function controlId(binding: string | undefined, label: string): string {
+  return `field-${(binding ?? label).replace(/[^a-zA-Z0-9]+/g, "-")}`;
+}
+
+/**
+ * Files the request a generated form describes, through the requests API, which checks
+ * it with the intake form's rules.
+ */
+async function fileRequest(params: Record<string, unknown> | undefined) {
+  const response = await fetch("/api/requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: params?.title,
+      details: params?.details ?? "",
+      team: params?.team,
+      priority: params?.priority ?? "medium",
+    }),
+  });
+  if (!response.ok) throw new Error("The request couldn't be filed.");
+}
+
+export const { registry } = defineRegistry(catalog, {
+  components: {
+    Page: ({ props, children }) => (
+      <section className="flex flex-col gap-6">
+        <header>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            {props.title}
+          </h2>
+          {props.description && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {props.description}
+            </p>
+          )}
+        </header>
+        {children}
+      </section>
+    ),
+    Stack: ({ props, children }) => (
+      <div
+        className={`flex ${props.direction === "horizontal" ? "flex-row flex-wrap items-start" : "flex-col"} ${GAP[props.gap ?? "md"]}`}
+      >
+        {children}
+      </div>
+    ),
+    Grid: ({ props, children }) => (
+      <div
+        className={`grid grid-cols-1 ${COLUMNS[(props.columns as 2 | 3 | 4) ?? 2] ?? COLUMNS[2]} ${GAP[props.gap ?? "md"]}`}
+      >
+        {children}
+      </div>
+    ),
+    Card: ({ props, children }) => (
+      <Card>
+        {(props.title || props.description) && (
+          <CardHeader>
+            {props.title && <CardTitle>{props.title}</CardTitle>}
+            {props.description && (
+              <CardDescription>{props.description}</CardDescription>
+            )}
+          </CardHeader>
+        )}
+        <CardContent className="flex flex-col gap-4">{children}</CardContent>
+      </Card>
+    ),
+    Heading: ({ props }) => {
+      const level = props.level ?? 2;
+      const Tag = (level >= 4 ? "h5" : level === 3 ? "h4" : "h3") as "h3";
+      return (
+        <Tag
+          className={
+            level >= 3 ? "text-base font-semibold" : "text-lg font-semibold"
+          }
+        >
+          {props.text}
+        </Tag>
+      );
+    },
+    Text: ({ props }) => (
+      <p
+        className={props.muted ? "text-sm text-muted-foreground" : "leading-7"}
+      >
+        {props.text}
+      </p>
+    ),
+    Metric: ({ props }) => (
+      <Card
+        className={props.tone ? `border ${TONE_CLASS[props.tone]}` : undefined}
+      >
+        <CardContent className="flex flex-col gap-1">
+          <span className="text-sm text-muted-foreground">{props.label}</span>
+          <span className="text-3xl font-semibold tabular-nums">
+            {typeof props.value === "number"
+              ? formatNumber(props.value)
+              : (props.value ?? "–")}
+          </span>
+          {props.change && (
+            <span className="text-xs text-muted-foreground">
+              {props.change}
+            </span>
+          )}
+        </CardContent>
+      </Card>
+    ),
+    Progress: ({ props }) => (
+      <div className="flex flex-col gap-1">
+        <div className="flex justify-between text-sm">
+          <span>{props.label}</span>
+          <span className="tabular-nums text-muted-foreground">
+            {Math.round(props.value ?? 0)}%
+          </span>
+        </div>
+        <Progress
+          value={Math.min(100, Math.max(0, props.value ?? 0))}
+          aria-label={props.label}
+        />
+        {props.caption && (
+          <span className="text-xs text-muted-foreground">{props.caption}</span>
+        )}
+      </div>
+    ),
+    Badge: ({ props }) => (
+      <span
+        className={`inline-flex w-fit items-center rounded-md border px-2 py-0.5 text-xs font-medium ${TONE_CLASS[props.tone ?? "neutral"]}`}
+      >
+        {props.text}
+      </span>
+    ),
+    Alert: ({ props }) => (
+      <Alert
+        className={`border ${TONE_CLASS[props.tone ?? "info"]}`}
+        role={props.tone === "danger" ? "alert" : "status"}
+      >
+        <AlertTitle>{props.title}</AlertTitle>
+        {props.message && <AlertDescription>{props.message}</AlertDescription>}
+      </Alert>
+    ),
+    Table: ({ props }) => {
+      const columns = list(props.columns);
+      const rows = list(props.rows);
+      return (
+        <Table>
+          {props.caption && <TableCaption>{props.caption}</TableCaption>}
+          <TableHeader>
+            <TableRow>
+              {columns.map((column) => (
+                <TableHead key={column.key}>{column.label}</TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row, index) => (
+              <TableRow key={index}>
+                {columns.map((column) => (
+                  <TableCell key={column.key}>
+                    {row?.[column.key] === null ||
+                    row?.[column.key] === undefined
+                      ? ""
+                      : String(row[column.key])}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      );
+    },
+    BarChart: ({ props }) => (
+      <figure className="flex flex-col gap-3">
+        {props.title && (
+          <figcaption className="text-sm font-medium">{props.title}</figcaption>
+        )}
+        <Bars data={list(props.data)} unit={props.unit ?? null} />
+      </figure>
+    ),
+    LineChart: ({ props }) => (
+      <div className="flex flex-col gap-3">
+        {props.title && <p className="text-sm font-medium">{props.title}</p>}
+        <Line points={list(props.points)} unit={props.unit ?? null} />
+      </div>
+    ),
+    PieChart: ({ props }) => (
+      <div className="flex flex-col gap-3">
+        {props.title && <p className="text-sm font-medium">{props.title}</p>}
+        <Donut slices={list(props.slices)} />
+      </div>
+    ),
+    Timeline: ({ props }) => (
+      <ol className="relative flex flex-col gap-4 border-l border-border pl-6">
+        {list(props.items).map((item, index) => (
+          <li key={`${item.date}-${index}`} className="relative">
+            <span className="absolute top-1.5 -left-[1.85rem] size-2.5 rounded-full bg-primary" />
+            <p className="text-xs text-muted-foreground">{item.date}</p>
+            <p className="font-medium">{item.title}</p>
+            {item.description && (
+              <p className="text-sm text-muted-foreground">
+                {item.description}
+              </p>
+            )}
+          </li>
+        ))}
+      </ol>
+    ),
+    Tabs: ({ props, children }) => (
+      <GeneratedTabs labels={list(props.labels)}>{children}</GeneratedTabs>
+    ),
+    Form: ({ props, children }) => (
+      <form
+        className="flex flex-col gap-4"
+        aria-label={props.title ?? "Form"}
+        onSubmit={(event) => event.preventDefault()}
+      >
+        {props.title && (
+          <h3 className="text-lg font-semibold">{props.title}</h3>
+        )}
+        {children}
+      </form>
+    ),
+    Input: ({ props, bindings }) => {
+      const [value, setValue] = useBoundProp<string>(
+        props.value ?? undefined,
+        bindings?.value,
+      );
+      const id = controlId(bindings?.value, props.label);
+      return (
+        <Field id={id} label={props.label}>
+          <Input
+            id={id}
+            type={props.type ?? "text"}
+            placeholder={props.placeholder ?? undefined}
+            value={value ?? ""}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </Field>
+      );
+    },
+    Textarea: ({ props, bindings }) => {
+      const [value, setValue] = useBoundProp<string>(
+        props.value ?? undefined,
+        bindings?.value,
+      );
+      const id = controlId(bindings?.value, props.label);
+      return (
+        <Field id={id} label={props.label}>
+          <Textarea
+            id={id}
+            rows={props.rows ?? 4}
+            placeholder={props.placeholder ?? undefined}
+            value={value ?? ""}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </Field>
+      );
+    },
+    Select: ({ props, bindings }) => {
+      const [value, setValue] = useBoundProp<string>(
+        props.value ?? undefined,
+        bindings?.value,
+      );
+      const id = controlId(bindings?.value, props.label);
+      return (
+        <Field id={id} label={props.label}>
+          <NativeSelect
+            id={id}
+            value={value ?? ""}
+            onChange={(event) => setValue(event.target.value)}
+          >
+            <NativeSelectOption value="" disabled>
+              Choose…
+            </NativeSelectOption>
+            {list(props.options).map((option) => (
+              <NativeSelectOption key={option.value} value={option.value}>
+                {option.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+      );
+    },
+    Checkbox: ({ props, bindings }) => {
+      const [checked, setChecked] = useBoundProp<boolean>(
+        props.checked ?? undefined,
+        bindings?.checked,
+      );
+      const id = controlId(bindings?.checked, props.label);
+      return (
+        <div className="flex items-center gap-2">
+          <input
+            id={id}
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={checked ?? false}
+            onChange={(event) => setChecked(event.target.checked)}
+          />
+          <Label htmlFor={id}>{props.label}</Label>
+        </div>
+      );
+    },
+    Button: ({ props, emit }) => (
+      <Button
+        type="button"
+        variant={props.variant === "secondary" ? "outline" : "default"}
+        className="w-fit"
+        onClick={() => emit("press")}
+      >
+        {props.label}
+      </Button>
+    ),
+  },
+  actions: {
+    submit_request: async (params) => fileRequest(params),
+  },
+});
+
+/** A deep copy of the spec's state, so the store never shares arrays with the spec. */
+function cloneState(state: Spec["state"]): Record<string, unknown> {
+  return state ? structuredClone(state) : {};
+}
+
+/**
+ * Renders a generated view. It owns its state store, created once, and copies a clone of
+ * the spec's state into it each time the spec changes: state that streams in after the
+ * element that reads it still shows up, and a patch that changes an array in place is not
+ * missed (an uncontrolled store compares by identity). Values the reader types into bound
+ * fields live in the same store, so other elements can read them.
+ */
+export function GeneratedUI({
+  spec,
+  loading = false,
+}: {
+  spec: Spec | null;
+  loading?: boolean;
+}) {
+  const [store] = useState(() => createStateStore(cloneState(spec?.state)));
+  const [actions] = useState(() => handlers(store));
+
+  useEffect(() => {
+    const state = cloneState(spec?.state);
+    const updates = Object.fromEntries(
+      Object.entries(state).map(([key, value]) => [`/${key}`, value]),
+    );
+    if (Object.keys(updates).length > 0) store.update(updates);
+  }, [spec, store]);
+
+  return (
+    <JSONUIProvider registry={registry} store={store} handlers={actions}>
+      <Renderer spec={spec} registry={registry} loading={loading} />
+    </JSONUIProvider>
+  );
+}
+
+/** The action handlers, writing through the view's own store. */
+function handlers(store: ReturnType<typeof createStateStore>) {
+  return {
+    submit_request: async (params: Record<string, unknown>) => {
+      await fileRequest(params);
+      store.set("/submitted", true);
+    },
+  };
+}
