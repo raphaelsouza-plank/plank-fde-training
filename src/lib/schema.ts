@@ -47,4 +47,9 @@ export const SCHEMA: readonly string[] = [
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (visitor, text)
   )`,
+  // An id per memory, for the Settings page's Forget buttons.
+  `ALTER TABLE memories ADD COLUMN IF NOT EXISTS id uuid NOT NULL DEFAULT gen_random_uuid()`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS memories_id_idx ON memories (id)`,
+  // Insertion order, to break ties between memories kept in the same instant.
+  `ALTER TABLE memories ADD COLUMN IF NOT EXISTS seq bigint GENERATED ALWAYS AS IDENTITY`,
 ];

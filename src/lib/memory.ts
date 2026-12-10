@@ -45,7 +45,7 @@ export const MemorySchema = z.object({
 });
 
 export type NewMemory = z.infer<typeof MemorySchema>;
-export type Memory = NewMemory & { createdAt: Date };
+export type Memory = NewMemory & { id: string; createdAt: Date };
 
 /** What the extraction returns: at most MAX_NEW_MEMORIES facts. */
 export const ExtractionSchema = z.object({
@@ -54,17 +54,23 @@ export const ExtractionSchema = z.object({
 
 /** The visitor's memories, oldest first, at most MAX_MEMORIES_IN_NOTE of the newest. */
 export async function listMemories(visitor: string): Promise<Memory[]> {
-  const rows = await query<{ kind: string; text: string; created_at: Date }>(
-    `SELECT kind, text, created_at FROM (
-       SELECT kind, text, created_at FROM memories
+  const rows = await query<{
+    id: string;
+    kind: string;
+    text: string;
+    created_at: Date;
+  }>(
+    `SELECT id, kind, text, created_at FROM (
+       SELECT id, kind, text, created_at, seq FROM memories
        WHERE visitor = $1
-       ORDER BY created_at DESC, text DESC
+       ORDER BY created_at DESC, seq DESC
        LIMIT $2
      ) newest
-     ORDER BY created_at, text`,
+     ORDER BY created_at, seq`,
     [visitor, MAX_MEMORIES_IN_NOTE],
   );
   return rows.map((row) => ({
+    id: row.id,
     kind: row.kind as Memory["kind"],
     text: row.text,
     createdAt: new Date(row.created_at),
@@ -99,6 +105,21 @@ export async function forget(visitor: string, text: string): Promise<boolean> {
   const deleted = await query(
     `DELETE FROM memories WHERE visitor = $1 AND text = $2 RETURNING text`,
     [visitor, text.trim()],
+  );
+  return deleted.length > 0;
+}
+
+/**
+ * Forgets one of the visitor's memories, by its id. Only the visitor's own: an id that
+ * belongs to someone else deletes nothing. Answers whether it existed.
+ */
+export async function forgetById(
+  visitor: string,
+  id: string,
+): Promise<boolean> {
+  const deleted = await query(
+    `DELETE FROM memories WHERE id = $1 AND visitor = $2 RETURNING id`,
+    [id, visitor],
   );
   return deleted.length > 0;
 }

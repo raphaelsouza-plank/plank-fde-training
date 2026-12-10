@@ -5,6 +5,7 @@ import { query } from "./db";
 import {
   extractMemories,
   forget,
+  forgetById,
   forgetAll,
   listMemories,
   MAX_NEW_MEMORIES,
@@ -109,6 +110,23 @@ describe("the memories table", () => {
     expect(await forgetAll(ANA)).toBe(1);
     expect(await listMemories(ANA)).toEqual([]);
     expect(await listMemories(BEN)).toHaveLength(1);
+  });
+});
+
+describe("forgetById", () => {
+  it("forgets one of the visitor's memories by its id, and never another visitor's", async () => {
+    await remember(ANA, [{ kind: "work", text: "The person is a designer." }]);
+    await remember(BEN, [{ kind: "work", text: "The person is an engineer." }]);
+    const [anas] = await listMemories(ANA);
+    const [bens] = await listMemories(BEN);
+    expect(anas?.id).toMatch(/^[0-9a-f-]{36}$/);
+
+    // Ben's id, sent as Ana: nothing goes.
+    expect(await forgetById(ANA, bens!.id)).toBe(false);
+    expect(await listMemories(BEN)).toHaveLength(1);
+
+    expect(await forgetById(ANA, anas!.id)).toBe(true);
+    expect(await listMemories(ANA)).toEqual([]);
   });
 });
 
