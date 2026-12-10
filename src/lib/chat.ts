@@ -24,8 +24,20 @@ import { getTools, type Tool } from "@/lib/tools";
  * registry (`src/lib/tools.ts`), so the terminal and the web agree on both.
  */
 
-/** Who the web chat's notes belong to: the web has no signed-in user yet. */
-export const WEB_NOTE_OWNER = "web";
+/**
+ * Registry tools the web chat leaves out: save_note needs a signed-in owner, which the
+ * web doesn't have yet, and leaving it out also keeps web pages the model reads from
+ * steering it into writing.
+ */
+export const WEB_EXCLUDED_TOOLS: readonly string[] = ["save_note"];
+
+/** The registry's tools for this environment, without WEB_EXCLUDED_TOOLS. */
+export function webTools(): Tool[] {
+  // The note owner is never used, since save_note is left out.
+  return getTools("web").filter(
+    (tool) => !WEB_EXCLUDED_TOOLS.includes(tool.name),
+  );
+}
 
 /** Output tokens per step at most, so one request can't run up a large bill. */
 export const CHAT_MAX_OUTPUT_TOKENS = 4_000;
@@ -82,9 +94,7 @@ export function chatModel(
  * loop does. A failed call throws its message, so the stream shows it as a tool error
  * and the model reads what went wrong.
  */
-export function chatTools(
-  tools: readonly Tool[] = getTools(WEB_NOTE_OWNER),
-): ToolSet {
+export function chatTools(tools: readonly Tool[] = webTools()): ToolSet {
   return Object.fromEntries(
     tools.map((registered) => [
       registered.name,
@@ -99,6 +109,27 @@ export function chatTools(
       }),
     ]),
   );
+}
+
+/**
+ * The names of tools that `messages` have parts for but `tools` lacks, such as a
+ * save_note call in a history the web chat never made. `safeValidateUIMessages` accepts
+ * those parts without a schema to check them against, so the route refuses them itself.
+ */
+export function unknownTools(messages: UIMessage[], tools: ToolSet): string[] {
+  const unknown = new Set<string>();
+  for (const message of messages) {
+    for (const part of message.parts) {
+      const name =
+        part.type === "dynamic-tool"
+          ? part.toolName
+          : part.type.startsWith("tool-")
+            ? part.type.slice("tool-".length)
+            : null;
+      if (name !== null && !(name in tools)) unknown.add(name);
+    }
+  }
+  return [...unknown];
 }
 
 /**
