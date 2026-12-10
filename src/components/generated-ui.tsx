@@ -8,7 +8,6 @@ import {
   Renderer,
   useBoundProp,
   useStateStore,
-  useStateValue,
 } from "@json-render/react";
 import {
   Children,
@@ -670,15 +669,24 @@ function withoutWatchers(spec: Spec | null): Spec | null {
   return { ...spec, elements };
 }
 
-/** A deep copy of the spec's state, so the store never shares arrays with the spec. */
-function cloneState(state: Spec["state"]): Record<string, unknown> {
-  return state ? structuredClone(state) : {};
+/** The state key submit_request's outcome lives under. */
+const SUBMISSION_KEY = SUBMISSION_PATH.slice(1);
+
+/**
+ * The spec's state without the submission outcome: only WorkBot writes that, so a
+ * generated page can't start with a made-up one.
+ */
+function pageState(state: Spec["state"]): Record<string, unknown> {
+  const copy: Record<string, unknown> = { ...(state ?? {}) };
+  delete copy[SUBMISSION_KEY];
+  return copy;
 }
 
-/** What became of the last submit_request, kept in the page's state at SUBMISSION_PATH. */
+/** What became of the last submit_request, copied to the page's state at SUBMISSION_PATH. */
 export type Submission =
   | { status: "invalid"; message: string; errors: Record<string, string> }
   | { status: "confirming"; message: string }
+  | { status: "filing"; message: string }
   | { status: "filed"; message: string; title: string }
   | { status: "failed"; message: string };
 
@@ -717,10 +725,11 @@ function snapshot(state: Record<string, unknown>): Map<string, string> {
 /**
  * The page's actions. Handlers need the state store, which exists only inside the
  * provider, so this component builds them with useStateStore and hands them to an
- * ActionProvider around the page. submit_request runs only on a Button press: it checks
- * the form's values with the intake form's rules, and either writes what to fix to
- * SUBMISSION_PATH or asks the reader to confirm the exact request. Filing writes the
- * outcome there too, so the page can show it.
+ * ActionProvider around the page. submit_request runs only on a Button press, and not
+ * while a request is being filed: it checks the form's values with the intake form's
+ * rules, and either reports what to fix or asks the reader to confirm the exact request.
+ * Each outcome shows under the page from this component's own state, which a generated
+ * page can't write, and is copied to SUBMISSION_PATH so the page can show it too.
  */
 function RequestActions({ children }: { children: ReactNode }) {
   const { set } = useStateStore();
@@ -730,7 +739,13 @@ function RequestActions({ children }: { children: ReactNode }) {
   useEffect(() => {
     write.current = set;
   }, [set]);
+  const filing = useRef(false);
   const [pending, setPending] = useState<NewRequest | null>(null);
+  const [outcome, setOutcome] = useState<Submission | null>(null);
+  const [report] = useState(() => (submission: Submission | null) => {
+    setOutcome(submission);
+    write.current(SUBMISSION_PATH, submission ?? undefined);
+  });
   const [handlers] = useState(() => ({
     submit_request: async (params: Record<string, unknown>) => {
       if (!takePress()) {
@@ -738,44 +753,51 @@ function RequestActions({ children }: { children: ReactNode }) {
           "A request is filed only when the reader presses its button.",
         );
       }
+      // One request at a time: a press while one is being filed does nothing.
+      if (filing.current) return;
       const parsed = parseSubmission(params);
       if (!parsed.success) {
         setPending(null);
-        write.current(SUBMISSION_PATH, {
+        report({
           status: "invalid",
           message: "Fix the form before filing it.",
           errors: parsed.errors,
-        } satisfies Submission);
+        });
         return;
       }
-      write.current(SUBMISSION_PATH, {
+      report({
         status: "confirming",
         message: "Check the request, then file it.",
-      } satisfies Submission);
+      });
       setPending(parsed.request);
     },
   }));
 
   async function confirm() {
-    if (!pending) return;
+    if (!pending || filing.current) return;
     const request = pending;
+    filing.current = true;
     setPending(null);
-    const failure = await fileRequest(request);
-    write.current(
-      SUBMISSION_PATH,
-      (failure === null
-        ? {
-            status: "filed",
-            message: `Filed "${request.title}". It is on the Requests page.`,
-            title: request.title,
-          }
-        : { status: "failed", message: failure }) satisfies Submission,
-    );
+    report({ status: "filing", message: "Filing the request…" });
+    try {
+      const failure = await fileRequest(request);
+      report(
+        failure === null
+          ? {
+              status: "filed",
+              message: `Filed "${request.title}". It is on the Requests page.`,
+              title: request.title,
+            }
+          : { status: "failed", message: failure },
+      );
+    } finally {
+      filing.current = false;
+    }
   }
 
   function cancel() {
     setPending(null);
-    write.current(SUBMISSION_PATH, undefined);
+    report(null);
   }
 
   return (
@@ -812,7 +834,7 @@ function RequestActions({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-      <SubmissionStatus />
+      {outcome && <SubmissionStatus submission={outcome} />}
     </ActionProvider>
   );
 }
@@ -824,16 +846,15 @@ const FIELD_LABEL: Record<string, string> = {
   priority: "Priority",
 };
 
-/** The last submission's outcome, read from the page's state, under the page. */
-function SubmissionStatus() {
-  const submission = useStateValue<Submission>(SUBMISSION_PATH);
-  if (!submission || submission.status === "confirming") return null;
+/** The last submission's outcome, under the page. */
+function SubmissionStatus({ submission }: { submission: Submission }) {
+  if (submission.status === "confirming") return null;
   const problem =
     submission.status === "invalid" || submission.status === "failed";
   return (
     <div
       role={problem ? "alert" : "status"}
-      className={`mt-4 rounded-lg border p-3 text-sm ${TONE_CLASS[problem ? "danger" : "success"]}`}
+      className={`mt-4 rounded-lg border p-3 text-sm ${TONE_CLASS[problem ? "danger" : submission.status === "filed" ? "success" : "neutral"]}`}
     >
       <p>{submission.message}</p>
       {submission.status === "invalid" && (
@@ -868,12 +889,14 @@ export function GeneratedUI({
   spec: Spec | null;
   loading?: boolean;
 }) {
-  const [store] = useState(() => createStateStore(cloneState(spec?.state)));
-  const synced = useRef<Map<string, string>>(snapshot(spec?.state ?? {}));
+  const [store] = useState(() =>
+    createStateStore(structuredClone(pageState(spec?.state))),
+  );
+  const synced = useRef<Map<string, string>>(snapshot(pageState(spec?.state)));
   const safeSpec = useMemo(() => withoutWatchers(spec), [spec]);
 
   useEffect(() => {
-    const state = spec?.state ?? {};
+    const state = pageState(spec?.state);
     const next = snapshot(state);
     const updates: Record<string, unknown> = {};
     for (const [key, json] of next) {

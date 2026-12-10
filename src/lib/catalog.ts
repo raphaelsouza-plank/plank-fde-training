@@ -21,10 +21,10 @@ import {
   TEAMS,
 } from "./request-model.ts";
 
-/** The tone of a badge, an alert or a metric: its colour and how urgent it reads. */
 /** Where submit_request writes its outcome in a view's state, for the page to show. */
 export const SUBMISSION_PATH = "/submission";
 
+/** The tone of a badge, an alert or a metric: its colour and how urgent it reads. */
 export const TONES = [
   "neutral",
   "info",

@@ -249,9 +249,11 @@ ask again, instead of an empty space.
 **Generated Form Filing (a form that checks itself and says "sent").** A form drawn on
 the Dashboards page now checks its answers with the same rules as the website's request
 form before anything is sent: leave the title empty or pick a team WorkBot doesn't have,
-and the page lists what to fix. Once you confirm, the page itself says whether the request
-was filed or why it wasn't, such as a missing access key or the hourly limit, and a filed
-request shows up on the Requests page with all the others.
+and the page lists what to fix. Once you confirm, the page says "Filing the request…",
+ignores extra presses so nothing is filed twice, and then says whether the request was
+filed or why it wasn't, such as a missing access key or the hourly limit. A drawn page
+can't fake that message, and a filed request shows up on the Requests page with all the
+others.
 
 ## Not built yet
 

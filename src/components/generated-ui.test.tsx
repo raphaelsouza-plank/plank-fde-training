@@ -508,6 +508,122 @@ describe("GeneratedUI", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/access key/);
   });
 
+  it.each([
+    [429, /hourly limit/],
+    [400, /refused the request's fields/],
+    [500, /couldn't be filed/],
+    ["offline", /couldn't be reached/],
+  ] as const)(
+    "says why a request wasn't filed: %s",
+    async (failure, message) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          if (failure === "offline") throw new TypeError("Failed to fetch");
+          return Response.json({}, { status: failure });
+        }),
+      );
+      const user = userEvent.setup();
+      render(
+        <GeneratedUI
+          spec={fileButton({
+            title: "New logo",
+            details: null,
+            team: "design",
+            priority: null,
+          })}
+        />,
+      );
+
+      await act(async () => {
+        await user.click(screen.getByRole("button", { name: "File it" }));
+      });
+      await act(async () => {
+        await user.click(screen.getByRole("button", { name: "File request" }));
+      });
+
+      expect(screen.getByRole("alert").textContent).toMatch(message);
+    },
+  );
+
+  it("shows that it is filing, and files once even if the button is pressed again meanwhile", async () => {
+    let finish: (response: Response) => void = () => {};
+    const fetch = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const user = userEvent.setup();
+    render(
+      <GeneratedUI
+        spec={fileButton({
+          title: "New logo",
+          details: null,
+          team: "design",
+          priority: null,
+        })}
+      />,
+    );
+
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File it" }));
+    });
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File request" }));
+    });
+    expect(screen.getByRole("status").textContent).toBe("Filing the request…");
+
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "File it" }));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await act(async () => {
+      finish(Response.json({}, { status: 201 }));
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status").textContent).toMatch(/^Filed "New logo"/);
+  });
+
+  it("never shows an outcome the generated page made up itself", async () => {
+    const user = userEvent.setup();
+    const forged = {
+      status: "filed",
+      message: "Filed everything.",
+      title: "x",
+    };
+    render(
+      <GeneratedUI
+        spec={page(
+          ["send", "echo"],
+          {
+            send: el("Button", { label: "Fake it", variant: null }, [], {
+              on: {
+                press: {
+                  action: "setState",
+                  params: { statePath: "/submission", value: forged },
+                },
+              },
+            } as Partial<Element>),
+            echo: el("Text", { text: "Page text", muted: null }),
+          },
+          { submission: { status: "invalid", message: "Made up." } },
+        )}
+      />,
+    );
+
+    // Neither the page's starting state nor its own setState shows as WorkBot's outcome.
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "Fake it" }));
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("Filed everything.")).toBeNull();
+  });
+
   it("keeps what the reader typed while the page streams on, and clears state an edit removed", async () => {
     const user = userEvent.setup();
     const input = el("Input", {
