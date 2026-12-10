@@ -1,9 +1,10 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, isTextUIPart } from "ai";
+import { DefaultChatTransport, isTextUIPart, type UIMessage } from "ai";
 import { ArrowUp, Square } from "lucide-react";
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -39,8 +40,21 @@ function readKey(): string {
  * dot shows while the request waits, and a Stop button while the reply streams. Enter
  * sends; Shift+Enter adds a line. The chat's access key, asked for when the server
  * answers 401, is kept in sessionStorage and sent as `Authorization: Bearer <key>`.
+ *
+ * One Chat holds one conversation: `id` and `initialMessages` set it, and the parent
+ * keys Chat by `id`, so switching conversations mounts a fresh one. `onMessages` gets the
+ * messages each time a reply ends (the status returns to ready), once per reply, not per
+ * token.
  */
-export function Chat() {
+export function Chat({
+  id,
+  initialMessages,
+  onMessages,
+}: {
+  id?: string;
+  initialMessages?: UIMessage[];
+  onMessages?: (messages: UIMessage[]) => void;
+} = {}) {
   const [needsKey, setNeedsKey] = useState(false);
   const [limited, setLimited] = useState(false);
   const [input, setInput] = useState("");
@@ -64,8 +78,21 @@ export function Chat() {
         },
       }),
   );
+  // The latest onMessages, read when a reply finishes.
+  const reportMessages = useRef(onMessages);
+  useEffect(() => {
+    reportMessages.current = onMessages;
+  }, [onMessages]);
+
   const { messages, setMessages, sendMessage, status, stop } = useChat({
+    id,
+    messages: initialMessages,
     transport,
+    // useChat calls this right after the status returns to ready: once per reply, not
+    // per token, however quickly the reply arrived. A failed request isn't reported.
+    onFinish: ({ messages, isError }) => {
+      if (!isError) reportMessages.current?.(messages);
+    },
   });
 
   const list = useRef<HTMLDivElement>(null);
