@@ -219,6 +219,12 @@ Programs that call the chat without a browser's name tag, such as a `curl`, get 
 notebook: nothing is read for them and nothing kept. There's no page yet to see or erase
 what it remembers.
 
+**Memory Settings (an eraser for the notebook).** The Settings page (`/admin/settings`)
+now shows what the chat remembers about you, sorted under "About you", "Your work", "Your
+preferences" and "Other". Each fact has a Forget button, and Forget all wipes the whole
+notebook. The buttons only ever erase your own browser's facts, never anyone else's, and
+they work even with JavaScript turned off.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door

@@ -5,8 +5,10 @@ import { query } from "./db";
 import {
   extractMemories,
   forget,
+  forgetById,
   forgetAll,
   listMemories,
+  MAX_MEMORIES_IN_NOTE,
   MAX_NEW_MEMORIES,
   memoryNote,
   remember,
@@ -109,6 +111,46 @@ describe("the memories table", () => {
     expect(await forgetAll(ANA)).toBe(1);
     expect(await listMemories(ANA)).toEqual([]);
     expect(await listMemories(BEN)).toHaveLength(1);
+  });
+});
+
+describe("listMemories", () => {
+  it("lists the newest 50 by default, oldest first, or every one with no limit", async () => {
+    await remember(
+      ANA,
+      Array.from({ length: MAX_MEMORIES_IN_NOTE + 2 }, (_, i) => ({
+        kind: "other" as const,
+        text: `The person said fact ${i}.`,
+      })),
+    );
+
+    const newest = await listMemories(ANA);
+    expect(newest).toHaveLength(MAX_MEMORIES_IN_NOTE);
+    expect(newest[0]?.text).toBe("The person said fact 2.");
+    expect(newest.at(-1)?.text).toBe(
+      `The person said fact ${MAX_MEMORIES_IN_NOTE + 1}.`,
+    );
+
+    const all = await listMemories(ANA, { limit: null });
+    expect(all).toHaveLength(MAX_MEMORIES_IN_NOTE + 2);
+    expect(all[0]?.text).toBe("The person said fact 0.");
+  });
+});
+
+describe("forgetById", () => {
+  it("forgets one of the visitor's memories by its id, and never another visitor's", async () => {
+    await remember(ANA, [{ kind: "work", text: "The person is a designer." }]);
+    await remember(BEN, [{ kind: "work", text: "The person is an engineer." }]);
+    const [anas] = await listMemories(ANA);
+    const [bens] = await listMemories(BEN);
+    expect(anas?.id).toMatch(/^[0-9a-f-]{36}$/);
+
+    // Ben's id, sent as Ana: nothing goes.
+    expect(await forgetById(ANA, bens!.id)).toBe(false);
+    expect(await listMemories(BEN)).toHaveLength(1);
+
+    expect(await forgetById(ANA, anas!.id)).toBe(true);
+    expect(await listMemories(ANA)).toEqual([]);
   });
 });
 

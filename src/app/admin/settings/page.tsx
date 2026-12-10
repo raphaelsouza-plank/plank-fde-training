@@ -1,25 +1,45 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { describeDeployment, type DeploymentInfo } from "@/lib/deployment";
 import { config } from "@/lib/config";
 import { pageMetadata } from "@/lib/metadata";
 
+import { MemorySettings } from "./memories";
+
 export const metadata = pageMetadata({
   title: "Settings",
   description:
-    "The build of WorkBot serving this site: environment, commit, branch and URLs.",
+    "What the chat remembers about you, and the build of WorkBot serving this site.",
   path: "/admin/settings",
 });
 
 // A server component: it reads config on the server and sends no JavaScript to the
 // browser. Deployment details are fixed for the life of a deployment, so Next.js can
 // prerender this page at build time, when Vercel's system variables are already set.
+// What the chat remembers depends on the browser's cookie, so that part streams in per
+// request, inside a Suspense boundary.
 export default function SettingsPage() {
   const deployment = describeDeployment(config.environment, config.deployment);
 
   return (
     <main className="max-w-2xl">
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+
+      <section aria-labelledby="memories-heading" className="mt-10">
+        <h2 id="memories-heading" className="text-lg font-medium">
+          What WorkBot remembers
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Facts the chat picked up about you, kept for this browser.
+        </p>
+        <Suspense
+          fallback={
+            <p className="mt-6 text-sm text-muted-foreground">Loading…</p>
+          }
+        >
+          <MemorySettings />
+        </Suspense>
+      </section>
 
       <section aria-labelledby="deployment-heading" className="mt-10">
         <h2 id="deployment-heading" className="text-lg font-medium">

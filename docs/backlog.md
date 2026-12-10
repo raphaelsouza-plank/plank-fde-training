@@ -297,6 +297,12 @@ High · M · Feature
 4. As an employee, a caller without a browser id (such as a curl) gets no memory: WorkBot reads nothing for it and keeps nothing, so strangers' facts never mix.
 5. Live smoke tests on the small model: extraction returns at least one fact about the person, and the route stores at least one memory after a real reply. (Two live Haiku calls, asked about with their cost before they run.)
 
+### Memory Settings
+
+High · S · Feature
+
+1. As an employee, on the Settings page (/admin/settings) I see the facts WorkBot remembers about me, grouped by kind, with a way to forget each one and one to forget them all. (Checked manually.)
+
 ## Backlog
 
 ### Detail Page

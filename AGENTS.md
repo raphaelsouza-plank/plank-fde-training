@@ -83,7 +83,9 @@ too when you change `site/`.
   `forget`, `forgetAll`, `memoryNote` for the instructions, and `extractMemories`, which
   asks the provider's small model (`chatModel("small")`) for up to 3 new facts per
   exchange. `/api/chat` reads them before the reply and extracts in `after()`, once the
-  reply has gone out; a caller without a visitor id gets no memory
+  reply has gone out; a caller without a visitor id gets no memory. `/admin/settings`
+  lists them by kind, with Server Functions (`src/app/admin/settings/actions.ts`) to
+  forget one by its id, or all, always scoped to the request's own visitor
 - `src/lib/visitor.ts`: who a browser is across visits. `src/proxy.ts` gives each
   browser a random id in an httpOnly `workbot_visitor` cookie (a year) on its first page
   visit; `visitorId()` reads it, and is undefined for API calls without it. There is no
