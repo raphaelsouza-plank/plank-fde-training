@@ -10,9 +10,9 @@ describe("SiteHeader", () => {
     expect(html).toMatch(/<a[^>]*href="\/"[^>]*>.*WorkBot<\/a>/);
   });
 
-  it("links to requests, chat, policies, then settings, from the main navigation", () => {
+  it("links to requests, chat, dashboards, policies, then settings, from the main navigation", () => {
     expect(html).toMatch(
-      /<nav aria-label="Main"[^>]*>.*href="\/requests"[^>]*>Requests<\/a>.*href="\/chat"[^>]*>Chat<\/a>.*href="\/policies"[^>]*>Policies<\/a>.*href="\/admin\/settings".*<\/nav>/,
+      /<nav aria-label="Main"[^>]*>.*href="\/requests"[^>]*>Requests<\/a>.*href="\/chat"[^>]*>Chat<\/a>.*href="\/dashboards"[^>]*>Dashboards<\/a>.*href="\/policies"[^>]*>Policies<\/a>.*href="\/admin\/settings".*<\/nav>/,
     );
   });
 });

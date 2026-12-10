@@ -27,6 +27,12 @@ describe("page metadata (production build)", () => {
     ["/", "WorkBot", "WorkBot", `${ORIGIN}`],
     ["/chat", "Chat · WorkBot", "Chat · WorkBot", `${ORIGIN}/chat`],
     [
+      "/dashboards",
+      "Dashboards · WorkBot",
+      "Dashboards · WorkBot",
+      `${ORIGIN}/dashboards`,
+    ],
+    [
       "/admin/settings",
       "Settings · WorkBot",
       "Settings · WorkBot",
