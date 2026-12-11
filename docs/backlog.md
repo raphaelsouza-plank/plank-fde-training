@@ -337,6 +337,14 @@ High · M · Feature
 3. As a developer, I can see why an agent run ended (answered, the step limit, the dollar limit or the time limit), so that I know whether it finished its task.
 4. As a developer, I can follow a run as it happens: the model's words between tool calls, and each tool call with its input, its result and whether it failed.
 
+### Agent Loop Limits
+
+High · S · Improvement
+
+1. pnpm test covers the 4 ways a run ends: answered, steps, dollars and time.
+2. As a developer, a run stopped by its step, dollar or time limit still hands back the work done so far, so that nothing it found is lost.
+3. As a developer, no model call or tool can run past the run's time limit, whether the slow part is the model or a tool, so that a run always ends on time.
+
 ## Backlog
 
 ### Detail Page

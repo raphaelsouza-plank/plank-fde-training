@@ -84,8 +84,10 @@ too when you change `site/`.
   and its result appended as one tool message per step. A throwing tool or an invalid
   call (unknown tool, rejected input) comes back to the model as an error result, never
   an exception. It ends on a text answer or the `done` tool (both `stopped: "answered"`),
-  or on a limit (a tool still running at the time limit ends the run too; a reply cut off
-  or empty is sent back to be answered again), caches the system prompt and history,
+  or on a limit: cost from `priceOf` (`src/lib/providers.ts`) times each call's usage, and
+  one deadline set at the start that every model call and tool gets, so none outlives it
+  (a run stopped by a limit still hands back its messages; a reply cut off or empty is
+  sent back to be answered again), caches the system prompt and history,
   and emits `thought` and `tool` events as it runs. Tested with a scripted
   `MockLanguageModelV4`
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the

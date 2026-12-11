@@ -3,7 +3,12 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { RETRY_ANSWER, runAgent, type AgentToolCall } from "./agent";
+import {
+  OUT_OF_TIME,
+  RETRY_ANSWER,
+  runAgent,
+  type AgentToolCall,
+} from "./agent";
 
 type Part =
   | { type: "text"; text: string }
@@ -16,6 +21,8 @@ type Turn = {
   output?: number;
   /** Input tokens read from Anthropic's prompt cache, out of `input`. */
   cacheRead?: number;
+  /** Milliseconds this reply takes, in place of the model's `delay`. */
+  delay?: number;
   /** Why the reply ended; by default "tool-calls" with calls, else "stop". */
   finish?: "stop" | "length" | "tool-calls";
 };
@@ -38,16 +45,17 @@ function scripted(script: Turn[], { id = "claude-haiku-5-5", delay = 0 } = {}) {
   return new MockLanguageModelV4({
     modelId: id,
     doGenerate: async ({ abortSignal }) => {
-      if (delay) {
+      const turn = script[Math.min(next++, script.length - 1)]!;
+      const wait = turn.delay ?? delay;
+      if (wait) {
         await new Promise((resolve, reject) => {
-          const timer = setTimeout(resolve, delay);
+          const timer = setTimeout(resolve, wait);
           abortSignal?.addEventListener("abort", () => {
             clearTimeout(timer);
             reject(new DOMException("Aborted", "AbortError"));
           });
         });
       }
-      const turn = script[Math.min(next++, script.length - 1)]!;
       const calls = turn.parts.some((part) => part.type === "tool-call");
       return {
         content: turn.parts,
@@ -385,5 +393,167 @@ describe("runAgent", () => {
       providerOptions: cached,
     });
     expect(prompt.at(-1)).toMatchObject({ providerOptions: cached });
+  });
+
+  describe("a run stopped by a limit hands back the work done so far", () => {
+    /** The tool results in the messages a run handed back, in order. */
+    const resultsIn = (messages: { role: string; content: unknown }[]) =>
+      messages
+        .filter((m) => m.role === "tool")
+        .flatMap(
+          (m) => m.content as { output: { type: string; value: unknown } }[],
+        )
+        .map((part) => part.output);
+
+    it("by steps", async () => {
+      let n = 0;
+      const model = scripted([{ parts: [call("lookup", { q: "next" })] }]);
+      const result = await runAgent({
+        ...base,
+        model,
+        tools: tools(() => `fact ${++n}`),
+        limits: { steps: 3 },
+      });
+      expect(result).toMatchObject({ stopped: "steps", steps: 3 });
+      expect(resultsIn(result.messages)).toEqual([
+        { type: "text", value: "fact 1" },
+        { type: "text", value: "fact 2" },
+        { type: "text", value: "fact 3" },
+      ]);
+      expect(result.dollars).toBeGreaterThan(0);
+    });
+
+    it("by dollars", async () => {
+      const model = scripted([
+        { parts: [call("lookup", { q: "a" })], input: 600_000 },
+        { parts: [call("lookup", { q: "b" })], input: 600_000 },
+      ]);
+      const result = await runAgent({
+        ...base,
+        model,
+        tools: tools((q) => `found ${q}`),
+      });
+      // $0.06 a step on Haiku: past $0.10 after the second.
+      expect(result).toMatchObject({ stopped: "dollars", steps: 2 });
+      expect(resultsIn(result.messages)).toEqual([
+        { type: "text", value: "found a" },
+        { type: "text", value: "found b" },
+      ]);
+    });
+
+    it("by time, with a slow model call", async () => {
+      // The first call answers at once; the second takes longer than the run has left.
+      const model = scripted([
+        { parts: [call("lookup", { q: "a" })] },
+        { parts: [call("lookup", { q: "b" })], delay: 500 },
+      ]);
+      const started = Date.now();
+      const result = await runAgent({
+        ...base,
+        model,
+        tools: tools((q) => `found ${q}`),
+        limits: { time: 100 },
+      });
+      expect(result).toMatchObject({ stopped: "time", steps: 1 });
+      expect(Date.now() - started).toBeLessThan(400);
+      expect(resultsIn(result.messages)).toEqual([
+        { type: "text", value: "found a" },
+      ]);
+    });
+
+    it("by time, with a slow tool: the call gets the time-limit error, and nothing outlives it", async () => {
+      let signal: AbortSignal | undefined;
+      const model = scripted([
+        { parts: [call("lookup", { q: "a" })] },
+        { parts: [call("lookup", { q: "b" }), call("slow", {})] },
+      ]);
+      const started = Date.now();
+      const result = await runAgent({
+        ...base,
+        model,
+        tools: {
+          ...tools((q) => `found ${q}`),
+          slow: tool({
+            description: "Never finishes.",
+            inputSchema: z.object({}),
+            execute: (_input, options) => {
+              signal = options.abortSignal;
+              return new Promise<string>(() => {});
+            },
+          }),
+        },
+        limits: { time: 100 },
+      });
+
+      expect(result).toMatchObject({ stopped: "time", steps: 2 });
+      expect(Date.now() - started).toBeLessThan(400);
+      expect(signal?.aborted).toBe(true);
+      // Every call has a result, so the messages are a conversation that can go on.
+      expect(resultsIn(result.messages)).toEqual([
+        { type: "text", value: "found a" },
+        { type: "text", value: "found b" },
+        { type: "error-text", value: OUT_OF_TIME },
+      ]);
+    });
+
+    it("never starts a tool once the time is up, even later in the same step", async () => {
+      let started = 0;
+      const model = scripted([
+        { parts: [call("slowish", {}), call("record", {})] },
+      ]);
+      const result = await runAgent({
+        ...base,
+        model,
+        tools: {
+          ...tools(() => ""),
+          // Holds the thread past the deadline, then finishes: its result arrives
+          // before the deadline's timer can fire.
+          slowish: tool({
+            description: "Takes a while.",
+            inputSchema: z.object({}),
+            execute: async () => {
+              const until = Date.now() + 150;
+              while (Date.now() < until) {
+                // busy
+              }
+              return "late";
+            },
+          }),
+          record: tool({
+            description: "Has a side effect.",
+            inputSchema: z.object({}),
+            execute: async () => {
+              started += 1;
+              return "recorded";
+            },
+          }),
+        },
+        limits: { time: 100 },
+      });
+
+      expect(result.stopped).toBe("time");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(started).toBe(0);
+      // The first tool finished; the second was never started.
+      expect(resultsIn(result.messages)).toEqual([
+        { type: "text", value: "late" },
+        { type: "error-text", value: OUT_OF_TIME },
+      ]);
+    });
+
+    it("uses one deadline for the whole run, not one per call", async () => {
+      // Each call takes 40ms, well under the limit alone; together they pass 100ms.
+      const model = scripted([{ parts: [call("lookup", { q: "x" })] }], {
+        delay: 40,
+      });
+      const result = await runAgent({
+        ...base,
+        model,
+        tools: tools(() => "more"),
+        limits: { time: 100 },
+      });
+      expect(result.stopped).toBe("time");
+      expect(result.steps).toBeLessThanOrEqual(2);
+    });
   });
 });

@@ -169,6 +169,19 @@ export const ANTHROPIC_MODELS = [
   { id: "claude-opus-5-5", inputPrice: 4, outputPrice: 20 },
 ] as const satisfies readonly [Model, ...Model[]];
 
+/**
+ * A model's price in dollars per million tokens, from ANTHROPIC_MODELS, or undefined for
+ * a model the list doesn't have.
+ */
+export function priceOf(
+  modelId: string,
+): { inputPrice: number; outputPrice: number } | undefined {
+  const model = ANTHROPIC_MODELS.find((entry) => entry.id === modelId);
+  return (
+    model && { inputPrice: model.inputPrice, outputPrice: model.outputPrice }
+  );
+}
+
 /** Throws when `model` is not one of the provider's models. */
 function checkModel(
   provider: string,

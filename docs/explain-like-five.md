@@ -255,6 +255,13 @@ breaks, or it asks for a tool that doesn't exist, it is told what went wrong and
 on. Every thought and every tool use can be shown as it happens. Nothing uses it yet; it
 is the engine for agents to come.
 
+**Agent Loop Limits (one alarm clock for the whole job).** Built on the agent worker:
+its stopwatch is now one alarm clock set when the job starts, not a fresh one per step,
+so neither a slow answer from the model nor a slow tool can run past the time limit. Its
+wallet looks each model's price up in WorkBot's list of models. When any limit stops a
+job, the worker still hands back everything it found so far, and a tool it had to cut
+off is marked as stopped by the clock.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
