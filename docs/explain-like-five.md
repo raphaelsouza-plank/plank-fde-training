@@ -335,3 +335,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Policy Investigation (a detective with a notebook).** WorkBot will be able to look
+things up in the company policies by the words of a question, best match first, and then
+investigate: read the policies, write down each finding with where it came from, and
+finish with a report. If it runs out of time or steps first, you still get the findings it
+wrote down.
