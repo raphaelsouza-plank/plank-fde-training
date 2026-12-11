@@ -3,14 +3,22 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { runAgent, type AgentToolCall } from "./agent";
+import { RETRY_ANSWER, runAgent, type AgentToolCall } from "./agent";
 
 type Part =
   | { type: "text"; text: string }
   | { type: "tool-call"; toolCallId: string; toolName: string; input: string };
 
 /** One scripted reply: the model's words and tool calls, and the tokens it used. */
-type Turn = { parts: Part[]; input?: number; output?: number };
+type Turn = {
+  parts: Part[];
+  input?: number;
+  output?: number;
+  /** Input tokens read from Anthropic's prompt cache, out of `input`. */
+  cacheRead?: number;
+  /** Why the reply ended; by default "tool-calls" with calls, else "stop". */
+  finish?: "stop" | "length" | "tool-calls";
+};
 
 const say = (text: string): Part => ({ type: "text", text });
 let ids = 0;
@@ -44,14 +52,14 @@ function scripted(script: Turn[], { id = "claude-haiku-5-5", delay = 0 } = {}) {
       return {
         content: turn.parts,
         finishReason: {
-          unified: calls ? "tool-calls" : "stop",
+          unified: turn.finish ?? (calls ? "tool-calls" : "stop"),
           raw: undefined,
         },
         usage: {
           inputTokens: {
             total: turn.input ?? 10,
-            noCache: turn.input ?? 10,
-            cacheRead: undefined,
+            noCache: (turn.input ?? 10) - (turn.cacheRead ?? 0),
+            cacheRead: turn.cacheRead,
             cacheWrite: undefined,
           },
           outputTokens: {
@@ -306,5 +314,76 @@ describe("runAgent", () => {
     });
     expect(result.stopped).toBe("time");
     expect(Date.now() - started).toBeLessThan(190);
+  });
+
+  it("stops when a tool runs past the time limit, and tells the tool to stop", async () => {
+    let signal: AbortSignal | undefined;
+    const model = scripted([{ parts: [call("slow", {})] }]);
+    const started = Date.now();
+    const result = await runAgent({
+      ...base,
+      model,
+      tools: {
+        ...tools(() => ""),
+        slow: tool({
+          description: "Never finishes.",
+          inputSchema: z.object({}),
+          execute: (_input, options) => {
+            signal = options.abortSignal;
+            return new Promise<string>(() => {});
+          },
+        }),
+      },
+      limits: { time: 50 },
+    });
+    expect(result.stopped).toBe("time");
+    expect(Date.now() - started).toBeLessThan(500);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("asks again when a reply is cut off at the token cap, or empty, instead of calling it an answer", async () => {
+    const model = scripted([
+      { parts: [say("The answer is a long story that")], finish: "length" },
+      { parts: [] },
+      { parts: [say("42.")] },
+    ]);
+    const result = await runAgent({ ...base, model, tools: tools(() => "") });
+
+    expect(result).toMatchObject({
+      stopped: "answered",
+      answer: "42.",
+      steps: 3,
+    });
+    for (const n of [1, 2]) {
+      const last = model.doGenerateCalls[n]!.prompt.at(-1)!;
+      expect(last.role).toBe("user");
+      expect(JSON.stringify(last.content)).toContain(RETRY_ANSWER);
+    }
+  });
+
+  it("throws at the start when the done tool isn't one of its tools", async () => {
+    const model = scripted([{ parts: [say("Hi")] }]);
+    await expect(
+      runAgent({ ...base, done: "finsh", model, tools: tools(() => "") }),
+    ).rejects.toThrow(/finsh/);
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("caches the system prompt and the history, and prices cached input at a tenth", async () => {
+    // A million input tokens on Haiku, all read from the cache: $0.01, not $0.10.
+    const model = scripted([
+      { parts: [say("Done.")], input: 1_000_000, cacheRead: 1_000_000 },
+    ]);
+    const result = await runAgent({ ...base, model, tools: tools(() => "") });
+    expect(result.dollars).toBeCloseTo(0.01, 4);
+
+    const prompt = model.doGenerateCalls[0]!.prompt;
+    const cached = { anthropic: { cacheControl: { type: "ephemeral" } } };
+    expect(prompt[0]).toMatchObject({
+      role: "system",
+      providerOptions: cached,
+    });
+    expect(prompt.at(-1)).toMatchObject({ providerOptions: cached });
   });
 });

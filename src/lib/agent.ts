@@ -3,6 +3,7 @@ import "server-only";
 import {
   generateText,
   type LanguageModel,
+  type LanguageModelUsage,
   type ModelMessage,
   type ToolResultPart,
   type ToolSet,
@@ -89,6 +90,41 @@ function pricesOf(model: LanguageModel): {
   );
 }
 
+/** Anthropic prompt caching: cache reads cost a tenth of input, writes a quarter more. */
+const CACHE = { anthropic: { cacheControl: { type: "ephemeral" } } } as const;
+const CACHE_READ_RATE = 0.1;
+const CACHE_WRITE_RATE = 1.25;
+
+/** A model call's cost in dollars, cached input at its own price. */
+function costOf(
+  usage: LanguageModelUsage,
+  prices: { inputPrice: number; outputPrice: number },
+): number {
+  const read = usage.inputTokenDetails?.cacheReadTokens ?? 0;
+  const written = usage.inputTokenDetails?.cacheWriteTokens ?? 0;
+  const fresh = Math.max(0, (usage.inputTokens ?? 0) - read - written);
+  const input = fresh + read * CACHE_READ_RATE + written * CACHE_WRITE_RATE;
+  return (
+    (input * prices.inputPrice +
+      (usage.outputTokens ?? 0) * prices.outputPrice) /
+    1_000_000
+  );
+}
+
+/** The messages to send, the last one marked for caching, so each step reuses the last. */
+function withCacheMark(messages: ModelMessage[]): ModelMessage[] {
+  const last = messages.at(-1);
+  if (!last) return messages;
+  return [
+    ...messages.slice(0, -1),
+    { ...last, providerOptions: { ...last.providerOptions, ...CACHE } },
+  ];
+}
+
+/** Sent in place of a reply that was cut off or empty, so the model answers properly. */
+export const RETRY_ANSWER =
+  "Your last reply was cut off or empty. Answer again, briefly, or call a tool.";
+
 /** A tool's result as text for the model and the events. */
 function asText(value: unknown): string {
   if (typeof value === "string") return value;
@@ -122,6 +158,11 @@ export async function runAgent({
   limits?: Partial<AgentLimits>;
   on?: AgentEvents;
 }): Promise<AgentResult> {
+  if (!Object.hasOwn(tools, done)) {
+    throw new Error(
+      `runAgent: the done tool "${done}" is not one of its tools.`,
+    );
+  }
   const limits = { ...DEFAULT_LIMITS, ...limitsIn };
   const prices = pricesOf(model);
   const started = Date.now();
@@ -154,25 +195,31 @@ export async function runAgent({
     if (left <= 0) return end("time");
     if (dollars >= limits.dollars) return end("dollars");
 
+    const timeout = AbortSignal.timeout(left);
     let response;
     try {
       response = await generateText({
         model,
-        instructions: system,
-        messages,
+        // The system prompt and the history so far are cached, so later steps pay a
+        // tenth for what they resend.
+        instructions: {
+          role: "system",
+          content: system,
+          providerOptions: CACHE,
+        },
+        messages: withCacheMark(messages),
         tools: definitions,
         maxOutputTokens: MAX_OUTPUT_TOKENS,
-        abortSignal: AbortSignal.timeout(left),
+        abortSignal: timeout,
       });
     } catch (error) {
-      if (Date.now() - started >= limits.time) return end("time");
+      if (timeout.aborted || Date.now() - started >= limits.time) {
+        return end("time");
+      }
       throw error;
     }
     steps += 1;
-    dollars +=
-      ((response.usage.inputTokens ?? 0) * prices.inputPrice +
-        (response.usage.outputTokens ?? 0) * prices.outputPrice) /
-      1_000_000;
+    dollars += costOf(response.usage, prices);
 
     // The model's own messages; the tool results are this loop's, below.
     messages.push(
@@ -181,13 +228,31 @@ export async function runAgent({
 
     const calls = response.content.filter((part) => part.type === "tool-call");
     const text = response.text.trim();
-    if (calls.length === 0) return end("answered", text);
+    if (calls.length === 0) {
+      // A reply cut off at the token cap, or an empty one, isn't an answer: ask again.
+      if (response.finishReason === "length" || !text) {
+        messages.push({ role: "user", content: RETRY_ANSWER });
+        continue;
+      }
+      return end("answered", text);
+    }
     if (text) on.thought?.(text);
 
     const results: ToolResultPart[] = [];
     let finished: { input: unknown } | null = null;
     for (const call of calls) {
-      const ran = await runCall(call, tools, messages);
+      const remaining = limits.time - (Date.now() - started);
+      const ran = await withDeadline(
+        runCall(
+          call,
+          tools,
+          messages,
+          AbortSignal.timeout(Math.max(0, remaining)),
+        ),
+        remaining,
+      );
+      // A tool still running when the time is up ends the run.
+      if (ran === null) return end("time");
       on.tool?.({
         id: call.toolCallId,
         name: call.toolName,
@@ -225,6 +290,7 @@ async function runCall(
   },
   tools: ToolSet,
   messages: ModelMessage[],
+  abortSignal: AbortSignal,
 ): Promise<{ result: string; failed: boolean }> {
   // A tool the loop wasn't given, or input its schema rejects: the SDK marks the call.
   if (call.invalid) {
@@ -244,12 +310,14 @@ async function runCall(
       options: {
         toolCallId: string;
         messages: ModelMessage[];
+        abortSignal: AbortSignal;
         context: unknown;
       },
     ) => unknown;
     let output = await execute(call.input, {
       toolCallId: call.toolCallId,
       messages,
+      abortSignal,
       context: undefined,
     });
     // A tool that streams its output: the last value is the result.
@@ -265,5 +333,21 @@ async function runCall(
     return { result: asText(output), failed: false };
   } catch (error) {
     return { result: errorText(error), failed: true };
+  }
+}
+
+/** `work`'s value, or null when `ms` pass first (the work is left to its abort signal). */
+async function withDeadline<T>(
+  work: Promise<T>,
+  ms: number,
+): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
   }
 }
