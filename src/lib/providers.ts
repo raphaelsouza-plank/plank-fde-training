@@ -137,9 +137,32 @@ function parametersOf(tool: Tool): Record<string, unknown> {
 export type Usage = {
   inputTokens: number;
   outputTokens: number;
+  /** Of `inputTokens`, those read from Anthropic's prompt cache, priced at CACHE_READ_RATE. */
+  cacheReadTokens?: number;
+  /** Of `inputTokens`, those written to the prompt cache, priced at CACHE_WRITE_RATE. */
+  cacheWriteTokens?: number;
   /** Set when the server reported no usage, so both counts are 0 but tokens were spent. */
   unreported?: true;
 };
+
+/** Anthropic prompt caching: cache reads cost a tenth of input, writes a quarter more. */
+export const CACHE_READ_RATE = 0.1;
+export const CACHE_WRITE_RATE = 1.25;
+
+/**
+ * Input tokens weighted by their price: fresh ones at the full input price, cached ones
+ * at their own rates, so `weightedInput(usage) * inputPrice` is the input's cost.
+ */
+export function weightedInput(usage: {
+  inputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+}): number {
+  const read = usage.cacheReadTokens ?? 0;
+  const written = usage.cacheWriteTokens ?? 0;
+  const fresh = Math.max(0, usage.inputTokens - read - written);
+  return fresh + read * CACHE_READ_RATE + written * CACHE_WRITE_RATE;
+}
 
 /** The optional Completion settings a provider may or may not accept. */
 export type CompletionOption = "effort" | "temperature";

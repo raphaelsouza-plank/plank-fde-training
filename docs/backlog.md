@@ -354,6 +354,15 @@ High · M · Feature
 3. `pnpm test` passes for the full path of an investigation with a scripted model, including a request for an unknown policy that comes back as an error and the run going on after it.
 4. A run cut off before the report returns "The investigation stopped (<reason>) before a report was written", followed by the findings it saved before it stopped.
 
+### Terminal Investigation
+
+High · M · Feature
+
+1. As a developer, I can type /investigate <question> in the terminal chat and watch WorkBot's thoughts and each tool call as they happen (a tool's input cut to 160 characters, so the report isn't shown twice), then read the report.
+2. As a developer, I can see an investigation's tokens and cost counted in /cost.
+3. /investigate Can a support agent approve a $250 refund alone? searches, reads the refunds policy, saves findings and writes a report with sources.
+4. pnpm test:live passes: on claude-haiku-5-5, with 10 steps, $0.10 and 150 seconds, the report cites the refunds policy's $200 limit.
+
 ## Backlog
 
 ### Detail Page

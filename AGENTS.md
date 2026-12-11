@@ -28,7 +28,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `-t research` only the research chain on Haiku, and `-t "web chat"` only `POST /api/chat`
   on Haiku (`CHAT_MODEL`), `-t "generated view"` only `POST /api/generate` on Haiku, `-t memory` only
   the chat memory's extraction and round trip on Haiku, and `-t compaction` only the
-  long-chat summary and a chat past the context budget on Haiku.
+  long-chat summary and a chat past the context budget on Haiku, and `-t investigation` a
+  policy investigation on Haiku (10 steps, $0.10 and 150 seconds).
   Their output is printed
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
@@ -41,7 +42,11 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   can switch models mid-way. `/help` lists its commands (`/model`, `/system`, `/cost`,
   `/exit`), and `/research <question>` runs the research chain in `src/lib/research.ts`
   (plan on the small model, extract and write on the large one, with numbered citations);
-  its calls count in `/cost`. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
+  its calls count in `/cost`. `/investigate <question>` runs `investigate()` in
+  `src/lib/investigate.ts` on the current Anthropic model (other providers are refused),
+  showing each thought and tool call as it happens (a tool's input cut to 160
+  characters, so the report isn't printed twice), then the report; its model calls
+  count in `/cost` too. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
   Ollama server with a pulled model (`ollama pull <model>`); `claude` runs `claude -p` on
   your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only.
   The model gets every tool in `src/lib/tools.ts` (the Claude CLI gets none), and each
@@ -90,7 +95,10 @@ too when you change `site/`.
   sent back to be answered again), caches the system prompt and history,
   and emits `thought` and `tool` events as it runs. Tested with a scripted
   `MockLanguageModelV4`
-- `src/lib/investigate.ts`: `investigate(question)`, a policy investigation on `runAgent`.
+- `src/lib/investigate.ts`: `investigate(question, { model })`, a policy investigation on
+  `runAgent`, within 15 steps, $0.50 and 120 seconds unless `limits` says otherwise
+  (`INVESTIGATION_LIMITS`; `runAgent`'s own defaults stay lower). It and `agent.ts`
+  import with relative paths, so `pnpm chat` can load them.
   Its tools are built per run, since `save_finding` keeps that run's findings:
   `search_knowledge_base` (`searchPolicies` in `src/lib/policies.ts`: whole-word
   matching, each matching line counts once and each question word in the title three

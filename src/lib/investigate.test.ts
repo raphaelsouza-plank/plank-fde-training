@@ -1,7 +1,11 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 
-import { investigate, INVESTIGATION_PROMPT } from "./investigate";
+import {
+  investigate,
+  INVESTIGATION_LIMITS,
+  INVESTIGATION_PROMPT,
+} from "./investigate";
 
 type Part =
   | { type: "text"; text: string }
@@ -224,6 +228,20 @@ describe("investigate", () => {
     expect(INVESTIGATION_PROMPT).toContain(
       "A finding from the web takes the page's URL as its source, never policy:.",
     );
+  });
+
+  it("defaults to 15 steps, $0.50 and 120 seconds, more room than an agent's defaults", async () => {
+    expect(INVESTIGATION_LIMITS).toEqual({
+      steps: 15,
+      dollars: 0.5,
+      time: 120_000,
+    });
+    // A model that searches forever is stopped at 15 steps, its default.
+    const result = await investigate(QUESTION, {
+      model: scripted([[call("search_knowledge_base", { query: "hotel" })]]),
+      braveSearchApiKey: null,
+    });
+    expect(result).toMatchObject({ stopped: "steps", steps: 15 });
   });
 
   it("offers web search and page reading only with a search key", async () => {

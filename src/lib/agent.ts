@@ -9,7 +9,8 @@ import {
   type ToolSet,
 } from "ai";
 
-import { ANTHROPIC_MODELS, priceOf } from "@/lib/providers";
+// Relative `.ts` imports, so plain Node can load it for `pnpm chat`'s /investigate.
+import { ANTHROPIC_MODELS, priceOf, weightedInput } from "./providers.ts";
 
 /**
  * An agent loop over the AI SDK: the model works on `task` with `tools`, one model call
@@ -54,6 +55,8 @@ export type AgentEvents = {
   thought?: (text: string) => void;
   /** Each tool call once it has run. */
   tool?: (call: AgentToolCall) => void;
+  /** Each model call's tokens, as the provider reported them. */
+  usage?: (usage: LanguageModelUsage) => void;
 };
 
 /**
@@ -90,20 +93,19 @@ function pricesOf(model: LanguageModel): {
   );
 }
 
-/** Anthropic prompt caching: cache reads cost a tenth of input, writes a quarter more. */
+/** Anthropic prompt caching, priced by `weightedInput` in `providers.ts`. */
 const CACHE = { anthropic: { cacheControl: { type: "ephemeral" } } } as const;
-const CACHE_READ_RATE = 0.1;
-const CACHE_WRITE_RATE = 1.25;
 
 /** A model call's cost in dollars, cached input at its own price. */
 function costOf(
   usage: LanguageModelUsage,
   prices: { inputPrice: number; outputPrice: number },
 ): number {
-  const read = usage.inputTokenDetails?.cacheReadTokens ?? 0;
-  const written = usage.inputTokenDetails?.cacheWriteTokens ?? 0;
-  const fresh = Math.max(0, (usage.inputTokens ?? 0) - read - written);
-  const input = fresh + read * CACHE_READ_RATE + written * CACHE_WRITE_RATE;
+  const input = weightedInput({
+    inputTokens: usage.inputTokens ?? 0,
+    cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
+    cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
+  });
   return (
     (input * prices.inputPrice +
       (usage.outputTokens ?? 0) * prices.outputPrice) /
@@ -222,6 +224,7 @@ export async function runAgent({
     }
     steps += 1;
     dollars += costOf(response.usage, prices);
+    on.usage?.(response.usage);
 
     // The model's own messages; the tool results are this loop's, below.
     messages.push(

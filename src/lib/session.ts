@@ -16,6 +16,7 @@ import type {
   StreamEvents,
   Usage,
 } from "./providers.ts";
+import { weightedInput } from "./providers.ts";
 import type { Tool } from "./tools.ts";
 
 /** One answered turn: who answered it, at what price, and the tokens it used. */
@@ -175,7 +176,8 @@ export class Session {
       if (inputPrice !== undefined && outputPrice !== undefined) {
         entry.dollars =
           (entry.dollars ?? 0) +
-          (turn.usage.inputTokens * inputPrice +
+          // Cached input at its own rate, as the agent loop prices it.
+          (weightedInput(turn.usage) * inputPrice +
             turn.usage.outputTokens * outputPrice) /
             1_000_000;
       }
