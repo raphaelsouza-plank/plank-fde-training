@@ -14,6 +14,8 @@ import { userInfo } from "node:os";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 
+import { createAnthropic } from "@ai-sdk/anthropic";
+
 import {
   ChatCommands,
   formatToolCall,
@@ -55,6 +57,9 @@ try {
 
 const commands = new ChatCommands(session, undefined, {
   braveSearchApiKey: config.braveSearchApiKey,
+  // /investigate runs on the AI SDK, with the same key as the anthropic provider.
+  agentModel: (id) =>
+    createAnthropic({ apiKey: config.anthropicApiKey ?? undefined })(id),
 });
 const rl = createInterface({ input: stdin, output: stdout });
 rl.setPrompt("you> ");

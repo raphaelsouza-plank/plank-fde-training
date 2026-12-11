@@ -6,8 +6,10 @@
  */
 import { parseArgs } from "node:util";
 
+import type { LanguageModel } from "ai";
 import { z } from "zod";
 
+import { investigate } from "./investigate.ts";
 import {
   anthropic,
   claudeCli,
@@ -158,6 +160,9 @@ export const HELP = `Commands:
   /system <text>             replace the system prompt
   /research <question>       research the policies (and the web, with a Brave key) and
                              answer with numbered citations
+  /investigate <question>    an agent investigates the policies (and the web, with a
+                             Brave key), showing each step, and writes a report with
+                             its sources (anthropic only)
   /cost                      tokens and dollars so far, per model
   /help                      this list
   /exit                      quit
@@ -174,15 +179,21 @@ export class ChatCommands {
   private readonly loaded = new Map<string, Provider>();
 
   private readonly braveSearchApiKey: string | null;
+  private readonly agentModel: ((modelId: string) => LanguageModel) | null;
 
   constructor(
     session: Session,
     loaders: ProviderLoaders = PROVIDERS,
-    options: { braveSearchApiKey?: string | null } = {},
+    options: {
+      braveSearchApiKey?: string | null;
+      /** The AI SDK model /investigate runs on, for an Anthropic model id. */
+      agentModel?: (modelId: string) => LanguageModel;
+    } = {},
   ) {
     this.session = session;
     this.loaders = loaders;
     this.braveSearchApiKey = options.braveSearchApiKey ?? null;
+    this.agentModel = options.agentModel ?? null;
     this.loaded.set(session.provider.name, session.provider);
   }
 
@@ -225,6 +236,11 @@ export class ChatCommands {
         );
         return { output: "" };
       }
+      case "/investigate": {
+        const question = trimmed.slice("/investigate".length).trim();
+        if (!question) return { output: "Usage: /investigate <question>" };
+        return { output: await this.investigate(question, write) };
+      }
       case "/cost":
         return { output: formatCost(this.session.cost()) };
       case "/help":
@@ -234,6 +250,45 @@ export class ChatCommands {
       default:
         return { output: `Unknown command ${command}. Type /help.` };
     }
+  }
+
+  /**
+   * Runs an investigation on the current Anthropic model, writing each thought and tool
+   * call as it happens, and returns the report. Each model call goes into the session,
+   * so /cost counts the run.
+   */
+  private async investigate(
+    question: string,
+    write: (text: string) => void,
+  ): Promise<string> {
+    if (this.session.provider.name !== "anthropic" || !this.agentModel) {
+      return "/investigate runs on Anthropic models only. Switch with /model anthropic.";
+    }
+    const model = this.session.model;
+    const result = await investigate(question, {
+      model: this.agentModel(model.id),
+      braveSearchApiKey: this.braveSearchApiKey,
+      on: {
+        thought: (text) =>
+          write(`${DIM}· ${terminalText()(text).trim()}${UNDIM}\n`),
+        // The input is cut to SHOWN_LENGTH, so the report given to write_report
+        // isn't printed twice.
+        tool: (call) =>
+          write(
+            `${formatToolCall({ name: call.name, input: call.input, result: call.result, isError: call.failed })}\n`,
+          ),
+        usage: (usage) =>
+          this.session.record(model, {
+            inputTokens: usage.inputTokens ?? 0,
+            outputTokens: usage.outputTokens ?? 0,
+            ...(usage.inputTokens === undefined &&
+            usage.outputTokens === undefined
+              ? { unreported: true as const }
+              : {}),
+          }),
+      },
+    });
+    return terminalText()(result.report);
   }
 
   private async model(args: string[]): Promise<string> {

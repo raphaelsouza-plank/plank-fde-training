@@ -1,3 +1,4 @@
+import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 
 import { ChatCommands, HELP, parseChatArgs } from "@/lib/chat-commands";
@@ -396,5 +397,171 @@ describe("terminalText", () => {
     const answer = written.filter((text) => !text.includes("·")).join("");
     expect(answer).toContain("Up to $200 [1].");
     expect(answer).not.toContain("[2J");
+  });
+});
+
+describe("/investigate", () => {
+  type Part =
+    | { type: "text"; text: string }
+    | {
+        type: "tool-call";
+        toolCallId: string;
+        toolName: string;
+        input: string;
+      };
+  let ids = 0;
+  const say = (text: string): Part => ({ type: "text", text });
+  const call = (toolName: string, input: unknown): Part => ({
+    type: "tool-call",
+    toolCallId: `call-${ids++}`,
+    toolName,
+    input: JSON.stringify(input),
+  });
+
+  /** A scripted AI SDK model: each call answers with the next turn, 1,000 in, 100 out. */
+  function scripted(turns: Part[][]) {
+    let next = 0;
+    return new MockLanguageModelV4({
+      modelId: "claude-haiku-5-5",
+      doGenerate: async () => {
+        const parts = turns[Math.min(next++, turns.length - 1)]!;
+        return {
+          content: parts,
+          finishReason: {
+            unified: parts.some((part) => part.type === "tool-call")
+              ? "tool-calls"
+              : "stop",
+            raw: undefined,
+          },
+          usage: {
+            inputTokens: {
+              total: 1_000,
+              noCache: 1_000,
+              cacheRead: undefined,
+              cacheWrite: undefined,
+            },
+            outputTokens: { total: 100, text: 100, reasoning: undefined },
+          },
+          warnings: [],
+        };
+      },
+    });
+  }
+
+  const REPORT =
+    "No. A support agent can refund up to $200 without approval; a $250 refund is above " +
+    "that limit, so it needs approval from the Finance team before it is issued.";
+
+  it("searches, reads the refunds policy, saves findings and writes a report with sources, showing each step", async () => {
+    const model = scripted([
+      [
+        say("I'll search the policies for refund approval."),
+        call("search_knowledge_base", {
+          query: "support agent refund approve",
+        }),
+      ],
+      [
+        say("I'll read the refunds policy."),
+        call("read_policy", { slug: "refunds" }),
+      ],
+      [
+        say("I'll save the limit and who approves above it."),
+        call("save_finding", {
+          text: "A support agent can refund up to $200 without approval.",
+          source: "policy:refunds",
+        }),
+        call("save_finding", {
+          text: "A refund above $200 needs Finance approval first.",
+          source: "policy:refunds",
+        }),
+      ],
+      [say("I'll write the report."), call("write_report", { report: REPORT })],
+    ]);
+    const models: string[] = [];
+    const session = new Session({ provider: anthropic, system: "Be brief." });
+    const commands = new ChatCommands(session, undefined, {
+      agentModel: (id) => {
+        models.push(id);
+        return model;
+      },
+    });
+    const written: string[] = [];
+
+    const result = await commands.run(
+      "/investigate Can a support agent approve a $250 refund alone?",
+      (text) => written.push(text),
+    );
+
+    // It runs on the session's model, and the question is the task.
+    expect(models).toEqual(["claude-haiku-5-5"]);
+    expect(JSON.stringify(model.doGenerateCalls[0]!.prompt)).toContain(
+      "Can a support agent approve a $250 refund alone?",
+    );
+
+    // Each thought and tool call is written as it happens, in order.
+    const shown = written.join("");
+    const order = [
+      "· I'll search the policies for refund approval.",
+      "↳ search_knowledge_base",
+      "→ refunds: Refunds",
+      "· I'll read the refunds policy.",
+      '↳ read_policy {"slug":"refunds"} → # Refunds',
+      "↳ save_finding",
+      "→ Saved finding 1.",
+      "→ Saved finding 2.",
+      "↳ write_report",
+    ].map((text) => shown.indexOf(text));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+
+    // The report's input is cut to 160 characters, so the report is printed once.
+    const reportLine = written.find((line) => line.includes("↳ write_report"))!;
+    expect(reportLine).toContain("…");
+    expect(shown).not.toContain("before it is issued");
+
+    expect(result).toEqual({
+      output:
+        `${REPORT}\n\nFindings:\n` +
+        "1. A support agent can refund up to $200 without approval. (source: policy:refunds)\n" +
+        "2. A refund above $200 needs Finance approval first. (source: policy:refunds)",
+    });
+
+    // /cost counts the run's 4 model calls on the session's model.
+    expect((await commands.run("/cost"))?.output).toContain(
+      "anthropic/claude-haiku-5-5: 4000 input, 400 output tokens, $0.000600",
+    );
+  });
+
+  it("asks for a question, and runs on Anthropic models only", async () => {
+    const { commands } = setup();
+    expect(await commands.run("/investigate")).toEqual({
+      output: "Usage: /investigate <question>",
+    });
+    // No agent model given: as on another provider, it says what to do.
+    expect((await commands.run("/investigate Refund limit?"))?.output).toBe(
+      "/investigate runs on Anthropic models only. Switch with /model anthropic.",
+    );
+  });
+
+  it("strips escape sequences from the thoughts and the report", async () => {
+    const session = new Session({ provider: anthropic, system: "" });
+    const commands = new ChatCommands(session, undefined, {
+      agentModel: () =>
+        scripted([
+          [
+            say("Thinking\u001b[2J."),
+            call("write_report", { report: "Done\u001b]0;pwned\u0007." }),
+          ],
+        ]),
+    });
+    const written: string[] = [];
+
+    const result = await commands.run("/investigate Refund limit?", (text) =>
+      written.push(text),
+    );
+
+    expect(written.join("")).toContain("· Thinking.");
+    expect(result?.output.startsWith("Done.")).toBe(true);
+    expect(result?.output).not.toContain("\u001b]0;");
   });
 });
