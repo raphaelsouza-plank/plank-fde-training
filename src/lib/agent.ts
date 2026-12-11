@@ -9,7 +9,7 @@ import {
   type ToolSet,
 } from "ai";
 
-import { ANTHROPIC_MODELS } from "@/lib/providers";
+import { ANTHROPIC_MODELS, priceOf } from "@/lib/providers";
 
 /**
  * An agent loop over the AI SDK: the model works on `task` with `tools`, one model call
@@ -83,7 +83,7 @@ function pricesOf(model: LanguageModel): {
 } {
   const id = typeof model === "string" ? model : model.modelId;
   return (
-    ANTHROPIC_MODELS.find((entry) => entry.id === id) ??
+    priceOf(id) ??
     ANTHROPIC_MODELS.reduce((most, entry) =>
       entry.outputPrice > most.outputPrice ? entry : most,
     )
@@ -165,7 +165,9 @@ export async function runAgent({
   }
   const limits = { ...DEFAULT_LIMITS, ...limitsIn };
   const prices = pricesOf(model);
-  const started = Date.now();
+  // One deadline for the whole run, set now: every model call and tool gets it, so none
+  // can outlive the time limit.
+  const deadline = AbortSignal.timeout(limits.time);
   const messages: ModelMessage[] = [{ role: "user", content: task }];
   // The model sees each tool's description and schema; the loop runs them itself.
   const definitions = Object.fromEntries(
@@ -191,11 +193,9 @@ export async function runAgent({
   });
 
   while (steps < limits.steps) {
-    const left = limits.time - (Date.now() - started);
-    if (left <= 0) return end("time");
+    if (deadline.aborted) return end("time");
     if (dollars >= limits.dollars) return end("dollars");
 
-    const timeout = AbortSignal.timeout(left);
     let response;
     try {
       response = await generateText({
@@ -210,12 +210,10 @@ export async function runAgent({
         messages: withCacheMark(messages),
         tools: definitions,
         maxOutputTokens: MAX_OUTPUT_TOKENS,
-        abortSignal: timeout,
+        abortSignal: deadline,
       });
     } catch (error) {
-      if (timeout.aborted || Date.now() - started >= limits.time) {
-        return end("time");
-      }
+      if (deadline.aborted) return end("time");
       throw error;
     }
     steps += 1;
@@ -241,18 +239,25 @@ export async function runAgent({
     const results: ToolResultPart[] = [];
     let finished: { input: unknown } | null = null;
     for (const call of calls) {
-      const remaining = limits.time - (Date.now() - started);
-      const ran = await withDeadline(
-        runCall(
-          call,
-          tools,
-          messages,
-          AbortSignal.timeout(Math.max(0, remaining)),
-        ),
-        remaining,
+      const ran = await beforeDeadline(
+        runCall(call, tools, messages, deadline),
+        deadline,
       );
-      // A tool still running when the time is up ends the run.
-      if (ran === null) return end("time");
+      // A tool still running when the time is up ends the run. The step's calls get
+      // their results, the unfinished ones an error, so the messages handed back stay
+      // a valid conversation.
+      if (ran === null) {
+        for (const unfinished of calls.slice(results.length)) {
+          results.push({
+            type: "tool-result",
+            toolCallId: unfinished.toolCallId,
+            toolName: unfinished.toolName,
+            output: { type: "error-text", value: OUT_OF_TIME },
+          });
+        }
+        messages.push({ role: "tool", content: results });
+        return end("time");
+      }
       on.tool?.({
         id: call.toolCallId,
         name: call.toolName,
@@ -336,18 +341,23 @@ async function runCall(
   }
 }
 
-/** `work`'s value, or null when `ms` pass first (the work is left to its abort signal). */
-async function withDeadline<T>(
+/** The result of a tool call the time limit cut short. */
+export const OUT_OF_TIME = "Stopped: the run reached its time limit.";
+
+/** `work`'s value, or null if `deadline` passes first (the work has the same signal). */
+async function beforeDeadline<T>(
   work: Promise<T>,
-  ms: number,
+  deadline: AbortSignal,
 ): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), Math.max(0, ms));
+  if (deadline.aborted) return null;
+  let onAbort: () => void = () => {};
+  const timedOut = new Promise<null>((resolve) => {
+    onAbort = () => resolve(null);
+    deadline.addEventListener("abort", onAbort, { once: true });
   });
   try {
-    return await Promise.race([work, deadline]);
+    return await Promise.race([work, timedOut]);
   } finally {
-    clearTimeout(timer);
+    deadline.removeEventListener("abort", onAbort);
   }
 }

@@ -11,6 +11,7 @@ import {
   MAX_RETRIES,
   ollama,
   openaiCompatible,
+  priceOf,
 } from "@/lib/providers";
 
 /** A server-sent event stream of the given Messages API events, as the API sends it. */
@@ -468,5 +469,22 @@ describe("ollama", () => {
     await expect(ollama({ fetch })).rejects.toThrow(
       "Ollama is not running at http://localhost:11434/v1",
     );
+  });
+});
+
+describe("priceOf", () => {
+  it("gives a listed model's prices per million tokens", () => {
+    expect(priceOf("claude-haiku-5-5")).toEqual({
+      inputPrice: 0.1,
+      outputPrice: 0.5,
+    });
+    expect(priceOf("claude-opus-5-5")).toEqual({
+      inputPrice: 4,
+      outputPrice: 20,
+    });
+  });
+
+  it("gives undefined for a model the list doesn't have", () => {
+    expect(priceOf("gpt-4o")).toBeUndefined();
   });
 });
