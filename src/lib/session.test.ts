@@ -374,4 +374,24 @@ describe("record", () => {
       }),
     ]);
   });
+
+  it("prices cached input at its own rates: reads at a tenth, writes at a quarter more", () => {
+    const { provider } = fakeProvider("anthropic", [HAIKU], []);
+    const session = new Session({ provider });
+    // 1,000 input tokens: 600 read from the cache, 300 written to it, 100 fresh.
+    session.record(HAIKU, {
+      inputTokens: 1_000,
+      outputTokens: 100,
+      cacheReadTokens: 600,
+      cacheWriteTokens: 300,
+    });
+
+    const [entry] = session.cost().models;
+    // The token count stays the total; only the price changes.
+    expect(entry).toMatchObject({ inputTokens: 1_000, outputTokens: 100 });
+    expect(entry!.dollars).toBeCloseTo(
+      ((100 + 600 * 0.1 + 300 * 1.25) * 0.1 + 100 * 0.5) / 1_000_000,
+      12,
+    );
+  });
 });

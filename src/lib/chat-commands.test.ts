@@ -419,7 +419,7 @@ describe("/investigate", () => {
   });
 
   /** A scripted AI SDK model: each call answers with the next turn, 1,000 in, 100 out. */
-  function scripted(turns: Part[][]) {
+  function scripted(turns: Part[][], cacheRead?: number) {
     let next = 0;
     return new MockLanguageModelV4({
       modelId: "claude-haiku-5-5",
@@ -436,8 +436,8 @@ describe("/investigate", () => {
           usage: {
             inputTokens: {
               total: 1_000,
-              noCache: 1_000,
-              cacheRead: undefined,
+              noCache: 1_000 - (cacheRead ?? 0),
+              cacheRead,
               cacheWrite: undefined,
             },
             outputTokens: { total: 100, text: 100, reasoning: undefined },
@@ -529,6 +529,21 @@ describe("/investigate", () => {
     // /cost counts the run's 4 model calls on the session's model.
     expect((await commands.run("/cost"))?.output).toContain(
       "anthropic/claude-haiku-5-5: 4000 input, 400 output tokens, $0.000600",
+    );
+  });
+
+  it("prices the run's cached input in /cost at a tenth, as the loop does", async () => {
+    const session = new Session({ provider: anthropic, system: "" });
+    const commands = new ChatCommands(session, undefined, {
+      agentModel: () =>
+        scripted([[call("write_report", { report: "Done." })]], 800),
+    });
+
+    await commands.run("/investigate Refund limit?");
+
+    // 200 fresh + 800 cached × 0.1 = 280 input tokens' worth, plus 100 output.
+    expect((await commands.run("/cost"))?.output).toContain(
+      `anthropic/claude-haiku-5-5: 1000 input, 100 output tokens, $${((280 * 0.1 + 100 * 0.5) / 1_000_000).toFixed(6)}`,
     );
   });
 

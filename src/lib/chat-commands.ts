@@ -281,6 +281,9 @@ export class ChatCommands {
           this.session.record(model, {
             inputTokens: usage.inputTokens ?? 0,
             outputTokens: usage.outputTokens ?? 0,
+            // The loop caches the prompt; /cost prices cached input at its own rate.
+            cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
+            cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
             ...(usage.inputTokens === undefined &&
             usage.outputTokens === undefined
               ? { unreported: true as const }
