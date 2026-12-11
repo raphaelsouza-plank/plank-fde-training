@@ -168,6 +168,10 @@ export async function runAgent({
   // One deadline for the whole run, set now: every model call and tool gets it, so none
   // can outlive the time limit.
   const deadline = AbortSignal.timeout(limits.time);
+  const endsAt = Date.now() + limits.time;
+  // The signal flips only when its timer runs; the clock catches a deadline passed
+  // while something held the thread.
+  const late = () => deadline.aborted || Date.now() >= endsAt;
   const messages: ModelMessage[] = [{ role: "user", content: task }];
   // The model sees each tool's description and schema; the loop runs them itself.
   const definitions = Object.fromEntries(
@@ -193,7 +197,7 @@ export async function runAgent({
   });
 
   while (steps < limits.steps) {
-    if (deadline.aborted) return end("time");
+    if (late()) return end("time");
     if (dollars >= limits.dollars) return end("dollars");
 
     let response;
@@ -213,7 +217,7 @@ export async function runAgent({
         abortSignal: deadline,
       });
     } catch (error) {
-      if (deadline.aborted) return end("time");
+      if (late()) return end("time");
       throw error;
     }
     steps += 1;
@@ -239,10 +243,14 @@ export async function runAgent({
     const results: ToolResultPart[] = [];
     let finished: { input: unknown } | null = null;
     for (const call of calls) {
-      const ran = await beforeDeadline(
-        runCall(call, tools, messages, deadline),
-        deadline,
-      );
+      // Past the deadline, the call isn't started at all: a tool with side effects must
+      // not act while its result says it was stopped.
+      const ran = late()
+        ? null
+        : await beforeDeadline(
+            runCall(call, tools, messages, deadline),
+            deadline,
+          );
       // A tool still running when the time is up ends the run. The step's calls get
       // their results, the unfinished ones an error, so the messages handed back stay
       // a valid conversation.

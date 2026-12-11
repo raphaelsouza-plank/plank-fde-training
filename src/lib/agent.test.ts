@@ -496,6 +496,51 @@ describe("runAgent", () => {
       ]);
     });
 
+    it("never starts a tool once the time is up, even later in the same step", async () => {
+      let started = 0;
+      const model = scripted([
+        { parts: [call("slowish", {}), call("record", {})] },
+      ]);
+      const result = await runAgent({
+        ...base,
+        model,
+        tools: {
+          ...tools(() => ""),
+          // Holds the thread past the deadline, then finishes: its result arrives
+          // before the deadline's timer can fire.
+          slowish: tool({
+            description: "Takes a while.",
+            inputSchema: z.object({}),
+            execute: async () => {
+              const until = Date.now() + 150;
+              while (Date.now() < until) {
+                // busy
+              }
+              return "late";
+            },
+          }),
+          record: tool({
+            description: "Has a side effect.",
+            inputSchema: z.object({}),
+            execute: async () => {
+              started += 1;
+              return "recorded";
+            },
+          }),
+        },
+        limits: { time: 100 },
+      });
+
+      expect(result.stopped).toBe("time");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(started).toBe(0);
+      // The first tool finished; the second was never started.
+      expect(resultsIn(result.messages)).toEqual([
+        { type: "text", value: "late" },
+        { type: "error-text", value: OUT_OF_TIME },
+      ]);
+    });
+
     it("uses one deadline for the whole run, not one per call", async () => {
       // Each call takes 40ms, well under the limit alone; together they pass 100ms.
       const model = scripted([{ parts: [call("lookup", { q: "x" })] }], {
