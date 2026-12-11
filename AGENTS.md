@@ -90,6 +90,15 @@ too when you change `site/`.
   sent back to be answered again), caches the system prompt and history,
   and emits `thought` and `tool` events as it runs. Tested with a scripted
   `MockLanguageModelV4`
+- `src/lib/investigate.ts`: `investigate(question)`, a policy investigation on `runAgent`.
+  Its tools are built per run, since `save_finding` keeps that run's findings:
+  `search_knowledge_base` (`searchPolicies` in `src/lib/policies.ts`: whole-word
+  matching, each matching line counts once and each question word in the title three
+  times), `read_policy` (throws for an unknown slug, which the model reads as an error),
+  `save_finding`, and `write_report`, the done tool; `web_search` and `read_url` join
+  them only with `BRAVE_SEARCH_API_KEY`. The report ends with the findings and their
+  sources; a run a limit stops first returns "The investigation stopped (<reason>)
+  before a report was written" and the findings so far
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
   first message and the newest that fit (`fitContext`, cut between turns), and a summary
   of the rest from the small model (`summarize`), which goes in the instructions as
