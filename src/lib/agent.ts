@@ -9,7 +9,8 @@ import {
   type ToolSet,
 } from "ai";
 
-import { ANTHROPIC_MODELS, priceOf } from "@/lib/providers";
+// Relative `.ts` imports, so plain Node can load it for `pnpm chat`'s /investigate.
+import { ANTHROPIC_MODELS, priceOf } from "./providers.ts";
 
 /**
  * An agent loop over the AI SDK: the model works on `task` with `tools`, one model call
@@ -54,6 +55,8 @@ export type AgentEvents = {
   thought?: (text: string) => void;
   /** Each tool call once it has run. */
   tool?: (call: AgentToolCall) => void;
+  /** Each model call's tokens, as the provider reported them. */
+  usage?: (usage: LanguageModelUsage) => void;
 };
 
 /**
@@ -222,6 +225,7 @@ export async function runAgent({
     }
     steps += 1;
     dollars += costOf(response.usage, prices);
+    on.usage?.(response.usage);
 
     // The model's own messages; the tool results are this loop's, below.
     messages.push(
