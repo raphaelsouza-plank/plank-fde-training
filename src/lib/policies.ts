@@ -145,3 +145,75 @@ export function listPolicies(): PolicySummary[] {
 export function getPolicy(slug: string): Policy | null {
   return readPolicies().find((policy) => policy.slug === slug) ?? null;
 }
+
+/** A policy that mentions a question's words, with the lines that matched. */
+export type PolicyMatch = {
+  slug: string;
+  title: string;
+  /** Matching lines count once each, and each question word in the title three times. */
+  score: number;
+  /** The body's lines that hold a question word, in order, trimmed. */
+  lines: string[];
+};
+
+/** Weight of a question word found in a policy's title. */
+const TITLE_WEIGHT = 3;
+
+/**
+ * Words too common to tell policies apart. Plain word matching would otherwise count
+ * nearly every line for "what", "the" or "can".
+ */
+const STOP_WORDS = new Set(
+  (
+    "about after all also and any are can could did does for from get had has have " +
+    "her his how its may might much must not our out own she should than that the " +
+    "their them then there these they this those use was were what when where which " +
+    "who whom why will with would you your"
+  ).split(" "),
+);
+
+/** A text's lowercase words: letters and digits, so "$200," gives "200". */
+function wordsOf(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/** The question's words worth matching: three letters or more, no common words. */
+function questionWords(question: string): Set<string> {
+  return new Set(
+    wordsOf(question).filter(
+      (word) => word.length >= 3 && !STOP_WORDS.has(word),
+    ),
+  );
+}
+
+/**
+ * The policies that mention the question's words, the highest score first (ties by
+ * title), each with the lines that matched. Words match whole and case-insensitively.
+ * A question with no words worth matching finds nothing.
+ */
+export function searchPolicies(
+  question: string,
+  policies: Policy[] = readPolicies(),
+): PolicyMatch[] {
+  const words = questionWords(question);
+  if (words.size === 0) return [];
+  const mentions = (text: string) =>
+    wordsOf(text).some((word) => words.has(word));
+
+  const matches: PolicyMatch[] = [];
+  for (const policy of policies) {
+    const lines = policy.body
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && mentions(line));
+    const title = new Set(wordsOf(policy.title));
+    const inTitle = [...words].filter((word) => title.has(word)).length;
+    const score = lines.length + inTitle * TITLE_WEIGHT;
+    if (score > 0) {
+      matches.push({ slug: policy.slug, title: policy.title, score, lines });
+    }
+  }
+  return matches.sort(
+    (a, b) => b.score - a.score || a.title.localeCompare(b.title),
+  );
+}
