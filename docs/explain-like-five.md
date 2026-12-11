@@ -320,3 +320,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Agent Loop (a worker with a stopwatch and a wallet).** WorkBot will get a reusable
+worker that keeps using its tools on a task until it says it's done, and stops on its own
+after 15 steps, 10 cents or one minute. Every thought and tool use will show as it
+happens, and a broken tool won't stop the work.

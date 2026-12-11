@@ -328,6 +328,15 @@ High · S · Feature
 2. As an employee, I can reach the chat from the site header and from the landing page, so that I find it from anywhere.
 3. The console's assistant answers, and its conversation is separate from the public chat page's. (Checked manually on the deploy.)
 
+### Agent Loop
+
+High · M · Feature
+
+1. The tests show that the tool message the model receives holds the result of the tool call before it.
+2. A failing tool reaches the model as an error, and the loop keeps going.
+3. As a developer, I can see why an agent run ended (answered, the step limit, the dollar limit or the time limit), so that I know whether it finished its task.
+4. As a developer, I can follow a run as it happens: the model's words between tool calls, and each tool call with its input, its result and whether it failed.
+
 ## Backlog
 
 ### Detail Page
