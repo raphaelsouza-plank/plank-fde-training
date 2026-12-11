@@ -262,6 +262,17 @@ wallet looks each model's price up in WorkBot's list of models. When any limit s
 job, the worker still hands back everything it found so far, and a tool it had to cut
 off is marked as stopped by the clock.
 
+**Policy Investigation (a detective with a notebook).** Built on the agent worker,
+WorkBot can now investigate a question about the company's rules. It first looks the
+question's words up in the policies, the best match first with the lines that matched (a
+word in a policy's title counts three times as much as one in a line). Then it reads the
+policies that fit, writes each fact down in its notebook with where it came from, and
+ends with a short report followed by that list of facts and sources, so every claim can
+be checked. It is told never to guess, and to say one sentence before each step. It can
+search the web and read pages too, only when WorkBot has a web search key. If it runs out
+of steps, money or time first, you get "The investigation stopped (steps) before a report
+was written" and the facts it had written down. Nothing on a page uses it yet.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door

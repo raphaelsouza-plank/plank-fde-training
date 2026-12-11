@@ -345,6 +345,15 @@ High · S · Improvement
 2. As a developer, a run stopped by its step, dollar or time limit still hands back the work done so far, so that nothing it found is lost.
 3. As a developer, no model call or tool can run past the run's time limit, whether the slow part is the model or a tool, so that a run always ends on time.
 
+### Policy Investigation
+
+High · M · Feature
+
+1. As an employee, I can search the company policies with a question and see the policies that mention its words, the best match first, with the lines that matched, so that I know where an answer comes from.
+2. As an employee, I can have WorkBot investigate a question and get a report built from the findings it saved, each with its source, so that I can check every claim.
+3. `pnpm test` passes for the full path of an investigation with a scripted model, including a request for an unknown policy that comes back as an error and the run going on after it.
+4. A run cut off before the report returns "The investigation stopped (<reason>) before a report was written", followed by the findings it saved before it stopped.
+
 ## Backlog
 
 ### Detail Page
