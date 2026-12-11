@@ -79,6 +79,15 @@ too when you change `site/`.
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`. `/api/requests` (GET and POST) needs the same key, and each
   wrong key counts against that hourly budget (the intake form files through its Server
   Action, and the e2e server runs with a throwaway key)
+- `src/lib/agent.ts`: `runAgent`, an agent loop over the AI SDK: one model call per step
+  (15 steps, $0.10 and one minute at most by default), each tool call run by the loop
+  and its result appended as one tool message per step. A throwing tool or an invalid
+  call (unknown tool, rejected input) comes back to the model as an error result, never
+  an exception. It ends on a text answer or the `done` tool (both `stopped: "answered"`),
+  or on a limit (a tool still running at the time limit ends the run too; a reply cut off
+  or empty is sent back to be answered again), caches the system prompt and history,
+  and emits `thought` and `tool` events as it runs. Tested with a scripted
+  `MockLanguageModelV4`
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
   first message and the newest that fit (`fitContext`, cut between turns), and a summary
   of the rest from the small model (`summarize`), which goes in the instructions as
