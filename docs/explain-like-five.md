@@ -328,3 +328,7 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Agent Loop Limits (one alarm clock for the whole job).** The agent worker will get one
+clock for the whole job instead of one per step, so neither a slow answer nor a slow tool
+can run past its time, and a job stopped by any limit will still hand back what it found.
