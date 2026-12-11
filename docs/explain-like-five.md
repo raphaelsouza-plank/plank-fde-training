@@ -247,6 +247,14 @@ it starts fresh every visit and never shows up among your conversations on the p
 chat page. The landing page now has a Chat button too, next to the one already in the
 header.
 
+**Agent Loop (a worker with a stopwatch and a wallet).** WorkBot now has a reusable
+worker for longer jobs: give it a task and some tools, and it keeps thinking and using
+them, one step at a time, until it answers or presses its "done" button. It stops by
+itself after 15 steps, 10 cents or one minute, and says which limit it hit. If a tool
+breaks, or it asks for a tool that doesn't exist, it is told what went wrong and carries
+on. Every thought and every tool use can be shown as it happens. Nothing uses it yet; it
+is the engine for agents to come.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -320,8 +328,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Agent Loop (a worker with a stopwatch and a wallet).** WorkBot will get a reusable
-worker that keeps using its tools on a task until it says it's done, and stops on its own
-after 15 steps, 10 cents or one minute. Every thought and tool use will show as it
-happens, and a broken tool won't stop the work.
