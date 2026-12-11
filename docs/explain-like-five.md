@@ -273,6 +273,14 @@ search the web and read pages too, only when WorkBot has a web search key. If it
 of steps, money or time first, you get "The investigation stopped (steps) before a report
 was written" and the facts it had written down. Nothing on a page uses it yet.
 
+**Terminal Investigation (the detective on the phone).** In the terminal chat, typing
+`/investigate` and a question sends the detective to work while you watch: each sentence
+it says before a step shows up dimmed, and so does each step, such as "search the
+policies" or "save this fact", cut to one short line so the final report isn't printed
+twice. Then the report appears with its list of facts and sources, and `/cost` adds what
+the run spent. It gets up to 15 steps, 50 cents and 2 minutes. It only works on Claude
+models, not on a local Ollama model or through the Claude app.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -346,7 +354,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Terminal Investigation (the detective on the phone).** You will be able to type
-`/investigate` and a question in the terminal chat and watch WorkBot investigate it step by
-step, then read its report, with what it cost added to the running total.
