@@ -406,6 +406,15 @@ High · M · Feature
 1. The knowledge base holds 52 documents in 5 sections: policies, manuals, it, faq and people, each with a title, an owner, an updated date and ## headings.
 2. As an employee, I can still open /policies and each policy's page, and see the policies there as before.
 
+### Knowledge Search
+
+High · M · Feature
+
+1. As an employee, I can search the knowledge base and get the passages that best match my question, only from the sections I'm allowed to see, and I'm told whether the search used meaning (embeddings) or words.
+2. As an employee, I can search the documents' raw text for an exact pattern, in every document or in one.
+3. pnpm knowledge:index reports 52 documents and their chunk count, and a rebuild after an edit replaces only that document's chunks.
+4. pnpm test covers the chunking, both search modes and the section filter, and a find with an embedder over an index built without embeddings.
+
 ## Backlog
 
 ### Detail Page

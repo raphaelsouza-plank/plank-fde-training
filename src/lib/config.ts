@@ -186,6 +186,13 @@ export const config = {
         : {}),
     };
   },
+  /**
+   * The Voyage AI API key, or null: without it, knowledge search has no embedder and
+   * matches words only.
+   */
+  get voyageApiKey(): string | null {
+    return optional(process.env.VOYAGE_API_KEY);
+  },
   /** The Anthropic API key, or null: without it, the web chat answers 503. */
   get anthropicApiKey(): string | null {
     return optional(process.env.ANTHROPIC_API_KEY);

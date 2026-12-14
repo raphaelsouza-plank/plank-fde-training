@@ -40,6 +40,12 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   runs on this machine's Claude Code sign-in, not ANTHROPIC_API_KEY, so it spends your
   subscription's usage; local use only, like the `claude` provider. Without a sign-in it
   says to run `claude` and use /login, or to set CLAUDE_CODE_OAUTH_TOKEN
+- `pnpm knowledge:index`: rebuilds the knowledge search index (`cli/knowledge-index.ts`)
+  in the app's database and reports the documents and their chunk count. Only changed
+  documents are rewritten. With `VOYAGE_API_KEY` set, chunks also get voyage-3.5
+  embeddings, which spends Voyage AI credit; without it, search matches words only. The
+  database needs pgvector: PGlite and Neon have it, a local Postgres needs
+  `brew install pgvector`
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -81,6 +87,20 @@ too when you change `site/`.
   on their own, since search returns headings. Only `src/lib/knowledge.ts` reads them;
   `src/lib/policies.ts` is a view of the policies section, which `/policies` shows. The
   folder's `CLAUDE.md` has the rules
+- `src/lib/knowledge.ts` also searches them: `listDocuments`, `getDocument(path)`
+  (`<section>/<slug>`), `chunksOf(document)` (the opening paragraph and one chunk per
+  `##` heading), `indexKnowledge(embedder?)`, `find(query, embedder, sections?)` and
+  `grep(pattern, path?)` over the raw text. `indexKnowledge` writes the `chunks` table
+  (created on first use with `CREATE EXTENSION vector`, not with the app's schema, so the
+  rest of the app runs without pgvector): a tsvector for words and, given an embedder, a
+  `vector(1024)` embedding, voyage-3.5's size; a model of another size needs a column of
+  that size. It is idempotent per document path: a changed document's chunks are
+  replaced, the rest left alone. The first `find` on an empty table builds the index.
+  `find` searches by meaning (cosine) when the chunks carry embeddings and an embedder is
+  given, and otherwise by words (a tsquery matching any of the question's words, ranked
+  by how many match); both only in the allowed sections, and the result names its mode
+- `src/lib/embeddings.ts`: `getEmbedder()`, Voyage AI's voyage-3.5 over `fetch`, only
+  when `VOYAGE_API_KEY` is set (null otherwise)
 - `public/`: static files served as-is
 - `cli/`: terminal programs run with plain Node (`cli/chat.ts`); their logic lives in
   `src/lib/` (`session.ts`, `chat-commands.ts`) so it is unit tested. They run with

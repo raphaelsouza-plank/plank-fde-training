@@ -20,7 +20,8 @@
     "test:live": "vitest run --config vitest.live.config.ts --silent=false",
     "try:anthropic": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/try-provider.ts",
     "chat": "node --env-file-if-exists=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/chat.ts",
-    "explain": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/explain.ts"
+    "explain": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/explain.ts",
+    "knowledge:index": "node --env-file-if-exists=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/knowledge-index.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.118",
@@ -30,6 +31,7 @@
     "@anthropic-ai/sdk": "^1.18.0",
     "@base-ui/react": "^1.9.0",
     "@electric-sql/pglite": "^0.6.2",
+    "@electric-sql/pglite-pgvector": "0.1.2",
     "@json-render/core": "^0.24.0",
     "@json-render/react": "^0.24.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
