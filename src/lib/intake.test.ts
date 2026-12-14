@@ -73,6 +73,17 @@ describe("TriageSchema", () => {
     ]);
     expect(lines.find((line) => /printers/.test(line))).toMatch(/^operations:/);
   });
+
+  it("keeps urgent for outages and security incidents, never one broken device", () => {
+    const urgent = TriageSchema.shape.priority
+      .description!.split("\n")
+      .find((line) => line.startsWith("urgent:"));
+
+    expect(urgent).toContain("security incident");
+    expect(urgent).toContain(
+      "One broken device or a deadline today is high at most.",
+    );
+  });
 });
 
 describe("triage", () => {

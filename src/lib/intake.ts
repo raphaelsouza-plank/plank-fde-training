@@ -62,7 +62,7 @@ export const TriageSchema = z.object({
     .describe(
       [
         "How urgent it is, from the effect and the deadline the message gives:",
-        "urgent: many people or a customer-facing service are stopped right now, or it is a security incident.",
+        "urgent: an outage that stops many people or a whole customer-facing service right now, or a security incident. One broken device or a deadline today is high at most.",
         "high: blocks someone's or a team's work, with no workaround, or has a deadline within a few days.",
         "medium: a normal request, or a problem with a workaround. The default when nothing says otherwise.",
         "low: a nice-to-have, a question, or something with no deadline.",
