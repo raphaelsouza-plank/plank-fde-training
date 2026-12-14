@@ -102,6 +102,17 @@ limit" instead of just "Limits", so a heading still makes sense when a search sh
 its own. The policy pages at `/policies` show the same 9 policies as before; WorkBot's
 search still looks only at the policies for now.
 
+**Knowledge Search (an index at the back of the binder).** The 52 documents are now cut
+into 285 small pieces, one per heading, and kept in an index so they can be searched. A
+search returns the 5 pieces that best fit a question, only from the tabs it is allowed to
+look in, and says how it matched: by meaning, when the pieces were indexed with Voyage AI's
+`voyage-3.5` model, or by words otherwise, ranking the pieces that share the most words
+with the question first. You can also look for an exact phrase in the raw text, in every
+document or in one. `pnpm knowledge:index` rebuilds the index and rewrites only the
+documents that changed. Without a Voyage key it matches words only, and on your own
+computer's Postgres it needs the pgvector add-on installed first. Nothing in the chat or
+the investigation uses this search yet.
+
 ## Remembering things
 
 **Move requests to postgres database (a real filing cabinet).** Requests moved from
@@ -405,8 +416,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Knowledge Search (an index at the back of the binder).** You will be able to search all
-52 documents and get back the passages that fit your question, only from the tabs you're
-allowed to see, and be told whether it matched by meaning or by words. You'll also be able
-to look for an exact phrase.
