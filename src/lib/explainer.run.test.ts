@@ -399,6 +399,20 @@ describe("explain", () => {
     ).toEqual(["haiku", "sonnet", "sonnet"]);
   });
 
+  it("says how to sign in when Claude Code isn't signed in", async () => {
+    const failure = await explain(QUESTION, {}, async function* () {
+      throw new Error(
+        "Claude Code returned an error result: Not logged in · Please run /login",
+      );
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ExplainerError);
+    expect((failure as Error).message).toContain("Not logged in");
+    expect((failure as Error).message).toContain(
+      "run `claude` and use /login, or set CLAUDE_CODE_OAUTH_TOKEN",
+    );
+  });
+
   it("refuses to run in production, before the SDK starts", async () => {
     vi.stubEnv("NODE_ENV", "production");
     let started = false;

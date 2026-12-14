@@ -212,6 +212,20 @@ describe("config.agentEnv", () => {
   });
 });
 
+describe("config.agentEnv, signed in with a token", () => {
+  it("passes CLAUDE_CODE_OAUTH_TOKEN only when it is set", async () => {
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+    expect((await loadConfig()).agentEnv).not.toHaveProperty(
+      "CLAUDE_CODE_OAUTH_TOKEN",
+    );
+
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat-test");
+    expect((await loadConfig()).agentEnv.CLAUDE_CODE_OAUTH_TOKEN).toBe(
+      "sk-ant-oat-test",
+    );
+  });
+});
+
 describe("config.agentEnv, local only", () => {
   it("refuses in production and on Vercel, since it runs on your own sign-in", async () => {
     vi.stubEnv("NODE_ENV", "production");

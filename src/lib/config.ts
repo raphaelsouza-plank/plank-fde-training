@@ -180,6 +180,10 @@ export const config = {
       // Claude Code finds the sign-in in the macOS keychain by the user's name.
       USER: process.env.USER,
       LOGNAME: process.env.LOGNAME,
+      // A sign-in token from `claude setup-token`, where there is no keychain login.
+      ...(optional(process.env.CLAUDE_CODE_OAUTH_TOKEN)
+        ? { CLAUDE_CODE_OAUTH_TOKEN: process.env.CLAUDE_CODE_OAUTH_TOKEN }
+        : {}),
     };
   },
   /** The Anthropic API key, or null: without it, the web chat answers 503. */

@@ -443,6 +443,13 @@ export class ExplainerError extends Error {
   }
 }
 
+/** An SDK error that means Claude Code has no usable sign-in. */
+const SIGN_IN =
+  /not logged in|\/login|invalid api key|authentication|unauthori[sz]ed|\b401\b/i;
+const SIGN_IN_HINT =
+  " Sign in to Claude Code on this machine: run `claude` and use /login, or set " +
+  "CLAUDE_CODE_OAUTH_TOKEN to a token from `claude setup-token`.";
+
 /** The two endings the workflow allows, and what follows on the next lines. */
 const ENDING = /^(APPROVED|NOT APPROVED)\b[ \t]*:?[ \t]*\n?([\s\S]*)$/;
 
@@ -516,8 +523,9 @@ export async function explain(
       }
     }
   } catch (error) {
+    const message = (error as Error).message;
     throw new ExplainerError(
-      `The explanation failed: ${(error as Error).message}`,
+      `The explanation failed: ${message}${SIGN_IN.test(message) ? SIGN_IN_HINT : ""}`,
       trace,
       totals,
     );
