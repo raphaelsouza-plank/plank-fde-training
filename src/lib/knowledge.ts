@@ -600,12 +600,36 @@ export type GrepMatch = { path: string; line: number; text: string };
 /** Lines `grep` returns at most. */
 export const GREP_LIMIT = 100;
 
+/** Characters a `grep` pattern may have, and of each line it tests. */
+export const MAX_PATTERN_LENGTH = 100;
+const MAX_LINE_LENGTH = 500;
+
+/**
+ * A group with a quantifier inside that is itself quantified, such as `(a+)+` or
+ * `(\w*\s?)*`: the shape that makes a backtracking engine take exponential time.
+ */
+const NESTED_QUANTIFIER =
+  /\((?:[^()\\]|\\.)*[+*}?](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d)/;
+
 /**
  * The lines of the documents' raw text, front matter included, that match `pattern`, a
  * regular expression, case-insensitively. With `path` (`<section>/<slug>`), only that
- * document. Throws for an invalid pattern or a path that isn't a document.
+ * document. Throws for an invalid pattern or a path that isn't a document. A pattern a
+ * caller or a model writes runs on Node's backtracking engine, so it is kept safe:
+ * at most MAX_PATTERN_LENGTH characters, no nested quantifiers, and each line tested is
+ * cut at 500 characters.
  */
 export function grep(pattern: string, path?: string): GrepMatch[] {
+  if (pattern.length > MAX_PATTERN_LENGTH) {
+    throw new Error(
+      `A pattern can be at most ${MAX_PATTERN_LENGTH} characters.`,
+    );
+  }
+  if (NESTED_QUANTIFIER.test(pattern)) {
+    throw new Error(
+      `"${pattern}" repeats a group that already repeats, which can take too long. Simplify it.`,
+    );
+  }
   let regex: RegExp;
   try {
     regex = new RegExp(pattern, "i");
@@ -630,7 +654,7 @@ export function grep(pattern: string, path?: string): GrepMatch[] {
   const matches: GrepMatch[] = [];
   for (const file of searched.sort((a, b) => a.path.localeCompare(b.path))) {
     for (const [index, text] of file.source.split("\n").entries()) {
-      if (!regex.test(text)) continue;
+      if (!regex.test(text.slice(0, MAX_LINE_LENGTH))) continue;
       matches.push({ path: file.path, line: index + 1, text });
       if (matches.length === GREP_LIMIT) return matches;
     }

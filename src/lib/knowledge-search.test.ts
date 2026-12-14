@@ -372,6 +372,16 @@ describe("grep", () => {
     expect(grep(".")).toHaveLength(GREP_LIMIT);
   });
 
+  it("refuses patterns that could take exponential time, or are too long", () => {
+    for (const pattern of ["(a+)+$", "(\\w*\\s?)*x", "(x|y+){2,}"]) {
+      expect(() => grep(pattern), pattern).toThrow("repeats a group");
+    }
+    expect(() => grep("a".repeat(101))).toThrow("at most 100 characters");
+    // Ordinary patterns with groups and quantifiers still work.
+    expect(grep("(refund|payday)s?").length).toBeGreaterThan(0);
+    expect(grep("\\$\\d+").length).toBeGreaterThan(0);
+  });
+
   it("says so for an invalid pattern or an unknown document", () => {
     expect(() => grep("(")).toThrow('"(" is not a valid regular expression.');
     expect(() => grep("x", "policies/nope")).toThrow(
