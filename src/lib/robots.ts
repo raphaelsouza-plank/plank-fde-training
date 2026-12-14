@@ -33,6 +33,7 @@ export function parseRobots(text: string, agent = SCRAPER_AGENT): Robots {
   const groups: Group[] = [];
   let current: Group | null = null;
   let lastWasAgent = false;
+  let rules = 0;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/#.*/, "").trim();
     const match = /^([A-Za-z-]+)\s*:\s*(.*)$/.exec(line);
@@ -53,8 +54,10 @@ export function parseRobots(text: string, agent = SCRAPER_AGENT): Robots {
     if (!current) continue;
     if (key === "allow" || key === "disallow") {
       // An empty Disallow allows everything: no rule at all.
-      if (value)
+      if (value && value.length <= MAX_PATTERN_LENGTH && rules < MAX_RULES) {
         current.robots.rules.push({ allow: key === "allow", pattern: value });
+        rules += 1;
+      }
     } else if (key === "crawl-delay") {
       const seconds = Number(value);
       if (Number.isFinite(seconds) && seconds >= 0)
@@ -63,7 +66,9 @@ export function parseRobots(text: string, agent = SCRAPER_AGENT): Robots {
   }
   const token = agent.toLowerCase();
   const own = groups.filter((group) =>
-    group.agents.some((name) => name !== "*" && token.startsWith(name)),
+    group.agents.some(
+      (name) => name !== "" && name !== "*" && token.startsWith(name),
+    ),
   );
   const chosen = own.length
     ? own
@@ -77,14 +82,41 @@ export function parseRobots(text: string, agent = SCRAPER_AGENT): Robots {
   };
 }
 
-/** A robots.txt pattern as a regular expression over a path and its query. */
-function patternRegExp(pattern: string): RegExp {
-  const ends = pattern.endsWith("$");
-  const body = (ends ? pattern.slice(0, -1) : pattern)
-    .split("*")
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-    .join(".*");
-  return new RegExp(`^${body}${ends ? "$" : ""}`);
+/** Rules longer than this are ignored: no real robots.txt needs them. */
+export const MAX_PATTERN_LENGTH = 500;
+/** Rules a robots.txt is read for at most; the rest are ignored. */
+export const MAX_RULES = 1_000;
+
+/**
+ * Whether a robots.txt pattern matches a path and its query: from the start, `*` for any
+ * run of characters, a final `$` for the end. A two-pointer glob match that goes back
+ * only to the last `*`, so a hostile pattern such as `/*a*a*a*a*b` costs at most
+ * pattern × path steps, never the runaway backtracking of a regular expression.
+ */
+export function patternMatches(pattern: string, path: string): boolean {
+  const anchored = pattern.endsWith("$");
+  // Without `$`, a pattern matches any path that starts like it.
+  const glob = anchored ? pattern.slice(0, -1) : `${pattern}*`;
+  let p = 0;
+  let s = 0;
+  let star = -1;
+  let resume = 0;
+  while (s < path.length) {
+    if (p < glob.length && glob[p] === "*") {
+      star = p++;
+      resume = s;
+    } else if (p < glob.length && glob[p] === path[s]) {
+      p++;
+      s++;
+    } else if (star !== -1) {
+      p = star + 1;
+      s = ++resume;
+    } else {
+      return false;
+    }
+  }
+  while (p < glob.length && glob[p] === "*") p++;
+  return p === glob.length;
 }
 
 /** Whether `robots` lets the scraper read `url`: the longest matching rule decides. */
@@ -93,7 +125,7 @@ export function isAllowed(robots: Robots, url: string): boolean {
   const path = `${pathname}${search}`;
   let best: { allow: boolean; length: number } | null = null;
   for (const rule of robots.rules) {
-    if (!patternRegExp(rule.pattern).test(path)) continue;
+    if (!patternMatches(rule.pattern, path)) continue;
     const length = rule.pattern.length;
     if (
       !best ||
@@ -114,10 +146,14 @@ export function clearRobotsCache(): void {
   bySite.clear();
 }
 
+/** Answers for robots.txt that mean the site has none. */
+const NO_ROBOTS = new Set([404, 410]);
+
 /**
  * A site's rules for the scraper, read once per process from its /robots.txt with the
- * same guards as any page. No robots.txt (a 4xx) allows everything; one that can't be
- * read (a 5xx, a timeout, a refused address) allows nothing.
+ * same guards as any page. No robots.txt (a 404 or 410) allows everything. One that
+ * can't be read (401, 403, 429, a 5xx, a timeout, a refused address) allows nothing for
+ * now, and isn't kept: the next call asks again.
  */
 export function robotsFor(
   url: string,
@@ -131,9 +167,9 @@ export function robotsFor(
       (error: unknown) => {
         const status =
           error instanceof ReadPageError ? error.status : undefined;
-        return status !== undefined && status >= 400 && status < 500
-          ? ALLOW_ALL
-          : DISALLOW_ALL;
+        if (status !== undefined && NO_ROBOTS.has(status)) return ALLOW_ALL;
+        bySite.delete(origin);
+        return DISALLOW_ALL;
       },
     );
     bySite.set(origin, robots);

@@ -5,7 +5,10 @@ import {
   clearRobotsCache,
   DISALLOW_ALL,
   isAllowed,
+  MAX_PATTERN_LENGTH,
+  MAX_RULES,
   parseRobots,
+  patternMatches,
   robotsFor,
 } from "./robots";
 
@@ -121,5 +124,70 @@ describe("robotsFor", () => {
     await expect(
       robotsFor("https://b.example/page", { fetch, lookup: publicLookup }),
     ).resolves.toEqual(DISALLOW_ALL);
+  });
+});
+
+describe("robots.txt from a hostile or broken site", () => {
+  beforeEach(() => clearRobotsCache());
+
+  it("matches a pattern built to backtrack in linear-ish time", () => {
+    const robots = parseRobots(
+      `User-agent: *\nDisallow: /${"*a".repeat(40)}b\n`,
+    );
+    const started = performance.now();
+    expect(isAllowed(robots, `https://a.example/${"a".repeat(5_000)}`)).toBe(
+      true,
+    );
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(patternMatches("/*.pdf$", "/files/a.pdf")).toBe(true);
+    expect(patternMatches("/*.pdf$", "/files/a.pdf?x")).toBe(false);
+    expect(patternMatches("/private", "/private/x")).toBe(true);
+    expect(patternMatches("/a*b*c", "/axxbyyc-tail")).toBe(true);
+    expect(patternMatches("/a*b*c", "/axxbyy")).toBe(false);
+  });
+
+  it("ignores rules past 500 characters, and past 1,000 rules", () => {
+    const long = `/${"x".repeat(MAX_PATTERN_LENGTH)}`;
+    expect(parseRobots(`User-agent: *\nDisallow: ${long}\n`).rules).toEqual([]);
+    const many = Array.from(
+      { length: MAX_RULES + 5 },
+      (_, index) => `Disallow: /p${index}`,
+    ).join("\n");
+    expect(parseRobots(`User-agent: *\n${many}\n`).rules).toHaveLength(
+      MAX_RULES,
+    );
+  });
+
+  it("doesn't let an empty User-agent line stand for every agent", () => {
+    const robots = parseRobots(
+      "User-agent:\nDisallow: /\n\nUser-agent: *\nDisallow: /private\n",
+    );
+    expect(isAllowed(robots, "https://a.example/public")).toBe(true);
+    expect(isAllowed(robots, "https://a.example/private")).toBe(false);
+  });
+
+  it.each([401, 403, 429, 500])(
+    "allows nothing when robots.txt answers %i, and asks again next time",
+    async (status) => {
+      const { fetch, requested } = fakeFetch(
+        () => new Response("No", { status }),
+      );
+      const options = { fetch, lookup: publicLookup };
+      await expect(
+        robotsFor("https://c.example/page", options),
+      ).resolves.toEqual(DISALLOW_ALL);
+      await robotsFor("https://c.example/other", options);
+      expect(requested).toEqual([
+        "https://c.example/robots.txt",
+        "https://c.example/robots.txt",
+      ]);
+    },
+  );
+
+  it("allows everything when robots.txt is gone (410)", async () => {
+    const { fetch } = fakeFetch(() => new Response("Gone", { status: 410 }));
+    await expect(
+      robotsFor("https://d.example/", { fetch, lookup: publicLookup }),
+    ).resolves.toEqual(ALLOW_ALL);
   });
 });
