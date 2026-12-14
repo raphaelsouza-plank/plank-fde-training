@@ -405,3 +405,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Knowledge Search (an index at the back of the binder).** You will be able to search all
+52 documents and get back the passages that fit your question, only from the tabs you're
+allowed to see, and be told whether it matched by meaning or by words. You'll also be able
+to look for an exact phrase.
