@@ -171,6 +171,17 @@ describe("POST /api/intake", () => {
     expect(track).not.toHaveBeenCalled();
   });
 
+  it("answers 502 and stores nothing when the reply doesn't fit the triage", async () => {
+    model.current = smallModel({ ...PRINTER, team: "facilities" });
+
+    const response = await post({ message: EMAIL });
+
+    expect(response.status).toBe(502);
+    ErrorResponseSchema.parse(await response.json());
+    expect(await listRequests()).toEqual([]);
+    expect(track).not.toHaveBeenCalled();
+  });
+
   it("answers 503 when the model can't be used or fails", async () => {
     model.current = new ChatModelError("The web chat needs ANTHROPIC_API_KEY.");
     expect((await post({ message: EMAIL })).status).toBe(503);

@@ -1,3 +1,5 @@
+import { NoObjectGeneratedError } from "ai";
+
 import { track } from "@/lib/analytics";
 import { ChatModelError, chatModel } from "@/lib/chat";
 import {
@@ -36,9 +38,9 @@ const headers = { "Cache-Control": "no-store" };
  * served message and each wrong key counts against the client IP's hourly budget,
  * shared with the chat and views (429 with Retry-After once it is used up).
  *
- * 400 for a bad body; 502 when the model's triage isn't a valid request (for example a
- * title over 120 characters), and nothing is stored; 503 when the model or the database
- * can't be used.
+ * 400 for a bad body; 502 when the model's reply isn't a valid request (a reply that
+ * doesn't fit the triage, or a title over 120 characters), and nothing is stored; 503
+ * when the model or the database can't be used, or the triage takes over 30 seconds.
  */
 export async function POST(request: Request) {
   const access = checkChatAccess(request.headers.get("Authorization"));
@@ -99,12 +101,19 @@ export async function POST(request: Request) {
   try {
     filed = await intake(input.data.message, model);
   } catch (error) {
-    if (error instanceof InvalidTriageError) {
+    // The model answered, but not with something a request can be made of: a triage
+    // the request schema rejects, or a reply that doesn't fit TriageSchema at all.
+    if (
+      error instanceof InvalidTriageError ||
+      NoObjectGeneratedError.isInstance(error)
+    ) {
       console.error(`/api/intake: ${error.message}`);
       return Response.json(
         {
           error: "The message couldn't be turned into a valid request.",
-          issues: error.issues as ErrorResponse["issues"],
+          issues: (error instanceof InvalidTriageError
+            ? error.issues
+            : []) as ErrorResponse["issues"],
         } satisfies ErrorResponse,
         { status: 502, headers },
       );
