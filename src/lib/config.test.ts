@@ -199,7 +199,13 @@ describe("config.agentEnv", () => {
 
     const env = (await loadConfig()).agentEnv;
 
-    expect(Object.keys(env).sort()).toEqual(["HOME", "PATH", "TMPDIR"]);
+    expect(Object.keys(env).sort()).toEqual([
+      "HOME",
+      "LOGNAME",
+      "PATH",
+      "TMPDIR",
+      "USER",
+    ]);
     expect(JSON.stringify(env)).not.toContain("sk-ant-test");
     expect(JSON.stringify(env)).not.toContain("secret");
     expect(JSON.stringify(env)).not.toContain("postgres://");

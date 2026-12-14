@@ -383,7 +383,7 @@ export function agentsOn(
  * when one is given), the knowledge server and the hooks; EXPLAINER_LIMITS' turns and
  * dollars, and `abortController` to stop it at the deadline.
  *
- * The SDK's process gets only PATH, HOME and TMPDIR (`config.agentEnv`), no
+ * The SDK's process gets only PATH, HOME, TMPDIR, USER and LOGNAME (`config.agentEnv`), no
  * ANTHROPIC_API_KEY, so it runs on the Claude Code sign-in on this machine and its cost
  * comes out of that subscription's usage. Like the claude provider, it is for local use.
  */

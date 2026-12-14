@@ -293,8 +293,10 @@ describe("the wiring", () => {
     // No API key either: the SDK runs on the Claude Code sign-in.
     expect(Object.keys(options.env ?? {}).sort()).toEqual([
       "HOME",
+      "LOGNAME",
       "PATH",
       "TMPDIR",
+      "USER",
     ]);
   });
 });

@@ -142,7 +142,7 @@ too when you change `site/`.
   entry and each agent's text as they happen, `run` is the SDK's `query` (a scripted
   generator in tests, which drives the real hooks), and `model` puts every agent on one
   model, such as Haiku. It stays within `EXPLAINER_LIMITS` (24 orchestrator turns, $0.50,
-  5 minutes), gives the SDK's process only `config.agentEnv` (PATH, HOME and TMPDIR: no
+  5 minutes), gives the SDK's process only `config.agentEnv` (PATH, HOME, TMPDIR, USER and LOGNAME: no
   API key, so it runs on the Claude Code sign-in, and no other secret), and throws an
   `ExplainerError`, with the trace, cost and turns, for a run that ends any other way
   than the two endings
