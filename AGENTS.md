@@ -233,17 +233,22 @@ These live in `.claude/` and are shared with every session in this repo.
 **Skills** (`.claude/skills/`). Each one works on a local branch, commits and stops; none
 pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never merges.
 
-- `/development-loop <task description>`: runs a task end to end with the three below:
-  `/setup`, `/implement`, then `/deliver`, going back to `/implement` when `/deliver`
-  reports a failure (at most 3 rounds), until the PR is open with CI passing after the
-  review. Every skill stops and asks before a major or critical decision
-- `/setup <task description>`: drafts a WorkBotSquad Linear issue with 2 to 5 acceptance
-  criteria written as plain-language user stories (technical ones only when the
-  description spells them out), asks for its size label and due date, waits for approval, then creates it in
-  Todo, a `<type>/<kebab-title>` branch and a commit adding it to `docs/backlog.md`
+- `/development-loop <task description>`: runs a task end to end with the four below:
+  `/issue`, `/setup`, `/implement`, then `/deliver`, going back to `/implement` when
+  `/deliver` reports a failure (at most 3 rounds; manual criteria never count as one),
+  until the PR is open with CI passing after the review. Every skill stops and asks
+  before a major or critical decision
+- `/issue <task description>`: drafts a WorkBotSquad Linear issue with 2 to 5 acceptance
+  criteria: plain-language user stories, plus technical, live-call and manual
+  ("(Tested manually.)") criteria only when the description gives them, with examples
+  from earlier tickets. Asks for its size label and due date, waits for approval, then
+  creates it in Todo. It touches no branch or file
+- `/setup <WB-N>`: for an existing issue, a `<type>/<kebab-title>` branch from the latest
+  main and a commit adding the ticket to `docs/backlog.md` and its "Not built yet" entry
+  to `docs/explain-like-five.md`
 - `/implement <WB-N> [description]`: implements that issue on its branch (using the
   skills below where they fit), writes its tests, runs the full gate and grades every
-  acceptance criterion with evidence
+  acceptance criterion with evidence (a manual one as MANUAL, for the user to check)
 - `/deliver <WB-N>`: runs the full gate and checks every acceptance criterion; only if
   all pass, opens the PR with the Linear link, watches CI, runs `/pr-review`, fixes
   critical and high findings that keep the design and asks about the rest. On a failure

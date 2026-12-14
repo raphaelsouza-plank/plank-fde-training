@@ -1,12 +1,12 @@
 ---
 name: implement
-description: Implements a WorkBotSquad Linear issue on its branch, from its acceptance criteria and the task description, using /api-route and /component where they fit; writes the tests, runs the full gate, commits with the ticket id, and ends by grading every acceptance criterion with evidence. Use after /setup, or when the user runs /implement <WB-N> [task description].
+description: Implements a WorkBotSquad Linear issue on its branch, from its acceptance criteria and the task description, using /api-route and /component where they fit; writes the tests, runs the full gate, commits with the ticket id, and ends by grading every acceptance criterion with evidence. Use after /issue and /setup, or when the user runs /implement <WB-N> [task description].
 argument-hint: <WB-N> [task description]
 ---
 
 # Implement an issue
 
-Arguments: `$ARGUMENTS` — the issue id (`WB-N`), then the task description given to /setup.
+Arguments: `$ARGUMENTS` — the issue id (`WB-N`), then the task description given to /issue.
 
 Linear: team **WorkBotSquad** (key `WB`). Ticket ids go in commit subjects only, as `(WB-N)`
 at the end, never in code, docs or branch names.
@@ -107,8 +107,13 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
     returned (for example a curl of the route on `pnpm build && pnpm start`). A criterion
     that needs a live API call gets that one call, made here and only here, after the user
     approves it (see "Always ask before a live call" above), and its exact output is the
-    evidence. A criterion nothing checks is FAIL, never assumed to pass. Then
+    evidence. A criterion nothing checks is FAIL, never assumed to pass. A criterion
+    the issue marks "(Tested manually.)" is MANUAL: the user's to check, neither
+    passed nor failed. Give the closest evidence you have (a test or live run of the
+    same path) and leave it out of the count. Then
     list the gate results and the commits, and end with exactly one line in this form, for
     skills that chain after this one:
 
-    `IMPLEMENT: WB-N | <branch> | <passed>/<total> criteria passed`
+    `IMPLEMENT: WB-N | <branch> | <passed>/<total> criteria passed, <m> manual`
+
+    `<total>` counts every criterion except the manual ones.

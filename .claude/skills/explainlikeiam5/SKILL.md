@@ -68,7 +68,7 @@ Example:
 The workflow skills run this skill with the Skill tool, `/explainlikeiam5 WB-N`, rather
 than writing entries themselves, so these rules apply every time:
 
-- `/setup` runs it after creating the issue, for the short "Not built yet" entry, and
+- `/setup` runs it after creating the issue's branch, for the short "Not built yet" entry, and
   commits it with the backlog entry.
 - `/implement` runs it after the gate passes, for the full entry, so the entry ships in
   the same PR as the feature.
