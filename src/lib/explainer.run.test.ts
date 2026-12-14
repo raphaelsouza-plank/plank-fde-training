@@ -12,6 +12,7 @@ import {
   ExplainerError,
   formatExplanation,
   formatTraceEntry,
+  MAX_REVISIONS,
   type ExplainerRun,
   type TraceEntry,
 } from "./explainer";
@@ -239,7 +240,7 @@ describe("explain, end to end with a scripted run", () => {
     ]);
   });
 
-  it("not approved: two revisions, then the latest draft and the edits left", async () => {
+  it("not approved: after the most revisions allowed, the latest draft and the edits left come back unapproved", async () => {
     const seen = freshSeen();
     const revise = "REVISE\n1. Say who approves the other $50.";
     const ending = `${DRAFT}\n\nEdits left:\n1. Say who approves the other $50.`;
@@ -281,6 +282,12 @@ describe("explain, end to end with a scripted run", () => {
       "writer",
       "editor",
     ]);
+    // The script runs the writer as often as the workflow allows: the first draft and
+    // MAX_REVISIONS revisions. The parsing of NOT APPROVED is what this case checks;
+    // the limit itself lives in the orchestrator's prompt.
+    expect(
+      handoffs(explanation.trace).filter((agent) => agent === "writer"),
+    ).toHaveLength(MAX_REVISIONS + 1);
     expect(seen.blocks).toEqual([]);
   });
 
@@ -469,30 +476,29 @@ describe("explain", () => {
     ).rejects.toThrow("neither APPROVED nor NOT APPROVED");
   });
 
-  it("aborts the run at the deadline", async () => {
+  it("aborts the run at the deadline, which throws an ExplainerError with the trace", async () => {
     vi.useFakeTimers();
-    let aborted = false;
     const run: ExplainerRun = async function* ({ options }) {
       await new Promise<void>((resolve) =>
-        options.abortController!.signal.addEventListener("abort", () => {
-          aborted = true;
-          resolve();
-        }),
+        options.abortController!.signal.addEventListener("abort", () =>
+          resolve(),
+        ),
       );
-      yield {
-        type: "result",
-        subtype: "success",
-        result: "APPROVED\nLate.",
-        total_cost_usd: 0,
-        num_turns: 1,
-      } as unknown as SDKMessage;
+      // The SDK ends an aborted run by throwing, not with a result.
+      throw Object.assign(new Error("The operation was aborted"), {
+        name: "AbortError",
+      });
+      yield* [];
     };
 
-    const pending = explain(QUESTION, {}, run);
+    const pending = explain(QUESTION, {}, run).catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(EXPLAINER_LIMITS.timeMs - 1);
-    expect(aborted).toBe(false);
+    expect(await Promise.race([pending, "running"])).toBe("running");
     await vi.advanceTimersByTimeAsync(1);
-    await pending;
-    expect(aborted).toBe(true);
+
+    const failure = await pending;
+    expect(failure).toBeInstanceOf(ExplainerError);
+    expect((failure as ExplainerError).message).toContain("aborted");
+    expect((failure as ExplainerError).trace).toEqual([]);
   });
 });
