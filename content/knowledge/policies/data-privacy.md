@@ -2,7 +2,7 @@
 title: Data privacy
 summary: How we collect, use, keep and delete personal data about customers and employees.
 owner: legal
-updated: "2026-12-14"
+updated: "2026-10-05"
 ---
 
 ## Purpose of the data privacy policy

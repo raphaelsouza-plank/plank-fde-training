@@ -2,7 +2,7 @@
 title: Time off
 summary: Paid vacation, public holidays, sick leave and parental leave, and how to request each.
 owner: people
-updated: "2026-12-14"
+updated: "2026-09-30"
 ---
 
 ## Purpose of the time off policy

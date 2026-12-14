@@ -2,7 +2,7 @@
 title: Expenses
 summary: What the company pays for, how to claim it, and how quickly you are reimbursed.
 owner: finance
-updated: "2026-12-14"
+updated: "2026-11-02"
 ---
 
 ## Purpose of the expenses policy

@@ -2,7 +2,7 @@
 title: Travel
 summary: When to travel for work, how to book it, and what class of travel and hotel the company covers.
 owner: finance
-updated: "2026-12-14"
+updated: "2026-11-02"
 ---
 
 ## Purpose of the travel policy

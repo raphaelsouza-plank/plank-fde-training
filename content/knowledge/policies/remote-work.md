@@ -2,7 +2,7 @@
 title: Remote work
 summary: How we work from home and elsewhere, the hours we overlap, and the equipment the company provides.
 owner: people
-updated: "2026-12-14"
+updated: "2026-10-15"
 ---
 
 ## Purpose of the remote work policy

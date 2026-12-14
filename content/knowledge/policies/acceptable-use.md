@@ -2,7 +2,7 @@
 title: Acceptable use
 summary: How company devices, accounts, networks and software may and may not be used.
 owner: security
-updated: "2026-12-14"
+updated: "2026-08-12"
 ---
 
 ## Purpose of the acceptable use policy

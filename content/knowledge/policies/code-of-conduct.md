@@ -2,7 +2,7 @@
 title: Code of conduct
 summary: The behaviour we expect from everyone, what we do not tolerate, and how to raise a concern.
 owner: people
-updated: "2026-12-14"
+updated: "2026-07-01"
 ---
 
 ## Purpose of the code of conduct

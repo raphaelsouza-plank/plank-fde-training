@@ -29,7 +29,7 @@ describe("PolicyPage", () => {
     expect(html).toContain(">Expenses</h1>");
     expect(html).toContain("<dd>Finance</dd>");
     expect(html).toContain(
-      '<time dateTime="2026-12-14">December 14, 2026</time>',
+      '<time dateTime="2026-11-02">November 2, 2026</time>',
     );
     expect(html).toMatch(/<h2[^>]*>How to claim an expense<\/h2>/);
     expect(html).toMatch(/<table[^>]*>.*<th[^>]*>Item<\/th>/);

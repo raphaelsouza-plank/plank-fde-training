@@ -2,7 +2,7 @@
 title: Information security
 summary: How to protect company and customer data, your accounts and your devices, and how to report an incident.
 owner: security
-updated: "2026-12-14"
+updated: "2026-11-20"
 ---
 
 ## Purpose of the information security policy

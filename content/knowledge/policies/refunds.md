@@ -2,7 +2,7 @@
 title: Refunds
 summary: How much a support agent can refund a customer on their own, and who approves larger refunds.
 owner: finance
-updated: "2026-12-14"
+updated: "2026-12-09"
 ---
 
 ## Purpose of the refunds policy
