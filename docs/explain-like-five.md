@@ -466,3 +466,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Browser Agent Loop (look, then one move).** WorkBot will use its fenced browser to do a
+task by itself: it looks at the screen, makes one move (click, type, press a key, scroll,
+wait or go to an address) and says why, then looks again, until it reports the answer or
+gives up. `pnpm browse` will show every move as it happens.

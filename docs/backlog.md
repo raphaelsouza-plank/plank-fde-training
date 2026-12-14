@@ -461,6 +461,16 @@ High · S · Feature
 3. chromeBrowser(start) runs Playwright on the installed Chrome (falling back to Playwright's Chromium when Chrome is missing), in a headless context at 1024 by 768, with the route on the browser context, not the page. pnpm test covers bounds(start) from a portal address (the start site, allowed), a private address and a local file (both blocked).
 4. pnpm test:live sends the real browser to 127.0.0.1 and the request is blocked (no paid API; needs Chrome or Playwright's Chromium on the machine).
 
+### Browser Agent Loop
+
+High · M · Feature
+
+1. As the developer, I can run pnpm browse --start <url> "<task>" and watch each action the agent takes, with its reason, until it reports a result, gives up with a reason, or stops with "Stopped after N steps".
+2. As the developer, the agent sees its own history at every step (each action with its reason, and a page that failed as "page did not load"), so it doesn't repeat a click that did nothing and can try another address or give up.
+3. Action is a discriminated union: click {x, y}, type, press (Enter, Escape, Tab), scroll, wait, goto, done {result} and give_up {reason}, each with a why. browse(goal, start, model, browser, { maxSteps, on }) sends the task, the address, the fixed 1024×768 viewport, the actions so far and the screenshot, and gets one action per step through Output.object. Tests with a fake browser and a scripted model cover a 4-step run to done, a give_up and the step limit.
+4. pnpm test:live passes: on the small model, the agent drives the legacy invoice portal fixture (src/lib/fixtures/legacy-portal.html), clicks the field, types INV-4411, clicks Look up, and reports "Paid on 2026-09-10 by ACH, reference FS-88213" word for word.
+5. pnpm browse --start file://$PWD/src/lib/fixtures/legacy-portal.html "Find the payment status of invoice INV-4411 and report it word for word." prints those actions and that status, and its output is shown to the user.
+
 ## Backlog
 
 ### Detail Page
