@@ -371,6 +371,16 @@ High · S · Improvement
 2. As the developer, I find the policy search and policy reading tools in one place, src/lib/knowledge-tools.ts (searchKnowledgeBase and readPolicy, built with the tool() helper), and the investigation agent imports them instead of defining them, so its tool list is 2 definitions shorter.
 3. As the developer, every tool's input is a Zod object (the Tool type's input is a ZodObject), so the tools can be handed to the Agent SDK's tool(), which takes the schema's .shape.
 
+### API Intake
+
+High · M · Feature
+
+1. As an employee, I can send WorkBot a message written like an email, greeting and sign-off included (curl -X POST /api/intake), and it files a request that shows on /requests, with a title under 120 characters that names the issue, the team that owns it and a priority.
+2. As an admin, I can change who owns a kind of request (for example vendor questions) with a one-line edit, because the routing rules live only in the Triage schema's describe() strings.
+3. The small model triages and the request schema validates what it returns, so a title over 120 characters fails before it reaches the database. POST /api/intake takes { message }, 10 to 10,000 characters long, and answers 201 with the request.
+4. As an admin, I see requests that came in through the API counted in the intake funnel alongside the form: their request_submitted event carries channel: "api".
+5. pnpm test:live passes: on the small model, a real message about a printer is triaged to team operations, with a high or medium priority and a title that names the printer or its labels.
+
 ## Backlog
 
 ### Detail Page

@@ -76,6 +76,16 @@ against the same 10-an-hour allowance as the chat, so nobody can guess it over a
 The form on the website works exactly as before, and a request you confirm in a
 Dashboards form goes through with the password you already typed.
 
+**API Intake (a mail slot for requests).** Now a program can hand WorkBot a request written
+like an ordinary email, hello and sign-off included, through `/api/intake`. Claude Haiku,
+the small, fast model, reads it and writes a short title (at most 120 characters), the
+details without the greeting, the team that owns it and how urgent it is, and the request
+shows up on `/requests`. A printer jamming on shipping labels goes to Operations. The rules
+for who owns what are one line each, so moving vendor questions to another team is a
+one-line change. If the model's answer doesn't fit a request, for example a title that's
+too long, nothing is filed. It needs the same key as the request API, and it counts in the
+intake funnel next to the form.
+
 ## The company's rules
 
 **Company Policies (the rulebook shelf).** The company's rules are written down as
