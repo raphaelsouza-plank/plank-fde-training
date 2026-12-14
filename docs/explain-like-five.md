@@ -362,3 +362,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**API Intake (a mail slot for requests).** You will be able to send WorkBot a request
+written like an ordinary email, hello and sign-off included. A small, fast Claude model
+will give it a short title, the team that owns it and how urgent it is, then file it on
+the requests page.
