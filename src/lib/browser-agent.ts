@@ -91,10 +91,14 @@ const INTERNAL = /^(?:about:blank|data:|blob:)/i;
  * The bounds of a browser that starts at `start`: its own site (the same scheme, host
  * and port), or any http(s) address whose host resolves only to public addresses, the
  * rule `fetchPage` uses. Everything else is out: this machine, the private network,
- * local files and other schemes.
+ * local files and other schemes. When `start` is itself a local file (a fixture), that
+ * one file is in bounds, with any query or hash; every other file stays out.
  */
 export function bounds(start: string, lookup?: Lookup): Bounds {
   const home = new URL(start).origin;
+  // A local file as the start (a test fixture): that one file is in bounds, no other.
+  const startFile =
+    new URL(start).protocol === "file:" ? new URL(start).pathname : null;
   return async (address) => {
     if (INTERNAL.test(address)) return { allowed: true };
     let url: URL;
@@ -110,6 +114,9 @@ export function bounds(start: string, lookup?: Lookup): Bounds {
       );
     }
     if (url.origin === home && url.origin !== "null") return { allowed: true };
+    if (startFile && url.protocol === "file:" && url.pathname === startFile) {
+      return { allowed: true };
+    }
     try {
       await checkUrl(url, lookup);
       return { allowed: true };
@@ -190,6 +197,8 @@ export async function chromeBrowser(
       block(url, verdict.reason);
       return route.abort("blockedbyclient");
     }
+    // Only http(s) can redirect; an allowed file or data address loads as it is.
+    if (!/^https?:/i.test(url)) return route.continue();
     // Routes don't see redirect hops, so fetch without following, and check the target.
     let response;
     try {

@@ -1,0 +1,162 @@
+<!doctype html>
+<!--
+  A legacy supplier invoice portal, for the browser agent's live test and `pnpm browse`.
+  No network: every invoice lives in the script below. The status of INV-4411 is
+  "Paid on 2026-09-10 by ACH, reference FS-88213"; its neighbours have other statuses, so
+  an agent that reads the wrong row gives the wrong answer.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Northwind Freight - Supplier Invoice Status</title>
+    <style>
+      body {
+        margin: 0;
+        background: #d4d0c8;
+        font:
+          13px Tahoma,
+          Verdana,
+          sans-serif;
+        color: #000;
+      }
+      .banner {
+        background: #003366;
+        color: #fff;
+        padding: 10px 16px;
+        font:
+          bold 18px Arial,
+          sans-serif;
+      }
+      .banner small {
+        display: block;
+        font:
+          11px Tahoma,
+          sans-serif;
+        color: #c0d0e0;
+      }
+      .menu {
+        background: #e8e8e8;
+        border-bottom: 1px solid #808080;
+        padding: 4px 16px;
+        color: #555;
+      }
+      .menu a {
+        color: #003399;
+        margin-right: 14px;
+      }
+      fieldset {
+        margin: 24px 16px;
+        width: 560px;
+        background: #f4f4f0;
+        border: 2px groove #fff;
+      }
+      legend {
+        font-weight: bold;
+      }
+      label {
+        display: inline-block;
+        width: 130px;
+      }
+      #invoice {
+        width: 180px;
+        font: 14px monospace;
+        padding: 3px;
+      }
+      #lookup {
+        font:
+          bold 13px Tahoma,
+          sans-serif;
+        padding: 3px 14px;
+        margin-left: 8px;
+      }
+      #result {
+        margin: 16px 16px;
+        width: 560px;
+        border-collapse: collapse;
+        background: #fff;
+      }
+      #result td,
+      #result th {
+        border: 1px solid #808080;
+        padding: 6px 8px;
+        text-align: left;
+      }
+      .hint {
+        color: #666;
+        font-size: 11px;
+        margin: 6px 0 0 134px;
+      }
+      .footer {
+        margin: 40px 16px;
+        color: #777;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="banner">
+      Northwind Freight
+      <small
+        >Accounts Payable - Supplier Invoice Status (v2.3, best viewed at
+        1024x768)</small
+      >
+    </div>
+    <div class="menu">
+      <a href="#">Home</a> <a href="#">Remittance advice</a>
+      <a href="#">Contact AP</a>
+    </div>
+
+    <fieldset>
+      <legend>Invoice status lookup</legend>
+      <label for="invoice">Invoice number:</label>
+      <input id="invoice" type="text" autocomplete="off" />
+      <button id="lookup" type="button">Look up</button>
+      <div class="hint">
+        Format: INV-0000. Type the number, then press Look up.
+      </div>
+    </fieldset>
+
+    <table id="result" hidden>
+      <tr>
+        <th style="width: 130px">Invoice</th>
+        <td id="result-invoice"></td>
+      </tr>
+      <tr>
+        <th>Payment status</th>
+        <td id="result-status"></td>
+      </tr>
+    </table>
+
+    <div class="footer">
+      For questions about a payment, contact Accounts Payable. Statuses update
+      nightly.
+    </div>
+
+    <script>
+      var INVOICES = {
+        "INV-4409": "Paid on 2026-08-28 by check, reference CK-10442",
+        "INV-4410": "Pending approval",
+        "INV-4411": "Paid on 2026-09-10 by ACH, reference FS-88213",
+        "INV-4412": "On hold: missing purchase order",
+        "INV-4413": "Paid on 2026-09-14 by ACH, reference FS-88290",
+      };
+      function lookUp() {
+        var number = document
+          .getElementById("invoice")
+          .value.trim()
+          .toUpperCase();
+        var status = INVOICES[number] || "No invoice found with that number.";
+        document.getElementById("result-invoice").textContent =
+          number || "(none)";
+        document.getElementById("result-status").textContent = status;
+        document.getElementById("result").hidden = false;
+      }
+      document.getElementById("lookup").addEventListener("click", lookUp);
+      document
+        .getElementById("invoice")
+        .addEventListener("keydown", function (event) {
+          if (event.key === "Enter") lookUp();
+        });
+    </script>
+  </body>
+</html>

@@ -249,6 +249,16 @@ page tried all of those ways to reach a private server on this machine, and the 
 never got a single visit. Nothing uses the browser yet: the agent that will drive it comes
 later.
 
+**Browser Agent Loop (look, then one move).** WorkBot can now do a task in its fenced
+browser by itself. It looks at the screen, makes one move (click, type, press Enter,
+Escape or Tab, scroll, wait, or go to an address) and says why, then looks again, until it
+reports the answer or gives up; after 15 moves it stops. It remembers every move it made
+and what came of it, so it doesn't click the same dead button twice, and a page that won't load is noted rather than ending the run. If a page tries to trick it into carrying the task off to another site inside an address (a `?` or `#` part), that move is refused, and a garbled answer from the model ends the run politely, keeping the moves so far. In a real run on an old invoice portal, `pnpm
+browse` clicked the invoice box, typed INV-4411, clicked Look up and reported "Paid on
+2026-09-10 by ACH, reference FS-88213" in 4 moves, for about a tenth of a cent. Each move
+costs one look at a screenshot, so it belongs on test sites, never on live company
+systems.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now

@@ -34,7 +34,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   pages of Hacker News on Haiku (more than 30 stories; about $0.002, and 30 seconds of the
   site's Crawl-delay between the pages), `-t browser` the real browser against its
   bounds (no paid API: Chrome, or Playwright's Chromium, and two servers on 127.0.0.1),
-  and `-t explainer` the
+  `-t "browser agent"` the browser agent on Haiku through the legacy invoice portal fixture
+  (about 5 steps with a screenshot each, $0.002), and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed
@@ -70,6 +71,13 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   draws with JavaScript isn't in its HTML, so the scraper doesn't see it: a JavaScript
   page gives few or no records. Firecrawl, a paid service that fetches, renders and cleans
   pages for a model, would close that gap; it isn't used here
+- `pnpm browse --start <url> "<task>" [--steps n]`: a browser agent in the terminal
+  (`cli/browse.ts`): `browse` from `src/lib/browse.ts` drives `chromeBrowser(start)` one
+  action at a time and prints each action with its reason, then the answer, the reason it
+  gave up, or "Stopped after N steps" (15 steps by default, 50 at most). Each step is one
+  claude-haiku-5-5 call with a screenshot on ANTHROPIC_API_KEY: ask before running it. Try
+  it on `file://$PWD/src/lib/fixtures/legacy-portal.html`. Run it only on sites you may
+  automate, in a sandbox, never against production systems
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -194,7 +202,8 @@ too when you change `site/`.
   service workers blocked, every dialog dismissed as it appears, a popup becoming the page
   on screen. Pages are untrusted, so every request is held to `bounds(start)`: the start
   site (same scheme, host and port), or an http(s) address whose host resolves only to
-  public addresses (`checkUrl` in `src/lib/web.ts`, the rule `fetchPage` uses). The check
+  public addresses (`checkUrl` in `src/lib/web.ts`, the rule `fetchPage` uses); a
+  `file://` start allows that one file and no other. The check
   is a route on the browser context, not the page, so it covers a goto, a click, an
   embedded image, a popup and WebSockets; routes don't see redirect hops, so each request
   is fetched without following redirects and the target is checked before the browser
@@ -204,6 +213,14 @@ too when you change `site/`.
   separately, so a host that changes its answer in between (DNS rebinding) isn't stopped,
   unlike `fetchPage`; and the start site is allowed without a DNS check, by design, so a
   portal on the private network works
+- `src/lib/browse.ts`: `browse(goal, start, model, browser, { maxSteps, on })`, the loop
+  of Anthropic's and OpenAI's computer-use tools on one browser: each step sends the task,
+  the address, the history (every action with its why and what came of it) and a
+  1024×768 screenshot, gets one `Action` back through `Output.object` (a discriminated
+  union: click {x, y}, type, press Enter/Escape/Tab, scroll {dy}, wait {seconds}, goto,
+  done {result}, give_up {reason}, each with a `why`), runs it and records it. A failed goto is written into the history as "page did not load", never thrown, and so is a goto off the start site whose address carries a query or fragment (refused, since a page's injected text could use one to smuggle out the task or what the agent read). A model answer that isn't a valid action ends the run as stopped, with its steps so far. The prompt
+  states the viewport, since coordinates are read off the screenshot. Cost: one model call
+  with an image per step, so runs are budgeted in steps
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
