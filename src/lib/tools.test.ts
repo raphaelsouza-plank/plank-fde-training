@@ -37,6 +37,27 @@ describe("tool", () => {
     expect(await echo.run(echo.input.parse({ times: 2 }))).toBe("hi hi");
     expect(echo.input.safeParse({ times: "2" }).success).toBe(false);
   });
+
+  it("takes only an object schema, whose shape names each argument", () => {
+    // Every registered tool's input is an object, with a shape to hand over as is.
+    for (const entry of createTools({
+      braveSearchApiKey: "BSA-test",
+      noteOwner: OWNER,
+    })) {
+      expect(entry.input).toBeInstanceOf(z.ZodObject);
+      expect(Object.keys(entry.input.shape).length).toBeGreaterThan(0);
+    }
+    expect(Object.keys(calculator.input.shape)).toEqual(["expression"]);
+
+    // A schema that isn't an object doesn't compile.
+    tool({
+      name: "bare",
+      description: "Takes a bare string.",
+      // @ts-expect-error: a tool's input must be a Zod object.
+      input: z.string(),
+      run: () => "never",
+    });
+  });
 });
 
 describe("the registry", () => {

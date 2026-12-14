@@ -16,11 +16,14 @@ import { MAX_PAGE_CHARACTERS, readPage, searchWeb } from "./web.ts";
  *
  * The tool loop parses the model's input with `input` before any tool runs, so `run`
  * always gets valid, typed input.
+ *
+ * `input` is always a Zod object, never another schema: the model API takes an object of
+ * named arguments, and the Agent SDK's `tool()` takes the schema's `.shape`.
  */
-export type Tool<Input extends z.ZodType = z.ZodType> = {
+export type Tool<Input extends z.ZodObject = z.ZodObject> = {
   name: string;
   description: string;
-  /** Parses and validates the model's input. */
+  /** Parses and validates the model's input: an object of named arguments. */
   input: Input;
   /** The same schema as JSON Schema, which is what the model API is sent. */
   inputSchema: Record<string, unknown>;
@@ -29,7 +32,7 @@ export type Tool<Input extends z.ZodType = z.ZodType> = {
 };
 
 /** Defines a tool; `run`'s input is typed from `input`, and the JSON Schema is derived. */
-export function tool<Input extends z.ZodType>(definition: {
+export function tool<Input extends z.ZodObject>(definition: {
   name: string;
   description: string;
   input: Input;

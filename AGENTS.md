@@ -99,14 +99,20 @@ too when you change `site/`.
   `runAgent`, within 15 steps, $0.50 and 120 seconds unless `limits` says otherwise
   (`INVESTIGATION_LIMITS`; `runAgent`'s own defaults stay lower). It and `agent.ts`
   import with relative paths, so `pnpm chat` can load them.
-  Its tools are built per run, since `save_finding` keeps that run's findings:
-  `search_knowledge_base` (`searchPolicies` in `src/lib/policies.ts`: whole-word
-  matching, each matching line counts once and each question word in the title three
-  times), `read_policy` (throws for an unknown slug, which the model reads as an error),
-  `save_finding`, and `write_report`, the done tool; `web_search` and `read_url` join
+  Its tools are built per run, since `save_finding` keeps that run's findings: the
+  knowledge base tools from `src/lib/knowledge-tools.ts`, plus its own `save_finding`
+  and `write_report`, the done tool; `web_search` and `read_url` join
   them only with `BRAVE_SEARCH_API_KEY`. The report ends with the findings and their
   sources; a run a limit stops first returns "The investigation stopped (<reason>)
   before a report was written" and the findings so far
+- `src/lib/knowledge-tools.ts`: the knowledge base tools, built with the registry's
+  `tool()` so any agent can use them: `searchKnowledgeBase()` (`search_knowledge_base`,
+  through `searchPolicies` in `src/lib/policies.ts`: whole-word matching, each matching
+  line counts once and each question word in the title three times; at most 5 policies
+  and 10 lines each) and `readPolicy()` (`read_policy`, which throws for an unknown slug,
+  so the model reads it as an error). Each takes the policies to use, `content/policies/`
+  by default. A registry tool's `input` is always a Zod object, so its `.shape` can go
+  to the Agent SDK's `tool()`
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
   first message and the newest that fit (`fitContext`, cut between turns), and a summary
   of the rest from the small model (`summarize`), which goes in the instructions as

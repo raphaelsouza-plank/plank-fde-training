@@ -363,6 +363,14 @@ High · M · Feature
 3. /investigate Can a support agent approve a $250 refund alone? searches, reads the refunds policy, saves findings and writes a report with sources.
 4. pnpm test:live passes: on claude-haiku-5-5, with 10 steps, $0.10 and 150 seconds, the report cites the refunds policy's $200 limit.
 
+### Knowledge Tools
+
+High · S · Improvement
+
+1. As an employee, I get the same investigation as before: it searches the policies, reads the relevant one in full, saves findings with their sources and writes a report, and asking for a policy that doesn't exist still gets a clear message the investigation recovers from.
+2. As the developer, I find the policy search and policy reading tools in one place, src/lib/knowledge-tools.ts (searchKnowledgeBase and readPolicy, built with the tool() helper), and the investigation agent imports them instead of defining them, so its tool list is 2 definitions shorter.
+3. As the developer, every tool's input is a Zod object (the Tool type's input is a ZodObject), so the tools can be handed to the Agent SDK's tool(), which takes the schema's .shape.
+
 ## Backlog
 
 ### Detail Page
