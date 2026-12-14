@@ -299,6 +299,13 @@ describe("the knowledge server", () => {
       text: expect.stringMatching(/^refunds: Refunds/),
     });
     const missing = await read!.handler({ slug: "nope" }, undefined);
+    // Both tools work from one read of the policies, passed in when given.
+    const [onlyTravel] = knowledgeTools([]);
+    expect(
+      (await onlyTravel!.handler({ query: "refund" }, undefined)).content[0],
+    ).toMatchObject({
+      text: "No policy mentions those words. Try other words.",
+    });
     expect(missing.isError).toBe(true);
     expect(missing.content[0]).toMatchObject({
       text: expect.stringContaining('There is no policy "nope"'),

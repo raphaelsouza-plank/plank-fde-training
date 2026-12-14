@@ -14,6 +14,7 @@ import {
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too.
 import { readPolicy, searchKnowledgeBase } from "./knowledge-tools.ts";
+import { readPolicies, type Policy } from "./policies.ts";
 import { runTool } from "./providers.ts";
 import type { Tool } from "./tools.ts";
 
@@ -59,9 +60,9 @@ function asSdkTool(registered: Tool) {
   );
 }
 
-/** search_knowledge_base and read_policy as SDK tools. */
-export function knowledgeTools() {
-  return [searchKnowledgeBase(), readPolicy()].map(asSdkTool);
+/** search_knowledge_base and read_policy as SDK tools, sharing one read of the policies. */
+export function knowledgeTools(policies: Policy[] = readPolicies()) {
+  return [searchKnowledgeBase(policies), readPolicy(policies)].map(asSdkTool);
 }
 
 /** The knowledge tools, served to the SDK in this process. */
