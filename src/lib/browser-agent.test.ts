@@ -92,6 +92,11 @@ function fakePlaywright() {
       emit: (event: string, value?: unknown) =>
         handlers[event]?.forEach((handler) => handler(value)),
       setDefaultTimeout: () => {},
+      mainFrame: () => null,
+      // No error page ever follows in the fake: the wait times out at once.
+      waitForEvent: async () => {
+        throw new Error("Timeout");
+      },
       goto: vi.fn(async (to: string) => {
         calls.push(`${name}.goto ${to}`);
         url = to;

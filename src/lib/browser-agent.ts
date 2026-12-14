@@ -236,9 +236,20 @@ export async function chromeBrowser(
         block(url, verdict.reason);
         throw new BrowserError(`Blocked ${url}: ${verdict.reason}`);
       }
+      // A blocked or failed load commits Chrome's error page a moment after goto fails;
+      // it is awaited, so it can't land on top of the next goto.
+      const errorPage = current
+        .waitForEvent("framenavigated", {
+          predicate: (frame) =>
+            frame === current.mainFrame() &&
+            frame.url().startsWith("chrome-error:"),
+          timeout: 3_000,
+        })
+        .catch(() => {});
       try {
         await current.goto(url, { waitUntil: "load" });
       } catch (error) {
+        await errorPage;
         const reason = blocked.get(url);
         if (reason) throw new BrowserError(`Blocked ${url}: ${reason}`);
         throw new BrowserError(

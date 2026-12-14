@@ -46,7 +46,10 @@ const site = createServer((request, response) => {
       response.writeHead(302, { location: `${secretUrl}/redirected` });
       return response.end();
     case "/popup":
-      return html(`<script>window.open("${secretUrl}/popup")</script>`);
+      // A link that opens a new window: Chrome only lets a click open one.
+      return html(
+        `<a href="${secretUrl}/popup" target="_blank" style="display:block;width:1024px;height:300px">New window</a>`,
+      );
     default:
       response.statusCode = 404;
       return response.end();
@@ -113,6 +116,7 @@ describe("browser bounds", () => {
       );
       // A popup to the secret server: blocked like the rest.
       await browser.goto(`${siteUrl}/popup`);
+      await browser.click(512, 100);
       await browser.wait(1_000);
       console.info(`browser blocked: ${JSON.stringify(blocked, null, 2)}`);
     } finally {
