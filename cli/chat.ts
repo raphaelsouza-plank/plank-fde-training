@@ -26,7 +26,7 @@ import {
 import { Session } from "../src/lib/session.ts";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
 import { config } from "../src/lib/config.ts";
-import { getTools } from "../src/lib/tools.ts";
+import { employeeTools } from "../src/lib/tools.ts";
 
 let session: Session;
 try {
@@ -48,7 +48,7 @@ try {
       temperature: flags.temperature,
       maxTokens: flags.maxTokens,
     },
-    tools: getTools(userInfo().username),
+    tools: employeeTools(userInfo().username),
   });
 } catch (error) {
   console.error(`chat: ${(error as Error).message}`);

@@ -17,7 +17,7 @@ import { config, type LlmProvider } from "@/lib/config";
 import { summaryNote } from "@/lib/context";
 import { ANTHROPIC_MODELS, MAX_TOOL_ROUNDS, runTool } from "@/lib/providers";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
-import { getTools, type Tool } from "@/lib/tools";
+import { customerTools, type Tool } from "@/lib/tools";
 
 /**
  * The web chat's model and tools, through the AI SDK. The model ids come from the same
@@ -26,18 +26,11 @@ import { getTools, type Tool } from "@/lib/tools";
  */
 
 /**
- * Registry tools the web chat leaves out: save_note needs a signed-in owner, which the
- * web doesn't have yet, and leaving it out also keeps web pages the model reads from
- * steering it into writing.
+ * The web chat's tools: the customer set, with the knowledge tools scoped to the faq
+ * and policies sections, the calculator and read_url (`customerTools`).
  */
-export const WEB_EXCLUDED_TOOLS: readonly string[] = ["save_note"];
-
-/** The registry's tools for this environment, without WEB_EXCLUDED_TOOLS. */
 export function webTools(): Tool[] {
-  // The note owner is never used, since save_note is left out.
-  return getTools("web").filter(
-    (tool) => !WEB_EXCLUDED_TOOLS.includes(tool.name),
-  );
+  return customerTools();
 }
 
 /** Output tokens per step at most, so one request can't run up a large bill. */

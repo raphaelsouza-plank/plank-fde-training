@@ -202,8 +202,12 @@ describe("POST /api/chat", () => {
       role: "user",
       content: [{ type: "text", text: "Hi" }],
     });
-    // The registry's tools, without save_note (no Brave key in tests).
+    // The customer tools: the knowledge tools, the calculator and read_url.
     expect(call!.tools?.map((tool) => tool.name)).toEqual([
+      "find",
+      "ls",
+      "cat",
+      "grep",
       "calculator",
       "read_url",
     ]);
