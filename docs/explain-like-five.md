@@ -372,3 +372,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Explainer Agents (a small newsroom).** A question will go to three helpers in turn: a
+researcher who looks up the facts in the company policies and notes where each came
+from, a writer who drafts the answer, and an editor who checks every sentence against
+those facts. The editor can send the draft back at most twice; if it still isn't right,
+a person gets the draft and the editor's notes to finish.
