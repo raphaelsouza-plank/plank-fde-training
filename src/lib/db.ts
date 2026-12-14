@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import postgres from "postgres";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too (`pnpm chat`
@@ -16,6 +17,8 @@ import { SCHEMA } from "./schema.ts";
  * - a `postgres://` URL: that Postgres server, through postgres.js
  * - `memory://`: an in-memory PGlite database, gone when the process ends (tests)
  * - unset: an embedded PGlite database stored in `.data/pg`
+ * PGlite loads the pgvector extension, so `CREATE EXTENSION vector` works there as on
+ * a Postgres server that has pgvector installed (Neon has it).
  * Opening a database runs every statement in `SCHEMA` first, so it is always ready.
  */
 
@@ -44,12 +47,12 @@ function connect(url: string | null): Run {
       })),
     ];
   }
-  if (url) return pglite(new PGlite(url));
+  if (url) return pglite(new PGlite(url, { extensions: { vector } }));
 
   // PGlite does not create missing parent folders, so make .data/pg first.
   const dir = path.join(process.cwd(), EMBEDDED_DIR);
   mkdirSync(dir, { recursive: true });
-  return pglite(new PGlite(dir));
+  return pglite(new PGlite(dir, { extensions: { vector } }));
 }
 
 function pglite(db: PGlite): Run {
