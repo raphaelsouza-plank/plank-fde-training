@@ -267,6 +267,30 @@ export const guardrail: HookCallback = async (input) => {
   return {};
 };
 
+/**
+ * researcherOnly: a PreToolUse hook on the knowledge tools that denies them to anyone but
+ * the researcher, so the orchestrator can't read the policies itself and skip the
+ * researcher and its sourcing check. The reason tells it to run the researcher.
+ */
+export const researcherOnly: HookCallback = async (input) => {
+  if (
+    input.hook_event_name !== "PreToolUse" ||
+    !KNOWLEDGE_TOOLS.includes(input.tool_name) ||
+    input.agent_type === "researcher"
+  ) {
+    return {};
+  }
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason:
+        "Only the researcher reads the policies. Run the researcher with the Agent " +
+        'tool (subagent_type: "researcher") to get the facts and their sources.',
+    },
+  };
+};
+
 function block(reason: string): HookJSONOutput {
   return { decision: "block", reason };
 }
@@ -314,7 +338,10 @@ export function record(
   };
 }
 
-/** The three hooks, wired to their events: foreground and guardrail on Agent only. */
+/**
+ * The hooks, wired to their events: foreground and guardrail on Agent only,
+ * researcherOnly on the knowledge tools, and record on every tool.
+ */
 export function explainerHooks(
   trace: TraceEntry[],
 ): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
@@ -322,6 +349,7 @@ export function explainerHooks(
   return {
     PreToolUse: [
       { matcher: AGENT_TOOL, hooks: [foreground] },
+      { matcher: `mcp__${KNOWLEDGE_SERVER}__.*`, hooks: [researcherOnly] },
       { hooks: [recorder] },
     ],
     PostToolUse: [

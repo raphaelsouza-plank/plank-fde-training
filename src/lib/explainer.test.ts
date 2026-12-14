@@ -15,6 +15,7 @@ import {
   MAX_REVISIONS,
   ORCHESTRATOR_PROMPT,
   record,
+  researcherOnly,
   reviseWithoutEdits,
   unsourcedFacts,
   type TraceEntry,
@@ -151,6 +152,41 @@ describe("guardrail", () => {
   });
 });
 
+describe("researcherOnly", () => {
+  it("denies the knowledge tools to the orchestrator, telling it to run the researcher", async () => {
+    const output = await researcherOnly(
+      pre("mcp__knowledge__read_policy", { slug: "refunds" }),
+      "toolu_1",
+      signal,
+    );
+
+    expect(output).toMatchObject({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: expect.stringContaining("Run the researcher"),
+      },
+    });
+  });
+
+  it("lets the researcher use them, and leaves other tools alone", async () => {
+    expect(
+      await researcherOnly(
+        pre(
+          "mcp__knowledge__search_knowledge_base",
+          { query: "refund" },
+          "researcher",
+        ),
+        "toolu_1",
+        signal,
+      ),
+    ).toEqual({});
+    expect(
+      await researcherOnly(pre("Agent", { prompt: "…" }), "toolu_1", signal),
+    ).toEqual({});
+  });
+});
+
 describe("the checks", () => {
   it("finds bullet and numbered facts without a bracketed source at the end", () => {
     expect(
@@ -224,16 +260,18 @@ describe("the wiring", () => {
 
     expect(hooks.PreToolUse?.map((matcher) => matcher.matcher)).toEqual([
       "Agent",
+      "mcp__knowledge__.*",
       undefined,
     ]);
     expect(hooks.PreToolUse?.[0]?.hooks).toEqual([foreground]);
+    expect(hooks.PreToolUse?.[1]?.hooks).toEqual([researcherOnly]);
     expect(hooks.PostToolUse?.map((matcher) => matcher.matcher)).toEqual([
       "Agent",
       undefined,
     ]);
     expect(hooks.PostToolUse?.[0]?.hooks).toEqual([guardrail]);
     // The same recorder on both events, so one trace holds the whole run.
-    expect(hooks.PreToolUse?.[1]?.hooks[0]).toBe(
+    expect(hooks.PreToolUse?.[2]?.hooks[0]).toBe(
       hooks.PostToolUse?.[1]?.hooks[0],
     );
   });
