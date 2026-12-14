@@ -388,3 +388,7 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Explain Command (calling the newsroom from your desk).** Typing `pnpm explain` and a
+question in the terminal will send it to the researcher, writer and editor while you
+watch each step, then print the reply and whether the editor approved it.
