@@ -1,6 +1,6 @@
 import "server-only";
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { createHash } from "node:crypto";
@@ -183,18 +183,56 @@ export function parseSection(
 
 /** One section's files as they are on disk, CLAUDE.md included. */
 function sectionFiles(section: Section): DocumentFile[] {
+  return sectionSnapshot(section).files;
+}
+
+/** Each file's text as last read, with its modification time. */
+const fileCache = new Map<string, { mtimeMs: number; source: string }>();
+/** Each section's parsed documents, with the file times they were parsed from. */
+const sectionCache = new Map<
+  Section,
+  { signature: string; documents: KnowledgeDocument[] }
+>();
+
+/**
+ * One section's files, read once per process: a file is read again only when its
+ * modification time changes, so an edit shows up on the next call, in `pnpm dev` too.
+ * `signature` changes whenever any file of the section does.
+ */
+function sectionSnapshot(section: Section): {
+  files: DocumentFile[];
+  signature: string;
+} {
   // The directory is spelled out from fixed parts so the build traces exactly the
   // knowledge files into the server output, instead of the whole project.
   const folder = path.join(process.cwd(), "content", "knowledge", section);
-  return readdirSync(folder).map((name) => ({
-    name,
-    source: readFileSync(path.join(folder, name), "utf8"),
-  }));
+  const files: DocumentFile[] = [];
+  const times: string[] = [];
+  for (const name of readdirSync(folder).sort()) {
+    const file = path.join(folder, name);
+    const { mtimeMs } = statSync(file);
+    let cached = fileCache.get(file);
+    if (cached?.mtimeMs !== mtimeMs) {
+      cached = { mtimeMs, source: readFileSync(file, "utf8") };
+      fileCache.set(file, cached);
+    }
+    files.push({ name, source: cached.source });
+    times.push(`${name}:${mtimeMs}`);
+  }
+  return { files, signature: times.join("|") };
 }
 
-/** Reads and validates one section's documents, sorted by title. */
+/**
+ * Reads and validates one section's documents, sorted by title. They are parsed again
+ * only when a file of the section changed.
+ */
 export function readSection(section: Section): KnowledgeDocument[] {
-  return parseSection(section, sectionFiles(section));
+  const { files, signature } = sectionSnapshot(section);
+  const cached = sectionCache.get(section);
+  if (cached?.signature === signature) return [...cached.documents];
+  const documents = parseSection(section, files);
+  sectionCache.set(section, { signature, documents });
+  return [...documents];
 }
 
 /** Every document in the knowledge base, section by section in SECTIONS order. */

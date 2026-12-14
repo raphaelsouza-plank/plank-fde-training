@@ -1,3 +1,6 @@
+import { statSync, utimesSync } from "node:fs";
+import path from "node:path";
+
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { query } from "./db";
@@ -11,6 +14,7 @@ import {
   indexKnowledge,
   listDocuments,
   parseDocument,
+  readSection,
 } from "./knowledge";
 
 /**
@@ -109,6 +113,31 @@ describe("chunksOf", () => {
   it("starts with the first ## heading when there is no opening paragraph", () => {
     const refunds = getDocument("policies/refunds")!;
     expect(chunksOf(refunds)[0]!.heading).toBe("Purpose of the refunds policy");
+  });
+});
+
+describe("reading the documents", () => {
+  it("parses each section once, and again only when one of its files changes", () => {
+    const first = readSection("faq");
+    expect(readSection("faq")[0]).toBe(first[0]);
+
+    // Touch a file: same text, a new modification time.
+    const file = path.join(
+      process.cwd(),
+      "content",
+      "knowledge",
+      "faq",
+      "when-is-payday.md",
+    );
+    const { atime, mtime } = statSync(file);
+    try {
+      utimesSync(file, atime, new Date(mtime.getTime() + 1_000));
+      const again = readSection("faq");
+      expect(again[0]).not.toBe(first[0]);
+      expect(again).toEqual(first);
+    } finally {
+      utimesSync(file, atime, mtime);
+    }
   });
 });
 
