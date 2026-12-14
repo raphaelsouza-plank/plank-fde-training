@@ -4,6 +4,7 @@ import type { lookup as dnsLookup } from "node:dns";
 
 import {
   BRAVE_SEARCH_URL,
+  fetchPage,
   htmlToText,
   isPrivateAddress,
   MAX_PAGE_BYTES,
@@ -185,6 +186,73 @@ describe("readPage: reading", () => {
     });
     expect(page.text).toHaveLength(10_000);
     expect(page.truncated).toBe(true);
+  });
+});
+
+describe("fetchPage", () => {
+  it("returns the HTML and the address the page was finally read from, after a checked redirect", async () => {
+    const { fetch, requests } = fakeFetch((url) =>
+      url.pathname === "/old"
+        ? new Response(null, {
+            status: 301,
+            headers: { location: "/suppliers?page=1" },
+          })
+        : html("<h1>Suppliers</h1><a href='?page=2'>Next</a>"),
+    );
+    const page = await fetchPage("https://example.com/old", {
+      fetch,
+      lookup: publicLookup,
+    });
+    expect(page).toEqual({
+      url: "https://example.com/suppliers?page=1",
+      html: "<h1>Suppliers</h1><a href='?page=2'>Next</a>",
+      isHtml: true,
+      truncated: false,
+    });
+    expect(requests.map((request) => request.init?.redirect)).toEqual([
+      "manual",
+      "manual",
+    ]);
+  });
+
+  it("refuses a redirect to a private address", async () => {
+    const { fetch, requests } = fakeFetch(
+      () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "http://169.254.169.254/latest/meta-data" },
+        }),
+    );
+    await expect(
+      fetchPage("https://example.com/go", { fetch, lookup: publicLookup }),
+    ).rejects.toThrow("private or local address");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("caps the bytes it reads", async () => {
+    const { fetch } = fakeFetch(() => html("x".repeat(5_000)));
+    const page = await fetchPage("https://example.com/huge", {
+      fetch,
+      lookup: publicLookup,
+      maxBytes: 1_000,
+    });
+    expect(page.html).toHaveLength(1_000);
+    expect(page.truncated).toBe(true);
+  });
+
+  it("throws a ReadPageError with the status for a page that isn't there", async () => {
+    const { fetch } = fakeFetch(
+      () => new Response("Not found", { status: 404 }),
+    );
+    const error = await fetchPage("https://example.com/missing", {
+      fetch,
+      lookup: publicLookup,
+    }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ReadPageError);
+    expect(error).toMatchObject({
+      message: "The page answered 404.",
+      status: 404,
+    });
   });
 });
 

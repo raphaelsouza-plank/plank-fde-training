@@ -56,6 +56,12 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   token ratio, a hybrid judged from both runs, and whether the expected trade holds.
   `--save` writes the list to `docs/retrieval-comparison.md` (run `pnpm format` after). It spends
   ANTHROPIC_API_KEY credit (about $0.06 a run): ask before running it
+- `pnpm scrape <url> [--pages n]`: prints the suppliers a web page states as JSON
+  (`cli/scrape.ts`), with `scrape` and `SupplierSchema` from `src/lib/scrape.ts`: name,
+  hours, services, prices and contact, each copied as the page writes it, null for what
+  the page doesn't state. `--pages n` (1 by default, 20 at most) follows each page's next
+  link. One claude-haiku-5-5 call per page with ANTHROPIC_API_KEY, which spends that key's
+  credit: ask before running it
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -153,6 +159,18 @@ too when you change `site/`.
 - `src/lib/tool.ts`: the `Tool` type, `tool()` and `inputSchema()`, which every registry
   tool is built with (`src/lib/tools.ts` re-exports them). `run` parses its input with
   the tool's schema, so defaults and trimming apply to every caller, tests included
+- `src/lib/web.ts`: `fetchPage(url)` fetches a public page and returns its HTML and the
+  address it was finally read from: only http(s), never a private or local address
+  (checked after DNS, on every redirect, and again on connect), HTML or plain text only,
+  at most `MAX_PAGE_BYTES`; an error answer throws `ReadPageError` with its `status`.
+  `readPage` (`read_url`) is `fetchPage` plus `htmlToText`; `searchWeb` is `web_search`
+- `src/lib/scrape.ts`: `scrape(url, Item, model, { pages, limit })` turns pages into
+  records of the Zod schema `Item`: each page's text (cut to `limit`, 12,000 characters
+  by default) goes to the model under its address, on the first line, with the
+  instruction to copy values exactly as written; the records come back validated, then
+  `nextLink(html, base)` finds the next page (a rel="next" link, or a link whose text is
+  next, more, older, › or »), up to `pages` pages (1 by default). A page with no records
+  adds none; a page that can't be fetched throws fetchPage's error
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

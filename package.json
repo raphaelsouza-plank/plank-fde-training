@@ -22,7 +22,8 @@
     "chat": "node --env-file-if-exists=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/chat.ts",
     "explain": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/explain.ts",
     "knowledge:index": "node --env-file-if-exists=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/knowledge-index.ts",
-    "compare:retrieval": "node --env-file-if-exists=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/compare-retrieval.ts"
+    "compare:retrieval": "node --env-file-if-exists=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/compare-retrieval.ts",
+    "scrape": "node --env-file-if-exists=.env.local --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cli/scrape.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.118",

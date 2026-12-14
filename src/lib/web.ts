@@ -1,7 +1,8 @@
 /**
- * The web tools' work: `readPage` for `read_url` and `searchWeb` for `web_search`.
+ * The web tools' work: `readPage` for `read_url` and `searchWeb` for `web_search`, and
+ * `fetchPage`, the fetch under `readPage`, which the scraper uses for the raw HTML.
  *
- * `readPage` fetches a URL a model chose, so it refuses anything that could reach inside
+ * `fetchPage` fetches a URL a model chose, so it refuses anything that could reach inside
  * the network the app runs in: only `http(s)`, never `localhost` or a private, loopback or
  * link-local address (checked after DNS, and again on every redirect), and only HTML or
  * plain text. It stops reading after `MAX_PAGE_BYTES` and returns at most
@@ -21,14 +22,21 @@ import { z } from "zod";
 export const MAX_PAGE_BYTES = 1_000_000;
 export const MAX_PAGE_CHARACTERS = 10_000;
 const MAX_REDIRECTS = 5;
-/** Each hop of `readPage`, body included, must finish within this. */
+/** Each hop of `fetchPage`, body included, must finish within this. */
 export const PAGE_TIMEOUT_MS = 10_000;
 /** A Brave Search request must answer within this. */
 export const SEARCH_TIMEOUT_MS = 5_000;
 
-/** A URL `readPage` won't fetch, or a page it can't read. */
+/** A URL `fetchPage` won't fetch, or a page it can't read. */
 export class ReadPageError extends Error {
   override name = "ReadPageError";
+  /** The HTTP status, when the page answered with an error (404, 500…). */
+  status: number | undefined;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 /** Resolves a hostname to its addresses; tests pass a fake that needs no network. */
@@ -37,12 +45,24 @@ export type Lookup = (hostname: string) => Promise<string[]>;
 const defaultLookup: Lookup = async (hostname) =>
   (await dnsLookup(hostname, { all: true })).map((entry) => entry.address);
 
-export type ReadPageOptions = {
+export type FetchPageOptions = {
   fetch?: typeof fetch;
   lookup?: Lookup;
   maxBytes?: number;
-  maxCharacters?: number;
   timeoutMs?: number;
+};
+
+export type ReadPageOptions = FetchPageOptions & { maxCharacters?: number };
+
+/** A page as it came over the wire, before it is turned into text. */
+export type FetchedPage = {
+  /** The URL the page was finally read from, after redirects. */
+  url: string;
+  /** The body: HTML, or plain text when `isHtml` is false. */
+  html: string;
+  isHtml: boolean;
+  /** True when the body was longer than the byte limit. */
+  truncated: boolean;
 };
 
 export type Page = {
@@ -140,7 +160,7 @@ export function publicOnlyLookup(
 
 const publicOnlyAgent = new Agent({ connect: { lookup: publicOnlyLookup() } });
 
-/** The default fetch for `readPage`: connections go only to public addresses. */
+/** The default fetch for `fetchPage`: connections go only to public addresses. */
 const publicOnlyFetch = ((input: URL, init?: RequestInit) =>
   undiciFetch(input, {
     ...(init as Parameters<typeof undiciFetch>[1]),
@@ -202,6 +222,11 @@ const ENTITIES: Record<string, string> = {
   quot: '"',
   apos: "'",
   nbsp: " ",
+  // Pagination arrows, so a next link written as an entity still reads as one.
+  laquo: "«",
+  raquo: "»",
+  lsaquo: "‹",
+  rsaquo: "›",
 };
 
 function decodeEntities(text: string): string {
@@ -303,16 +328,20 @@ export function htmlToText(html: string): { title: string; text: string } {
   return { title: decodeEntities(title).replace(/\s+/g, " ").trim(), text };
 }
 
-/** Reads a public web page as text; throws ReadPageError for anything it refuses. */
-export async function readPage(
+/**
+ * Fetches a public web page: its HTML (or plain text) and the address it was finally
+ * read from. It refuses private and local addresses, checks every redirect the same way,
+ * reads at most `maxBytes`, and throws ReadPageError, with the status for an error
+ * answer such as a 404, for anything it refuses or can't read.
+ */
+export async function fetchPage(
   address: string,
-  options: ReadPageOptions = {},
-): Promise<Page> {
-  const fetchPage = options.fetch ?? publicOnlyFetch;
+  options: FetchPageOptions = {},
+): Promise<FetchedPage> {
+  const fetchFn = options.fetch ?? publicOnlyFetch;
   const timeoutMs = options.timeoutMs ?? PAGE_TIMEOUT_MS;
   const lookup = options.lookup ?? defaultLookup;
   const maxBytes = options.maxBytes ?? MAX_PAGE_BYTES;
-  const maxCharacters = options.maxCharacters ?? MAX_PAGE_CHARACTERS;
 
   let url: URL;
   try {
@@ -327,7 +356,7 @@ export async function readPage(
     await checkUrl(url, lookup);
     try {
       // One timeout per hop; it also covers reading the body of the last one.
-      response = await fetchPage(url, {
+      response = await fetchFn(url, {
         redirect: "manual",
         headers: { accept: "text/html, text/plain;q=0.9" },
         signal: AbortSignal.timeout(timeoutMs),
@@ -344,7 +373,11 @@ export async function readPage(
   }
 
   if (!response.ok) {
-    throw new ReadPageError(`The page answered ${response.status}.`);
+    await response.body?.cancel();
+    throw new ReadPageError(
+      `The page answered ${response.status}.`,
+      response.status,
+    );
   }
   const type = (response.headers.get("content-type") ?? "")
     .split(";")[0]!
@@ -365,15 +398,29 @@ export async function readPage(
   } catch (error) {
     throw pageError(error, timeoutMs);
   }
-  const body = new TextDecoder().decode(bytes);
-  const { title, text } = isHtml
-    ? htmlToText(body)
-    : { title: "", text: body.trim() };
   return {
     url: url.toString(),
+    html: new TextDecoder().decode(bytes),
+    isHtml,
+    truncated: cut,
+  };
+}
+
+/** Reads a public web page as text; throws ReadPageError for anything it refuses. */
+export async function readPage(
+  address: string,
+  options: ReadPageOptions = {},
+): Promise<Page> {
+  const maxCharacters = options.maxCharacters ?? MAX_PAGE_CHARACTERS;
+  const page = await fetchPage(address, options);
+  const { title, text } = page.isHtml
+    ? htmlToText(page.html)
+    : { title: "", text: page.html.trim() };
+  return {
+    url: page.url,
     title,
     text: text.slice(0, maxCharacters),
-    truncated: cut || text.length > maxCharacters,
+    truncated: page.truncated || text.length > maxCharacters,
   };
 }
 

@@ -434,6 +434,15 @@ High · S · Feature
 3. Both approaches run on claude-haiku-5-5, so the comparison measures retrieval, not model size.
 4. pnpm compare:retrieval runs once for real, and its list is kept in docs/retrieval-comparison.md, saying whether it confirms the expected trade: the agent spends 10 to 20 times the tokens and in return gets right the questions whose answer spans documents or needs a figure the 5 chunks missed; top-5 is enough when the answer sits in one section the question's words name; a hybrid starts with top-5 and escalates to the agent when the first answer can't cite a section.
 
+### Supplier Scraper
+
+High · S · Feature
+
+1. As the developer, I can run pnpm scrape <url> on a supplier's page and get 1 record with name, hours, services, prices and contact, each value copied as the page writes it, not reformatted. Example: https://locations.theupsstore.com/ca/san-francisco/2443-fillmore-st (Tested manually.)
+2. As the developer, I can run pnpm scrape on a listing of suppliers with --pages n, and get 1 record per supplier, following the page's next link up to n pages, with null for anything a page doesn't state. (Tested manually.)
+3. fetchPage(url), split out of readPage, keeps its guards (refuses private addresses, checks each redirect, caps the bytes it reads) and returns the HTML and the address the page was finally read from. The page goes to the model as text, cut to 12,000 characters by default; a page with no matching records gives an empty list, and a page that isn't there is an error from fetchPage with its status.
+4. pnpm test covers nextLink on a rel="next" link and on links whose text is next, more, older, › or », resolved against the page's address, and scrape against a stubbed fetch and a scripted model that reads the address on the first line of each prompt and answers for that page, including a 404 as an error.
+
 ## Backlog
 
 ### Detail Page

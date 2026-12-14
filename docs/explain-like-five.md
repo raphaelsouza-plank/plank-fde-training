@@ -219,6 +219,16 @@ It also added the Refunds policy: a support agent can refund up to **$200** with
 approval, and above that Finance must approve first. The one real run answered "$200",
 cited that policy and cost about a third of a cent.
 
+**Supplier Scraper (a copy clerk).** `pnpm scrape <address>` reads a supplier's web page
+and prints its name, hours, services, prices and contact, each copied exactly as the page
+writes them, with blank (null) for anything the page doesn't say. On a list of suppliers,
+add `--pages 3` and it follows each page's "next" link (a link called next, more, older,
+› or ») for up to 3 pages, one record per supplier, 20 pages at most. It uses the small
+model, Haiku, once per page, and keeps the same safety rules as reading a link: no private
+addresses and no endless downloads. A page that isn't there stops it with the page's error,
+such as 404, and a page too long to read whole comes with a warning that suppliers further
+down were skipped. Trying it on real pages is still left for you.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now
