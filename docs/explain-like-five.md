@@ -456,3 +456,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Browser Agent Bounds (a fenced playground).** WorkBot will get a real browser it can
+drive (go to a page, click, type, scroll and take pictures of the screen) inside a fence:
+it can visit the site it started on and the public web, but never this computer, the
+office network or local files, even when a page tells it to.
