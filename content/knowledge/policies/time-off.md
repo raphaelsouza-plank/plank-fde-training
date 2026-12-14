@@ -2,15 +2,15 @@
 title: Time off
 summary: Paid vacation, public holidays, sick leave and parental leave, and how to request each.
 owner: people
-updated: "2026-09-30"
+updated: "2026-12-14"
 ---
 
-## Purpose
+## Purpose of the time off policy
 
 Rest makes better work. This policy explains the time off everyone is entitled to and
 how to plan it with your team.
 
-## Vacation
+## Vacation days and how to book them
 
 Everyone has **25 days** of paid vacation a year, plus the public holidays of the
 country they work in. Up to 5 unused days carry over to the next year and expire at
@@ -39,7 +39,7 @@ vacation.
 Leave can be taken any time in the first year and split into up to three blocks. Tell
 the People team at least 8 weeks before you plan to start.
 
-## Other leave
+## Other kinds of leave
 
 You can take paid leave for bereavement (up to 5 days), jury duty and moving house
 (1 day a year). Ask the People team about any situation this policy does not cover.

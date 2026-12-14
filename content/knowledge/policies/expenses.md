@@ -2,16 +2,16 @@
 title: Expenses
 summary: What the company pays for, how to claim it, and how quickly you are reimbursed.
 owner: finance
-updated: "2026-11-02"
+updated: "2026-12-14"
 ---
 
-## Purpose
+## Purpose of the expenses policy
 
 This policy explains which work costs the company covers and how to claim them, so
 that everyone is reimbursed quickly and spends company money the way they would spend
 their own.
 
-## What you can claim
+## Expenses you can claim
 
 You can claim reasonable costs you pay personally while doing your job, such as:
 
@@ -20,7 +20,7 @@ You can claim reasonable costs you pay personally while doing your job, such as:
 - books, courses and conference tickets your manager has approved
 - software or equipment under the limits below, when it is not available through IT
 
-## Limits
+## Expense limits by category
 
 | Item                         | Limit without pre-approval |
 | ---------------------------- | -------------------------- |
@@ -31,14 +31,14 @@ You can claim reasonable costs you pay personally while doing your job, such as:
 
 Anything above a limit needs written approval from your manager **before** you spend.
 
-## What you cannot claim
+## Expenses you cannot claim
 
 - alcohol, unless you are hosting a customer and your manager approved it
 - fines, including parking and speeding tickets
 - personal entertainment, gifts to colleagues, or upgrades for comfort
 - costs another policy or a client already covers
 
-## How to claim
+## How to claim an expense
 
 1. Keep an itemised receipt for every cost. A card statement is not a receipt.
 2. Submit the claim in the expenses tool within **30 days** of the purchase.
@@ -47,7 +47,7 @@ Anything above a limit needs written approval from your manager **before** you s
 
 Approved claims are paid with the next monthly payroll.
 
-## Questions
+## Questions about expenses
 
 Ask the Finance team in `#finance` before you spend if you are unsure whether a cost is
 covered.
