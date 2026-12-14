@@ -443,6 +443,15 @@ High · S · Feature
 3. fetchPage(url), split out of readPage, keeps its guards (refuses private addresses, checks each redirect, caps the bytes it reads) and returns the HTML and the address the page was finally read from. The page goes to the model as text, cut to 12,000 characters by default; a page with no matching records gives an empty list, and a page that isn't there is an error from fetchPage with its status.
 4. pnpm test covers nextLink on a rel="next" link and on links whose text is next, more, older, › or », resolved against the page's address, and scrape against a stubbed fetch and a scripted model that reads the address on the first line of each prompt and answers for that page, including a 404 as an error.
 
+### Scraper Live Test and Polite Fetching
+
+High · S · Improvement
+
+1. As the developer, I can run pnpm scrape on 3 kinds of page (a single supplier, a listing of suppliers, and a page that draws its content with JavaScript) and see what each gives: 1 record, 1 per supplier, and little or nothing for the JavaScript page, whose content isn't in the HTML. The docs say so, and that Firecrawl, a paid service that renders and cleans pages, would close that gap. (Tested manually.)
+2. As the developer, the scraper is polite to the sites it reads: it identifies itself in its request headers, waits at least 1 second between pages, refuses paths a site's robots.txt disallows, and the docs say to read a site's terms of use and robots.txt before scraping a site you don't own.
+3. The model gets only the section of each page that holds the records, not all 12,000 characters, and a page's records are cached by its address, so a page read more than once costs one model call.
+4. pnpm test:live passes: on the small model, the first 2 pages of Hacker News give more than 30 stories, which proves the scraper followed the next link.
+
 ## Backlog
 
 ### Detail Page

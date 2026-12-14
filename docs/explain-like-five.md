@@ -446,3 +446,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Scraper Live Test and Polite Fetching (good manners for the copy clerk).** The scraper
+will introduce itself to each site, wait a second between pages and skip what a site asks
+robots to leave alone. It will show the model only the part of a page that holds the
+records, read each page once per run, and get one real check: 2 pages of Hacker News, more
+than 30 stories.
