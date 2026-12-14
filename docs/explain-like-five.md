@@ -416,3 +416,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Knowledge Tools for Agents (a librarian's four moves).** WorkBot and its helpers will get
+four ways into the binder: search it, list what's in it, read a page, and look for an
+exact phrase. Staff will reach all 5 tabs, while customers in the web chat will only see
+the common questions and the policies.
