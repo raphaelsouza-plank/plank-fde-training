@@ -5,8 +5,10 @@ import { z } from "zod";
 import { clearRobotsCache } from "./robots";
 import {
   clearScrapeCache,
+  MAX_CACHED_PAGES,
   MAX_CRAWL_DELAY_MS,
   nextLink,
+  recordsSection,
   scrape,
   SCRAPE_DELAY_MS,
   SCRAPER_USER_AGENT,
@@ -179,6 +181,43 @@ const ANSWERS = {
   [PAGE_2]: [supplier("Cargo & Co", { contact: "(415) 555-0199" })],
   [PAGE_3]: [],
 };
+
+describe("recordsSection", () => {
+  it("takes <main>, not <main-nav>, and the role=main element up to its own closing tag", () => {
+    expect(
+      recordsSection(
+        "<main-nav>Menu</main-nav><main><p>Acme</p><nav>Filters</nav></main><footer>©</footer>",
+      ),
+    ).toBe("<p>Acme</p> ");
+    expect(
+      recordsSection(
+        '<body><div role="main"><div><p>Acme</p></div><div>Bolt</div></div><div class="footer">© Footer</div></body>',
+      ),
+    ).toBe("<div><p>Acme</p></div><div>Bolt</div>");
+  });
+
+  it("drops scripts, styles and the page's frame, and a script that never closes", () => {
+    expect(
+      recordsSection(
+        "<body><header>Logo</header><style>p{}</style><p>Acme</p><aside>Ads</aside><footer>©</footer><script>never ends",
+      ).replace(/\s+/g, " "),
+    ).toBe(" <p>Acme</p> ");
+  });
+
+  it("stays fast on a page built to slow regular expressions down", () => {
+    const hostile = [
+      "<script ".repeat(20_000),
+      "<nav>".repeat(20_000),
+      '<div role="x" '.repeat(20_000),
+      "<main".repeat(20_000),
+    ];
+    for (const html of hostile) {
+      const started = performance.now();
+      recordsSection(`<body>${html}<p>Acme</p></body>`);
+      expect(performance.now() - started).toBeLessThan(1_000);
+    }
+  });
+});
 
 describe("scrape", () => {
   it("reads one page by default and returns its records in the schema's shape", async () => {
@@ -471,6 +510,71 @@ describe("scrape", () => {
     );
     expect(requested).toEqual([PAGE_1]);
     expect(pagesAsked).toEqual([PAGE_1]);
+  });
+
+  it("checks robots.txt again for the address a redirect leads to", async () => {
+    const pages: Record<string, () => Response> = {
+      "https://suppliers.example/robots.txt": () =>
+        new Response("User-agent: *\nDisallow: /private\n"),
+      [PAGE_1]: () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "/private/list" },
+        }),
+    };
+    const requested: string[] = [];
+    const fetch = (async (input: RequestInfo | URL) => {
+      requested.push(String(input));
+      return (
+        pages[String(input)]?.() ??
+        new Response("<p>Secret</p>", {
+          headers: { "content-type": "text/html" },
+        })
+      );
+    }) as typeof globalThis.fetch;
+    const { model, pagesAsked } = modelByPage({});
+
+    const error = await scrape(PAGE_1, SupplierSchema, model, {
+      fetch,
+      lookup: publicLookup,
+      wait: noWait,
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ReadPageError);
+    expect((error as Error).message).toBe(
+      `${PAGE_1} redirected to https://suppliers.example/private/list, which the site's robots.txt disallows, so it isn't read.`,
+    );
+    expect(pagesAsked).toEqual([]);
+  });
+
+  it("keeps at most 500 pages in the cache, dropping the oldest", async () => {
+    const fetch = (async () =>
+      new Response("<p>One supplier</p>", {
+        headers: { "content-type": "text/html" },
+      })) as typeof globalThis.fetch;
+    const { model, pagesAsked } = modelByPage({});
+    const page = (n: number) => `https://suppliers.example/s/${n}`;
+    for (let n = 0; n <= MAX_CACHED_PAGES; n += 1) {
+      await scrape(page(n), SupplierSchema, model, {
+        fetch,
+        lookup: publicLookup,
+        wait: noWait,
+      });
+    }
+    expect(MAX_CACHED_PAGES).toBe(500);
+    // The newest is still cached; the oldest was dropped and is read again.
+    await scrape(page(MAX_CACHED_PAGES), SupplierSchema, model, {
+      fetch,
+      lookup: publicLookup,
+      wait: noWait,
+    });
+    expect(pagesAsked).toHaveLength(MAX_CACHED_PAGES + 1);
+    await scrape(page(0), SupplierSchema, model, {
+      fetch,
+      lookup: publicLookup,
+      wait: noWait,
+    });
+    expect(pagesAsked).toHaveLength(MAX_CACHED_PAGES + 2);
   });
 
   it("rejects records that don't fit the schema", async () => {

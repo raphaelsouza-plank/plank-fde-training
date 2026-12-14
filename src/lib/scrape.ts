@@ -140,34 +140,180 @@ export type ScrapedPage = {
 };
 
 /** Tags whose content is never records: scripts, styles and hidden templates. */
-const NEVER_RECORDS =
-  /<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const NEVER_RECORDS = ["script", "style", "noscript", "template", "svg"];
 /** The page's own frame: its header, menus, sidebars and footer. */
-const PAGE_CHROME = /<(header|nav|footer|aside)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const PAGE_CHROME = ["header", "nav", "footer", "aside"];
+/** The longest opening tag looked into for role="main": attributes past it are ignored. */
+const MAX_TAG_LENGTH = 2_000;
+
+/**
+ * Every `<tag` or `</tag` of one name, in order. A plain left-to-right scan, so its cost
+ * grows with the page, never with how its tags nest or fail to close.
+ */
+function tagPositions(
+  html: string,
+  name: string,
+): { at: number; closing: boolean; end: number }[] {
+  const found: { at: number; closing: boolean; end: number }[] = [];
+  const pattern = new RegExp(`<(/?)${name}(?=[\\s>/])`, "gi");
+  for (const match of html.matchAll(pattern)) {
+    const close = html.indexOf(">", match.index);
+    found.push({
+      at: match.index,
+      closing: match[1] === "/",
+      end: close === -1 ? html.length : close + 1,
+    });
+  }
+  return found;
+}
+
+/**
+ * The HTML without each element named `names`, its content included. An element that
+ * never closes is cut to the end of the page when `toEnd` (a script that never ends) and
+ * otherwise only its opening tag goes. Linear: each tag is looked at once.
+ */
+function withoutElements(html: string, names: string[], toEnd: boolean) {
+  type Cut = { from: number; to: number };
+  const cuts: Cut[] = [];
+  for (const name of names) {
+    let depth = 0;
+    let from = 0;
+    for (const tag of tagPositions(html, name)) {
+      if (!tag.closing) {
+        if (depth === 0) from = tag.at;
+        depth += 1;
+      } else if (depth > 0) {
+        depth -= 1;
+        if (depth === 0) cuts.push({ from, to: tag.end });
+      }
+    }
+    if (depth > 0) {
+      cuts.push({
+        from,
+        to: toEnd ? html.length : html.indexOf(">", from) + 1 || html.length,
+      });
+    }
+  }
+  if (cuts.length === 0) return html;
+  cuts.sort((a, b) => a.from - b.from);
+  let out = "";
+  let at = 0;
+  for (const cut of cuts) {
+    if (cut.to <= at) continue;
+    out += `${html.slice(at, Math.max(at, cut.from))} `;
+    at = Math.max(at, cut.to);
+  }
+  return out + html.slice(at);
+}
+
+/**
+ * The content of the first element that `open` matches (its opening tag starting at
+ * `start` and ending at `end`), up to its own closing tag, counting nested elements of
+ * the same name; to the end of the page if it never closes.
+ */
+function elementContent(
+  html: string,
+  name: string,
+  start: number,
+  end: number,
+): string {
+  let depth = 0;
+  for (const tag of tagPositions(html, name)) {
+    if (tag.at < start) continue;
+    if (!tag.closing) depth += 1;
+    else if (--depth === 0) return html.slice(end, tag.at);
+  }
+  return html.slice(end);
+}
+
+/** The opening tag of the page's `<main>`, or of the element marked role="main". */
+function mainElement(
+  html: string,
+): { name: string; start: number; end: number } | null {
+  const main = /<main(?=[\s>/])/i.exec(html);
+  if (main) {
+    const close = html.indexOf(">", main.index);
+    return {
+      name: "main",
+      start: main.index,
+      end: close === -1 ? html.length : close + 1,
+    };
+  }
+  // Each opening tag is read once, up to its ">" or MAX_TAG_LENGTH characters.
+  for (const open of html.matchAll(/<([a-z][a-z0-9-]*)/gi)) {
+    const close = html.indexOf(">", open.index);
+    const tagEnd =
+      close === -1 ? html.length : Math.min(close, open.index + MAX_TAG_LENGTH);
+    if (/\brole\s*=\s*["']?main\b/i.test(html.slice(open.index, tagEnd))) {
+      return {
+        name: open[1]!.toLowerCase(),
+        start: open.index,
+        end: close === -1 ? html.length : close + 1,
+      };
+    }
+  }
+  return null;
+}
 
 /**
  * The part of a page that holds its records, as HTML: the page's `<main>` (or the element
  * marked role="main") when it has one, otherwise its body without the header, menus,
- * sidebars and footer, so the model reads the records, not the frame around them.
+ * sidebars and footer, so the model reads the records, not the frame around them. It
+ * scans the page once per tag name, so a page built to slow regular expressions down
+ * (thousands of unclosed tags) costs no more than any page of its size.
  */
 export function recordsSection(html: string): string {
-  const page = html.replace(NEVER_RECORDS, " ");
-  const main =
-    /<main\b[^>]*>([\s\S]*)<\/main\s*>/i.exec(page) ??
-    /<(\w+)\b[^>]*\brole\s*=\s*["']?main\b[^>]*>([\s\S]*)<\/\1\s*>/i.exec(page);
-  if (main)
-    return (main[2] ?? main[1]!).replace(
-      /<nav\b[^>]*>[\s\S]*?<\/nav\s*>/gi,
-      " ",
+  const page = withoutElements(html, NEVER_RECORDS, true);
+  const main = mainElement(page);
+  if (main) {
+    return withoutElements(
+      elementContent(page, main.name, main.start, main.end),
+      ["nav"],
+      false,
     );
-  const body = /<body\b[^>]*>([\s\S]*)<\/body\s*>/i.exec(page)?.[1] ?? page;
-  return body.replace(PAGE_CHROME, " ");
+  }
+  const body = /<body(?=[\s>/])/i.exec(page);
+  const content = body
+    ? elementContent(
+        page,
+        "body",
+        body.index,
+        page.indexOf(">", body.index) + 1 || page.length,
+      )
+    : page;
+  return withoutElements(content, PAGE_CHROME, false);
 }
 
 type CachedPage = { url: string; items: unknown[]; next: string | null };
 
-/** Each schema's records by page address, for the life of the process. */
-const cache = new Map<z.ZodType, Map<string, CachedPage>>();
+/** Pages the cache keeps at most; past that, the oldest goes. */
+export const MAX_CACHED_PAGES = 500;
+
+/**
+ * Records by schema and page address, for the life of the process (a `pnpm scrape` run,
+ * or a test): a page read again costs nothing. At most MAX_CACHED_PAGES, oldest out, and
+ * never stored anywhere else.
+ */
+const cache = new Map<string, CachedPage>();
+const schemaIds = new WeakMap<z.ZodType, number>();
+let nextSchemaId = 0;
+
+function cacheKey(schema: z.ZodType, address: string): string {
+  let id = schemaIds.get(schema);
+  if (id === undefined) {
+    id = nextSchemaId++;
+    schemaIds.set(schema, id);
+  }
+  return `${id} ${address}`;
+}
+
+function remember(key: string, page: CachedPage): void {
+  cache.delete(key);
+  cache.set(key, page);
+  while (cache.size > MAX_CACHED_PAGES) {
+    cache.delete(cache.keys().next().value!);
+  }
+}
 
 /** Forgets every cached page; for tests. */
 export function clearScrapeCache(): void {
@@ -200,18 +346,13 @@ export async function scrape<Item extends z.ZodType>(
     userAgent: SCRAPER_USER_AGENT,
   };
   const schema = z.object({ items: z.array(Item) });
-  let known = cache.get(Item);
-  if (!known) {
-    known = new Map();
-    cache.set(Item, known);
-  }
   const items: z.infer<Item>[] = [];
   const seen = new Set<string>();
   let fetched = false;
   let next: string | null = url;
 
   for (let read = 0; next && read < pages; read += 1) {
-    const hit = known.get(next);
+    const hit = cache.get(cacheKey(Item, next));
     if (hit) {
       seen.add(hit.url);
       items.push(...(hit.items as z.infer<Item>[]));
@@ -241,9 +382,18 @@ export async function scrape<Item extends z.ZodType>(
         ),
       );
     }
-    const requested = next;
+    const requested: string = next;
     const page = await fetchPage(requested, fetchOptions);
     fetched = true;
+    // A redirect may lead to another path or site: its robots.txt must allow it too.
+    if (
+      page.url !== requested &&
+      !isAllowed(await robotsFor(page.url, fetchOptions), page.url)
+    ) {
+      throw new ReadPageError(
+        `${requested} redirected to ${page.url}, which the site's robots.txt disallows, so it isn't read.`,
+      );
+    }
     seen.add(page.url);
     const full = page.isHtml
       ? htmlToText(recordsSection(page.html)).text
@@ -260,10 +410,12 @@ export async function scrape<Item extends z.ZodType>(
     const found = schema.parse(output).items;
     items.push(...found);
     // The next link comes from the whole page: pagination often sits in its footer.
-    const after = page.isHtml ? nextLink(page.html, page.url) : null;
+    const after: string | null = page.isHtml
+      ? nextLink(page.html, page.url)
+      : null;
     const entry: CachedPage = { url: page.url, items: found, next: after };
-    known.set(requested, entry);
-    known.set(page.url, entry);
+    remember(cacheKey(Item, requested), entry);
+    remember(cacheKey(Item, page.url), entry);
     options.onPage?.({
       url: page.url,
       items: found.length,

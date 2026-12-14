@@ -179,12 +179,10 @@ too when you change `site/`.
   adds none; a page that can't be fetched throws fetchPage's error. To keep cost down the
   model gets only `recordsSection(html)`: the page's `<main>` (or role="main"), otherwise
   its body without header, nav, aside and footer; the next link still comes from the whole
-  page. Each schema's records are cached in memory by page address, so a page read again
-  in the same process costs no fetch and no model call. It reads politely: every request
+  page. Each schema's records are cached in memory by page address, so a page read again in the same process (a `pnpm scrape` run) costs no fetch and no model call; at most 500 pages, oldest out. It reads politely: every request
   sends `User-Agent: WorkBot-Scraper/1.0` (nothing personal), each site's robots.txt is
   read once (`src/lib/robots.ts`: its group for WorkBot-Scraper, else `*`; the longest
-  rule wins; no robots.txt allows all, an unreadable one allows nothing) and a disallowed
-  page throws before it is fetched, and pages are at least 1 second apart, or the site's
+  rule wins; a 404 or 410 allows all; any other failure allows nothing and isn't kept; patterns are matched without regular expressions, so a hostile file can't stall it) and a disallowed page, or a redirect to one, throws before it reaches the model, and pages are at least 1 second apart, or the site's
   Crawl-delay, up to a minute
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
