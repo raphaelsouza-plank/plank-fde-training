@@ -52,7 +52,7 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
 2. **Mark it started.** `save_issue` with the issue id and `state` In Progress.
 
 3. **Read before writing.** `AGENTS.md`; the folder guide of any folder you will touch
-   (`src/app/api/CLAUDE.md`, `content/policies/CLAUDE.md`); the relevant guide in
+   (`src/app/api/CLAUDE.md`, `content/knowledge/CLAUDE.md`); the relevant guide in
    `node_modules/next/dist/docs/` for any Next.js API you use (this Next.js version
    differs from older ones); and the nearest existing code of the same kind.
 
