@@ -451,7 +451,9 @@ const SIGN_IN_HINT =
   "CLAUDE_CODE_OAUTH_TOKEN to a token from `claude setup-token`.";
 
 /** The two endings the workflow allows, and what follows on the next lines. */
-const ENDING = /^(APPROVED|NOT APPROVED)\b[ \t]*:?[ \t]*\n?([\s\S]*)$/;
+// Markdown around the verdict (**APPROVED**, # NOT APPROVED) is allowed.
+const ENDING =
+  /^[\s*#_>`]*(APPROVED|NOT APPROVED)\b[*_`]*[ \t]*:?[ \t]*\n?([\s\S]*)$/;
 
 /** What an explanation ends with, the trace of how it got there and what it cost. */
 export type Explanation = {

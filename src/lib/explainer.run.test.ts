@@ -426,6 +426,25 @@ describe("explain", () => {
     vi.unstubAllEnvs();
   });
 
+  it("reads the verdict through markdown around it", async () => {
+    for (const [result, approved] of [
+      ["**APPROVED**\nUp to $200.", true],
+      ["# NOT APPROVED\nUp to $200.", false],
+      ["\n\n  APPROVED:\nUp to $200.", true],
+    ] as const) {
+      const explanation = await explain(QUESTION, {}, async function* () {
+        yield {
+          type: "result",
+          subtype: "success",
+          result,
+          total_cost_usd: 0,
+          num_turns: 1,
+        } as unknown as SDKMessage;
+      });
+      expect(explanation).toMatchObject({ approved, reply: "Up to $200." });
+    }
+  });
+
   it("throws for a run with no result, or one that ends neither way", async () => {
     const seen = freshSeen();
     await expect(explain(QUESTION, {}, async function* () {})).rejects.toThrow(
