@@ -192,7 +192,7 @@ describe("config.anthropicApiKey", () => {
 });
 
 describe("config.agentEnv", () => {
-  it("passes only PATH, HOME, TMPDIR and the Anthropic key, never other secrets", async () => {
+  it("passes only PATH, HOME and TMPDIR: no API key, so the SDK uses the Claude Code sign-in, and no other secret", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
     vi.stubEnv("CHAT_API_SECRET", "secret");
     vi.stubEnv("DATABASE_URL", "postgres://user:pass@host/db");
@@ -200,14 +200,49 @@ describe("config.agentEnv", () => {
     const env = (await loadConfig()).agentEnv;
 
     expect(Object.keys(env).sort()).toEqual([
-      "ANTHROPIC_API_KEY",
       "HOME",
+      "LOGNAME",
       "PATH",
       "TMPDIR",
+      "USER",
     ]);
-    expect(env.ANTHROPIC_API_KEY).toBe("sk-ant-test");
+    expect(JSON.stringify(env)).not.toContain("sk-ant-test");
     expect(JSON.stringify(env)).not.toContain("secret");
     expect(JSON.stringify(env)).not.toContain("postgres://");
+  });
+});
+
+describe("config.agentEnv, signed in with a token", () => {
+  it("passes CLAUDE_CODE_OAUTH_TOKEN only when it is set", async () => {
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+    expect((await loadConfig()).agentEnv).not.toHaveProperty(
+      "CLAUDE_CODE_OAUTH_TOKEN",
+    );
+
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat-test");
+    expect((await loadConfig()).agentEnv.CLAUDE_CODE_OAUTH_TOKEN).toBe(
+      "sk-ant-oat-test",
+    );
+  });
+});
+
+describe("config.agentEnv, local only", () => {
+  it("refuses in production and on Vercel, since it runs on your own sign-in", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    await expect(loadConfig().then((c) => c.agentEnv)).rejects.toThrow(
+      "local use only, not in production",
+    );
+
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await expect(loadConfig().then((c) => c.agentEnv)).rejects.toThrow(
+      "not in preview",
+    );
+
+    // Plain Node, as pnpm explain runs, has no NODE_ENV: allowed.
+    vi.stubEnv("NODE_ENV", undefined);
+    vi.stubEnv("VERCEL_ENV", undefined);
+    expect((await loadConfig()).agentEnv.PATH).toBe(process.env.PATH);
   });
 });
 

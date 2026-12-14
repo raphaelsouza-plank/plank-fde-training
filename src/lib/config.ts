@@ -160,16 +160,30 @@ export const config = {
     return isLocalDevelopment();
   },
   /**
-   * The environment for a child process that calls Anthropic, such as the Agent SDK's:
-   * only what it needs to run (PATH, HOME, TMPDIR) and ANTHROPIC_API_KEY, so no other
-   * secret, such as DATABASE_URL or CHAT_API_SECRET, reaches it.
+   * The environment for the Agent SDK's process: only what it needs to run (PATH, HOME,
+   * TMPDIR, USER, LOGNAME). Throws in production and on Vercel. No ANTHROPIC_API_KEY, so it runs on this machine's Claude Code sign-in, and
+   * no other secret, such as DATABASE_URL or CHAT_API_SECRET, reaches it.
    */
   get agentEnv(): Record<string, string | undefined> {
+    // A subscription covers one person's own use: never in production or on Vercel.
+    const vercel = optional(process.env.VERCEL_ENV);
+    const node = optional(process.env.NODE_ENV);
+    if (vercel || node === "production") {
+      throw new Error(
+        `The Agent SDK runs on your own Claude Code sign-in, so it is for local use only, not in ${vercel ?? node}.`,
+      );
+    }
     return {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
       TMPDIR: process.env.TMPDIR,
-      ANTHROPIC_API_KEY: optional(process.env.ANTHROPIC_API_KEY) ?? undefined,
+      // Claude Code finds the sign-in in the macOS keychain by the user's name.
+      USER: process.env.USER,
+      LOGNAME: process.env.LOGNAME,
+      // A sign-in token from `claude setup-token`, where there is no keychain login.
+      ...(optional(process.env.CLAUDE_CODE_OAUTH_TOKEN)
+        ? { CLAUDE_CODE_OAUTH_TOKEN: process.env.CLAUDE_CODE_OAUTH_TOKEN }
+        : {}),
     };
   },
   /** The Anthropic API key, or null: without it, the web chat answers 503. */

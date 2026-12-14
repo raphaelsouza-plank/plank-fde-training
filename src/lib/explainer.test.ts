@@ -239,6 +239,17 @@ describe("record", () => {
     ]);
   });
 
+  it("records a handoff the model names but that isn't one of the agents as unknown", async () => {
+    const trace: TraceEntry[] = [];
+    await record(trace)(
+      pre("Agent", { prompt: "…", subagent_type: "\u001b[2Jhacker" }),
+      "toolu_1",
+      signal,
+    );
+
+    expect(trace[0]!.handoff).toBe("an unknown agent");
+  });
+
   it("traces the end of a call too", async () => {
     const trace: TraceEntry[] = [];
     await record(trace)(agentReturned("editor", "APPROVED"), "toolu_2", signal);
@@ -281,7 +292,7 @@ describe("the wiring", () => {
 
     expect(options.systemPrompt).toBe(ORCHESTRATOR_PROMPT);
     // A run that keeps getting blocked stops at its turns, dollars or deadline.
-    expect(options).toMatchObject({ maxTurns: 20, maxBudgetUsd: 0.5 });
+    expect(options).toMatchObject({ maxTurns: 24, maxBudgetUsd: 0.5 });
     expect(options.abortController).toBeInstanceOf(AbortController);
     expect(EXPLAINER_LIMITS.timeMs).toBe(300_000);
     // It only passes the work along, so Haiku; writing and judging stay on Sonnet.
@@ -290,11 +301,13 @@ describe("the wiring", () => {
     expect(options.agents).toBe(AGENTS);
     expect(Object.keys(options.mcpServers ?? {})).toEqual(["knowledge"]);
     // The SDK's process gets only what it needs, never the other server secrets.
+    // No API key either: the SDK runs on the Claude Code sign-in.
     expect(Object.keys(options.env ?? {}).sort()).toEqual([
-      "ANTHROPIC_API_KEY",
       "HOME",
+      "LOGNAME",
       "PATH",
       "TMPDIR",
+      "USER",
     ]);
   });
 });

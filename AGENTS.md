@@ -30,8 +30,16 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   the chat memory's extraction and round trip on Haiku, and `-t compaction` only the
   long-chat summary and a chat past the context budget on Haiku, `-t investigation` a
   policy investigation on Haiku (10 steps, $0.10 and 150 seconds), and `-t intake` the
-  triage of a real printer message on Haiku (nothing stored).
+  triage of a real printer message on Haiku (nothing stored), and `-t explainer` the
+  whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
+  not ANTHROPIC_API_KEY).
   Their output is printed
+- `pnpm explain "<question>"`: the explainer in the terminal (`cli/explain.ts`): the
+  researcher, writer and editor answer from the policies, each tool call and handoff
+  prints dimmed as it happens, then the verdict, the reply, the turns and the cost. It
+  runs on this machine's Claude Code sign-in, not ANTHROPIC_API_KEY, so it spends your
+  subscription's usage; local use only, like the `claude` provider. Without a sign-in it
+  says to run `claude` and use /login, or to set CLAUDE_CODE_OAUTH_TOKEN
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -130,10 +138,17 @@ too when you change `site/`.
   researcher fact without a source or a REVISE without numbered edits; `researcherOnly`
   (PreToolUse on the knowledge tools) denies them to anyone but the researcher; `record`
   (both events, every tool) traces each call and handoff with its agent and time. The
-  hooks are tested by calling them directly. `explain(question)` runs it all within
-  `EXPLAINER_LIMITS` (20 orchestrator turns, $0.50, 5 minutes), gives the SDK's process
-  only `config.agentEnv` (PATH, HOME, TMPDIR and ANTHROPIC_API_KEY), and throws an
-  `ExplainerError` for a run that ends any other way than the two endings
+  hooks are tested by calling them directly. `explain(question, on, run, model?)` runs
+  it all and returns `{ approved, reply, trace, cost, turns }`: `on` gets each trace
+  entry and each agent's text as they happen, `run` is the SDK's `query` (a scripted
+  generator in tests, which drives the real hooks), and `model` puts every agent on one
+  model, such as Haiku. It stays within `EXPLAINER_LIMITS` (24 orchestrator turns, $0.50,
+  5 minutes), gives the SDK's process only `config.agentEnv` (PATH, HOME, TMPDIR, USER and LOGNAME, plus CLAUDE_CODE_OAUTH_TOKEN
+  when set; it throws in production and on Vercel, since a subscription is for local
+  use: no
+  API key, so it runs on the Claude Code sign-in, and no other secret), and throws an
+  `ExplainerError`, with the trace, cost and turns, for a run that ends any other way
+  than the two endings
 - `src/lib/intake.ts`: a message in free form, such as an email, becomes a request.
   `triage(message, model)` returns a `Triage` (title, body, team, priority), and the
   `TriageSchema` field descriptions are the only place the routing and priority rules

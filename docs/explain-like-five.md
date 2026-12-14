@@ -311,9 +311,17 @@ back to the writer at most twice; if the editor still isn't happy, a person gets
 and the fixes left to finish it. Rules written as code, not as requests to the model, send
 back a fact list with a fact missing its source, or a "REVISE" without a list of fixes,
 and only the researcher may open the policies. A log notes every step, who took it and
-when. One question gets at most 20 turns of the boss, 50 cents and 5 minutes, and a run
-that ends any other way is reported as failed, not as an empty answer. Nothing in the app
-or the terminal uses it yet.
+when. One question gets at most 24 turns of the boss, 50 cents and 5 minutes, and a run
+that ends any other way is reported as failed, not as an empty answer.
+
+**Explain Command (calling the newsroom from your desk).** Now you can type `pnpm explain`
+and a question in the terminal, such as "Why was my refund only $200 when I paid $250?",
+and watch the newsroom work: each handoff, like "orchestrator → researcher", and each
+policy it opens shows up dimmed with the time. Then it prints whether the editor approved
+the reply, the reply itself, and how many turns and dollars it took. It runs on the
+Claude Code sign-in on your own computer, so it uses your Claude subscription, not the
+company's API key, and is meant for your machine only. One test runs the whole newsroom
+on Claude Haiku, the small, fast model, to keep it cheap.
 
 ## The landing page
 

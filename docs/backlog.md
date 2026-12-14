@@ -390,6 +390,15 @@ High · M · Feature
 3. As the developer, I can follow a trace of every tool call and handoff between the agents, with the agent that made it and the time.
 4. pnpm test shows guardrail blocking an unsourced fact and a REVISE without numbered edits, and foreground setting run_in_background: false on an Agent call.
 
+### Explain Command
+
+High · M · Feature
+
+1. pnpm explain "Why was my refund only $200 when I paid $250?" traces the researcher, the writer and the editor as it happens, and prints an approved reply that contains the $200 limit. (Tested manually.)
+2. As the developer, I get back whether the reply was approved, the reply, the trace, the cost and the turns, and I can run the whole pipeline on one model, such as Haiku, by overriding each agent's model.
+3. Tests cover 3 end-to-end cases with a scripted run: one approved, one not approved and one with an error.
+4. pnpm test:live passes: the real pipeline on Haiku runs the researcher first, the writer before the last editor, and the reply contains 200.
+
 ## Backlog
 
 ### Detail Page
