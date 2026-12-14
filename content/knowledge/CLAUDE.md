@@ -71,4 +71,5 @@ writing "this" or "the above".
   title is unique.
 
 After adding or editing a document, run `pnpm test:unit`, which validates every file, then
-`pnpm build`.
+`pnpm build`, and `pnpm knowledge:index` to bring the search index up to date (it rewrites
+only the documents that changed).
