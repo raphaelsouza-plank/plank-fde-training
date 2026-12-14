@@ -10,6 +10,7 @@ import {
   EXPLAINER_LIMITS,
   explain,
   ExplainerError,
+  formatExplanation,
   formatTraceEntry,
   type ExplainerRun,
   type TraceEntry,
@@ -313,6 +314,62 @@ describe("explain, end to end with a scripted run", () => {
     // The guardrail blocked both researcher outputs and said to run it again.
     expect(seen.blocks).toHaveLength(2);
     expect(seen.blocks[0]).toContain("Run the researcher again");
+  });
+});
+
+describe("the terminal lines", () => {
+  it("prints handoffs, tool calls and the ending as pnpm explain shows them", () => {
+    const at = "2026-12-14T12:00:05.000Z";
+    expect(
+      formatTraceEntry({
+        time: at,
+        event: "PreToolUse",
+        agent: "orchestrator",
+        tool: "Agent",
+        toolUseId: "t1",
+        handoff: "writer",
+      }),
+    ).toBe("12:00:05 orchestrator → writer");
+    expect(
+      formatTraceEntry({
+        time: at,
+        event: "PostToolUse",
+        agent: "orchestrator",
+        tool: "Agent",
+        toolUseId: "t1",
+        handoff: "writer",
+      }),
+    ).toBe("12:00:05 writer → orchestrator");
+    expect(
+      formatTraceEntry({
+        time: at,
+        event: "PreToolUse",
+        agent: "researcher",
+        tool: "mcp__knowledge__read_policy",
+        toolUseId: "t2",
+      }),
+    ).toBe("12:00:05 researcher · read_policy");
+
+    expect(
+      formatExplanation({
+        approved: true,
+        reply: "Up to $200.",
+        trace: [],
+        cost: 0.0123,
+        turns: 7,
+      }),
+    ).toBe(
+      "APPROVED\n\nUp to $200.\n\n7 turns, $0.0123 of Claude Code subscription usage",
+    );
+    expect(
+      formatExplanation({
+        approved: false,
+        reply: "Draft",
+        trace: [],
+        cost: 0,
+        turns: 15,
+      }),
+    ).toMatch(/^NOT APPROVED, for a person to finish\n\nDraft/);
   });
 });
 

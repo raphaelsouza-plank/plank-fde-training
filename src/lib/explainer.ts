@@ -424,12 +424,17 @@ export type RunTotals = { cost: number; turns: number };
  */
 export class ExplainerError extends Error {
   override name = "ExplainerError";
+  // Plain fields, not parameter properties, which plain Node's type stripping can't run.
+  readonly trace: TraceEntry[];
+  readonly totals: RunTotals;
   constructor(
     message: string,
-    readonly trace: TraceEntry[],
-    readonly totals: RunTotals = { cost: 0, turns: 0 },
+    trace: TraceEntry[],
+    totals: RunTotals = { cost: 0, turns: 0 },
   ) {
     super(message);
+    this.trace = trace;
+    this.totals = totals;
   }
 }
 
@@ -566,4 +571,18 @@ export function formatTraceEntry(entry: TraceEntry): string {
   return entry.event === "PreToolUse"
     ? `${time} ${entry.agent} · ${tool}`
     : `${time} ${entry.agent} · ${tool} done`;
+}
+
+/**
+ * How `pnpm explain` ends: the editor's verdict, the reply (or the latest draft and the
+ * edits left) and what the run spent, in subscription usage.
+ */
+export function formatExplanation(explanation: Explanation): string {
+  return [
+    explanation.approved ? "APPROVED" : "NOT APPROVED, for a person to finish",
+    "",
+    explanation.reply,
+    "",
+    `${explanation.turns} turns, $${explanation.cost.toFixed(4)} of Claude Code subscription usage`,
+  ].join("\n");
 }
