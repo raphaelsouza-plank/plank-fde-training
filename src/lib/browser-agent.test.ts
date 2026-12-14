@@ -69,6 +69,27 @@ describe("bounds", () => {
     );
   });
 
+  it("lets a local file start in bounds, that one file only", async () => {
+    const fixture = "file:///repo/src/lib/fixtures/legacy-portal.html";
+    const fromFile = bounds(fixture, lookup);
+    await expect(fromFile(fixture)).resolves.toEqual({ allowed: true });
+    await expect(
+      fromFile(`${fixture}?invoice=INV-4411#result`),
+    ).resolves.toEqual({ allowed: true });
+    for (const other of [
+      "file:///etc/passwd",
+      "file:///repo/src/lib/fixtures/other.html",
+      "file:///repo/.env.local",
+    ]) {
+      await expect(fromFile(other)).resolves.toMatchObject({ allowed: false });
+    }
+    await expect(fromFile("http://127.0.0.1/")).resolves.toMatchObject({
+      allowed: false,
+    });
+    // A web start never lets a file in.
+    await expect(check(fixture)).resolves.toMatchObject({ allowed: false });
+  });
+
   it("blocks an address that isn't one", async () => {
     await expect(check("not a url")).resolves.toMatchObject({
       allowed: false,
