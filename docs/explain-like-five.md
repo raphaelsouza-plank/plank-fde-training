@@ -354,3 +354,7 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Knowledge Tools (one shared toolbox).** The tools that search the company policies and
+read one in full will live in one shared toolbox. The investigation will take them from
+there instead of keeping its own copies, and it will work exactly as before.
