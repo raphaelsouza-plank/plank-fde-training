@@ -299,6 +299,19 @@ policies and 10 lines each, and a policy name that doesn't exist still gets a cl
 is no policy" message it moves on from. Every tool now also describes its inputs as a list
 of named fields, the shape Claude's agent toolkit expects, so they are ready to hand over.
 
+**Explainer Agents (a small newsroom).** A question about the company rules can now go to
+three helpers, each on the brain that fits its job.
+
+1. **Researcher:** on Claude Haiku, the small, fast model, it looks the answer up in the policies and lists the facts, each ending with where it came from, such as "[policy:refunds]".
+2. **Writer:** on Claude Sonnet, the larger model, it drafts the answer from those facts only.
+3. **Editor:** also on Sonnet, it checks every sentence against the facts and says "APPROVED", or "REVISE" with a numbered list of fixes.
+
+A boss in the middle passes the work along and sends the draft back to the writer at most
+twice; if the editor still isn't happy, a person gets the draft and the fixes left to
+finish it. Rules written as code, not as requests to the model, send back a fact list with
+a fact missing its source, or a "REVISE" without a list of fixes, and a log notes every
+step, who took it and when. Nothing in the app or the terminal uses it yet.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -372,9 +385,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Explainer Agents (a small newsroom).** A question will go to three helpers in turn: a
-researcher who looks up the facts in the company policies and notes where each came
-from, a writer who drafts the answer, and an editor who checks every sentence against
-those facts. The editor can send the draft back at most twice; if it still isn't right,
-a person gets the draft and the editor's notes to finish.
