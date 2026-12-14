@@ -198,7 +198,12 @@ too when you change `site/`.
   is a route on the browser context, not the page, so it covers a goto, a click, an
   embedded image, a popup and WebSockets; routes don't see redirect hops, so each request
   is fetched without following redirects and the target is checked before the browser
-  follows it. A blocked goto throws a `BrowserError` that says why
+  follows it. A blocked goto throws a `BrowserError` that says why. Chrome starts inside
+  its sandbox, with WebRTC over UDP and DNS prefetch and preconnects turned off, since the
+  routes can't see them. Known gaps: the bounds check and the connection resolve DNS
+  separately, so a host that changes its answer in between (DNS rebinding) isn't stopped,
+  unlike `fetchPage`; and the start site is allowed without a DNS check, by design, so a
+  portal on the private network works
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

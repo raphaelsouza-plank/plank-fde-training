@@ -35,6 +35,22 @@ export const ACTION_TIMEOUT_MS = 15_000;
 /** The longest `wait` may pause: an agent can't stall itself for minutes. */
 export const MAX_WAIT_MS = 10_000;
 
+/**
+ * How the browser starts: headless, inside Chrome's own sandbox (Playwright turns it off
+ * by default), and without the traffic the routes can't see: WebRTC over UDP, which a
+ * page could aim at the local network, and the DNS prefetch and preconnects Chrome makes
+ * on its own.
+ */
+export const LAUNCH_OPTIONS: LaunchOptions = {
+  headless: true,
+  chromiumSandbox: true,
+  args: [
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--dns-prefetch-disable",
+    "--disable-features=NetworkPrediction,Prerender2",
+  ],
+};
+
 /** What an agent can do with the browser: 9 methods, nothing more. */
 export interface Browser {
   /** Loads an address; throws a BrowserError when it is out of bounds or fails. */
@@ -153,7 +169,7 @@ export async function chromeBrowser(
     options.onBlocked?.(url, reason);
   };
 
-  const browser = await (options.launch ?? launchChrome)({ headless: true });
+  const browser = await (options.launch ?? launchChrome)(LAUNCH_OPTIONS);
   let context: BrowserContext;
   try {
     context = await browser.newContext({

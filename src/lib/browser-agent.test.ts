@@ -217,11 +217,18 @@ function fakePlaywright() {
 const START = "https://www.example.com/";
 
 describe("chromeBrowser", () => {
-  it("opens a headless 1024×768 context with service workers blocked, and routes on the context", async () => {
+  it("starts sandboxed without WebRTC UDP or prefetch, opens a headless 1024×768 context with service workers blocked, and routes on the context", async () => {
     const fake = fakePlaywright();
     await chromeBrowser(START, { launch: fake.launch, lookup });
 
-    expect(fake.launch).toHaveBeenCalledWith({ headless: true });
+    expect(fake.launch).toHaveBeenCalledWith({
+      headless: true,
+      chromiumSandbox: true,
+      args: expect.arrayContaining([
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        "--dns-prefetch-disable",
+      ]),
+    });
     expect(fake.context.options).toMatchObject({
       viewport: { width: 1024, height: 768 },
       serviceWorkers: "block",
