@@ -28,8 +28,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `-t research` only the research chain on Haiku, and `-t "web chat"` only `POST /api/chat`
   on Haiku (`CHAT_MODEL`), `-t "generated view"` only `POST /api/generate` on Haiku, `-t memory` only
   the chat memory's extraction and round trip on Haiku, and `-t compaction` only the
-  long-chat summary and a chat past the context budget on Haiku, and `-t investigation` a
-  policy investigation on Haiku (10 steps, $0.10 and 150 seconds).
+  long-chat summary and a chat past the context budget on Haiku, `-t investigation` a
+  policy investigation on Haiku (10 steps, $0.10 and 150 seconds), and `-t intake` the
+  triage of a real printer message on Haiku (nothing stored).
   Their output is printed
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
@@ -113,6 +114,17 @@ too when you change `site/`.
   so the model reads it as an error). Each takes the policies to use, `content/policies/`
   by default. A registry tool's `input` is always a Zod object, so its `.shape` can go
   to the Agent SDK's `tool()`
+- `src/lib/intake.ts`: a message in free form, such as an email, becomes a request.
+  `triage(message, model)` returns a `Triage` (title, body, team, priority), and the
+  `TriageSchema` field descriptions are the only place the routing and priority rules
+  live, one line per rule: to move vendor questions to another team, edit that line.
+  `intake(message, model)` parses the triage through `NewRequestSchema` (a title over 120
+  characters throws `InvalidTriageError` and stores nothing) and creates the request.
+  `POST /api/intake` takes `{ message }` (10 to 10,000 characters) and triages on the
+  small model (`chatModel("small")`), behind the same key and hourly budget as
+  `/api/requests`; each served message counts too, since it spends model credit. It
+  answers 201 with `{ request }`, 502 when the triage isn't a valid request, and records
+  `request_submitted` with `channel: "api"`, so the intake funnel counts it with the form
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
   first message and the newest that fit (`fitContext`, cut between turns), and a summary
   of the rest from the small model (`summarize`), which goes in the instructions as
