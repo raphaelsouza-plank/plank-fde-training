@@ -229,6 +229,16 @@ addresses and no endless downloads. A page that isn't there stops it with the pa
 such as 404, and a page too long to read whole comes with a warning that suppliers further
 down were skipped. Trying it on real pages is still left for you.
 
+**Scraper Live Test and Polite Fetching (good manners for the copy clerk).** The scraper
+now introduces itself to each site as `WorkBot-Scraper/1.0`, reads the site's `robots.txt`
+(its "please don't" list) and refuses the pages it forbids, and waits at least a second
+between pages, or longer if the site asks: Hacker News asks for 30 seconds. To save money it
+shows the model only the part of a page that holds the records, not the menus and footer,
+and remembers each page it read, so reading it again is free. In one real check it read
+the first 2 pages of Hacker News and found 60 stories, about 4,000 characters a page. A page
+that draws its content with JavaScript still gives little or nothing; a paid service such as
+Firecrawl would fix that, and isn't used. Trying it on your 3 kinds of page is left for you.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now
@@ -446,9 +456,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Scraper Live Test and Polite Fetching (good manners for the copy clerk).** The scraper
-will introduce itself to each site, wait a second between pages and skip what a site asks
-robots to leave alone. It will show the model only the part of a page that holds the
-records, read each page once per run, and get one real check: 2 pages of Hacker News, more
-than 30 stories.
