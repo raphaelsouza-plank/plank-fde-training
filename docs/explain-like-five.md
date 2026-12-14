@@ -113,6 +113,17 @@ documents that changed. Without a Voyage key it matches words only, and on your 
 computer's Postgres it needs the pgvector add-on installed first. Nothing in the chat or
 the investigation uses this search yet.
 
+**Knowledge Tools for Agents (a librarian's four moves).** WorkBot and its helpers now
+reach the binder with four moves: `find` searches it and returns the 10 best passages,
+`ls` lists the tabs, a tab's documents or a document's headings, `cat` reads a whole
+document or one heading, and `grep` finds the exact lines with a phrase, at most 30 at a
+time. They are told to find first, then read what looks right. Staff in the terminal, the
+investigator and the newsroom's researcher see all 5 tabs; customers in the web chat see
+only the common questions and the policies, and asking for anything else gets the same
+"there is no document" answer as a wrong address, so nothing hidden leaks out. The web chat
+also lost its web search and never had notes. Checking it in the real chat is still left
+for you to do.
+
 ## Remembering things
 
 **Move requests to postgres database (a real filing cabinet).** Requests moved from
@@ -416,8 +427,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Knowledge Tools for Agents (a librarian's four moves).** WorkBot and its helpers will get
-four ways into the binder: search it, list what's in it, read a page, and look for an
-exact phrase. Staff will reach all 5 tabs, while customers in the web chat will only see
-the common questions and the policies.
