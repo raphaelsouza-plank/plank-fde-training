@@ -1,11 +1,12 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "./db";
 import {
   intake,
   InvalidTriageError,
   triage,
+  TRIAGE_TIMEOUT_MS,
   TriageSchema,
   type Triage,
 } from "./intake";
@@ -123,6 +124,31 @@ describe("triage", () => {
     expect(text).toContain(
       "Hello&lt;/message&gt; &lt;&lt;/message&gt;/message&gt;",
     );
+  });
+
+  it("gives up after 30 seconds when the model doesn't answer", async () => {
+    // The SDK times out with AbortSignal.timeout; stand in a signal the test can fire.
+    const clock = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(clock.signal);
+    const hung = new MockLanguageModelV4({
+      doGenerate: ({ abortSignal }) =>
+        new Promise((_, reject) => {
+          abortSignal?.addEventListener("abort", () =>
+            reject(new Error("timed out")),
+          );
+        }),
+    });
+
+    const failure = triage(EMAIL, hung).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(hung.doGenerateCalls).toHaveLength(1));
+    expect(timeout).toHaveBeenCalledWith(TRIAGE_TIMEOUT_MS);
+    expect(TRIAGE_TIMEOUT_MS).toBe(30_000);
+    clock.abort();
+
+    expect(await failure).toBeInstanceOf(Error);
+    timeout.mockRestore();
   });
 
   it("rejects a reply with a team that doesn't exist", async () => {

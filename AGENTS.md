@@ -123,7 +123,9 @@ too when you change `site/`.
   `POST /api/intake` takes `{ message }` (10 to 10,000 characters) and triages on the
   small model (`chatModel("small")`), behind the same key and hourly budget as
   `/api/requests`; each served message counts too, since it spends model credit. It
-  answers 201 with `{ request }`, 502 when the triage isn't a valid request, and records
+  answers 201 with `{ request }`, 502 when the model's reply isn't a valid request
+  (it doesn't fit the triage, or the request schema rejects it), 503 when the triage
+  takes over 30 seconds, and records
   `request_submitted` with `channel: "api"`, so the intake funnel counts it with the form
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
   first message and the newest that fit (`fitContext`, cut between turns), and a summary

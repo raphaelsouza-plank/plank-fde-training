@@ -25,6 +25,9 @@ export const MESSAGE_MAX_LENGTH = 10_000;
 /** Output tokens a triage may use at most: a title, a short body and two labels. */
 export const TRIAGE_MAX_OUTPUT_TOKENS = 1_500;
 
+/** How long a triage may take at most, so a hung model call can't hold the request. */
+export const TRIAGE_TIMEOUT_MS = 30_000;
+
 /**
  * What the model makes of a message, and how to decide each field. The descriptions are
  * the only place the routing rules live: to move a kind of request to another team, such
@@ -86,7 +89,8 @@ export class InvalidTriageError extends Error {
 }
 
 /**
- * Reads `message` on `model` and returns its title, body, team and priority. Throws the AI SDK's NoObjectGeneratedError when the reply doesn't
+ * Reads `message` on `model` and returns its title, body, team and priority, within
+ * TRIAGE_TIMEOUT_MS. Throws the AI SDK's NoObjectGeneratedError when the reply doesn't
  * fit TriageSchema.
  */
 export async function triage(
@@ -104,6 +108,7 @@ export async function triage(
     prompt: `<message>\n${message.replace(/</g, "&lt;").replace(/>/g, "&gt;")}\n</message>`,
     output: Output.object({ schema: TriageSchema }),
     maxOutputTokens: TRIAGE_MAX_OUTPUT_TOKENS,
+    timeout: TRIAGE_TIMEOUT_MS,
   });
   return output;
 }
