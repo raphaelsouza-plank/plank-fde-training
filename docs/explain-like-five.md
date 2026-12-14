@@ -396,3 +396,7 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Knowledge Base (one big binder).** The company rulebook will grow into a binder of 52
+documents in 5 tabs: policies, manuals, IT, common questions and people. The policy pages
+will keep showing the same policies as before.
