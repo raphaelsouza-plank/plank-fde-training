@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CAT_LIMIT,
   customerSections,
   knowledgeTools,
   MAX_LINES,
@@ -168,6 +169,33 @@ describe("knowledgeTools, over the indexed corpus", () => {
     await expect(
       cat.run({ path: "policies/refunds#No such heading" }),
     ).rejects.toThrow('There is no heading "No such heading"');
+  });
+
+  it("cuts a whole document at 6,000 characters, pointing to path#heading", async () => {
+    expect(CAT_LIMIT).toBe(6_000);
+    // Every document today fits.
+    for (const path of [
+      "policies/refunds",
+      "policies/travel",
+      "people/pension",
+    ]) {
+      const text = await named(employee, "cat").run({ path });
+      expect(text.length).toBeLessThanOrEqual(CAT_LIMIT);
+      expect(text).not.toContain("[Cut at");
+    }
+
+    const short = knowledgeTools(undefined, null, 200);
+    const cut = await named(short, "cat").run({ path: "policies/refunds" });
+    expect(cut.length).toBeLessThan(600);
+    expect(cut).toContain(
+      "[Cut at 200 characters. Read one part with cat policies/refunds#<heading>; its headings: Purpose of the refunds policy;",
+    );
+    // One heading isn't cut.
+    expect(
+      await named(short, "cat").run({
+        path: "policies/refunds#Refunds above the $200 limit",
+      }),
+    ).not.toContain("[Cut at");
   });
 
   it("answers a path outside the allowed sections exactly as it answers a wrong path", async () => {

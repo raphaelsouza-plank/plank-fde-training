@@ -39,6 +39,12 @@ export const customerSections = [
 /** Chunks `find` returns, and characters of each it shows. */
 export const FIND_RESULTS = 10;
 const FIND_PREVIEW = 240;
+/**
+ * Characters of a whole document `cat` returns at most: what it reads stays in the
+ * conversation and is sent again on every later step, so a long document is cut with a
+ * note to read one heading instead.
+ */
+export const CAT_LIMIT = 6_000;
 /** Lines `grep` shows at most, and characters of each. */
 export const GREP_RESULTS = 30;
 const GREP_LINE = 200;
@@ -71,6 +77,8 @@ function splitPath(path: string): { document: string; heading?: string } {
 export function knowledgeTools(
   sections: readonly Section[] = SECTIONS,
   embedder: Embedder | null = getEmbedder(),
+  /** Characters of a whole document cat returns; CAT_LIMIT unless a test sets less. */
+  catLimit: number = CAT_LIMIT,
 ): Tool[] {
   const allowed = new Set<Section>(sections);
   const visible = (section: string): section is Section =>
@@ -183,7 +191,17 @@ export function knowledgeTools(
       const { document: documentPath, heading } = splitPath(path);
       const document = documentAt(documentPath);
       const header = `${documentPath}: ${document.title} (owner ${document.owner}, updated ${document.updated})`;
-      if (!heading) return `${header}\n\n${document.body}`;
+      if (!heading) {
+        const whole = `${header}\n\n${document.body}`;
+        if (whole.length <= catLimit) return whole;
+        return (
+          `${whole.slice(0, catLimit)}\n\n[Cut at ${catLimit.toLocaleString("en-US")} ` +
+          `characters. Read one part with cat ${documentPath}#<heading>; its headings: ` +
+          `${chunksOf(document)
+            .map((piece) => piece.heading)
+            .join("; ")}]`
+        );
+      }
       const chunk = chunksOf(document).find(
         (piece) => piece.heading.toLowerCase() === heading.toLowerCase(),
       );
