@@ -192,20 +192,15 @@ describe("config.anthropicApiKey", () => {
 });
 
 describe("config.agentEnv", () => {
-  it("passes only PATH, HOME, TMPDIR and the Anthropic key, never other secrets", async () => {
+  it("passes only PATH, HOME and TMPDIR: no API key, so the SDK uses the Claude Code sign-in, and no other secret", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
     vi.stubEnv("CHAT_API_SECRET", "secret");
     vi.stubEnv("DATABASE_URL", "postgres://user:pass@host/db");
 
     const env = (await loadConfig()).agentEnv;
 
-    expect(Object.keys(env).sort()).toEqual([
-      "ANTHROPIC_API_KEY",
-      "HOME",
-      "PATH",
-      "TMPDIR",
-    ]);
-    expect(env.ANTHROPIC_API_KEY).toBe("sk-ant-test");
+    expect(Object.keys(env).sort()).toEqual(["HOME", "PATH", "TMPDIR"]);
+    expect(JSON.stringify(env)).not.toContain("sk-ant-test");
     expect(JSON.stringify(env)).not.toContain("secret");
     expect(JSON.stringify(env)).not.toContain("postgres://");
   });

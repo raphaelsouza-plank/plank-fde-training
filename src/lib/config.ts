@@ -160,16 +160,15 @@ export const config = {
     return isLocalDevelopment();
   },
   /**
-   * The environment for a child process that calls Anthropic, such as the Agent SDK's:
-   * only what it needs to run (PATH, HOME, TMPDIR) and ANTHROPIC_API_KEY, so no other
-   * secret, such as DATABASE_URL or CHAT_API_SECRET, reaches it.
+   * The environment for the Agent SDK's process: only what it needs to run (PATH, HOME,
+   * TMPDIR). No ANTHROPIC_API_KEY, so it runs on this machine's Claude Code sign-in, and
+   * no other secret, such as DATABASE_URL or CHAT_API_SECRET, reaches it.
    */
   get agentEnv(): Record<string, string | undefined> {
     return {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
       TMPDIR: process.env.TMPDIR,
-      ANTHROPIC_API_KEY: optional(process.env.ANTHROPIC_API_KEY) ?? undefined,
     };
   },
   /** The Anthropic API key, or null: without it, the web chat answers 503. */

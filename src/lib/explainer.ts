@@ -10,6 +10,7 @@ import {
   type HookEvent,
   type HookJSONOutput,
   type Options,
+  type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too.
@@ -50,7 +51,8 @@ export const DENIED_TOOLS = ["Bash", "Write", "Edit", "WebFetch", "WebSearch"];
  * and time. A guardrail that keeps blocking a call can't run past them.
  */
 export const EXPLAINER_LIMITS = {
-  maxTurns: 20,
+  // Bounds the orchestrator the way runAgent's step limit bounds its loop.
+  maxTurns: 24,
   maxBudgetUsd: 0.5,
   timeMs: 300_000,
 };
@@ -314,6 +316,7 @@ export type TraceEntry = {
 export function record(
   trace: TraceEntry[],
   now: () => Date = () => new Date(),
+  onEntry?: (entry: TraceEntry) => void,
 ): HookCallback {
   return async (input, toolUseId) => {
     if (
@@ -334,6 +337,7 @@ export function record(
       if (handoff) entry.handoff = handoff;
     }
     trace.push(entry);
+    onEntry?.(entry);
     return {};
   };
 }
@@ -344,8 +348,9 @@ export function record(
  */
 export function explainerHooks(
   trace: TraceEntry[],
+  onEntry?: (entry: TraceEntry) => void,
 ): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
-  const recorder = record(trace);
+  const recorder = record(trace, undefined, onEntry);
   return {
     PreToolUse: [
       { matcher: AGENT_TOOL, hooks: [foreground] },
@@ -359,62 +364,117 @@ export function explainerHooks(
   };
 }
 
+/** A model alias the SDK takes, such as "haiku" or "sonnet". */
+export type ExplainerModel = "haiku" | "sonnet" | "opus" | "fable";
+
+/** The agents, each on `model` when one is given, else on its own. */
+export function agentsOn(
+  model?: ExplainerModel,
+): Record<ExplainerAgent, AgentDefinition> {
+  if (!model) return AGENTS;
+  return Object.fromEntries(
+    Object.entries(AGENTS).map(([name, agent]) => [name, { ...agent, model }]),
+  ) as Record<ExplainerAgent, AgentDefinition>;
+}
+
 /**
  * The SDK options for one explanation: the orchestrator on Haiku, since it only passes
- * the work along in order, with only the Agent tool; the three subagents, the knowledge
- * server and the hooks; EXPLAINER_LIMITS' turns and dollars, and `abortController` to
- * stop it at the deadline. The SDK's process gets only PATH, HOME, TMPDIR and
- * ANTHROPIC_API_KEY.
+ * the work along in order, with only the Agent tool; the three subagents (all on `model`
+ * when one is given), the knowledge server and the hooks; EXPLAINER_LIMITS' turns and
+ * dollars, and `abortController` to stop it at the deadline.
+ *
+ * The SDK's process gets only PATH, HOME and TMPDIR (`config.agentEnv`), no
+ * ANTHROPIC_API_KEY, so it runs on the Claude Code sign-in on this machine and its cost
+ * comes out of that subscription's usage. Like the claude provider, it is for local use.
  */
 export function explainerOptions(
   trace: TraceEntry[],
   abortController: AbortController = new AbortController(),
+  options: {
+    model?: ExplainerModel;
+    onEntry?: (entry: TraceEntry) => void;
+  } = {},
 ): Options {
   return {
     model: "haiku",
     systemPrompt: ORCHESTRATOR_PROMPT,
-    agents: AGENTS,
+    agents: agentsOn(options.model),
     tools: [AGENT_TOOL],
     allowedTools: [AGENT_TOOL, ...KNOWLEDGE_TOOLS],
     mcpServers: { [KNOWLEDGE_SERVER]: knowledgeServer() },
-    hooks: explainerHooks(trace),
+    hooks: explainerHooks(trace, options.onEntry),
     maxTurns: EXPLAINER_LIMITS.maxTurns,
     maxBudgetUsd: EXPLAINER_LIMITS.maxBudgetUsd,
     abortController,
     // No user or project settings: only what is set here.
     settingSources: [],
-    // Only what the SDK's process needs, so no other server secret reaches it.
+    // Only what the SDK's process needs: no API key and no other server secret.
     env: config.agentEnv,
   };
 }
 
+/** What a run spent, as the SDK reports it: dollars and orchestrator turns. */
+export type RunTotals = { cost: number; turns: number };
+
 /**
  * A run that didn't end as the workflow says: an SDK error (turns, budget, the
  * deadline), no result at all, or text that starts with neither APPROVED nor NOT
- * APPROVED. `trace` holds what happened up to then.
+ * APPROVED. `trace` holds what happened up to then, and `cost` and `turns` what it
+ * spent, when the SDK reported them.
  */
 export class ExplainerError extends Error {
   override name = "ExplainerError";
   constructor(
     message: string,
     readonly trace: TraceEntry[],
+    readonly totals: RunTotals = { cost: 0, turns: 0 },
   ) {
     super(message);
   }
 }
 
-/** The two endings the workflow allows. */
-const ENDING = /^(?:APPROVED|NOT APPROVED)\b/;
+/** The two endings the workflow allows, and what follows on the next lines. */
+const ENDING = /^(APPROVED|NOT APPROVED)\b[ \t]*:?[ \t]*\n?([\s\S]*)$/;
 
-/** What an explanation ends with, and the trace of how it got there. */
-export type Explanation = { text: string; trace: TraceEntry[] };
+/** What an explanation ends with, the trace of how it got there and what it cost. */
+export type Explanation = {
+  /** True when the editor approved the reply. */
+  approved: boolean;
+  /** The approved reply, or the latest draft and the edits left, for a person to finish. */
+  reply: string;
+  trace: TraceEntry[];
+  /** The SDK's estimated cost in dollars: subscription usage, not API credit. */
+  cost: number;
+  /** The orchestrator's turns. */
+  turns: number;
+};
+
+/** What `explain` tells its caller as the run goes. */
+export type ExplainEvents = {
+  /** Each tool call and handoff, as the record hook traces it. */
+  trace?: (entry: TraceEntry) => void;
+  /** Each piece of text an agent writes, with the agent that wrote it. */
+  text?: (text: string, agent: string) => void;
+};
+
+/** Runs the SDK: its `query` by default, a scripted generator in tests. */
+export type ExplainerRun = (params: {
+  prompt: string;
+  options: Options;
+}) => AsyncIterable<SDKMessage>;
 
 /**
- * Explains `question` from the company policies with the three agents. The text starts
- * with APPROVED and the reply, or NOT APPROVED, the latest draft and the edits left.
- * Throws an ExplainerError for a run that ends any other way.
+ * Explains `question` from the company policies with the three agents, telling `on` each
+ * traced step and each piece of text as it happens. `run` is the SDK's `query` unless a
+ * test passes its own, and `model` puts every agent on one model, such as Haiku. Throws
+ * an ExplainerError for a run that ends any other way than APPROVED or NOT APPROVED.
  */
-export async function explain(question: string): Promise<Explanation> {
+export async function explain(
+  question: string,
+  on: ExplainEvents = {},
+  run: ExplainerRun = query,
+  model?: ExplainerModel,
+): Promise<Explanation> {
   const trace: TraceEntry[] = [];
   const abortController = new AbortController();
   const deadline = setTimeout(
@@ -423,30 +483,87 @@ export async function explain(question: string): Promise<Explanation> {
   );
   let text: string | undefined;
   let failure: string | undefined;
+  let totals: RunTotals = { cost: 0, turns: 0 };
   try {
-    for await (const message of query({
+    for await (const message of run({
       prompt: question,
-      options: explainerOptions(trace, abortController),
+      options: explainerOptions(trace, abortController, {
+        model,
+        onEntry: on.trace,
+      }),
     })) {
+      if (message.type === "assistant") {
+        const agent = agentFor(message.parent_tool_use_id, trace);
+        for (const block of message.message.content) {
+          if (block.type === "text" && block.text.trim()) {
+            on.text?.(block.text, agent);
+          }
+        }
+      }
       if (message.type === "result") {
+        totals = { cost: message.total_cost_usd, turns: message.num_turns };
         if (message.subtype === "success") text = message.result;
         else failure = message.subtype;
       }
     }
+  } catch (error) {
+    throw new ExplainerError(
+      `The explanation failed: ${(error as Error).message}`,
+      trace,
+      totals,
+    );
   } finally {
     clearTimeout(deadline);
   }
   if (failure) {
-    throw new ExplainerError(`The explanation failed: ${failure}.`, trace);
+    throw new ExplainerError(
+      `The explanation failed: ${failure}.`,
+      trace,
+      totals,
+    );
   }
   if (text === undefined) {
-    throw new ExplainerError("The explanation ended without a result.", trace);
+    throw new ExplainerError(
+      "The explanation ended without a result.",
+      trace,
+      totals,
+    );
   }
-  if (!ENDING.test(text.trimStart())) {
+  const ending = ENDING.exec(text.trim());
+  if (!ending) {
     throw new ExplainerError(
       "The explanation ended with neither APPROVED nor NOT APPROVED.",
       trace,
+      totals,
     );
   }
-  return { text, trace };
+  return {
+    approved: ending[1] === "APPROVED",
+    reply: ending[2]!.trim(),
+    trace,
+    ...totals,
+  };
+}
+
+/** The agent that wrote a message: the subagent its Agent call ran, or the orchestrator. */
+function agentFor(parentToolUseId: string | null, trace: TraceEntry[]): string {
+  if (!parentToolUseId) return "orchestrator";
+  const call = trace.find(
+    (entry) => entry.toolUseId === parentToolUseId && entry.handoff,
+  );
+  return call?.handoff ?? "subagent";
+}
+
+/** One trace entry as a terminal line: its time, the agent and what it did. */
+export function formatTraceEntry(entry: TraceEntry): string {
+  const time = entry.time.slice(11, 19);
+  if (entry.tool === AGENT_TOOL && entry.handoff) {
+    return entry.event === "PreToolUse"
+      ? `${time} ${entry.agent} → ${entry.handoff}`
+      : `${time} ${entry.handoff} → ${entry.agent}`;
+  }
+  const tool = entry.tool.replace(`mcp__${KNOWLEDGE_SERVER}__`, "");
+  return entry.event === "PreToolUse"
+    ? `${time} ${entry.agent} · ${tool}`
+    : `${time} ${entry.agent} · ${tool} done`;
 }

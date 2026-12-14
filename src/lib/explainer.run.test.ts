@@ -1,103 +1,395 @@
-import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type {
+  HookInput,
+  Options,
+  SDKMessage,
+  SyncHookJSONOutput,
+} from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { EXPLAINER_LIMITS, explain, ExplainerError } from "./explainer";
+import {
+  EXPLAINER_LIMITS,
+  explain,
+  ExplainerError,
+  formatTraceEntry,
+  type ExplainerRun,
+  type TraceEntry,
+} from "./explainer";
 
-// The real explainer with the SDK's query() replaced, so no process starts and no
-// model is called; each test sets what the run does.
-const sdk = vi.hoisted(() => ({
-  run: null as
-    null | ((options: Options) => AsyncGenerator<SDKMessage, void, unknown>),
-  options: [] as Options[],
-}));
-vi.mock("@anthropic-ai/claude-agent-sdk", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@anthropic-ai/claude-agent-sdk")>();
-  return {
-    ...actual,
-    query: ({ options }: { options: Options }) => {
-      sdk.options.push(options);
-      return sdk.run!(options);
-    },
-  };
-});
+/** One subagent run in a script: the agent, the tools it calls and what it returns. */
+type Step = {
+  agent: "researcher" | "writer" | "editor";
+  tools?: { name: string; input: unknown }[];
+  output: string;
+};
 
-/** A result message, as the SDK ends a run with. */
-function result(fields: Record<string, unknown>) {
-  return { type: "result", ...fields } as unknown as SDKMessage;
+/** What a scripted run saw: the options it got and each hook's answer to an Agent call. */
+type Seen = {
+  options?: Options;
+  agentInputs: Record<string, unknown>[];
+  blocks: string[];
+};
+
+const BASE = { session_id: "s", transcript_path: "/tmp/t.jsonl", cwd: "/tmp" };
+const signal = { signal: new AbortController().signal };
+
+/** Runs every hook the options register for `event` whose matcher fits the tool. */
+async function fire(
+  options: Options,
+  input: HookInput & { tool_name: string },
+  toolUseId: string,
+): Promise<SyncHookJSONOutput[]> {
+  const outputs: SyncHookJSONOutput[] = [];
+  for (const matcher of options.hooks?.[input.hook_event_name] ?? []) {
+    if (
+      matcher.matcher &&
+      !new RegExp(`^(?:${matcher.matcher})$`).test(input.tool_name)
+    ) {
+      continue;
+    }
+    for (const hook of matcher.hooks) {
+      outputs.push(
+        (await hook(input, toolUseId, signal)) as SyncHookJSONOutput,
+      );
+    }
+  }
+  return outputs;
 }
+
+/**
+ * A scripted run in place of the SDK's query: for each step it runs the explainer's real
+ * hooks around an Agent call and the subagent's tool calls, as the SDK would, and yields
+ * the subagent's text; then it ends with `result`.
+ */
+function scripted(
+  steps: Step[],
+  result: Record<string, unknown>,
+  seen: Seen,
+): ExplainerRun {
+  return async function* ({ options }) {
+    seen.options = options;
+    let id = 0;
+    for (const step of steps) {
+      const callId = `toolu_${id++}`;
+      const agentInput = {
+        description: `Run the ${step.agent}`,
+        prompt: "…",
+        subagent_type: step.agent,
+        run_in_background: true,
+      };
+      for (const output of await fire(
+        options,
+        {
+          ...BASE,
+          hook_event_name: "PreToolUse",
+          tool_name: "Agent",
+          tool_input: agentInput,
+          tool_use_id: callId,
+        },
+        callId,
+      )) {
+        const specific = output.hookSpecificOutput as
+          { updatedInput?: Record<string, unknown> } | undefined;
+        if (specific?.updatedInput)
+          seen.agentInputs.push(specific.updatedInput);
+      }
+      for (const call of step.tools ?? []) {
+        const toolId = `toolu_${id++}`;
+        for (const event of ["PreToolUse", "PostToolUse"] as const) {
+          await fire(
+            options,
+            {
+              ...BASE,
+              hook_event_name: event,
+              tool_name: call.name,
+              tool_input: call.input,
+              tool_response: "…",
+              tool_use_id: toolId,
+              agent_id: "agent-1",
+              agent_type: step.agent,
+            } as HookInput & { tool_name: string },
+            toolId,
+          );
+        }
+      }
+      yield {
+        type: "assistant",
+        parent_tool_use_id: callId,
+        message: { content: [{ type: "text", text: step.output }] },
+      } as unknown as SDKMessage;
+      for (const output of await fire(
+        options,
+        {
+          ...BASE,
+          hook_event_name: "PostToolUse",
+          tool_name: "Agent",
+          tool_input: agentInput,
+          tool_response: {
+            status: "completed",
+            content: [{ type: "text", text: step.output }],
+          },
+          tool_use_id: callId,
+        },
+        callId,
+      )) {
+        if (output.decision === "block") seen.blocks.push(output.reason ?? "");
+      }
+    }
+    yield { type: "result", ...result } as unknown as SDKMessage;
+  };
+}
+
+const QUESTION = "Why was my refund only $200 when I paid $250?";
+
+const FACTS = `- A support agent can approve a refund of up to $200 alone. [policy:refunds]
+- Refunds over $200 need a team lead's approval. [policy:refunds]`;
+
+const RESEARCH: Step = {
+  agent: "researcher",
+  tools: [
+    {
+      name: "mcp__knowledge__search_knowledge_base",
+      input: { query: "refund limit" },
+    },
+    { name: "mcp__knowledge__read_policy", input: { slug: "refunds" } },
+  ],
+  output: FACTS,
+};
+
+const DRAFT =
+  "Support agents can refund up to $200 on their own; the other $50 needs a team lead.";
+
+function freshSeen(): Seen {
+  return { agentInputs: [], blocks: [] };
+}
+
+/** The handoffs in a trace, in order: who handed work to whom. */
+const handoffs = (trace: TraceEntry[]) =>
+  trace
+    .filter((entry) => entry.event === "PreToolUse" && entry.handoff)
+    .map((entry) => entry.handoff);
 
 afterEach(() => {
   vi.useRealTimers();
-  sdk.options = [];
+});
+
+describe("explain, end to end with a scripted run", () => {
+  it("approved: researcher, writer, editor, and the approved reply with its cost and turns", async () => {
+    const seen = freshSeen();
+    const traced: string[] = [];
+    const texts: [string, string][] = [];
+
+    const explanation = await explain(
+      QUESTION,
+      {
+        trace: (entry) => traced.push(formatTraceEntry(entry)),
+        text: (text, agent) => texts.push([agent, text]),
+      },
+      scripted(
+        [
+          RESEARCH,
+          { agent: "writer", output: DRAFT },
+          { agent: "editor", output: "APPROVED" },
+        ],
+        {
+          subtype: "success",
+          result: `APPROVED\n${DRAFT}`,
+          total_cost_usd: 0.0123,
+          num_turns: 7,
+        },
+        seen,
+      ),
+    );
+
+    expect(explanation).toMatchObject({
+      approved: true,
+      reply: DRAFT,
+      cost: 0.0123,
+      turns: 7,
+    });
+    expect(explanation.reply).toContain("200");
+    expect(handoffs(explanation.trace)).toEqual([
+      "researcher",
+      "writer",
+      "editor",
+    ]);
+    // The researcher's own tool calls are traced under its name.
+    expect(explanation.trace).toContainEqual(
+      expect.objectContaining({
+        agent: "researcher",
+        tool: "mcp__knowledge__read_policy",
+      }),
+    );
+    // foreground kept every subagent in the foreground; guardrail let all through.
+    expect(seen.agentInputs.map((input) => input.run_in_background)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(seen.blocks).toEqual([]);
+    // Each step reached the caller as it happened, and each text with its agent.
+    expect(traced[0]).toMatch(/^\d\d:\d\d:\d\d orchestrator → researcher$/);
+    expect(traced).toContainEqual(
+      expect.stringMatching(/ researcher · read_policy$/),
+    );
+    expect(texts.map(([agent]) => agent)).toEqual([
+      "researcher",
+      "writer",
+      "editor",
+    ]);
+  });
+
+  it("not approved: two revisions, then the latest draft and the edits left", async () => {
+    const seen = freshSeen();
+    const revise = "REVISE\n1. Say who approves the other $50.";
+    const ending = `${DRAFT}\n\nEdits left:\n1. Say who approves the other $50.`;
+
+    const explanation = await explain(
+      QUESTION,
+      {},
+      scripted(
+        [
+          RESEARCH,
+          { agent: "writer", output: DRAFT },
+          { agent: "editor", output: revise },
+          { agent: "writer", output: DRAFT },
+          { agent: "editor", output: revise },
+          { agent: "writer", output: DRAFT },
+          { agent: "editor", output: revise },
+        ],
+        {
+          subtype: "success",
+          result: `NOT APPROVED\n${ending}`,
+          total_cost_usd: 0.02,
+          num_turns: 15,
+        },
+        seen,
+      ),
+    );
+
+    expect(explanation).toMatchObject({
+      approved: false,
+      reply: ending,
+      turns: 15,
+    });
+    expect(handoffs(explanation.trace)).toEqual([
+      "researcher",
+      "writer",
+      "editor",
+      "writer",
+      "editor",
+      "writer",
+      "editor",
+    ]);
+    expect(seen.blocks).toEqual([]);
+  });
+
+  it("error: a researcher blocked for unsourced facts until the turns run out throws, with its trace", async () => {
+    const seen = freshSeen();
+    const unsourced = {
+      agent: "researcher" as const,
+      output: "- Refunds stop at $200.",
+    };
+
+    const failure = await explain(
+      QUESTION,
+      {},
+      scripted(
+        [unsourced, unsourced],
+        {
+          subtype: "error_max_turns",
+          errors: [],
+          total_cost_usd: 0.004,
+          num_turns: 24,
+        },
+        seen,
+      ),
+    ).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ExplainerError);
+    const error = failure as ExplainerError;
+    expect(error.message).toContain("error_max_turns");
+    expect(error.totals).toEqual({ cost: 0.004, turns: 24 });
+    expect(handoffs(error.trace)).toEqual(["researcher", "researcher"]);
+    // The guardrail blocked both researcher outputs and said to run it again.
+    expect(seen.blocks).toHaveLength(2);
+    expect(seen.blocks[0]).toContain("Run the researcher again");
+  });
 });
 
 describe("explain", () => {
-  it("returns the run's final text", async () => {
-    sdk.run = async function* () {
-      yield result({ subtype: "success", result: "APPROVED\nUp to $200." });
-    };
-
-    expect((await explain("Can I refund $250?")).text).toBe(
-      "APPROVED\nUp to $200.",
+  it("puts every agent on the given model, and leaves their own models without one", async () => {
+    const seen = freshSeen();
+    const run = scripted(
+      [],
+      {
+        subtype: "success",
+        result: "APPROVED\nOk.",
+        total_cost_usd: 0,
+        num_turns: 1,
+      },
+      seen,
     );
-  });
 
-  it("returns NOT APPROVED with the draft and the edits left", async () => {
-    const text = "NOT APPROVED\nDraft…\n1. Say $200.";
-    sdk.run = async function* () {
-      yield result({ subtype: "success", result: text });
-    };
+    await explain(QUESTION, {}, run, "haiku");
+    expect(
+      Object.values(seen.options!.agents!).map((agent) => agent.model),
+    ).toEqual(["haiku", "haiku", "haiku"]);
+    expect(seen.options!.maxTurns).toBe(24);
 
-    expect((await explain("Can I refund $250?")).text).toBe(text);
-  });
-
-  it("throws, rather than returning nothing, for a run that ends in an SDK error", async () => {
-    for (const subtype of ["error_max_turns", "error_max_budget_usd"]) {
-      sdk.run = async function* () {
-        yield result({ subtype, errors: [] });
-      };
-
-      const failure = await explain("Can I refund $250?").catch(
-        (error: unknown) => error,
-      );
-      expect(failure).toBeInstanceOf(ExplainerError);
-      expect((failure as Error).message).toContain(subtype);
-    }
+    await explain(QUESTION, {}, run);
+    expect(
+      Object.values(seen.options!.agents!).map((agent) => agent.model),
+    ).toEqual(["haiku", "sonnet", "sonnet"]);
   });
 
   it("throws for a run with no result, or one that ends neither way", async () => {
-    sdk.run = async function* () {};
-    await expect(explain("Can I refund $250?")).rejects.toThrow(
+    const seen = freshSeen();
+    await expect(explain(QUESTION, {}, async function* () {})).rejects.toThrow(
       "ended without a result",
     );
 
-    sdk.run = async function* () {
-      yield result({ subtype: "success", result: "Up to $200, I think." });
-    };
-    await expect(explain("Can I refund $250?")).rejects.toThrow(
-      "neither APPROVED nor NOT APPROVED",
-    );
+    await expect(
+      explain(
+        QUESTION,
+        {},
+        scripted(
+          [],
+          {
+            subtype: "success",
+            result: "Up to $200, I think.",
+            total_cost_usd: 0,
+            num_turns: 1,
+          },
+          seen,
+        ),
+      ),
+    ).rejects.toThrow("neither APPROVED nor NOT APPROVED");
   });
 
   it("aborts the run at the deadline", async () => {
     vi.useFakeTimers();
     let aborted = false;
-    sdk.run = async function* (options) {
+    const run: ExplainerRun = async function* ({ options }) {
       await new Promise<void>((resolve) =>
         options.abortController!.signal.addEventListener("abort", () => {
           aborted = true;
           resolve();
         }),
       );
-      yield result({ subtype: "success", result: "APPROVED\nLate." });
+      yield {
+        type: "result",
+        subtype: "success",
+        result: "APPROVED\nLate.",
+        total_cost_usd: 0,
+        num_turns: 1,
+      } as unknown as SDKMessage;
     };
 
-    const run = explain("Can I refund $250?");
+    const pending = explain(QUESTION, {}, run);
     await vi.advanceTimersByTimeAsync(EXPLAINER_LIMITS.timeMs - 1);
     expect(aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    await run;
+    await pending;
     expect(aborted).toBe(true);
   });
 });
