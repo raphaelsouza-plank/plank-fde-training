@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   AGENTS,
   explainerHooks,
+  EXPLAINER_LIMITS,
   explainerOptions,
   foreground,
   guardrail,
@@ -241,6 +242,10 @@ describe("the wiring", () => {
     const options = explainerOptions([]);
 
     expect(options.systemPrompt).toBe(ORCHESTRATOR_PROMPT);
+    // A run that keeps getting blocked stops at its turns, dollars or deadline.
+    expect(options).toMatchObject({ maxTurns: 20, maxBudgetUsd: 0.5 });
+    expect(options.abortController).toBeInstanceOf(AbortController);
+    expect(EXPLAINER_LIMITS.timeMs).toBe(300_000);
     // It only passes the work along, so Haiku; writing and judging stay on Sonnet.
     expect(options.model).toBe("haiku");
     expect(options.tools).toEqual(["Agent"]);

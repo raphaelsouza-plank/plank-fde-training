@@ -45,6 +45,16 @@ export const AGENT_TOOL = "Agent";
  */
 export const DENIED_TOOLS = ["Bash", "Write", "Edit", "WebFetch", "WebSearch"];
 
+/**
+ * One explanation's limits: orchestrator turns, estimated dollars across every agent,
+ * and time. A guardrail that keeps blocking a call can't run past them.
+ */
+export const EXPLAINER_LIMITS = {
+  maxTurns: 20,
+  maxBudgetUsd: 0.5,
+  timeMs: 300_000,
+};
+
 /** How many times the orchestrator may go back to the writer on REVISE. */
 export const MAX_REVISIONS = 2;
 
@@ -323,11 +333,15 @@ export function explainerHooks(
 
 /**
  * The SDK options for one explanation: the orchestrator on Haiku, since it only passes
- * the work along in order, with only the Agent
- * tool, the three subagents, the knowledge server and the hooks. The SDK's process gets
- * only PATH, HOME, TMPDIR and ANTHROPIC_API_KEY.
+ * the work along in order, with only the Agent tool; the three subagents, the knowledge
+ * server and the hooks; EXPLAINER_LIMITS' turns and dollars, and `abortController` to
+ * stop it at the deadline. The SDK's process gets only PATH, HOME, TMPDIR and
+ * ANTHROPIC_API_KEY.
  */
-export function explainerOptions(trace: TraceEntry[]): Options {
+export function explainerOptions(
+  trace: TraceEntry[],
+  abortController: AbortController = new AbortController(),
+): Options {
   return {
     model: "haiku",
     systemPrompt: ORCHESTRATOR_PROMPT,
@@ -336,6 +350,9 @@ export function explainerOptions(trace: TraceEntry[]): Options {
     allowedTools: [AGENT_TOOL, ...KNOWLEDGE_TOOLS],
     mcpServers: { [KNOWLEDGE_SERVER]: knowledgeServer() },
     hooks: explainerHooks(trace),
+    maxTurns: EXPLAINER_LIMITS.maxTurns,
+    maxBudgetUsd: EXPLAINER_LIMITS.maxBudgetUsd,
+    abortController,
     // No user or project settings: only what is set here.
     settingSources: [],
     // Only what the SDK's process needs, so no other server secret reaches it.
@@ -352,14 +369,23 @@ export type Explanation = { text: string; trace: TraceEntry[] };
  */
 export async function explain(question: string): Promise<Explanation> {
   const trace: TraceEntry[] = [];
+  const abortController = new AbortController();
+  const deadline = setTimeout(
+    () => abortController.abort(),
+    EXPLAINER_LIMITS.timeMs,
+  );
   let text = "";
-  for await (const message of query({
-    prompt: question,
-    options: explainerOptions(trace),
-  })) {
-    if (message.type === "result") {
-      text = message.subtype === "success" ? message.result : "";
+  try {
+    for await (const message of query({
+      prompt: question,
+      options: explainerOptions(trace, abortController),
+    })) {
+      if (message.type === "result") {
+        text = message.subtype === "success" ? message.result : "";
+      }
     }
+  } finally {
+    clearTimeout(deadline);
   }
   return { text, trace };
 }
