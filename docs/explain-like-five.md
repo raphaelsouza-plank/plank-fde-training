@@ -226,7 +226,8 @@ add `--pages 3` and it follows each page's "next" link (a link called next, more
 › or ») for up to 3 pages, one record per supplier, 20 pages at most. It uses the small
 model, Haiku, once per page, and keeps the same safety rules as reading a link: no private
 addresses and no endless downloads. A page that isn't there stops it with the page's error,
-such as 404. Trying it on real pages is still left for you.
+such as 404, and a page too long to read whole comes with a warning that suppliers further
+down were skipped. Trying it on real pages is still left for you.
 
 ## The web chat
 

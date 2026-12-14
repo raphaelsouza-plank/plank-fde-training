@@ -13,7 +13,11 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
 import { config } from "../src/lib/config.ts";
-import { scrape, SupplierSchema } from "../src/lib/scrape.ts";
+import {
+  scrape,
+  SCRAPE_TEXT_LIMIT,
+  SupplierSchema,
+} from "../src/lib/scrape.ts";
 import { ReadPageError } from "../src/lib/web.ts";
 
 /** The model that extracts: the small one, as for other side jobs. */
@@ -51,10 +55,17 @@ const model = createAnthropic({ apiKey: config.anthropicApiKey })(SCRAPE_MODEL);
 try {
   const suppliers = await scrape(parsed.data.url, SupplierSchema, model, {
     pages: parsed.data.pages,
-    onPage: (page) =>
+    onPage: (page) => {
       stderr.write(
         `${DIM}Read ${page.url}: ${page.items} record${page.items === 1 ? "" : "s"}${UNDIM}\n`,
-      ),
+      );
+      // Records past the cut were never read: say so, rather than look complete.
+      if (page.cut) {
+        stderr.write(
+          `Warning: only the start of ${page.url} was read (its first ${SCRAPE_TEXT_LIMIT.toLocaleString("en-US")} characters, or less for a very large page), so suppliers further down were skipped.\n`,
+        );
+      }
+    },
   });
   stdout.write(`${JSON.stringify(suppliers, null, 2)}\n`);
 } catch (error) {

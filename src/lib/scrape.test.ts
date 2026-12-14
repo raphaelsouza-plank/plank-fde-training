@@ -197,9 +197,9 @@ describe("scrape", () => {
     expect(requested).toEqual([PAGE_1, PAGE_2, PAGE_3]);
     expect(pagesAsked).toEqual([PAGE_1, PAGE_2, PAGE_3]);
     expect(seen).toEqual([
-      { url: PAGE_1, items: 2 },
-      { url: PAGE_2, items: 1 },
-      { url: PAGE_3, items: 0 },
+      { url: PAGE_1, items: 2, cut: false },
+      { url: PAGE_2, items: 1, cut: false },
+      { url: PAGE_3, items: 0, cut: false },
     ]);
   });
 
@@ -266,6 +266,40 @@ describe("scrape", () => {
       "Copy each value exactly as the page writes it",
     );
     expect(call.responseFormat).toMatchObject({ type: "json" });
+  });
+
+  it("reports a page the model saw only part of: its text past limit, or its body past the byte cap", async () => {
+    const long = `<p>${"word ".repeat(5_000)}</p>`;
+    const seen: { url: string; cut: boolean }[] = [];
+    const onPage = (page: { url: string; cut: boolean }) =>
+      seen.push({ url: page.url, cut: page.cut });
+
+    const { fetch } = fakeFetch({ [PAGE_1]: long, [PAGE_3]: "<p>Short.</p>" });
+    const { model } = modelByPage({});
+    await scrape(PAGE_1, SupplierSchema, model, {
+      fetch,
+      lookup: publicLookup,
+      onPage,
+    });
+    await scrape(PAGE_3, SupplierSchema, model, {
+      fetch,
+      lookup: publicLookup,
+      onPage,
+    });
+    // Under the text limit, but the body stopped at 100 bytes.
+    await scrape(PAGE_1, SupplierSchema, model, {
+      fetch,
+      lookup: publicLookup,
+      limit: 100_000,
+      maxBytes: 100,
+      onPage,
+    });
+
+    expect(seen).toEqual([
+      { url: PAGE_1, cut: true },
+      { url: PAGE_3, cut: false },
+      { url: PAGE_1, cut: true },
+    ]);
   });
 
   it("rejects records that don't fit the schema", async () => {

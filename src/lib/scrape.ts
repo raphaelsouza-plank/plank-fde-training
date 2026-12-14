@@ -94,7 +94,19 @@ export type ScrapeOptions = FetchPageOptions & {
   /** Characters of each page's text the model gets: 12,000 by default. */
   limit?: number;
   /** Each page once its records are extracted. */
-  onPage?: (page: { url: string; items: number }) => void;
+  onPage?: (page: ScrapedPage) => void;
+};
+
+/** What `scrape` read from one page. */
+export type ScrapedPage = {
+  url: string;
+  /** Records the page gave. */
+  items: number;
+  /**
+   * True when the model saw only part of the page: its text passed `limit`, or its body
+   * passed the byte cap, so records further down were never read.
+   */
+  cut: boolean;
 };
 
 /**
@@ -120,9 +132,8 @@ export async function scrape<Item extends z.ZodType>(
   for (let read = 0; next && read < pages; read += 1) {
     const page = await fetchPage(next, options);
     seen.add(page.url);
-    const text = (
-      page.isHtml ? htmlToText(page.html).text : page.html.trim()
-    ).slice(0, limit);
+    const full = page.isHtml ? htmlToText(page.html).text : page.html.trim();
+    const text = full.slice(0, limit);
     const { output } = await generateText({
       model,
       system: SCRAPE_PROMPT,
@@ -133,7 +144,11 @@ export async function scrape<Item extends z.ZodType>(
     // Validated again here, so a model that skips structured output can't slip past.
     const found = schema.parse(output).items;
     items.push(...found);
-    options.onPage?.({ url: page.url, items: found.length });
+    options.onPage?.({
+      url: page.url,
+      items: found.length,
+      cut: page.truncated || full.length > limit,
+    });
 
     next = page.isHtml ? nextLink(page.html, page.url) : null;
     if (next && seen.has(next)) next = null;
