@@ -425,6 +425,15 @@ High · M · Feature
 4. In the web chat, a customer question about refunds shows find then cat calls, and an answer with the policy's limit. (Tested manually.)
 5. In the web chat, ls at the root lists only faq and policies, while in the terminal the same ls lists all 5 sections. (Tested manually.)
 
+### Retrieval Comparison
+
+High · S · Feature
+
+1. As the developer, I can run pnpm compare:retrieval and see 10 questions over the knowledge base, each with two answers side by side: one from the 5 best chunks pasted into a single call, and one from the investigation agent exploring with the knowledge tools, each with its token counts.
+2. As the developer, I see each of the 20 answers marked correct or not, where an answer is correct when it states the figure or rule the document gives and cites the section that holds it, and the tokens it spends are its price; the run ends with a list naming each question that one approach got wrong, with the token ratio between the two.
+3. Both approaches run on claude-haiku-5-5, so the comparison measures retrieval, not model size.
+4. pnpm compare:retrieval runs once for real, and its list is kept in docs/retrieval-comparison.md, saying whether it confirms the expected trade: the agent spends 10 to 20 times the tokens and in return gets right the questions whose answer spans documents or needs a figure the 5 chunks missed; top-5 is enough when the answer sits in one section the question's words name; a hybrid starts with top-5 and escalates to the agent when the first answer can't cite a section.
+
 ## Backlog
 
 ### Detail Page

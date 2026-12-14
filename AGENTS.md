@@ -46,6 +46,16 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   embeddings, which spends Voyage AI credit; without it, search matches words only. The
   database needs pgvector: PGlite and Neon have it, a local Postgres needs
   `brew install pgvector`
+- `pnpm compare:retrieval`: asks the 10 questions in `src/lib/compare-retrieval.ts` two
+  ways on claude-haiku-5-5 (`cli/compare-retrieval.ts`): from the 5 best chunks pasted into
+  one call, and by the investigation agent exploring with the knowledge tools (no web,
+  $0.10 at most per question). Each pair prints with both answers' tokens and grades (an
+  answer is correct when it states the figure or rule each question expects and cites a
+  document that holds it; a failed call, or an investigation a limit stopped, counts as FAILED and the
+  run goes on), then the list: the questions one approach got wrong, the
+  token ratio, a hybrid judged from both runs, and whether the expected trade holds.
+  `--save` writes the list to `docs/retrieval-comparison.md` (run `pnpm format` after). It spends
+  ANTHROPIC_API_KEY credit (about $0.06 a run): ask before running it
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of

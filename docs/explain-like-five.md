@@ -124,6 +124,15 @@ only the common questions and the policies, and asking for anything else gets th
 also lost its web search and never had notes. Checking it in the real chat is still left
 for you to do.
 
+**Retrieval Comparison (a taste test).** `pnpm compare:retrieval` asks 10 questions two
+ways on the same small model, Haiku: once by handing it the 5 best snippets, and once by
+letting the investigator dig through the documents itself. An answer counts as right only
+when it gives the figure or rule and names the document it came from. In the first real
+run, digging cost about 14 times the tokens. Both ways got the 9 simple answers right, but
+only the investigator caught that a $350 refund can't be split into two to dodge the $200
+limit. The results, and what they mean for mixing the two, are kept in
+`docs/retrieval-comparison.md`.
+
 ## Remembering things
 
 **Move requests to postgres database (a real filing cabinet).** Requests moved from
