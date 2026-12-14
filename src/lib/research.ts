@@ -3,7 +3,7 @@
  *
  * 1. Plan: the small model picks up to 3 policies by slug and up to 3 web searches, as
  *    JSON. An invalid plan is retried once, with the error, before the chain gives up.
- * 2. Read: the chosen policies are read from `content/policies`; with a Brave key, the
+ * 2. Read: the chosen policies are read from `content/knowledge/policies`; with a Brave key, the
  *    top result of each search is fetched too.
  * 3. Extract: the large model writes the facts relevant to the question from each
  *    source, as bullet points.
@@ -43,7 +43,7 @@ export type Source = {
   /** The number the answer cites, from 1. */
   id: number;
   title: string;
-  /** Where it came from: `content/policies/<slug>.md`, or `web: <url>` for a web page. */
+  /** Where it came from: `content/knowledge/policies/<slug>.md`, or `web: <url>` for a web page. */
   ref: string;
   text: string;
   /** True for a web page: untrusted, and unverified against the policies. */
@@ -227,7 +227,7 @@ export async function research(
     sources.push({
       id: sources.length + 1,
       title: `${policy.title} policy`,
-      ref: `content/policies/${slug}.md`,
+      ref: `content/knowledge/policies/${slug}.md`,
       text: policy.body,
       web: false,
     });

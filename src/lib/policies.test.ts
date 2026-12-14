@@ -119,7 +119,7 @@ describe("parsePolicies", () => {
   });
 });
 
-describe("the company policies in content/policies", () => {
+describe("the company policies in content/knowledge/policies", () => {
   const policies = listPolicies();
 
   it("has at least 8 valid policies, including expenses and travel", () => {

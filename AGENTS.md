@@ -75,8 +75,12 @@ too when you change `site/`.
 - `src/components/`: shared app components
 - `src/lib/`: shared logic and utilities that render nothing
 - `src/lib/config.ts`: the only module that reads `process.env`
-- `content/policies/`: company policies as Markdown with front matter (`title`, `summary`,
-  `owner`, `updated`); the file name is the slug. Only `src/lib/policies.ts` reads them
+- `content/knowledge/<section>/<slug>.md`: the knowledge base, 52 Markdown documents in
+  5 sections (`policies`, `manuals`, `it`, `faq`, `people`), each with front matter
+  (`title`, `owner`, `updated`, and `summary` for policies) and `##` headings that stand
+  on their own, since search returns headings. Only `src/lib/knowledge.ts` reads them;
+  `src/lib/policies.ts` is a view of the policies section, which `/policies` shows. The
+  folder's `CLAUDE.md` has the rules
 - `public/`: static files served as-is
 - `cli/`: terminal programs run with plain Node (`cli/chat.ts`); their logic lives in
   `src/lib/` (`session.ts`, `chat-commands.ts`) so it is unit tested. They run with
@@ -119,8 +123,8 @@ too when you change `site/`.
   through `searchPolicies` in `src/lib/policies.ts`: whole-word matching, each matching
   line counts once and each question word in the title three times; at most 5 policies
   and 10 lines each) and `readPolicy()` (`read_policy`, which throws for an unknown slug,
-  so the model reads it as an error). Each takes the policies to use, `content/policies/`
-  by default. A registry tool's `input` is always a Zod object, so its `.shape` can go
+  so the model reads it as an error). Each takes the policies to use, the knowledge
+  base's policies section by default. A registry tool's `input` is always a Zod object, so its `.shape` can go
   to the Agent SDK's `tool()`
 - `src/lib/explainer.ts`: three agents on the Claude Agent SDK
   (`@anthropic-ai/claude-agent-sdk`), run by an orchestrator on Haiku, with only the
@@ -278,7 +282,7 @@ file (`prettier --write --ignore-unknown`), so edits made by Claude already pass
 `pnpm format:check`.
 
 **Folder guides**: `src/app/api/CLAUDE.md` (API route layout, schemas, status codes) and
-`content/policies/CLAUDE.md` (policy files and their front matter) load when Claude works
+`content/knowledge/CLAUDE.md` (sections, front matter and headings) load when Claude works
 in those folders.
 
 **MCP servers** (`.mcp.json`; approve each once in Claude Code, then `/mcp` shows it

@@ -399,6 +399,13 @@ High · M · Feature
 3. Tests cover 3 end-to-end cases with a scripted run: one approved, one not approved and one with an error.
 4. pnpm test:live passes: the real pipeline on Haiku runs the researcher first, the writer before the last editor, and the reply contains 200.
 
+### Knowledge Base
+
+High · M · Feature
+
+1. The knowledge base holds 52 documents in 5 sections: policies, manuals, it, faq and people, each with a title, an owner, an updated date and ## headings.
+2. As an employee, I can still open /policies and each policy's page, and see the policies there as before.
+
 ## Backlog
 
 ### Detail Page

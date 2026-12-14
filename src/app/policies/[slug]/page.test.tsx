@@ -31,7 +31,7 @@ describe("PolicyPage", () => {
     expect(html).toContain(
       '<time dateTime="2026-11-02">November 2, 2026</time>',
     );
-    expect(html).toMatch(/<h2[^>]*>How to claim<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>How to claim an expense<\/h2>/);
     expect(html).toMatch(/<table[^>]*>.*<th[^>]*>Item<\/th>/);
     expect(html).toContain('href="/policies"');
   });

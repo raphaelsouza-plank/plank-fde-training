@@ -296,7 +296,7 @@ describe("/research", () => {
             ? '{"policies": ["refunds"], "searches": []}'
             : completion.system?.startsWith("From the source")
               ? "- Up to $200 without approval."
-              : "Up to $200 [1].\n\nSources\n[1] Refunds policy (content/policies/refunds.md)",
+              : "Up to $200 [1].\n\nSources\n[1] Refunds policy (content/knowledge/policies/refunds.md)",
         );
         return { inputTokens: 1_000, outputTokens: 100 };
       },
@@ -323,7 +323,7 @@ describe("/research", () => {
     );
     expect(shown).toContain("· Writing the answer on claude-sonnet-5-5");
     expect(shown).toContain(
-      "Up to $200 [1].\n\nSources\n[1] Refunds policy (content/policies/refunds.md)",
+      "Up to $200 [1].\n\nSources\n[1] Refunds policy (content/knowledge/policies/refunds.md)",
     );
     // The chain doesn't enter the conversation, but every call is in /cost.
     expect(session.messages).toEqual([]);

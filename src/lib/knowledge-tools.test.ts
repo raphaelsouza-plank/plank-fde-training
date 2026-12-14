@@ -43,7 +43,7 @@ describe("searchKnowledgeBase", () => {
     expect(result.split("\n")).toHaveLength(1 + MAX_LINES);
   });
 
-  it("reads the policies in content/policies when given none", async () => {
+  it("reads the policies in content/knowledge/policies when given none", async () => {
     const result = await searchKnowledgeBase().run({ query: "refund" });
     expect(result).toMatch(/^refunds: Refunds/);
   });

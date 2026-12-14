@@ -26,8 +26,27 @@ describe("/policies (production build)", () => {
       '<link rel="canonical" href="http://localhost:3000/policies/travel"/>',
     );
     expect(html).toContain(">Travel</h1>");
-    expect(html).toMatch(/<h2[^>]*>Booking<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Booking work travel and hotels<\/h2>/);
     expect(html).toContain("<table");
+  });
+
+  it("renders every one of the 9 policies it lists, from the knowledge base", async () => {
+    const html = await (await fetch(`${BASE_URL}/policies`)).text();
+    const slugs = [
+      ...new Set(
+        [...html.matchAll(/href="\/policies\/([a-z0-9-]+)"/g)].map(
+          ([, slug]) => slug!,
+        ),
+      ),
+    ];
+
+    expect(slugs).toHaveLength(9);
+    expect(slugs).toContain("refunds");
+    for (const slug of slugs) {
+      const page = await fetch(`${BASE_URL}/policies/${slug}`);
+      expect(page.status, slug).toBe(200);
+      expect(await page.text(), slug).toMatch(/<h2[^>]*>Purpose of the /);
+    }
   });
 
   it("shows the not-found page, kept out of search, for an unknown policy", async () => {

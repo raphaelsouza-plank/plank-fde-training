@@ -9,7 +9,7 @@ import { tool } from "./tools.ts";
 /**
  * The knowledge base tools: searching the company policies and reading one in full,
  * built with the tool registry's `tool()`, so any agent can use them. Each takes the
- * policies it works on, the ones in `content/policies/` unless a caller passes its own.
+ * policies it works on, the ones in `content/knowledge/policies/` unless a caller passes its own.
  */
 
 /** Policies and lines search_knowledge_base shows at most, to keep results short. */
