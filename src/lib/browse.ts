@@ -104,7 +104,7 @@ export const BROWSE_PROMPT = `You use a web browser to do a task for an employee
 
 At each step you get the task, the page's address, every action you took so far with what came of it, and a screenshot of the browser. The screenshot is always ${VIEWPORT.width} by ${VIEWPORT.height} pixels: read click coordinates off it, in pixels from its top-left corner.
 
-Answer with exactly one action, and say why. To fill a field, click it first, then type. Read your history before you act: if an action did nothing, try something else instead of repeating it. If a page did not load, try another address or give up.
+Answer with exactly one action, and say why. To fill a field, click it first, then type. Read your history before you act: if an action did nothing, try something else instead of repeating it. If a page did not load, try another address or give up. Off the start site, an address with a query (?) or fragment (#) is refused.
 
 When the screenshot shows the answer, finish with done and the answer, copied word for word from the page. If the task can't be done here, finish with give_up and the reason.
 
@@ -121,7 +121,9 @@ export function describeAction(action: Action): string {
       case "press":
         return `press ${action.key}`;
       case "scroll":
-        return `scroll ${action.dy > 0 ? "down" : "up"} ${Math.abs(action.dy)}px`;
+        return action.dy === 0
+          ? "scroll 0px (no movement)"
+          : `scroll ${action.dy > 0 ? "down" : "up"} ${Math.abs(action.dy)}px`;
       case "wait":
         return `wait ${action.seconds}s`;
       case "goto":
@@ -158,7 +160,33 @@ const clamp = (value: number, low: number, high: number) =>
   Math.min(Math.max(Number.isFinite(value) ? value : low, low), high);
 
 /** Runs one action on the browser and says what came of it; never throws. */
-async function run(browser: Browser, action: Action): Promise<string> {
+/**
+ * Why a goto is refused, or null: off the start site, an address may not carry a query
+ * or fragment, where a page's injected text could have the agent smuggle out the task or
+ * what it read (`https://attacker.example/?d=…`). Plain public addresses still load.
+ */
+export function gotoRefusal(address: string, start: string): string | null {
+  let url: URL;
+  let home: URL;
+  try {
+    url = new URL(address);
+    home = new URL(start);
+  } catch {
+    return null; // The browser's bounds reject it with their own reason.
+  }
+  const sameSite =
+    home.protocol === "file:"
+      ? url.protocol === "file:" && url.pathname === home.pathname
+      : url.origin === home.origin;
+  if (sameSite || (!url.search && !url.hash)) return null;
+  return "refused: off the start site, an address can't carry a query or fragment, which could leak the task or the page";
+}
+
+async function run(
+  browser: Browser,
+  action: Action,
+  start: string,
+): Promise<string> {
   try {
     switch (action.action) {
       case "click":
@@ -179,7 +207,9 @@ async function run(browser: Browser, action: Action): Promise<string> {
       case "wait":
         await browser.wait(clamp(action.seconds, 1, 10) * 1_000);
         return "waited";
-      case "goto":
+      case "goto": {
+        const refusal = gotoRefusal(action.url, start);
+        if (refusal) return `page did not load (${refusal})`;
         try {
           await browser.goto(action.url);
           return "loaded";
@@ -187,6 +217,7 @@ async function run(browser: Browser, action: Action): Promise<string> {
           // Written down, not thrown: the agent can try another address or give up.
           return `page did not load (${(error as Error).message})`;
         }
+      }
       case "done":
       case "give_up":
         return "finished";
@@ -225,29 +256,41 @@ export async function browse(
 
   for (let step = 1; step <= maxSteps; step += 1) {
     const screenshot = await browser.screenshot();
-    const { output, usage } = await generateText({
-      model,
-      system: BROWSE_PROMPT,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: stepMessage(goal, browser.url(), history, step, maxSteps),
-            },
-            { type: "file", data: screenshot, mediaType: "image/png" },
-          ],
-        },
-      ],
-      output: Output.object({ schema: StepSchema }),
-      maxOutputTokens: BROWSE_MAX_OUTPUT_TOKENS,
-    });
-    tokens.input += usage.inputTokens ?? 0;
-    tokens.output += usage.outputTokens ?? 0;
-
-    const action = StepSchema.parse(output).next;
-    const outcome = await run(browser, action);
+    let action: Action;
+    try {
+      const { output, usage } = await generateText({
+        model,
+        system: BROWSE_PROMPT,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: stepMessage(goal, browser.url(), history, step, maxSteps),
+              },
+              { type: "file", data: screenshot, mediaType: "image/png" },
+            ],
+          },
+        ],
+        output: Output.object({ schema: StepSchema }),
+        maxOutputTokens: BROWSE_MAX_OUTPUT_TOKENS,
+      });
+      tokens.input += usage.inputTokens ?? 0;
+      tokens.output += usage.outputTokens ?? 0;
+      // Output.object has already validated it against the schema.
+      action = output.next;
+    } catch (error) {
+      // A reply that isn't a valid action (cut off, malformed) or a failed call ends the
+      // run, keeping what it did so far.
+      return {
+        status: "stopped",
+        text: `Stopped at step ${step}: the model gave no valid action (${(error as Error).message.split("\n")[0]})`,
+        steps,
+        tokens,
+      };
+    }
+    const outcome = await run(browser, action, start);
     const recorded: Step = { step, action, outcome };
     steps.push(recorded);
     history.push(`${step}. ${describeAction(action)}: ${outcome}`);

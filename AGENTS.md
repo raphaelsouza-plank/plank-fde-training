@@ -218,8 +218,7 @@ too when you change `site/`.
   the address, the history (every action with its why and what came of it) and a
   1024×768 screenshot, gets one `Action` back through `Output.object` (a discriminated
   union: click {x, y}, type, press Enter/Escape/Tab, scroll {dy}, wait {seconds}, goto,
-  done {result}, give_up {reason}, each with a `why`), runs it and records it. A failed
-  goto is written into the history as "page did not load", never thrown. The prompt
+  done {result}, give_up {reason}, each with a `why`), runs it and records it. A failed goto is written into the history as "page did not load", never thrown, and so is a goto off the start site whose address carries a query or fragment (refused, since a page's injected text could use one to smuggle out the task or what the agent read). A model answer that isn't a valid action ends the run as stopped, with its steps so far. The prompt
   states the viewport, since coordinates are read off the screenshot. Cost: one model call
   with an image per step, so runs are budgeted in steps
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
