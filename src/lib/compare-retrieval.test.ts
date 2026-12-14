@@ -145,6 +145,26 @@ describe("grade", () => {
     ).toBe(true);
   });
 
+  it("needs the rule itself, not a mention of it, as in the live run's split-refund answers", () => {
+    const split = RETRIEVAL_QUESTIONS[6]!;
+    // Top-5's answer on the live run: the figure and Finance, but not the rule.
+    expect(
+      grade(
+        "I can't confirm that. The excerpts don't say whether splitting a refund is allowed. They do say a refund above $200 needs Finance approval before you issue it [faq/how-much-can-support-refund#Refunds above $200].",
+        split,
+      ),
+    ).toMatchObject({
+      correct: false,
+      missing: ["the rule against splitting a refund"],
+    });
+    for (const rule of [
+      "Splitting a larger refund into smaller ones to stay under the $200 limit is prohibited (faq/how-much-can-support-refund). Finance approves first.",
+      "No: do not split it. Above $200, Finance approves first [policies/refunds].",
+      "You can never split a refund; above $200 Finance approves it [manuals/processing-a-customer-refund].",
+    ])
+      expect(grade(rule, split).correct, rule).toBe(true);
+  });
+
   it("finds document paths in brackets, findings and plain text", () => {
     expect(
       citedPaths(
@@ -305,7 +325,9 @@ describe("the list", () => {
     for (const question of RETRIEVAL_QUESTIONS)
       right[question.question] = question.facts
         .map(
-          (fact) => `${fact.says.replace(/^.*?(\$|\d)/, "$1")} [${fact.in[0]}]`,
+          // The words that state the fact in its first document, then that document.
+          (fact) =>
+            `${fact.pattern.exec(getDocument(fact.in[0]!)!.body)![0]} [${fact.in[0]}]`,
         )
         .join("; ");
     const topFive = Object.fromEntries(

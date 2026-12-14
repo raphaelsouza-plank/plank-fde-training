@@ -171,8 +171,11 @@ export const RETRIEVAL_QUESTIONS: RetrievalQuestion[] = [
         ],
       },
       {
-        says: "no splitting: Finance approves first",
-        pattern: /finance/i,
+        says: "the rule against splitting a refund",
+        // "Do not split", "never split", "splitting ... is prohibited": the rule itself,
+        // not a mention of splitting.
+        pattern:
+          /\b(?:not|never|can't|cannot|mustn't|shouldn't)\s+(?:\w+\s+)?split|\bsplit\w*\b[^.\n]*\b(?:not allowed|prohibited|forbidden)/i,
         in: [
           "policies/refunds",
           "manuals/processing-a-customer-refund",
