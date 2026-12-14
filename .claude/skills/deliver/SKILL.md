@@ -59,13 +59,15 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
    | --------- | -------- | ------ |
 
    A criterion nothing checks is FAIL. If any criterion fails, report the table and
-   stop: no PR.
+   stop: no PR. A criterion the issue marks "(Tested manually.)" is MANUAL, not FAIL:
+   give the closest evidence and leave it out of the count.
 
 4. **Open the PR.** Push the branch (`git push -u origin <branch>`). If the branch
    already has an open PR, update its body; otherwise `gh pr create --base main` with:
    - title: `<issue title> (WB-N)`
    - body: `Linear: <issue URL>`, a short description of what changed (from the commits
-     and the diff), the acceptance criteria as a ticked checklist with their evidence,
+     and the diff), the acceptance criteria as a ticked checklist with their evidence
+     (a manual criterion stays unticked, marked "Tested manually by the user"),
      and the closing line `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 
    Then add the PR to the Linear issue: `save_issue` with `links`
@@ -99,4 +101,6 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
    findings fixed, waiting for an answer, and left. End with exactly one line in this
    form, for skills that chain after this one:
 
-   `DELIVER: WB-N | PR #<n> <URL, or none> | tests PASS/FAIL | criteria <passed>/<total> | CI PASS/FAIL/none | findings fixed <f>, pending <p>`
+   `DELIVER: WB-N | PR #<n> <URL, or none> | tests PASS/FAIL | criteria <passed>/<total>, <m> manual | CI PASS/FAIL/none | findings fixed <f>, pending <p>`
+
+   `<total>` counts every criterion except the manual ones.
