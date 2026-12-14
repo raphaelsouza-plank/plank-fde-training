@@ -306,11 +306,14 @@ three helpers, each on the brain that fits its job.
 2. **Writer:** on Claude Sonnet, the larger model, it drafts the answer from those facts only.
 3. **Editor:** also on Sonnet, it checks every sentence against the facts and says "APPROVED", or "REVISE" with a numbered list of fixes.
 
-A boss in the middle passes the work along and sends the draft back to the writer at most
-twice; if the editor still isn't happy, a person gets the draft and the fixes left to
-finish it. Rules written as code, not as requests to the model, send back a fact list with
-a fact missing its source, or a "REVISE" without a list of fixes, and a log notes every
-step, who took it and when. Nothing in the app or the terminal uses it yet.
+A boss in the middle, on Haiku too since it only passes the work along, sends the draft
+back to the writer at most twice; if the editor still isn't happy, a person gets the draft
+and the fixes left to finish it. Rules written as code, not as requests to the model, send
+back a fact list with a fact missing its source, or a "REVISE" without a list of fixes,
+and only the researcher may open the policies. A log notes every step, who took it and
+when. One question gets at most 20 turns of the boss, 50 cents and 5 minutes, and a run
+that ends any other way is reported as failed, not as an empty answer. Nothing in the app
+or the terminal uses it yet.
 
 ## The landing page
 
