@@ -3,8 +3,15 @@ import "server-only";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { createHash } from "node:crypto";
+
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+
+// Relative `.ts` imports, not `@/`, so plain Node can load this module for `pnpm chat`
+// and `pnpm knowledge:index`.
+import { query } from "./db.ts";
+import { EMBEDDING_DIMENSIONS, type Embedder } from "./embeddings.ts";
 
 /**
  * The knowledge base: Markdown documents with YAML front matter in
@@ -13,6 +20,12 @@ import { z } from "zod";
  * and it validates every file: a file with missing or invalid front matter, or without a
  * `##` heading, throws, so a bad document fails the tests and the build.
  * `src/lib/policies.ts` is a view of the policies section.
+ *
+ * Search: each document is cut into chunks, one per `##` heading (plus its opening
+ * paragraph), and `indexKnowledge` stores them in the `chunks` table with a tsvector for
+ * word search and, given an embedder, a `vector(1024)` embedding. `find` searches by
+ * meaning when the chunks carry embeddings and by words otherwise; `grep` searches the
+ * raw text.
  */
 
 /** The sections, in the order they are listed. */
@@ -168,21 +181,393 @@ export function parseSection(
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
-/** Reads and validates one section's documents, sorted by title. */
-export function readSection(section: Section): KnowledgeDocument[] {
+/** One section's files as they are on disk, CLAUDE.md included. */
+function sectionFiles(section: Section): DocumentFile[] {
   // The directory is spelled out from fixed parts so the build traces exactly the
   // knowledge files into the server output, instead of the whole project.
   const folder = path.join(process.cwd(), "content", "knowledge", section);
-  return parseSection(
-    section,
-    readdirSync(folder).map((name) => ({
-      name,
-      source: readFileSync(path.join(folder, name), "utf8"),
-    })),
-  );
+  return readdirSync(folder).map((name) => ({
+    name,
+    source: readFileSync(path.join(folder, name), "utf8"),
+  }));
+}
+
+/** Reads and validates one section's documents, sorted by title. */
+export function readSection(section: Section): KnowledgeDocument[] {
+  return parseSection(section, sectionFiles(section));
 }
 
 /** Every document in the knowledge base, section by section in SECTIONS order. */
 export function readKnowledge(): KnowledgeDocument[] {
   return SECTIONS.flatMap((section) => readSection(section));
+}
+
+/** A document's path: `<section>/<slug>`, such as `policies/refunds`. */
+export function pathOf(document: Pick<KnowledgeDocument, "section" | "slug">) {
+  return `${document.section}/${document.slug}`;
+}
+
+/** Every document, section by section, each sorted by title. */
+export function listDocuments(): KnowledgeDocument[] {
+  return readKnowledge();
+}
+
+/**
+ * The document at `path` (`<section>/<slug>`, with or without `.md`), or null. The path
+ * is matched against the documents that exist, never joined into a file path, so any
+ * string is safe to pass.
+ */
+export function getDocument(path: string): KnowledgeDocument | null {
+  const wanted = path.trim().replace(/\.md$/, "");
+  return (
+    listDocuments().find((document) => pathOf(document) === wanted) ?? null
+  );
+}
+
+/** One searchable piece of a document: the text under one `##` heading. */
+export type Chunk = {
+  /** `<path>#<position>`, unique in the index. */
+  id: string;
+  path: string;
+  section: Section;
+  title: string;
+  /** The `##` heading, or the document's title for its opening paragraph. */
+  heading: string;
+  /** Where it comes in its document, from 0. */
+  position: number;
+  /** The heading's text, without the heading line. */
+  content: string;
+};
+
+/**
+ * Cuts a document into chunks: its opening paragraph, if any, under its title, then one
+ * chunk per `##` heading, with any `###` subsections inside it. Headings stand on their
+ * own (see `content/knowledge/CLAUDE.md`), so each chunk reads well alone.
+ */
+export function chunksOf(document: KnowledgeDocument): Chunk[] {
+  const path = pathOf(document);
+  const pieces: { heading: string; lines: string[] }[] = [
+    { heading: document.title, lines: [] },
+  ];
+  let fenced = false;
+  for (const line of document.body.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const heading = !fenced && /^## (.+)$/.exec(line);
+    if (heading) pieces.push({ heading: heading[1]!.trim(), lines: [] });
+    else pieces.at(-1)!.lines.push(line);
+  }
+  return pieces
+    .map((piece) => ({ ...piece, content: piece.lines.join("\n").trim() }))
+    .filter((piece) => piece.content)
+    .map((piece, position) => ({
+      id: `${path}#${position}`,
+      path,
+      section: document.section,
+      title: document.title,
+      heading: piece.heading,
+      position,
+      content: piece.content,
+    }));
+}
+
+/**
+ * The chunks table. Its statements run once per process, before the first index or
+ * search, rather than with the app's schema, so the rest of the app works on a Postgres
+ * server without pgvector. `embedding` is `vector(1024)`, voyage-3.5's size: a model
+ * of another size needs a column of that size (EMBEDDING_DIMENSIONS).
+ */
+export const CHUNKS_SCHEMA: readonly string[] = [
+  `CREATE EXTENSION IF NOT EXISTS vector`,
+  `CREATE TABLE IF NOT EXISTS chunks (
+    id text PRIMARY KEY,
+    path text NOT NULL,
+    section text NOT NULL,
+    title text NOT NULL,
+    heading text NOT NULL,
+    position integer NOT NULL,
+    content text NOT NULL,
+    document_hash text NOT NULL,
+    tsv tsvector GENERATED ALWAYS AS (
+      to_tsvector('english', title || ' ' || heading || ' ' || content)
+    ) STORED,
+    embedding vector(${EMBEDDING_DIMENSIONS})
+  )`,
+  `CREATE INDEX IF NOT EXISTS chunks_path_idx ON chunks (path)`,
+  `CREATE INDEX IF NOT EXISTS chunks_section_idx ON chunks (section)`,
+  `CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv)`,
+];
+
+let chunksTable: Promise<void> | undefined;
+
+/** Creates the chunks table if it isn't there, once per process. */
+function ensureChunksTable(): Promise<void> {
+  chunksTable ??= (async () => {
+    for (const statement of CHUNKS_SCHEMA) await query(statement);
+  })();
+  // A failed attempt (no pgvector on the server) is tried again on the next call.
+  chunksTable.catch(() => (chunksTable = undefined));
+  return chunksTable;
+}
+
+/** A vector as pgvector's text form, `[0.1,0.2,…]`. */
+function vectorText(values: number[]): string {
+  return `[${values.join(",")}]`;
+}
+
+/** What `indexKnowledge` did. */
+export type IndexReport = {
+  documents: number;
+  chunks: number;
+  /** Documents whose chunks were written: new, edited, or embedded this time. */
+  written: number;
+  /** Documents left as they were: unchanged, and embedded if an embedder was given. */
+  unchanged: number;
+  /** Documents no longer in the knowledge base, whose chunks were removed. */
+  removed: number;
+  /** The embedding model, or null when the index has words only. */
+  embeddings: string | null;
+};
+
+/**
+ * Indexes every document's chunks. It is idempotent per document path: a document
+ * whose text changed (or, with an embedder, that has no embeddings yet) has its chunks
+ * replaced, an unchanged one is left as it is, and a removed one's chunks are deleted.
+ * With an embedder, each written chunk also stores its embedding.
+ */
+export async function indexKnowledge(
+  embedder?: Embedder | null,
+): Promise<IndexReport> {
+  if (embedder && embedder.dimensions !== EMBEDDING_DIMENSIONS) {
+    throw new Error(
+      `${embedder.model} makes ${embedder.dimensions}-dimension embeddings, but the ` +
+        `chunks table stores vector(${EMBEDDING_DIMENSIONS}); it needs a column of that size.`,
+    );
+  }
+  await ensureChunksTable();
+  const documents = listDocuments();
+  const stored = new Map(
+    (
+      await query<{ path: string; hash: string; embedded: boolean }>(
+        `SELECT path, min(document_hash) AS hash, bool_and(embedding IS NOT NULL) AS embedded
+         FROM chunks GROUP BY path`,
+      )
+    ).map((row) => [row.path, row]),
+  );
+
+  let written = 0;
+  let chunks = 0;
+  for (const document of documents) {
+    const path = pathOf(document);
+    const hash = createHash("sha256")
+      .update(JSON.stringify(document))
+      .digest("hex");
+    const pieces = chunksOf(document);
+    chunks += pieces.length;
+    const before = stored.get(path);
+    stored.delete(path);
+    if (before?.hash === hash && (!embedder || before.embedded)) continue;
+
+    const vectors = embedder
+      ? await embedder.embed(
+          pieces.map(
+            (chunk) => `${chunk.title}\n${chunk.heading}\n${chunk.content}`,
+          ),
+          "document",
+        )
+      : null;
+    await query(`DELETE FROM chunks WHERE path = $1`, [path]);
+    for (const [index, chunk] of pieces.entries()) {
+      await query(
+        `INSERT INTO chunks
+           (id, path, section, title, heading, position, content, document_hash, embedding)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::vector)`,
+        [
+          chunk.id,
+          chunk.path,
+          chunk.section,
+          chunk.title,
+          chunk.heading,
+          chunk.position,
+          chunk.content,
+          hash,
+          vectors ? vectorText(vectors[index]!) : null,
+        ],
+      );
+    }
+    written += 1;
+  }
+  // What is left in `stored` is no longer in the knowledge base.
+  for (const path of stored.keys()) {
+    await query(`DELETE FROM chunks WHERE path = $1`, [path]);
+  }
+  return {
+    documents: documents.length,
+    chunks,
+    written,
+    unchanged: documents.length - written,
+    removed: stored.size,
+    embeddings: embedder ? embedder.model : null,
+  };
+}
+
+/** One chunk `find` returned, best first. */
+export type Found = Omit<Chunk, "id"> & {
+  /** Cosine similarity (meaning) or the number of question words matched (words). */
+  score: number;
+};
+
+/** What `find` found, and how. */
+export type FindResult = {
+  /** `meaning`: cosine search over embeddings; `words`: a Postgres word query. */
+  mode: "meaning" | "words";
+  results: Found[];
+  /** Why the mode is words when an embedder was given, or other notes on the search. */
+  note?: string;
+};
+
+/** Chunks `find` returns at most. */
+export const FIND_LIMIT = 5;
+
+/** The question's words for a word query: letters and digits, 2 characters or more. */
+function wordsOf(question: string): string[] {
+  return [
+    ...new Set(
+      (question.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(
+        (word) => word.length >= 2,
+      ),
+    ),
+  ];
+}
+
+type ChunkRow = {
+  path: string;
+  section: Section;
+  title: string;
+  heading: string;
+  position: number;
+  content: string;
+  score: number | string;
+};
+
+function toFound(row: ChunkRow): Found {
+  const { path, section, title, heading, position, content, score } = row;
+  return {
+    path,
+    section,
+    title,
+    heading,
+    position,
+    content,
+    score: Number(score),
+  };
+}
+
+/**
+ * The chunks that best answer `query`, from `sections` only (every section by default).
+ * The index is built on the first search that finds the chunks table empty. With an
+ * embedder and chunks that carry embeddings, it searches by meaning (cosine
+ * similarity); otherwise by words: a Postgres word query that matches any of the
+ * question's words, ranked by how many of them match. The result says which mode ran.
+ */
+export async function find(
+  queryText: string,
+  embedder: Embedder | null | undefined,
+  sections: readonly Section[] = SECTIONS,
+): Promise<FindResult> {
+  await ensureChunksTable();
+  const [{ count } = { count: 0 }] = await query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM chunks`,
+  );
+  if (Number(count) === 0) await indexKnowledge(embedder);
+
+  const allowed = [...sections];
+  if (embedder) {
+    const [{ embedded } = { embedded: false }] = await query<{
+      embedded: boolean;
+    }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM chunks WHERE embedding IS NOT NULL AND section = ANY($1::text[])
+       ) AS embedded`,
+      [allowed],
+    );
+    if (embedded) {
+      const [vector] = await embedder.embed([queryText], "query");
+      const rows = await query<ChunkRow>(
+        `SELECT path, section, title, heading, position, content,
+                1 - (embedding <=> $1::vector) AS score
+         FROM chunks
+         WHERE embedding IS NOT NULL AND section = ANY($2::text[])
+         ORDER BY embedding <=> $1::vector
+         LIMIT $3`,
+        [vectorText(vector!), allowed, FIND_LIMIT],
+      );
+      return { mode: "meaning", results: rows.map(toFound) };
+    }
+  }
+
+  const words = wordsOf(queryText);
+  const note = embedder
+    ? "The index has no embeddings yet, so this searched by words. Run pnpm knowledge:index with VOYAGE_API_KEY set to search by meaning."
+    : undefined;
+  if (words.length === 0) return { mode: "words", results: [], note };
+  // Each word becomes its own query, so the score counts how many of them match.
+  const rows = await query<ChunkRow>(
+    `SELECT path, section, title, heading, position, content, matched AS score
+     FROM (
+       SELECT c.*,
+              (SELECT count(*) FROM unnest($1::text[]) AS w(word)
+               WHERE c.tsv @@ plainto_tsquery('english', w.word))::int AS matched
+       FROM chunks c
+       WHERE section = ANY($2::text[])
+     ) ranked
+     WHERE matched > 0
+     ORDER BY matched DESC, ts_rank(tsv, to_tsquery('english', $3)) DESC, path, position
+     LIMIT $4`,
+    [words, allowed, words.map((word) => `'${word}'`).join(" | "), FIND_LIMIT],
+  );
+  return { mode: "words", results: rows.map(toFound), note };
+}
+
+/** One line `grep` matched. */
+export type GrepMatch = { path: string; line: number; text: string };
+
+/** Lines `grep` returns at most. */
+export const GREP_LIMIT = 100;
+
+/**
+ * The lines of the documents' raw text, front matter included, that match `pattern`, a
+ * regular expression, case-insensitively. With `path` (`<section>/<slug>`), only that
+ * document. Throws for an invalid pattern or a path that isn't a document.
+ */
+export function grep(pattern: string, path?: string): GrepMatch[] {
+  let regex: RegExp;
+  try {
+    regex = new RegExp(pattern, "i");
+  } catch {
+    throw new Error(`"${pattern}" is not a valid regular expression.`);
+  }
+  const wanted = path?.trim().replace(/\.md$/, "");
+  const files = SECTIONS.flatMap((section) =>
+    sectionFiles(section)
+      .filter(({ name }) => name.endsWith(".md") && !NOT_DOCUMENTS.has(name))
+      .map(({ name, source }) => ({
+        path: `${section}/${name.slice(0, -".md".length)}`,
+        source,
+      })),
+  );
+  const searched = wanted
+    ? files.filter((file) => file.path === wanted)
+    : files;
+  if (wanted && searched.length === 0) {
+    throw new Error(`There is no document "${wanted}".`);
+  }
+  const matches: GrepMatch[] = [];
+  for (const file of searched.sort((a, b) => a.path.localeCompare(b.path))) {
+    for (const [index, text] of file.source.split("\n").entries()) {
+      if (!regex.test(text)) continue;
+      matches.push({ path: file.path, line: index + 1, text });
+      if (matches.length === GREP_LIMIT) return matches;
+    }
+  }
+  return matches;
 }
