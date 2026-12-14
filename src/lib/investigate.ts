@@ -11,7 +11,8 @@ import {
   type Stopped,
 } from "./agent.ts";
 import { config } from "./config.ts";
-import { readPolicies, searchPolicies, type Policy } from "./policies.ts";
+import { readPolicy, searchKnowledgeBase } from "./knowledge-tools.ts";
+import { readPolicies, type Policy } from "./policies.ts";
 import { runTool } from "./providers.ts";
 import { readUrl, webSearch, type Tool } from "./tools.ts";
 
@@ -59,10 +60,6 @@ export const INVESTIGATION_LIMITS: AgentLimits = {
   time: 120_000,
 };
 
-/** Policies and lines search_knowledge_base shows at most, to keep results short. */
-const MAX_POLICIES = 5;
-const MAX_LINES = 10;
-
 /** One numbered line per finding, each with its source. */
 function listFindings(findings: Finding[]): string {
   return findings
@@ -74,8 +71,9 @@ function listFindings(findings: Finding[]): string {
 }
 
 /**
- * The investigation's tools for one run. save_finding writes into this run's own
- * `findings`, so the tools are built per run and never shared.
+ * The investigation's tools for one run: the knowledge base tools from
+ * `knowledge-tools.ts`, plus its own save_finding and write_report. save_finding writes
+ * into this run's own `findings`, so the tools are built per run and never shared.
  */
 function investigationTools(
   findings: Finding[],
@@ -83,46 +81,6 @@ function investigationTools(
   braveSearchApiKey: string | null,
 ): ToolSet {
   const own: ToolSet = {
-    search_knowledge_base: tool({
-      description:
-        "Searches the company policies for a question's words. Returns the matching " +
-        "policies, best match first, with their slug and the lines that matched. Call " +
-        "it first, before reading any policy.",
-      inputSchema: z.object({
-        query: z.string().trim().min(1).describe("The words to search for"),
-      }),
-      execute: async ({ query }) => {
-        const matches = searchPolicies(query, policies).slice(0, MAX_POLICIES);
-        if (matches.length === 0) {
-          return "No policy mentions those words. Try other words.";
-        }
-        return matches
-          .map((match) =>
-            [
-              `${match.slug}: ${match.title} (score ${match.score})`,
-              ...match.lines.slice(0, MAX_LINES).map((line) => `  ${line}`),
-            ].join("\n"),
-          )
-          .join("\n\n");
-      },
-    }),
-    read_policy: tool({
-      description:
-        "Reads one company policy in full, by its slug from search_knowledge_base " +
-        "(e.g. travel).",
-      inputSchema: z.object({
-        slug: z.string().trim().min(1).describe("The policy's slug"),
-      }),
-      execute: async ({ slug }) => {
-        const policy = policies.find((entry) => entry.slug === slug);
-        if (!policy) {
-          throw new Error(
-            `There is no policy "${slug}". Use a slug from search_knowledge_base.`,
-          );
-        }
-        return `# ${policy.title}\n\n${policy.body}`;
-      },
-    }),
     save_finding: tool({
       description:
         "Saves one fact that answers part of the question, with its source. Call it " +
@@ -150,9 +108,13 @@ function investigationTools(
       execute: async () => "Report written.",
     }),
   };
+  const registered: Tool[] = [
+    searchKnowledgeBase(policies),
+    readPolicy(policies),
+  ];
   // The web, only with a search key, as the chat has it.
-  if (!braveSearchApiKey) return own;
-  return { ...own, ...asAgentTools([webSearch(braveSearchApiKey), readUrl]) };
+  if (braveSearchApiKey) registered.push(webSearch(braveSearchApiKey), readUrl);
+  return { ...asAgentTools(registered), ...own };
 }
 
 /**
