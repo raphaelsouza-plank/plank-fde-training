@@ -398,3 +398,61 @@ describe("the list", () => {
     expect(list).toContain("Only the agent got these right; top-5:\n\n- none");
   });
 });
+
+describe("a run that goes wrong", () => {
+  it("counts a failed call as a failed answer and goes on with the next question", async () => {
+    const fake = answerers({ [REFUND.question]: RIGHT_REFUND }, {});
+    const pairs = await compareRetrieval([SOFTWARE, REFUND], {
+      ...fake,
+      topFive: async (question) => {
+        if (question === SOFTWARE.question) throw new Error("529 overloaded");
+        return fake.topFive(question);
+      },
+    });
+
+    expect(pairs).toHaveLength(2);
+    expect(pairs[0]!.topFive).toEqual({
+      text: "",
+      tokens: { input: 0, output: 0, total: 0 },
+      grade: {
+        correct: false,
+        missing: [],
+        uncited: [],
+        failure: "the call failed: 529 overloaded",
+      },
+    });
+    expect(formatPair(pairs[0]!, 0)).toContain(
+      "Top-5 (0 tokens: 0 in, 0 out): FAILED (the call failed: 529 overloaded)",
+    );
+    expect(pairs[1]!.topFive.grade.correct).toBe(true);
+    expect(formatReport(pairs, "2026-12-14")).toContain("| failed, 0 |");
+  });
+
+  it("grades an investigation a limit stopped as failed, even when its findings would pass", async () => {
+    // Saves the right finding, then never writes the report: the step limit stops it.
+    const model = scripted([
+      [
+        call("save_finding", {
+          text: "Agents refund up to $200 alone.",
+          source: "policies/refunds",
+        }),
+      ],
+      [call("find", { query: "refund" })],
+    ]);
+    const answer = await answerWithAgent(REFUND.question, model);
+    expect(answer.failure).toBe("stopped at its steps limit");
+    expect(answer.text).toContain("(source: policies/refunds)");
+
+    const [pair] = await compareRetrieval([REFUND], {
+      topFive: async () => ({ text: RIGHT_REFUND, tokens: tokens(1_000) }),
+      agent: async () => answer,
+    });
+    expect(pair!.agent.grade).toMatchObject({
+      correct: false,
+      failure: "stopped at its steps limit",
+    });
+    expect(formatPair(pair!, 0)).toContain(
+      "FAILED (stopped at its steps limit)",
+    );
+  });
+});

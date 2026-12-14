@@ -271,7 +271,12 @@ export type Grade = {
   missing: string[];
   /** Facts it states without citing a document that holds them. */
   uncited: string[];
+  /** Why there is no full answer to grade: the call failed, or the agent stopped at a limit. */
+  failure?: string;
 };
+
+/** What an answerer hands back: the answer, its tokens, and why it is incomplete, if it is. */
+export type Answered = { text: string; tokens: Tokens; failure?: string };
 
 /** A document path such as `policies/refunds`, in any citation form. */
 const CITATION = new RegExp(
@@ -321,7 +326,7 @@ export async function answerFromTopFive(
   question: string,
   model: LanguageModel,
   embedder: Embedder | null,
-): Promise<{ text: string; tokens: Tokens }> {
+): Promise<Answered> {
   const { results } = await find(question, embedder, SECTIONS, TOP_K);
   const response = await generateText({
     model,
@@ -344,7 +349,7 @@ export async function answerWithAgent(
   question: string,
   model: LanguageModel,
   knowledge?: Tool[],
-): Promise<{ text: string; tokens: Tokens }> {
+): Promise<Answered> {
   let tokens = NO_TOKENS;
   const result = await investigate(question, {
     model,
@@ -353,7 +358,14 @@ export async function answerWithAgent(
     limits: { dollars: AGENT_DOLLAR_LIMIT },
     on: { usage: (usage) => (tokens = addUsage(tokens, usage)) },
   });
-  return { text: result.report.trim(), tokens };
+  return {
+    text: result.report.trim(),
+    tokens,
+    // A run a limit stopped wrote no report: its findings so far aren't an answer.
+    ...(result.stopped === "answered"
+      ? {}
+      : { failure: `stopped at its ${result.stopped} limit` }),
+  };
 }
 
 /** One question with its two answers. */
@@ -364,8 +376,8 @@ export type Pair = {
 };
 
 export type Answerers = {
-  topFive: (question: string) => Promise<{ text: string; tokens: Tokens }>;
-  agent: (question: string) => Promise<{ text: string; tokens: Tokens }>;
+  topFive: (question: string) => Promise<Answered>;
+  agent: (question: string) => Promise<Answered>;
 };
 
 /**
@@ -379,14 +391,33 @@ export async function compareRetrieval(
 ): Promise<Pair[]> {
   const pairs: Pair[] = [];
   for (const [index, question] of questions.entries()) {
-    const graded = async (answer: { text: string; tokens: Tokens }) => ({
-      ...answer,
-      grade: grade(answer.text, question),
-    });
+    // A failed call costs this answer, not the run: the pairs already paid for still
+    // print and count.
+    const answer = async (
+      answerer: (question: string) => Promise<Answered>,
+    ): Promise<Answer> => {
+      let answered: Answered;
+      try {
+        answered = await answerer(question.question);
+      } catch (error) {
+        answered = {
+          text: "",
+          tokens: NO_TOKENS,
+          failure: `the call failed: ${(error as Error).message}`,
+        };
+      }
+      const { failure, ...rest } = answered;
+      return {
+        ...rest,
+        grade: failure
+          ? { correct: false, missing: [], uncited: [], failure }
+          : grade(answered.text, question),
+      };
+    };
     const pair: Pair = {
       question,
-      topFive: await graded(await answerers.topFive(question.question)),
-      agent: await graded(await answerers.agent(question.question)),
+      topFive: await answer(answerers.topFive),
+      agent: await answer(answerers.agent),
     };
     pairs.push(pair);
     on?.(pair, index);
@@ -398,6 +429,7 @@ const count = (n: number) => n.toLocaleString("en-US");
 
 function describeGrade(grade: Grade): string {
   if (grade.correct) return "CORRECT";
+  if (grade.failure) return `FAILED (${grade.failure})`;
   const why = [
     ...grade.missing.map((fact) => `doesn't state ${fact}`),
     ...grade.uncited.map((fact) => `doesn't cite where ${fact} comes from`),
@@ -499,7 +531,7 @@ const cell = (text: string) => text.replace(/\s+/g, " ").replace(/\|/g, "\\|");
  */
 export function formatReport(pairs: Pair[], ranOn: string): string {
   const mark = (answer: Answer) =>
-    `${answer.grade.correct ? "correct" : "wrong"}, ${count(answer.tokens.total)}`;
+    `${answer.grade.correct ? "correct" : answer.grade.failure ? "failed" : "wrong"}, ${count(answer.tokens.total)}`;
   return [
     `# Retrieval comparison`,
     ``,
