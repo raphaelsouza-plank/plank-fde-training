@@ -455,24 +455,24 @@ describe("/investigate", () => {
   it("searches, reads the refunds policy, saves findings and writes a report with sources, showing each step", async () => {
     const model = scripted([
       [
-        say("I'll search the policies for refund approval."),
-        call("search_knowledge_base", {
+        say("I'll search the knowledge base for refund approval."),
+        call("find", {
           query: "support agent refund approve",
         }),
       ],
       [
         say("I'll read the refunds policy."),
-        call("read_policy", { slug: "refunds" }),
+        call("cat", { path: "policies/refunds" }),
       ],
       [
         say("I'll save the limit and who approves above it."),
         call("save_finding", {
           text: "A support agent can refund up to $200 without approval.",
-          source: "policy:refunds",
+          source: "policies/refunds",
         }),
         call("save_finding", {
           text: "A refund above $200 needs Finance approval first.",
-          source: "policy:refunds",
+          source: "policies/refunds",
         }),
       ],
       [say("I'll write the report."), call("write_report", { report: REPORT })],
@@ -501,11 +501,11 @@ describe("/investigate", () => {
     // Each thought and tool call is written as it happens, in order.
     const shown = written.join("");
     const order = [
-      "· I'll search the policies for refund approval.",
-      "↳ search_knowledge_base",
-      "→ refunds: Refunds",
+      "· I'll search the knowledge base for refund approval.",
+      "↳ find",
+      "→ Searched by words.",
       "· I'll read the refunds policy.",
-      '↳ read_policy {"slug":"refunds"} → # Refunds',
+      '↳ cat {"path":"policies/refunds"} → policies/refunds: Refunds',
       "↳ save_finding",
       "→ Saved finding 1.",
       "→ Saved finding 2.",
@@ -522,8 +522,8 @@ describe("/investigate", () => {
     expect(result).toEqual({
       output:
         `${REPORT}\n\nFindings:\n` +
-        "1. A support agent can refund up to $200 without approval. (source: policy:refunds)\n" +
-        "2. A refund above $200 needs Finance approval first. (source: policy:refunds)",
+        "1. A support agent can refund up to $200 without approval. (source: policies/refunds)\n" +
+        "2. A refund above $200 needs Finance approval first. (source: policies/refunds)",
     });
 
     // /cost counts the run's 4 model calls on the session's model.

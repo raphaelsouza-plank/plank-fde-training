@@ -45,21 +45,23 @@ describe.skipIf(viaCli)("policy investigation", () => {
 
     const used = tools.map((call) => call.name);
     expect(result.stopped).toBe("answered");
-    expect(used).toContain("search_knowledge_base");
+    // find first, then cat on the refunds policy (the whole document or one heading).
+    expect(used[0]).toBe("find");
     expect(tools).toContainEqual(
       expect.objectContaining({
-        name: "read_policy",
-        input: { slug: "refunds" },
+        name: "cat",
+        input: { path: expect.stringMatching(/^policies\/refunds(#|$)/) },
         failed: false,
       }),
     );
+    expect(used.indexOf("find")).toBeLessThan(used.indexOf("cat"));
     expect(used).toContain("save_finding");
     expect(used.at(-1)).toBe("write_report");
     expect(result.findings.some((f) => f.source.includes("refunds"))).toBe(
       true,
     );
     expect(result.report).toContain("$200");
-    expect(result.report).toMatch(/source: policy:refunds/);
+    expect(result.report).toMatch(/source: policies\/refunds/);
     expect(result.dollars).toBeLessThan(0.1);
   });
 });
