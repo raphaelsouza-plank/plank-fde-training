@@ -427,3 +427,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Retrieval Comparison (a taste test).** A command, `pnpm compare:retrieval`, will ask 10
+questions two ways: once by handing the model the 5 best snippets, and once by letting
+the investigator dig through the documents itself. Each answer is marked right or wrong
+and shows what it cost in tokens, so we can see when digging is worth paying for.
