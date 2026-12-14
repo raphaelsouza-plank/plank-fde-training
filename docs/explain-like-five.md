@@ -90,8 +90,17 @@ intake funnel next to the form.
 
 **Company Policies (the rulebook shelf).** The company's rules are written down as
 policies: expenses, travel, time off, remote work, data privacy and more. `/policies`
-lists them all, and each one has its own page. They are plain text files in
-`content/policies`, so anyone can read and change them.
+lists them all, and each one has its own page. They are plain text files, now in the
+knowledge base's policies tab, so anyone can read and change them.
+
+**Knowledge Base (one big binder).** The company's writing now lives in one binder of 52
+documents with 5 tabs: the 9 policies, 11 step-by-step manuals (like submitting an
+expense claim or shipping a parcel), 11 IT guides, 11 common questions (like "When is
+payday?") and 10 pages about people, pay and careers. Each one says which team owns it and
+when it last changed. Every heading names its own subject, such as "Refunds above the $200
+limit" instead of just "Limits", so a heading still makes sense when a search shows it on
+its own. The policy pages at `/policies` show the same 9 policies as before; WorkBot's
+search still looks only at the policies for now.
 
 ## Remembering things
 
@@ -396,7 +405,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Knowledge Base (one big binder).** The company rulebook will grow into a binder of 52
-documents in 5 tabs: policies, manuals, IT, common questions and people. The policy pages
-will keep showing the same policies as before.
