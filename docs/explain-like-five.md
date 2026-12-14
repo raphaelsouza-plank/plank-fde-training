@@ -436,3 +436,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Supplier Scraper (a copy clerk).** A command, `pnpm scrape <address>`, will read a
+supplier's web page and copy out its name, hours, services, prices and contact, exactly as
+the page writes them. On a list of suppliers it will give one record each, following the
+"next" link for as many pages as you ask, and leave blank what a page doesn't say.
