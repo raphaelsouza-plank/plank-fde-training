@@ -299,6 +299,22 @@ policies and 10 lines each, and a policy name that doesn't exist still gets a cl
 is no policy" message it moves on from. Every tool now also describes its inputs as a list
 of named fields, the shape Claude's agent toolkit expects, so they are ready to hand over.
 
+**Explainer Agents (a small newsroom).** A question about the company rules can now go to
+three helpers, each on the brain that fits its job.
+
+1. **Researcher:** on Claude Haiku, the small, fast model, it looks the answer up in the policies and lists the facts, each ending with where it came from, such as "[policy:refunds]".
+2. **Writer:** on Claude Sonnet, the larger model, it drafts the answer from those facts only.
+3. **Editor:** also on Sonnet, it checks every sentence against the facts and says "APPROVED", or "REVISE" with a numbered list of fixes.
+
+A boss in the middle, on Haiku too since it only passes the work along, sends the draft
+back to the writer at most twice; if the editor still isn't happy, a person gets the draft
+and the fixes left to finish it. Rules written as code, not as requests to the model, send
+back a fact list with a fact missing its source, or a "REVISE" without a list of fixes,
+and only the researcher may open the policies. A log notes every step, who took it and
+when. One question gets at most 20 turns of the boss, 50 cents and 5 minutes, and a run
+that ends any other way is reported as failed, not as an empty answer. Nothing in the app
+or the terminal uses it yet.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door

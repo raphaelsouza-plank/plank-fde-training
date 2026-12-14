@@ -381,6 +381,15 @@ High · M · Feature
 4. As an admin, I see requests that came in through the API counted in the intake funnel alongside the form: their request_submitted event carries channel: "api".
 5. pnpm test:live passes: on the small model, a real message about a printer is triaged to team operations, with a high or medium priority and a title that names the printer or its labels.
 
+### Explainer Agents
+
+High · M · Feature
+
+1. As an employee, I get an explanation built only from the company policies: a researcher (on Haiku) lists the facts, each ending with its source in brackets; a writer (on Sonnet) drafts the reply from them; and an editor (on Sonnet) checks every claim traces to a fact, answering APPROVED alone or REVISE with numbered edits.
+2. As an employee, I get either APPROVED and the reply, or, after at most two rounds of revisions, NOT APPROVED with the latest draft and the remaining edits, so a person can finish it.
+3. As the developer, I can follow a trace of every tool call and handoff between the agents, with the agent that made it and the time.
+4. pnpm test shows guardrail blocking an unsourced fact and a REVISE without numbered edits, and foreground setting run_in_background: false on an Agent call.
+
 ## Backlog
 
 ### Detail Page
