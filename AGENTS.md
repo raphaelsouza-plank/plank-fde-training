@@ -38,7 +38,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   researcher, writer and editor answer from the policies, each tool call and handoff
   prints dimmed as it happens, then the verdict, the reply, the turns and the cost. It
   runs on this machine's Claude Code sign-in, not ANTHROPIC_API_KEY, so it spends your
-  subscription's usage; local use only, like the `claude` provider
+  subscription's usage; local use only, like the `claude` provider. Without a sign-in it
+  says to run `claude` and use /login, or to set CLAUDE_CODE_OAUTH_TOKEN
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -142,7 +143,9 @@ too when you change `site/`.
   entry and each agent's text as they happen, `run` is the SDK's `query` (a scripted
   generator in tests, which drives the real hooks), and `model` puts every agent on one
   model, such as Haiku. It stays within `EXPLAINER_LIMITS` (24 orchestrator turns, $0.50,
-  5 minutes), gives the SDK's process only `config.agentEnv` (PATH, HOME, TMPDIR, USER and LOGNAME: no
+  5 minutes), gives the SDK's process only `config.agentEnv` (PATH, HOME, TMPDIR, USER and LOGNAME, plus CLAUDE_CODE_OAUTH_TOKEN
+  when set; it throws in production and on Vercel, since a subscription is for local
+  use: no
   API key, so it runs on the Claude Code sign-in, and no other secret), and throws an
   `ExplainerError`, with the trace, cost and turns, for a run that ends any other way
   than the two endings
