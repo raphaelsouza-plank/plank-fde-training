@@ -114,6 +114,20 @@ too when you change `site/`.
   so the model reads it as an error). Each takes the policies to use, `content/policies/`
   by default. A registry tool's `input` is always a Zod object, so its `.shape` can go
   to the Agent SDK's `tool()`
+- `src/lib/explainer.ts`: three agents on the Claude Agent SDK
+  (`@anthropic-ai/claude-agent-sdk`), run by an orchestrator whose system prompt is the
+  workflow. `researcher` (Haiku) has the two knowledge tools, served over an in-process
+  MCP server named `knowledge` (`mcp__knowledge__search_knowledge_base`,
+  `mcp__knowledge__read_policy`), and ends every fact with its source in brackets;
+  `writer` and `editor` (Sonnet) have no tools, and the editor answers `APPROVED` alone
+  or `REVISE` with numbered edits. The orchestrator goes back to the writer at most twice
+  and ends with `APPROVED` and the reply, or `NOT APPROVED`, the latest draft and the
+  edits left. Three hooks: `foreground` (PreToolUse on `Agent`) sets
+  `run_in_background: false`, so each subagent finishes before the orchestrator goes on;
+  `guardrail` (PostToolUse on `Agent`) returns `decision: "block"` with a reason for a
+  researcher fact without a source or a REVISE without numbered edits; `record` (both
+  events, every tool) traces each call and handoff with its agent and time. The hooks
+  are tested by calling them directly; `explain(question)` runs it all
 - `src/lib/intake.ts`: a message in free form, such as an email, becomes a request.
   `triage(message, model)` returns a `Triage` (title, body, team, priority), and the
   `TriageSchema` field descriptions are the only place the routing and priority rules
