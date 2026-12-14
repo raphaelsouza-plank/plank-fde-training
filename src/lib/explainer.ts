@@ -39,6 +39,12 @@ export const KNOWLEDGE_TOOLS = [
 /** The SDK tool that runs a subagent, which two of the hooks watch. */
 export const AGENT_TOOL = "Agent";
 
+/**
+ * Tools no subagent may use, as a second guard besides each one's own `tools` list:
+ * nothing that runs commands, edits files or reaches the web.
+ */
+export const DENIED_TOOLS = ["Bash", "Write", "Edit", "WebFetch", "WebSearch"];
+
 /** How many times the orchestrator may go back to the writer on REVISE. */
 export const MAX_REVISIONS = 2;
 
@@ -85,6 +91,7 @@ export const AGENTS = {
       "Finds the facts that answer a question in the company policies, each with its source.",
     model: "haiku",
     tools: KNOWLEDGE_TOOLS,
+    disallowedTools: DENIED_TOOLS,
     prompt: [
       "You are the researcher. Find the facts in the company policies that answer the question you are given, and nothing else.",
       "Search the policies with search_knowledge_base, then read the relevant ones in full with read_policy.",
@@ -98,6 +105,8 @@ export const AGENTS = {
       "Writes the reply to a question from the researcher's facts, or revises it from the editor's edits.",
     model: "sonnet",
     tools: [],
+    // No MCP tools either: the writer and editor work only from what they are given.
+    disallowedTools: [...DENIED_TOOLS, "mcp__*"],
     prompt: [
       "You are the writer. Write a short, plain reply to the employee's question using only the facts you are given.",
       "Every claim in the reply must come from one of those facts; leave out anything they don't say, and keep the sources' policy names where they help.",
@@ -110,6 +119,8 @@ export const AGENTS = {
       "Checks a draft reply against the researcher's facts and approves it or asks for numbered edits.",
     model: "sonnet",
     tools: [],
+    // No MCP tools either: the writer and editor work only from what they are given.
+    disallowedTools: [...DENIED_TOOLS, "mcp__*"],
     prompt: [
       "You are the editor. You are given the question, the researcher's facts and a draft reply.",
       "Check that every claim in the draft traces to one of the facts and that the draft answers the question.",

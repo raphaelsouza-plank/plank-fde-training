@@ -264,12 +264,18 @@ describe("the agents", () => {
     expect(AGENTS.researcher.prompt).toContain(
       "End every fact with its source in brackets",
     );
+    expect(AGENTS.researcher.disallowedTools).toEqual(
+      expect.arrayContaining(["Bash", "Write", "Edit", "WebFetch"]),
+    );
   });
 
   it("runs the writer and the editor on Sonnet with no tools", () => {
     for (const agent of [AGENTS.writer, AGENTS.editor]) {
       expect(agent.model).toBe("sonnet");
       expect(agent.tools).toEqual([]);
+      expect(agent.disallowedTools).toEqual(
+        expect.arrayContaining(["Bash", "Write", "Edit", "WebFetch", "mcp__*"]),
+      );
     }
     expect(AGENTS.editor.prompt).toContain("answer APPROVED alone");
     expect(AGENTS.editor.prompt).toContain("REVISE on the first line");
