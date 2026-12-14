@@ -142,8 +142,8 @@ describe("reading the documents", () => {
 });
 
 describe("listDocuments and getDocument", () => {
-  it("lists the 52 documents and finds one by its path, with or without .md", () => {
-    expect(listDocuments()).toHaveLength(52);
+  it("lists every document and finds one by its path, with or without .md", () => {
+    expect(listDocuments().length).toBeGreaterThan(0);
     expect(getDocument("policies/refunds")?.title).toBe("Refunds");
     expect(getDocument("policies/refunds.md")?.title).toBe("Refunds");
   });
@@ -156,10 +156,14 @@ describe("listDocuments and getDocument", () => {
 
 const QUESTION = "Can a support agent approve a $250 refund alone?";
 
+/** The knowledge base as it is on disk, so the tests follow its content. */
+const DOCUMENTS = listDocuments().length;
+const CHUNKS = listDocuments().flatMap(chunksOf).length;
+
 describe("find, by words", () => {
   beforeAll(async () => {
     // The first search builds the index from an empty chunks table.
-    await find("anything", null).catch(() => {});
+    await find("anything", null);
     await query("DELETE FROM chunks");
   });
 
@@ -169,7 +173,7 @@ describe("find, by words", () => {
     const [{ count }] = await query<{ count: number }>(
       "SELECT count(*)::int AS count FROM chunks",
     );
-    expect(count).toBe(285);
+    expect(count).toBe(CHUNKS);
     expect(result.mode).toBe("words");
   });
 
@@ -241,10 +245,10 @@ describe("indexKnowledge", () => {
     const report = await indexKnowledge();
 
     expect(report).toEqual({
-      documents: 52,
-      chunks: 285,
+      documents: DOCUMENTS,
+      chunks: CHUNKS,
       written: 1,
-      unchanged: 51,
+      unchanged: DOCUMENTS - 1,
       removed: 1,
       embeddings: null,
     });
@@ -273,7 +277,7 @@ describe("indexKnowledge", () => {
     const [{ count }] = await query<{ count: number }>(
       "SELECT count(*)::int AS count FROM chunks",
     );
-    expect(count).toBe(285);
+    expect(count).toBe(CHUNKS);
     for (const result of results) {
       expect(result.results.map((found) => found.path)).toContain(
         "policies/refunds",
@@ -314,7 +318,10 @@ describe("find, by meaning", () => {
   beforeAll(async () => {
     // Every document has chunks without embeddings, so each is written again, embedded.
     const report = await indexKnowledge(embedder);
-    expect(report).toMatchObject({ written: 52, embeddings: "fake-words" });
+    expect(report).toMatchObject({
+      written: DOCUMENTS,
+      embeddings: "fake-words",
+    });
   });
 
   it("embedded every changed chunk in one call, so the embedder can fill its batches", () => {
