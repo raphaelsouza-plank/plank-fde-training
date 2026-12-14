@@ -369,8 +369,10 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
     ).map((row) => [row.path, row]),
   );
 
-  let written = 0;
+  // First, which documents need writing: new, edited, or (with an embedder) not yet
+  // embedded. The rest are left as they are.
   let chunks = 0;
+  const changed: { path: string; hash: string; pieces: Chunk[] }[] = [];
   for (const document of documents) {
     const path = pathOf(document);
     const hash = createHash("sha256")
@@ -381,19 +383,34 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
     const before = stored.get(path);
     stored.delete(path);
     if (before?.hash === hash && (!embedder || before.embedded)) continue;
+    changed.push({ path, hash, pieces });
+  }
 
-    const vectors = embedder
-      ? await embedder.embed(
+  // Then every changed chunk is embedded together, so the embedder fills its batches.
+  const vectors = embedder
+    ? await embedder.embed(
+        changed.flatMap(({ pieces }) =>
           pieces.map(
             (chunk) => `${chunk.title}\n${chunk.heading}\n${chunk.content}`,
           ),
-          "document",
-        )
-      : null;
+        ),
+        "document",
+      )
+    : null;
+
+  let next = 0;
+  for (const { path, hash, pieces } of changed) {
+    if (pieces.length === 0) {
+      await query(`DELETE FROM chunks WHERE path = $1`, [path]);
+      continue;
+    }
+    const embeddings = pieces.map(() =>
+      vectors ? vectorText(vectors[next++]!) : null,
+    );
     // One statement writes the document's chunks, replacing rows with the same id, so
     // a search never sees the document without chunks and a failure writes nothing.
     // Then its chunks that no longer exist are removed. A run cut off between the two
-    // leaves stale rows with the old hash, so the next run writes the document again.
+    // leaves rows with another hash, so the next run writes the document again.
     await query(
       `INSERT INTO chunks
          (id, path, section, title, heading, position, content, document_hash, embedding)
@@ -412,23 +429,21 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
       [
         pieces.map((chunk) => chunk.id),
         path,
-        document.section,
-        document.title,
+        pieces[0]!.section,
+        pieces[0]!.title,
         hash,
         pieces.map((chunk) => chunk.heading),
         pieces.map((chunk) => chunk.position),
         pieces.map((chunk) => chunk.content),
-        pieces.map((_, index) =>
-          vectors ? vectorText(vectors[index]!) : null,
-        ),
+        embeddings,
       ],
     );
     await query(
       `DELETE FROM chunks WHERE path = $1 AND NOT (id = ANY($2::text[]))`,
       [path, pieces.map((chunk) => chunk.id)],
     );
-    written += 1;
   }
+  const written = changed.length;
   // What is left in `stored` is no longer in the knowledge base.
   for (const path of stored.keys()) {
     await query(`DELETE FROM chunks WHERE path = $1`, [path]);
@@ -460,6 +475,9 @@ export type FindResult = {
 
 /** Chunks `find` returns at most. */
 export const FIND_LIMIT = 5;
+
+/** Characters of the question `find` embeds at most, so a long one can't run up cost. */
+export const MAX_QUERY_LENGTH = 500;
 
 /** The question's words for a word query: letters and digits, 2 characters or more. */
 function wordsOf(question: string): string[] {
@@ -510,25 +528,33 @@ export async function find(
   await ensureChunksTable();
   // A build in progress finishes first, so the search never sees a partial index.
   await indexing;
-  const [{ count } = { count: 0 }] = await query<{ count: number }>(
-    `SELECT count(*)::int AS count FROM chunks`,
-  );
+  const allowed = [...sections];
+  // One query tells whether the index is empty and whether the allowed sections
+  // carry embeddings.
+  const state = async () =>
+    (
+      await query<{ count: number; embedded: boolean | null }>(
+        `SELECT count(*)::int AS count,
+                bool_or(embedding IS NOT NULL AND section = ANY($1::text[])) AS embedded
+         FROM chunks`,
+        [allowed],
+      )
+    )[0] ?? { count: 0, embedded: false };
+  let index = await state();
   // Searches that find the table empty at once queue their builds: the first writes
   // the chunks, the others find every document unchanged.
-  if (Number(count) === 0) await indexKnowledge(embedder);
+  if (Number(index.count) === 0) {
+    await indexKnowledge(embedder);
+    index = await state();
+  }
 
-  const allowed = [...sections];
-  if (embedder) {
-    const [{ embedded } = { embedded: false }] = await query<{
-      embedded: boolean;
-    }>(
-      `SELECT EXISTS (
-         SELECT 1 FROM chunks WHERE embedding IS NOT NULL AND section = ANY($1::text[])
-       ) AS embedded`,
-      [allowed],
-    );
-    if (embedded) {
-      const [vector] = await embedder.embed([queryText], "query");
+  let note: string | undefined;
+  if (embedder && index.embedded && queryText.trim()) {
+    try {
+      const [vector] = await embedder.embed(
+        [queryText.trim().slice(0, MAX_QUERY_LENGTH)],
+        "query",
+      );
       const rows = await query<ChunkRow>(
         `SELECT path, section, title, heading, position, content,
                 1 - (embedding <=> $1::vector) AS score
@@ -539,13 +565,16 @@ export async function find(
         [vectorText(vector!), allowed, FIND_LIMIT],
       );
       return { mode: "meaning", results: rows.map(toFound) };
+    } catch (error) {
+      // The words still work: search by them, and say why.
+      note = `Embedding the question failed (${(error as Error).message}), so this searched by words.`;
     }
+  } else if (embedder && !index.embedded) {
+    note =
+      "The index has no embeddings yet, so this searched by words. Run pnpm knowledge:index with VOYAGE_API_KEY set to search by meaning.";
   }
 
   const words = wordsOf(queryText);
-  const note = embedder
-    ? "The index has no embeddings yet, so this searched by words. Run pnpm knowledge:index with VOYAGE_API_KEY set to search by meaning."
-    : undefined;
   if (words.length === 0) return { mode: "words", results: [], note };
   // Each word becomes its own query, so the score counts how many of them match.
   const rows = await query<ChunkRow>(

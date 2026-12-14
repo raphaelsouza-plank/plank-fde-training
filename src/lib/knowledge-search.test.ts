@@ -288,6 +288,41 @@ describe("find, by meaning", () => {
     expect(report).toMatchObject({ written: 52, embeddings: "fake-words" });
   });
 
+  it("embedded every changed chunk in one call, so the embedder can fill its batches", () => {
+    expect(embedder.calls).toHaveLength(1);
+    expect(embedder.calls[0]).toHaveLength(
+      listDocuments().flatMap(chunksOf).length,
+    );
+  });
+
+  it("falls back to words, and says why, when the question can't be embedded", async () => {
+    const failing: Embedder = {
+      ...wordEmbedder(),
+      embed: async () => {
+        throw new Error("Voyage AI answered 503");
+      },
+    };
+
+    const result = await find(QUESTION, failing);
+
+    expect(result.mode).toBe("words");
+    expect(result.note).toContain("Embedding the question failed");
+    expect(result.note).toContain("503");
+    expect(result.results.map((found) => found.path)).toContain(
+      "policies/refunds",
+    );
+  });
+
+  it("doesn't embed an empty question, and embeds at most 500 characters", async () => {
+    const counting = wordEmbedder();
+
+    expect((await find("   ", counting)).results).toEqual([]);
+    expect(counting.calls).toEqual([]);
+
+    await find(`refund ${"x".repeat(2_000)}`, counting);
+    expect(counting.calls[0]![0]).toHaveLength(500);
+  });
+
   it("uses cosine search when the chunks carry embeddings", async () => {
     const result = await find(QUESTION, embedder);
 
