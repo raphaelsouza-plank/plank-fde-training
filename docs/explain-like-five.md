@@ -249,6 +249,17 @@ page tried all of those ways to reach a private server on this machine, and the 
 never got a single visit. Nothing uses the browser yet: the agent that will drive it comes
 later.
 
+**Browser Agent Loop (look, then one move).** WorkBot can now do a task in its fenced
+browser by itself. It looks at the screen, makes one move (click, type, press Enter,
+Escape or Tab, scroll, wait, or go to an address) and says why, then looks again, until it
+reports the answer or gives up; after 15 moves it stops. It remembers every move it made
+and what came of it, so it doesn't click the same dead button twice, and a page that won't
+load is noted rather than ending the run. In a real run on an old invoice portal, `pnpm
+browse` clicked the invoice box, typed INV-4411, clicked Look up and reported "Paid on
+2026-09-10 by ACH, reference FS-88213" in 4 moves, for about a tenth of a cent. Each move
+costs one look at a screenshot, so it belongs on test sites, never on live company
+systems.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now
@@ -466,8 +477,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Browser Agent Loop (look, then one move).** WorkBot will use its fenced browser to do a
-task by itself: it looks at the screen, makes one move (click, type, press a key, scroll,
-wait or go to an address) and says why, then looks again, until it reports the answer or
-gives up. `pnpm browse` will show every move as it happens.
