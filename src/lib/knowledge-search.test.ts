@@ -232,6 +232,46 @@ describe("indexKnowledge", () => {
     );
   });
 
+  it("builds the index once when the first searches arrive together, each seeing it whole", async () => {
+    await query("DELETE FROM chunks");
+
+    const results = await Promise.all([
+      find(QUESTION, null),
+      find(QUESTION, null),
+      find(QUESTION, null),
+    ]);
+
+    const [{ count }] = await query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM chunks",
+    );
+    expect(count).toBe(285);
+    for (const result of results) {
+      expect(result.results.map((found) => found.path)).toContain(
+        "policies/refunds",
+      );
+    }
+    expect(results[1]).toEqual(results[0]);
+  });
+
+  it("leaves no stale chunks when a document's chunks are rewritten", async () => {
+    // A chunk that the document no longer has, with the document's current hash.
+    const [{ document_hash: hash }] = await query<{ document_hash: string }>(
+      "SELECT document_hash FROM chunks WHERE path = 'faq/when-is-payday' LIMIT 1",
+    );
+    await query(
+      `INSERT INTO chunks (id, path, section, title, heading, position, content, document_hash)
+       VALUES ('faq/when-is-payday#99', 'faq/when-is-payday', 'faq', 'x', 'x', 99, 'x', 'stale')`,
+    );
+    expect(hash).toBeTruthy();
+
+    const report = await indexKnowledge();
+
+    expect(report.written).toBe(1);
+    expect(
+      await query("SELECT 1 FROM chunks WHERE id = 'faq/when-is-payday#99'"),
+    ).toEqual([]);
+  });
+
   it("refuses an embedder whose size isn't the column's", async () => {
     await expect(
       indexKnowledge({ ...wordEmbedder(), dimensions: 512 }),

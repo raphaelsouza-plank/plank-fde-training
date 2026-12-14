@@ -334,9 +334,20 @@ export type IndexReport = {
  * replaced, an unchanged one is left as it is, and a removed one's chunks are deleted.
  * With an embedder, each written chunk also stores its embedding.
  */
-export async function indexKnowledge(
+export function indexKnowledge(
   embedder?: Embedder | null,
 ): Promise<IndexReport> {
+  // One build at a time in this process: a second one waits, then finds the documents
+  // the first wrote unchanged.
+  const run = indexing.then(() => buildIndex(embedder));
+  indexing = run.catch(() => {});
+  return run;
+}
+
+/** The build in progress, or a resolved promise; builds queue behind it. */
+let indexing: Promise<unknown> = Promise.resolve();
+
+async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
   if (embedder && embedder.dimensions !== EMBEDDING_DIMENSIONS) {
     throw new Error(
       `${embedder.model} makes ${embedder.dimensions}-dimension embeddings, but the ` +
@@ -347,8 +358,12 @@ export async function indexKnowledge(
   const documents = listDocuments();
   const stored = new Map(
     (
-      await query<{ path: string; hash: string; embedded: boolean }>(
-        `SELECT path, min(document_hash) AS hash, bool_and(embedding IS NOT NULL) AS embedded
+      await query<{ path: string; hash: string | null; embedded: boolean }>(
+        // A document's chunks all carry one hash unless a run was cut off: then the
+        // hash is null, and the document is written again.
+        `SELECT path,
+                CASE WHEN count(DISTINCT document_hash) = 1 THEN min(document_hash) END AS hash,
+                bool_and(embedding IS NOT NULL) AS embedded
          FROM chunks GROUP BY path`,
       )
     ).map((row) => [row.path, row]),
@@ -375,25 +390,43 @@ export async function indexKnowledge(
           "document",
         )
       : null;
-    await query(`DELETE FROM chunks WHERE path = $1`, [path]);
-    for (const [index, chunk] of pieces.entries()) {
-      await query(
-        `INSERT INTO chunks
-           (id, path, section, title, heading, position, content, document_hash, embedding)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::vector)`,
-        [
-          chunk.id,
-          chunk.path,
-          chunk.section,
-          chunk.title,
-          chunk.heading,
-          chunk.position,
-          chunk.content,
-          hash,
+    // One statement writes the document's chunks, replacing rows with the same id, so
+    // a search never sees the document without chunks and a failure writes nothing.
+    // Then its chunks that no longer exist are removed. A run cut off between the two
+    // leaves stale rows with the old hash, so the next run writes the document again.
+    await query(
+      `INSERT INTO chunks
+         (id, path, section, title, heading, position, content, document_hash, embedding)
+       SELECT t.id, $2, $3, $4, t.heading, t.position, t.content, $5, t.embedding::vector
+       FROM unnest($1::text[], $6::text[], $7::int[], $8::text[], $9::text[])
+         AS t(id, heading, position, content, embedding)
+       ON CONFLICT (id) DO UPDATE SET
+         path = EXCLUDED.path,
+         section = EXCLUDED.section,
+         title = EXCLUDED.title,
+         heading = EXCLUDED.heading,
+         position = EXCLUDED.position,
+         content = EXCLUDED.content,
+         document_hash = EXCLUDED.document_hash,
+         embedding = EXCLUDED.embedding`,
+      [
+        pieces.map((chunk) => chunk.id),
+        path,
+        document.section,
+        document.title,
+        hash,
+        pieces.map((chunk) => chunk.heading),
+        pieces.map((chunk) => chunk.position),
+        pieces.map((chunk) => chunk.content),
+        pieces.map((_, index) =>
           vectors ? vectorText(vectors[index]!) : null,
-        ],
-      );
-    }
+        ),
+      ],
+    );
+    await query(
+      `DELETE FROM chunks WHERE path = $1 AND NOT (id = ANY($2::text[]))`,
+      [path, pieces.map((chunk) => chunk.id)],
+    );
     written += 1;
   }
   // What is left in `stored` is no longer in the knowledge base.
@@ -475,9 +508,13 @@ export async function find(
   sections: readonly Section[] = SECTIONS,
 ): Promise<FindResult> {
   await ensureChunksTable();
+  // A build in progress finishes first, so the search never sees a partial index.
+  await indexing;
   const [{ count } = { count: 0 }] = await query<{ count: number }>(
     `SELECT count(*)::int AS count FROM chunks`,
   );
+  // Searches that find the table empty at once queue their builds: the first writes
+  // the chunks, the others find every document unchanged.
   if (Number(count) === 0) await indexKnowledge(embedder);
 
   const allowed = [...sections];
