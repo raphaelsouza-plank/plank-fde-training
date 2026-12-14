@@ -322,13 +322,14 @@ export function explainerHooks(
 }
 
 /**
- * The SDK options for one explanation: the orchestrator on Sonnet with only the Agent
+ * The SDK options for one explanation: the orchestrator on Haiku, since it only passes
+ * the work along in order, with only the Agent
  * tool, the three subagents, the knowledge server and the hooks. The SDK's process gets
  * only PATH, HOME, TMPDIR and ANTHROPIC_API_KEY.
  */
 export function explainerOptions(trace: TraceEntry[]): Options {
   return {
-    model: "sonnet",
+    model: "haiku",
     systemPrompt: ORCHESTRATOR_PROMPT,
     agents: AGENTS,
     tools: [AGENT_TOOL],

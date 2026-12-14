@@ -241,6 +241,8 @@ describe("the wiring", () => {
     const options = explainerOptions([]);
 
     expect(options.systemPrompt).toBe(ORCHESTRATOR_PROMPT);
+    // It only passes the work along, so Haiku; writing and judging stay on Sonnet.
+    expect(options.model).toBe("haiku");
     expect(options.tools).toEqual(["Agent"]);
     expect(options.agents).toBe(AGENTS);
     expect(Object.keys(options.mcpServers ?? {})).toEqual(["knowledge"]);
