@@ -6,6 +6,11 @@
  * the page writes it, and null for what a page doesn't state. Each page read prints,
  * dimmed, to stderr. The extraction runs on claude-haiku-5-5 with ANTHROPIC_API_KEY, one
  * call per page, which spends that key's credit.
+ *
+ * It names itself (User-Agent WorkBot-Scraper/1.0), skips what the site's robots.txt
+ * disallows and waits between pages. Before scraping a site you don't own, read its terms
+ * of use too. A page that draws its content with JavaScript gives little or nothing: that
+ * content isn't in the HTML this reads.
  */
 import { stderr, stdout } from "node:process";
 
@@ -57,7 +62,7 @@ try {
     pages: parsed.data.pages,
     onPage: (page) => {
       stderr.write(
-        `${DIM}Read ${page.url}: ${page.items} record${page.items === 1 ? "" : "s"}${UNDIM}\n`,
+        `${DIM}Read ${page.url}: ${page.items} record${page.items === 1 ? "" : "s"}, ${page.cached ? "from the cache" : `${page.characters.toLocaleString("en-US")} characters to the model`}${UNDIM}\n`,
       );
       // Records past the cut were never read: say so, rather than look complete.
       if (page.cut) {
