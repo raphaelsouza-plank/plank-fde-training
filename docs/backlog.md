@@ -415,6 +415,16 @@ High · M · Feature
 3. pnpm knowledge:index reports 52 documents and their chunk count, and a rebuild after an edit replaces only that document's chunks.
 4. pnpm test covers the chunking, both search modes and the section filter, and a find with an embedder over an index built without embeddings.
 
+### Knowledge Tools for Agents
+
+High · M · Feature
+
+1. As an employee in the terminal, or an agent, I can search the whole knowledge base with find, list it with ls, read a document or one heading with cat, and grep for a pattern; the investigation and the explainer's researcher use these tools, find first, then cat.
+2. As a customer in the web chat, the knowledge tools see only the faq and policies sections, and the chat has the calculator and page reading but no notes and no web search; a path outside faq and policies comes back as "There is no document at", like a wrong path.
+3. Tests run each tool against the indexed corpus, including a path outside the allowed sections that comes back as not found, and grep's output is capped.
+4. In the web chat, a customer question about refunds shows find then cat calls, and an answer with the policy's limit. (Tested manually.)
+5. In the web chat, ls at the root lists only faq and policies, while in the terminal the same ls lists all 5 sections. (Tested manually.)
+
 ## Backlog
 
 ### Detail Page

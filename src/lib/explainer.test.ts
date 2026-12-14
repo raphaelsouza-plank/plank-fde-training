@@ -11,7 +11,7 @@ import {
   KNOWLEDGE_SERVER,
   KNOWLEDGE_TOOLS,
   knowledgeServer,
-  knowledgeTools,
+  sdkKnowledgeTools,
   MAX_REVISIONS,
   ORCHESTRATOR_PROMPT,
   record,
@@ -57,8 +57,8 @@ function agentReturned(subagent: string, text: string) {
   } as HookInput;
 }
 
-const SOURCED = `- A support agent can approve a refund of up to $200 alone. [policy:refunds]
-- Refunds over $200 need a team lead's approval. [policy:refunds]`;
+const SOURCED = `- A support agent can approve a refund of up to $200 alone. [policies/refunds]
+- Refunds over $200 need a team lead's approval. [policies/refunds]`;
 
 describe("foreground", () => {
   it("sets run_in_background: false on an Agent call, keeping the rest of its input", async () => {
@@ -82,7 +82,7 @@ describe("foreground", () => {
   it("leaves other tools alone", async () => {
     expect(
       await foreground(
-        pre("mcp__knowledge__read_policy", { slug: "refunds" }),
+        pre("mcp__knowledge__cat", { path: "policies/refunds" }),
         "toolu_1",
         signal,
       ),
@@ -155,7 +155,7 @@ describe("guardrail", () => {
 describe("researcherOnly", () => {
   it("denies the knowledge tools to the orchestrator, telling it to run the researcher", async () => {
     const output = await researcherOnly(
-      pre("mcp__knowledge__read_policy", { slug: "refunds" }),
+      pre("mcp__knowledge__cat", { path: "policies/refunds" }),
       "toolu_1",
       signal,
     );
@@ -172,11 +172,7 @@ describe("researcherOnly", () => {
   it("lets the researcher use them, and leaves other tools alone", async () => {
     expect(
       await researcherOnly(
-        pre(
-          "mcp__knowledge__search_knowledge_base",
-          { query: "refund" },
-          "researcher",
-        ),
+        pre("mcp__knowledge__find", { query: "refund" }, "researcher"),
         "toolu_1",
         signal,
       ),
@@ -215,7 +211,7 @@ describe("record", () => {
       signal,
     );
     await recorder(
-      pre("mcp__knowledge__read_policy", { slug: "refunds" }, "researcher"),
+      pre("mcp__knowledge__cat", { path: "policies/refunds" }, "researcher"),
       "toolu_3",
       signal,
     );
@@ -233,7 +229,7 @@ describe("record", () => {
         time: "2026-12-14T12:00:05.000Z",
         event: "PreToolUse",
         agent: "researcher",
-        tool: "mcp__knowledge__read_policy",
+        tool: "mcp__knowledge__cat",
         toolUseId: "toolu_3",
       },
     ]);
@@ -316,9 +312,15 @@ describe("the agents", () => {
   it("runs the researcher on Haiku with the knowledge tools, sourcing every fact in brackets", () => {
     expect(AGENTS.researcher.model).toBe("haiku");
     expect(AGENTS.researcher.tools).toEqual([
-      "mcp__knowledge__search_knowledge_base",
-      "mcp__knowledge__read_policy",
+      "mcp__knowledge__find",
+      "mcp__knowledge__ls",
+      "mcp__knowledge__cat",
+      "mcp__knowledge__grep",
     ]);
+    // find first, then cat, as the prompt says; the code doesn't enforce the order.
+    expect(AGENTS.researcher.prompt).toContain(
+      "Search the knowledge base with find first, then read the paths that look right with cat",
+    );
     expect(AGENTS.researcher.prompt).toContain(
       "End every fact with its source in brackets",
     );
@@ -356,30 +358,26 @@ describe("the agents", () => {
 });
 
 describe("the knowledge server", () => {
-  it("serves search_knowledge_base and read_policy in process, under the name knowledge", async () => {
+  it("serves find, ls, cat and grep over every section in process, under the name knowledge", async () => {
     const server = knowledgeServer();
     expect(server).toMatchObject({ type: "sdk", name: KNOWLEDGE_SERVER });
     expect(KNOWLEDGE_TOOLS).toEqual(
-      knowledgeTools().map((entry) => `mcp__knowledge__${entry.name}`),
+      sdkKnowledgeTools().map((entry) => `mcp__knowledge__${entry.name}`),
     );
 
-    const [search, read] = knowledgeTools();
-    const found = await search!.handler({ query: "refund" }, undefined);
+    const [find, ls, cat] = sdkKnowledgeTools();
+    const found = await find!.handler({ query: "refund" }, undefined);
     expect(found.content[0]).toMatchObject({
       type: "text",
-      text: expect.stringMatching(/^refunds: Refunds/),
+      text: expect.stringContaining("policies/refunds#"),
     });
-    const missing = await read!.handler({ slug: "nope" }, undefined);
-    // Both tools work from one read of the policies, passed in when given.
-    const [searchNone] = knowledgeTools([]);
-    expect(
-      (await searchNone!.handler({ query: "refund" }, undefined)).content[0],
-    ).toMatchObject({
-      text: "No policy mentions those words. Try other words.",
-    });
+    // The researcher works for employees: every section is there.
+    const sections = await ls!.handler({}, undefined);
+    expect((sections.content[0] as { text: string }).text).toContain("people/");
+    const missing = await cat!.handler({ path: "policies/nope" }, undefined);
     expect(missing.isError).toBe(true);
     expect(missing.content[0]).toMatchObject({
-      text: expect.stringContaining('There is no policy "nope"'),
+      text: expect.stringContaining('There is no document at "policies/nope"'),
     });
   });
 });

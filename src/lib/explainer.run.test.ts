@@ -142,17 +142,17 @@ function scripted(
 
 const QUESTION = "Why was my refund only $200 when I paid $250?";
 
-const FACTS = `- A support agent can approve a refund of up to $200 alone. [policy:refunds]
-- Refunds over $200 need a team lead's approval. [policy:refunds]`;
+const FACTS = `- A support agent can approve a refund of up to $200 alone. [policies/refunds]
+- Refunds over $200 need a team lead's approval. [policies/refunds]`;
 
 const RESEARCH: Step = {
   agent: "researcher",
   tools: [
     {
-      name: "mcp__knowledge__search_knowledge_base",
+      name: "mcp__knowledge__find",
       input: { query: "refund limit" },
     },
-    { name: "mcp__knowledge__read_policy", input: { slug: "refunds" } },
+    { name: "mcp__knowledge__cat", input: { path: "policies/refunds" } },
   ],
   output: FACTS,
 };
@@ -218,7 +218,7 @@ describe("explain, end to end with a scripted run", () => {
     expect(explanation.trace).toContainEqual(
       expect.objectContaining({
         agent: "researcher",
-        tool: "mcp__knowledge__read_policy",
+        tool: "mcp__knowledge__cat",
       }),
     );
     // foreground kept every subagent in the foreground; guardrail let all through.
@@ -230,9 +230,7 @@ describe("explain, end to end with a scripted run", () => {
     expect(seen.blocks).toEqual([]);
     // Each step reached the caller as it happened, and each text with its agent.
     expect(traced[0]).toMatch(/^\d\d:\d\d:\d\d orchestrator → researcher$/);
-    expect(traced).toContainEqual(
-      expect.stringMatching(/ researcher · read_policy$/),
-    );
+    expect(traced).toContainEqual(expect.stringMatching(/ researcher · cat$/));
     expect(texts.map(([agent]) => agent)).toEqual([
       "researcher",
       "writer",
@@ -352,10 +350,10 @@ describe("the terminal lines", () => {
         time: at,
         event: "PreToolUse",
         agent: "researcher",
-        tool: "mcp__knowledge__read_policy",
+        tool: "mcp__knowledge__cat",
         toolUseId: "t2",
       }),
-    ).toBe("12:00:05 researcher · read_policy");
+    ).toBe("12:00:05 researcher · cat");
 
     expect(
       formatExplanation({

@@ -5,47 +5,19 @@ import { z } from "zod";
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too (`pnpm chat`
 // runs it with --conditions=react-server, under which `server-only` is an empty module).
 import { calculate } from "./calculator.ts";
+import { customerSections, knowledgeTools } from "./knowledge-tools.ts";
+import { tool, type Tool } from "./tool.ts";
 import { config } from "./config.ts";
 import { NewNoteSchema, saveNote } from "./notes.ts";
 import { MAX_PAGE_CHARACTERS, readPage, searchWeb } from "./web.ts";
 
 /**
- * The tools WorkBot's model can call. Each one has a name, a description, an input schema
- * and `run`. The model picks tools from their descriptions alone, so each one says when
- * to call the tool, not only what it does.
- *
- * The tool loop parses the model's input with `input` before any tool runs, so `run`
- * always gets valid, typed input.
- *
- * `input` is always a Zod object, never another schema: the model API takes an object of
- * named arguments, and the Agent SDK's `tool()` takes the schema's `.shape`.
+ * The tools WorkBot's model can call, and the two sets they come in: `employeeTools`
+ * for the terminal and the agents, `customerTools` for the web chat. Every tool is built
+ * with `tool()` from `src/lib/tool.ts`, which parses its input before it runs.
  */
-export type Tool<Input extends z.ZodObject = z.ZodObject> = {
-  name: string;
-  description: string;
-  /** Parses and validates the model's input: an object of named arguments. */
-  input: Input;
-  /** The same schema as JSON Schema, which is what the model API is sent. */
-  inputSchema: Record<string, unknown>;
-  /** Does the work and returns the text the model reads as the tool's result. */
-  run(input: z.output<Input>): Promise<string>;
-};
 
-/** Defines a tool; `run`'s input is typed from `input`, and the JSON Schema is derived. */
-export function tool<Input extends z.ZodObject>(definition: {
-  name: string;
-  description: string;
-  input: Input;
-  run(input: z.output<Input>): Promise<string> | string;
-}): Tool<Input> {
-  return {
-    name: definition.name,
-    description: definition.description,
-    input: definition.input,
-    inputSchema: z.toJSONSchema(definition.input) as Record<string, unknown>,
-    run: async (input) => definition.run(input),
-  };
-}
+export { inputSchema, tool, type Tool } from "./tool.ts";
 
 /**
  * Wraps text that came from the web in marked boundaries, saying it is data and not
@@ -168,12 +140,22 @@ export function createTools(options: {
 }
 
 /**
- * The tools for this environment, for the person `noteOwner`; web_search only when
- * BRAVE_SEARCH_API_KEY is set.
+ * The tools for employees, in the terminal (`pnpm chat`) and the agents: the knowledge
+ * tools over every section, the calculator, read_url, save_note for `noteOwner`, and
+ * web_search when BRAVE_SEARCH_API_KEY is set.
  */
-export function getTools(noteOwner: string): Tool[] {
-  return createTools({
-    braveSearchApiKey: config.braveSearchApiKey,
-    noteOwner,
-  });
+export function employeeTools(noteOwner: string): Tool[] {
+  return [
+    ...knowledgeTools(),
+    ...createTools({ braveSearchApiKey: config.braveSearchApiKey, noteOwner }),
+  ];
+}
+
+/**
+ * The tools for customers, in the web chat: the knowledge tools over the customer
+ * sections only (faq and policies), the calculator and read_url. No notes, since the
+ * web chat has no signed-in people to own them, and no web search.
+ */
+export function customerTools(): Tool[] {
+  return [...knowledgeTools(customerSections), calculator, readUrl];
 }

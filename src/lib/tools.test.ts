@@ -5,12 +5,14 @@ import { query } from "@/lib/db";
 import {
   calculator,
   createTools,
-  getTools,
+  customerTools,
+  employeeTools,
   readUrl,
   saveNoteTool,
   tool,
   untrusted,
   webSearch,
+  type Tool,
 } from "@/lib/tools";
 
 const OWNER = "ana@example.com";
@@ -60,19 +62,27 @@ describe("tool", () => {
   });
 });
 
-describe("the registry", () => {
-  it("has calculator, read_url and save_note when no Brave key is set", () => {
+describe("the tool sets", () => {
+  it("gives employees the knowledge tools, the calculator, read_url and save_note, without web_search when no Brave key is set", () => {
     vi.stubEnv("BRAVE_SEARCH_API_KEY", undefined);
-    expect(getTools(OWNER).map((entry) => entry.name)).toEqual([
+    expect(employeeTools(OWNER).map((entry) => entry.name)).toEqual([
+      "find",
+      "ls",
+      "cat",
+      "grep",
       "calculator",
       "read_url",
       "save_note",
     ]);
   });
 
-  it("adds web_search when BRAVE_SEARCH_API_KEY is set", () => {
+  it("adds web_search for employees when BRAVE_SEARCH_API_KEY is set", () => {
     vi.stubEnv("BRAVE_SEARCH_API_KEY", "BSA-test");
-    expect(getTools(OWNER).map((entry) => entry.name)).toEqual([
+    expect(employeeTools(OWNER).map((entry) => entry.name)).toEqual([
+      "find",
+      "ls",
+      "cat",
+      "grep",
       "calculator",
       "read_url",
       "save_note",
@@ -83,12 +93,37 @@ describe("the registry", () => {
     ).toHaveLength(3);
   });
 
+  it("gives customers the knowledge tools, the calculator and read_url: no notes and no web search, even with a Brave key", () => {
+    vi.stubEnv("BRAVE_SEARCH_API_KEY", "BSA-test");
+    expect(customerTools().map((entry) => entry.name)).toEqual([
+      "find",
+      "ls",
+      "cat",
+      "grep",
+      "calculator",
+      "read_url",
+    ]);
+  });
+
+  it("scopes the customers' knowledge tools to faq and policies, and the employees' to all 5 sections", async () => {
+    const ls = (tools: Tool[]) => tools.find((entry) => entry.name === "ls")!;
+
+    expect(await ls(customerTools()).run({})).toMatch(
+      /^policies\/ .*\nfaq\/ .*$/,
+    );
+    expect(
+      (await ls(employeeTools(OWNER)).run({}))
+        .split("\n")
+        .map((line) => line.split("/")[0]),
+    ).toEqual(["policies", "manuals", "it", "faq", "people"]);
+  });
+
   it("gives every tool a description that says when to call it, and an object schema", () => {
-    for (const entry of createTools({
-      braveSearchApiKey: "k",
-      noteOwner: OWNER,
-    })) {
-      expect(entry.description).toMatch(/Call it (for|when|only when)/);
+    vi.stubEnv("BRAVE_SEARCH_API_KEY", "k");
+    for (const entry of employeeTools(OWNER)) {
+      expect(entry.description, entry.name).toMatch(
+        /Call it (first |to |on )?(for|when|only when|browse|the paths)/,
+      );
       expect(entry.inputSchema).toMatchObject({ type: "object" });
     }
     expect(calculator.description).toContain("Call it for any calculation");

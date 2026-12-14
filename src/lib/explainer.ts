@@ -15,8 +15,7 @@ import {
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too.
 import { config } from "./config.ts";
-import { readPolicy, searchKnowledgeBase } from "./knowledge-tools.ts";
-import { readPolicies, type Policy } from "./policies.ts";
+import { knowledgeTools } from "./knowledge-tools.ts";
 import { runTool } from "./providers.ts";
 import type { Tool } from "./tools.ts";
 
@@ -33,8 +32,10 @@ export const KNOWLEDGE_SERVER = "knowledge";
 
 /** The SDK's name for each knowledge tool: `mcp__<server>__<tool>`. */
 export const KNOWLEDGE_TOOLS = [
-  `mcp__${KNOWLEDGE_SERVER}__search_knowledge_base`,
-  `mcp__${KNOWLEDGE_SERVER}__read_policy`,
+  `mcp__${KNOWLEDGE_SERVER}__find`,
+  `mcp__${KNOWLEDGE_SERVER}__ls`,
+  `mcp__${KNOWLEDGE_SERVER}__cat`,
+  `mcp__${KNOWLEDGE_SERVER}__grep`,
 ];
 
 /** The SDK tool that runs a subagent, which two of the hooks watch. */
@@ -79,9 +80,9 @@ function asSdkTool(registered: Tool) {
   );
 }
 
-/** search_knowledge_base and read_policy as SDK tools, sharing one read of the policies. */
-export function knowledgeTools(policies: Policy[] = readPolicies()) {
-  return [searchKnowledgeBase(policies), readPolicy(policies)].map(asSdkTool);
+/** The knowledge tools over every section (find, ls, cat, grep) as SDK tools. */
+export function sdkKnowledgeTools() {
+  return knowledgeTools().map(asSdkTool);
 }
 
 /** The knowledge tools, served to the SDK in this process. */
@@ -89,7 +90,7 @@ export function knowledgeServer() {
   return createSdkMcpServer({
     name: KNOWLEDGE_SERVER,
     version: "1.0.0",
-    tools: knowledgeTools(),
+    tools: sdkKnowledgeTools(),
   });
 }
 
@@ -100,16 +101,16 @@ export function knowledgeServer() {
 export const AGENTS = {
   researcher: {
     description:
-      "Finds the facts that answer a question in the company policies, each with its source.",
+      "Finds the facts that answer a question in the knowledge base, each with its source.",
     model: "haiku",
     tools: KNOWLEDGE_TOOLS,
     disallowedTools: DENIED_TOOLS,
     prompt: [
-      "You are the researcher. Find the facts in the company policies that answer the question you are given, and nothing else.",
-      "Search the policies with search_knowledge_base, then read the relevant ones in full with read_policy.",
-      'Answer with only the list of facts, one per line, each starting with "- ". End every fact with its source in brackets, the policy\'s slug as policy:<slug>, for example:',
-      "- A support agent can approve a refund of up to $200 alone. [policy:refunds]",
-      "Never list a fact you didn't read in a policy. If the policies don't answer the question, say so in one line instead of a list.",
+      "You are the researcher. Find the facts in the company's knowledge base that answer the question you are given, and nothing else.",
+      "Search the knowledge base with find first, then read the paths that look right with cat (a whole document, or path#heading for one part). Use ls to browse and grep for an exact amount or phrase when find isn't enough.",
+      'Answer with only the list of facts, one per line, each starting with "- ". End every fact with its source in brackets, the document\'s path, for example:',
+      "- A support agent can approve a refund of up to $200 alone. [policies/refunds]",
+      "Never list a fact you didn't read in a document. If the knowledge base doesn't answer the question, say so in one line instead of a list.",
     ].join("\n"),
   },
   writer: {
@@ -255,7 +256,7 @@ export const guardrail: HookCallback = async (input) => {
         `The researcher listed ${unsourced.length} fact(s) without a source:\n` +
           unsourced.map((fact) => `  ${fact}`).join("\n") +
           "\nRun the researcher again and tell it to end every fact with its source " +
-          "in brackets, such as [policy:refunds], and to leave out any fact it can't source.",
+          "in brackets, such as [policies/refunds], and to leave out any fact it can't source.",
       );
     }
   }

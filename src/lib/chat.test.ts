@@ -95,16 +95,22 @@ describe("chatTools", () => {
     ).rejects.toThrow(/^calculator failed:/);
   });
 
-  it("leaves save_note out of the web chat's tools", () => {
+  it("gives the web chat the customer tools: the knowledge tools, the calculator and read_url, no notes", () => {
     vi.stubEnv("BRAVE_SEARCH_API_KEY", undefined);
-    expect(Object.keys(chatTools())).toEqual(["calculator", "read_url"]);
+    expect(Object.keys(chatTools())).toEqual([
+      "find",
+      "ls",
+      "cat",
+      "grep",
+      "calculator",
+      "read_url",
+    ]);
   });
 
-  it("defaults to the environment's tools, with web_search only with a Brave key", () => {
-    vi.stubEnv("BRAVE_SEARCH_API_KEY", undefined);
-    expect(Object.keys(chatTools())).not.toContain("web_search");
+  it("leaves web_search out of the web chat, even with a Brave key", () => {
     vi.stubEnv("BRAVE_SEARCH_API_KEY", "BSA-test");
-    expect(Object.keys(chatTools())).toContain("web_search");
+    expect(Object.keys(chatTools())).not.toContain("web_search");
+    expect(Object.keys(chatTools())).not.toContain("save_note");
   });
 });
 

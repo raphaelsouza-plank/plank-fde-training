@@ -562,6 +562,8 @@ export async function find(
   queryText: string,
   embedder: Embedder | null | undefined,
   sections: readonly Section[] = SECTIONS,
+  /** Chunks to return at most. */
+  limit: number = FIND_LIMIT,
 ): Promise<FindResult> {
   await ensureChunksTable();
   // A build in progress finishes first, so the search never sees a partial index.
@@ -600,7 +602,7 @@ export async function find(
          WHERE embedding IS NOT NULL AND section = ANY($2::text[])
          ORDER BY embedding <=> $1::vector
          LIMIT $3`,
-        [vectorText(vector!), allowed, FIND_LIMIT],
+        [vectorText(vector!), allowed, limit],
       );
       return { mode: "meaning", results: rows.map(toFound) };
     } catch (error) {
@@ -627,13 +629,19 @@ export async function find(
      WHERE matched > 0
      ORDER BY matched DESC, ts_rank(tsv, to_tsquery('english', $3)) DESC, path, position
      LIMIT $4`,
-    [words, allowed, words.map((word) => `'${word}'`).join(" | "), FIND_LIMIT],
+    [words, allowed, words.map((word) => `'${word}'`).join(" | "), limit],
   );
   return { mode: "words", results: rows.map(toFound), note };
 }
 
 /** One line `grep` matched. */
-export type GrepMatch = { path: string; line: number; text: string };
+export type GrepMatch = {
+  path: string;
+  line: number;
+  /** The `##` heading the line is under, or the document's title above the first one. */
+  heading: string;
+  text: string;
+};
 
 /** Lines `grep` returns at most. */
 export const GREP_LIMIT = 100;
@@ -655,9 +663,14 @@ const NESTED_QUANTIFIER =
  * document. Throws for an invalid pattern or a path that isn't a document. A pattern a
  * caller or a model writes runs on Node's backtracking engine, so it is kept safe:
  * at most MAX_PATTERN_LENGTH characters, no nested quantifiers, and each line tested is
- * cut at 500 characters.
+ * cut at 500 characters. With `sections`, only documents in those sections: a `path`
+ * outside them is "no document", like a path that doesn't exist.
  */
-export function grep(pattern: string, path?: string): GrepMatch[] {
+export function grep(
+  pattern: string,
+  path?: string,
+  sections: readonly Section[] = SECTIONS,
+): GrepMatch[] {
   if (pattern.length > MAX_PATTERN_LENGTH) {
     throw new Error(
       `A pattern can be at most ${MAX_PATTERN_LENGTH} characters.`,
@@ -675,7 +688,7 @@ export function grep(pattern: string, path?: string): GrepMatch[] {
     throw new Error(`"${pattern}" is not a valid regular expression.`);
   }
   const wanted = path?.trim().replace(/\.md$/, "");
-  const files = SECTIONS.flatMap((section) =>
+  const files = sections.flatMap((section) =>
     sectionFiles(section)
       .filter(({ name }) => name.endsWith(".md") && !NOT_DOCUMENTS.has(name))
       .map(({ name, source }) => ({
@@ -691,9 +704,16 @@ export function grep(pattern: string, path?: string): GrepMatch[] {
   }
   const matches: GrepMatch[] = [];
   for (const file of searched.sort((a, b) => a.path.localeCompare(b.path))) {
+    const title =
+      /^title:\s*(.+)$/m.exec(file.source)?.[1]?.trim() ?? file.path;
+    let heading = title;
+    let fenced = false;
     for (const [index, text] of file.source.split("\n").entries()) {
+      if (/^\s*(```|~~~)/.test(text)) fenced = !fenced;
+      const opens = !fenced && /^## (.+)$/.exec(text);
+      if (opens) heading = opens[1]!.trim();
       if (!regex.test(text.slice(0, MAX_LINE_LENGTH))) continue;
-      matches.push({ path: file.path, line: index + 1, text });
+      matches.push({ path: file.path, line: index + 1, heading, text });
       if (matches.length === GREP_LIMIT) return matches;
     }
   }

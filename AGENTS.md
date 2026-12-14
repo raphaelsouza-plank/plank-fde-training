@@ -64,8 +64,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   count in `/cost` too. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
   Ollama server with a pulled model (`ollama pull <model>`); `claude` runs `claude -p` on
   your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only.
-  The model gets every tool in `src/lib/tools.ts` (the Claude CLI gets none), and each
-  call shows dimmed, as it happens. Notes go to the app's database (`DATABASE_URL`, or
+  The model gets `employeeTools` from `src/lib/tools.ts` (the Claude CLI gets none): the
+  knowledge tools over all 5 sections, the calculator, `read_url`, `save_note` and, with a
+  Brave key, `web_search`; each call shows dimmed, as it happens. Notes go to the app's database (`DATABASE_URL`, or
   `.data/pg`), owned by your username; with the embedded `.data/pg`, don't run `pnpm chat`
   while `pnpm dev` has it open
 
@@ -110,9 +111,9 @@ too when you change `site/`.
   Node can't resolve
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK: `chatModel()`
   picks the configured provider's model from the same lists as `pnpm chat` (or
-  `CHAT_MODEL`), and `chatTools()` wraps the same tool registry, so the terminal and the
-  web share one set of tools, except `save_note`, which the web leaves out until it has
-  signed-in users. `src/lib/chat-access.ts` guards the route: callers send
+  `CHAT_MODEL`), and `chatTools()` wraps `customerTools` from the same registry: the
+  knowledge tools scoped to `customerSections` (faq and policies), the calculator and
+  `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` guards the route: callers send
   `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`. `/api/requests` (GET and POST) needs the same key, and each
   wrong key counts against that hourly budget (the intake form files through its Server
@@ -128,18 +129,31 @@ too when you change `site/`.
   sent back to be answered again), caches the system prompt and history,
   and emits `thought` and `tool` events as it runs. Tested with a scripted
   `MockLanguageModelV4`
-- `src/lib/investigate.ts`: `investigate(question, { model })`, a policy investigation on
+- `src/lib/investigate.ts`: `investigate(question, { model })`, a knowledge-base investigation on
   `runAgent`, within 15 steps, $0.50 and 120 seconds unless `limits` says otherwise
   (`INVESTIGATION_LIMITS`; `runAgent`'s own defaults stay lower). It and `agent.ts`
   import with relative paths, so `pnpm chat` can load them.
   Its tools are built per run, since `save_finding` keeps that run's findings: the
-  knowledge base tools from `src/lib/knowledge-tools.ts`, plus its own `save_finding`
-  and `write_report`, the done tool; `web_search` and `read_url` join
+  knowledge tools over every section (`knowledgeTools()`; its prompt says find, then
+  cat, and sources are document paths such as `policies/refunds`), plus its own
+  `save_finding` and `write_report`, the done tool; `web_search` and `read_url` join
   them only with `BRAVE_SEARCH_API_KEY`. The report ends with the findings and their
   sources; a run a limit stops first returns "The investigation stopped (<reason>)
   before a report was written" and the findings so far
-- `src/lib/knowledge-tools.ts`: the knowledge base tools, built with the registry's
-  `tool()` so any agent can use them: `searchKnowledgeBase()` (`search_knowledge_base`,
+- `src/lib/tool.ts`: the `Tool` type, `tool()` and `inputSchema()`, which every registry
+  tool is built with (`src/lib/tools.ts` re-exports them). `run` parses its input with
+  the tool's schema, so defaults and trimming apply to every caller, tests included
+- `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
+  knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
+  best chunks with their `path#heading` and score), `ls` (the sections, a section's
+  documents, or a document's headings), `cat` (a whole document, or one heading by
+  `path#heading`) and `grep` (matching lines with their path and heading, at most 30).
+  Their descriptions say when to call each, find first and then cat on the paths that
+  look right; the order comes from the descriptions and the system prompt, not code. A
+  path outside the allowed sections throws "There is no document at", the same as a
+  wrong path. `customerSections` is `["faq", "policies"]`; `employeeTools` and
+  `customerTools` in `src/lib/tools.ts` are the two sets built from them. The older
+  pair over the policies, which nothing uses now: `searchKnowledgeBase()` (`search_knowledge_base`,
   through `searchPolicies` in `src/lib/policies.ts`: whole-word matching, each matching
   line counts once and each question word in the title three times; at most 5 policies
   and 10 lines each) and `readPolicy()` (`read_policy`, which throws for an unknown slug,
@@ -148,10 +162,10 @@ too when you change `site/`.
   to the Agent SDK's `tool()`
 - `src/lib/explainer.ts`: three agents on the Claude Agent SDK
   (`@anthropic-ai/claude-agent-sdk`), run by an orchestrator on Haiku, with only the
-  `Agent` tool, whose system prompt is the workflow. `researcher` (Haiku) has the two
-  knowledge tools, served over an in-process MCP server named `knowledge`
-  (`mcp__knowledge__search_knowledge_base`, `mcp__knowledge__read_policy`, from one read
-  of the policies), and ends every fact with its source in brackets; `writer` and
+  `Agent` tool, whose system prompt is the workflow. `researcher` (Haiku) has the
+  knowledge tools over every section, served over an in-process MCP server named
+  `knowledge` (`mcp__knowledge__find`, `__ls`, `__cat`, `__grep`); its prompt says find,
+  then cat, and it ends every fact with its source path in brackets; `writer` and
   `editor` (Sonnet) have no tools, and the editor answers `APPROVED` alone or `REVISE`
   with numbered edits. Every agent also has `disallowedTools` (no Bash, Write, Edit or
   web; the writer and editor no MCP tools either). The orchestrator goes back to the
