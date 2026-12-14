@@ -281,6 +281,14 @@ twice. Then the report appears with its list of facts and sources, and `/cost` a
 the run spent. It gets up to 15 steps, 50 cents and 2 minutes. It only works on Claude
 models, not on a local Ollama model or through the Claude app.
 
+**Knowledge Tools (one shared toolbox).** The two tools for the company rulebook, "search
+the policies" and "read one policy in full", now sit in one shared toolbox, so any helper
+WorkBot builds next can pick them up. The detective takes them from that toolbox instead
+of keeping its own copies, and investigates exactly as before: it still shows at most 5
+policies and 10 lines each, and a policy name that doesn't exist still gets a clear "there
+is no policy" message it moves on from. Every tool now also describes its inputs as a list
+of named fields, the shape Claude's agent toolkit expects, so they are ready to hand over.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -354,7 +362,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Knowledge Tools (one shared toolbox).** The tools that search the company policies and
-read one in full will live in one shared toolbox. The investigation will take them from
-there instead of keeping its own copies, and it will work exactly as before.
