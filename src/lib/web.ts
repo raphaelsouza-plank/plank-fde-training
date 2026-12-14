@@ -112,8 +112,14 @@ export function isPrivateAddress(address: string): boolean {
   );
 }
 
-/** Throws unless `url` is http(s) on a host that resolves only to public addresses. */
-async function checkUrl(url: URL, lookup: Lookup): Promise<void> {
+/**
+ * Throws unless `url` is http(s) on a host that resolves only to public addresses: the
+ * rule every page `fetchPage` reads is held to, and the browser agent's bounds too.
+ */
+export async function checkUrl(
+  url: URL,
+  lookup: Lookup = defaultLookup,
+): Promise<void> {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new ReadPageError(
       `Only http and https URLs can be read, not ${url.protocol}`,

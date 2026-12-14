@@ -452,6 +452,15 @@ High · S · Improvement
 3. The model gets only the section of each page that holds the records, not all 12,000 characters, and a page's records are cached by its address, so a page read more than once costs one model call.
 4. pnpm test:live passes: on the small model, the first 2 pages of Hacker News give more than 30 stories, which proves the scraper followed the next link.
 
+### Browser Agent Bounds
+
+High · S · Feature
+
+1. As the developer, I can drive Chrome on this machine for an agent: go to a page, click, type, press a key, scroll, wait, take a 1024×768 screenshot, read the current address, and close it.
+2. As the developer, a page can't steer the browser out of bounds: every request, from a goto, a click, a redirect, an embedded image or a popup, goes only to the start site or a public address; anything else (this machine, the private network, a local file) is blocked, and a blocked load fails like any failed goto. Service workers are blocked and dialogs are dismissed as they appear.
+3. chromeBrowser(start) runs Playwright on the installed Chrome (falling back to Playwright's Chromium when Chrome is missing), in a headless context at 1024 by 768, with the route on the browser context, not the page. pnpm test covers bounds(start) from a portal address (the start site, allowed), a private address and a local file (both blocked).
+4. pnpm test:live sends the real browser to 127.0.0.1 and the request is blocked (no paid API; needs Chrome or Playwright's Chromium on the machine).
+
 ## Backlog
 
 ### Detail Page

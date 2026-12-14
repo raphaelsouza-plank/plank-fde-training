@@ -32,7 +32,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   policy investigation on Haiku (10 steps, $0.10 and 150 seconds), and `-t intake` the
   triage of a real printer message on Haiku (nothing stored), `-t scrape` the first 2
   pages of Hacker News on Haiku (more than 30 stories; about $0.002, and 30 seconds of the
-  site's Crawl-delay between the pages), and `-t explainer` the
+  site's Crawl-delay between the pages), `-t browser` the real browser against its
+  bounds (no paid API: Chrome, or Playwright's Chromium, and two servers on 127.0.0.1),
+  and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed
@@ -184,6 +186,24 @@ too when you change `site/`.
   read once (`src/lib/robots.ts`: its group for WorkBot-Scraper, else `*`; the longest
   rule wins; a 404 or 410 allows all; any other failure allows nothing and isn't kept; patterns are matched without regular expressions, so a hostile file can't stall it) and a disallowed page, or a redirect to one, throws before it reaches the model, and pages are at least 1 second apart, or the site's
   Crawl-delay, up to a minute
+- `src/lib/browser-agent.ts`: a `Browser` for an agent that works from screenshots: 9
+  methods (`goto`, `screenshot`, `click(x, y)`, `type`, `press`, `scroll(dx, dy)`, `wait`
+  (10 seconds at most), `url`, `close`). `chromeBrowser(start)` runs it with
+  `playwright-core` on the Chrome installed on the machine, or Playwright's Chromium when
+  Chrome is missing (`pnpm exec playwright-core install chromium`): headless, 1024 by 768,
+  service workers blocked, every dialog dismissed as it appears, a popup becoming the page
+  on screen. Pages are untrusted, so every request is held to `bounds(start)`: the start
+  site (same scheme, host and port), or an http(s) address whose host resolves only to
+  public addresses (`checkUrl` in `src/lib/web.ts`, the rule `fetchPage` uses). The check
+  is a route on the browser context, not the page, so it covers a goto, a click, an
+  embedded image, a popup and WebSockets; routes don't see redirect hops, so each request
+  is fetched without following redirects and the target is checked before the browser
+  follows it. A blocked goto throws a `BrowserError` that says why. Chrome starts inside
+  its sandbox, with WebRTC over UDP and DNS prefetch and preconnects turned off, since the
+  routes can't see them. Known gaps: the bounds check and the connection resolve DNS
+  separately, so a host that changes its answer in between (DNS rebinding) isn't stopped,
+  unlike `fetchPage`; and the start site is allowed without a DNS check, by design, so a
+  portal on the private network works
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

@@ -239,6 +239,16 @@ the first 2 pages of Hacker News and found 60 stories, about 4,000 characters a 
 that draws its content with JavaScript still gives little or nothing; a paid service such as
 Firecrawl would fix that, and isn't used. Trying it on your 3 kinds of page is left for you.
 
+**Browser Agent Bounds (a fenced playground).** WorkBot now has a real browser it can
+drive the way a person does: go to a page, click a spot, type, press a key, scroll, wait,
+and take a 1024 by 768 picture of the screen. It plays inside a fence: the site it started
+on and the public web, never this computer, the office network or local files. That holds
+even when a page tells it otherwise, whether by a link, a redirect, a hidden image or a new
+window. Pop-up boxes are closed as they appear, so none can freeze it. In a real check, a
+page tried all of those ways to reach a private server on this machine, and the server
+never got a single visit. Nothing uses the browser yet: the agent that will drive it comes
+later.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now
