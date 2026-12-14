@@ -13,6 +13,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too.
+import { config } from "./config.ts";
 import { readPolicy, searchKnowledgeBase } from "./knowledge-tools.ts";
 import { readPolicies, type Policy } from "./policies.ts";
 import { runTool } from "./providers.ts";
@@ -311,8 +312,8 @@ export function explainerHooks(
 
 /**
  * The SDK options for one explanation: the orchestrator on Sonnet with only the Agent
- * tool, the three subagents, the knowledge server and the hooks. The SDK's process
- * inherits the environment, ANTHROPIC_API_KEY included.
+ * tool, the three subagents, the knowledge server and the hooks. The SDK's process gets
+ * only PATH, HOME, TMPDIR and ANTHROPIC_API_KEY.
  */
 export function explainerOptions(trace: TraceEntry[]): Options {
   return {
@@ -325,6 +326,8 @@ export function explainerOptions(trace: TraceEntry[]): Options {
     hooks: explainerHooks(trace),
     // No user or project settings: only what is set here.
     settingSources: [],
+    // Only what the SDK's process needs, so no other server secret reaches it.
+    env: config.agentEnv,
   };
 }
 

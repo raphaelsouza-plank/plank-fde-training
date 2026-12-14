@@ -191,6 +191,26 @@ describe("config.anthropicApiKey", () => {
   });
 });
 
+describe("config.agentEnv", () => {
+  it("passes only PATH, HOME, TMPDIR and the Anthropic key, never other secrets", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+    vi.stubEnv("CHAT_API_SECRET", "secret");
+    vi.stubEnv("DATABASE_URL", "postgres://user:pass@host/db");
+
+    const env = (await loadConfig()).agentEnv;
+
+    expect(Object.keys(env).sort()).toEqual([
+      "ANTHROPIC_API_KEY",
+      "HOME",
+      "PATH",
+      "TMPDIR",
+    ]);
+    expect(env.ANTHROPIC_API_KEY).toBe("sk-ant-test");
+    expect(JSON.stringify(env)).not.toContain("secret");
+    expect(JSON.stringify(env)).not.toContain("postgres://");
+  });
+});
+
 describe("config.chatModel", () => {
   it("is the CHAT_MODEL value, or null when unset or blank", async () => {
     vi.stubEnv("CHAT_MODEL", "claude-sonnet-5-5");

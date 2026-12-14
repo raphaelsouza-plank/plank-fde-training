@@ -244,6 +244,13 @@ describe("the wiring", () => {
     expect(options.tools).toEqual(["Agent"]);
     expect(options.agents).toBe(AGENTS);
     expect(Object.keys(options.mcpServers ?? {})).toEqual(["knowledge"]);
+    // The SDK's process gets only what it needs, never the other server secrets.
+    expect(Object.keys(options.env ?? {}).sort()).toEqual([
+      "ANTHROPIC_API_KEY",
+      "HOME",
+      "PATH",
+      "TMPDIR",
+    ]);
   });
 });
 
@@ -300,9 +307,9 @@ describe("the knowledge server", () => {
     });
     const missing = await read!.handler({ slug: "nope" }, undefined);
     // Both tools work from one read of the policies, passed in when given.
-    const [onlyTravel] = knowledgeTools([]);
+    const [searchNone] = knowledgeTools([]);
     expect(
-      (await onlyTravel!.handler({ query: "refund" }, undefined)).content[0],
+      (await searchNone!.handler({ query: "refund" }, undefined)).content[0],
     ).toMatchObject({
       text: "No policy mentions those words. Try other words.",
     });
