@@ -360,12 +360,31 @@ export function explainerOptions(
   };
 }
 
+/**
+ * A run that didn't end as the workflow says: an SDK error (turns, budget, the
+ * deadline), no result at all, or text that starts with neither APPROVED nor NOT
+ * APPROVED. `trace` holds what happened up to then.
+ */
+export class ExplainerError extends Error {
+  override name = "ExplainerError";
+  constructor(
+    message: string,
+    readonly trace: TraceEntry[],
+  ) {
+    super(message);
+  }
+}
+
+/** The two endings the workflow allows. */
+const ENDING = /^(?:APPROVED|NOT APPROVED)\b/;
+
 /** What an explanation ends with, and the trace of how it got there. */
 export type Explanation = { text: string; trace: TraceEntry[] };
 
 /**
  * Explains `question` from the company policies with the three agents. The text starts
  * with APPROVED and the reply, or NOT APPROVED, the latest draft and the edits left.
+ * Throws an ExplainerError for a run that ends any other way.
  */
 export async function explain(question: string): Promise<Explanation> {
   const trace: TraceEntry[] = [];
@@ -374,18 +393,32 @@ export async function explain(question: string): Promise<Explanation> {
     () => abortController.abort(),
     EXPLAINER_LIMITS.timeMs,
   );
-  let text = "";
+  let text: string | undefined;
+  let failure: string | undefined;
   try {
     for await (const message of query({
       prompt: question,
       options: explainerOptions(trace, abortController),
     })) {
       if (message.type === "result") {
-        text = message.subtype === "success" ? message.result : "";
+        if (message.subtype === "success") text = message.result;
+        else failure = message.subtype;
       }
     }
   } finally {
     clearTimeout(deadline);
+  }
+  if (failure) {
+    throw new ExplainerError(`The explanation failed: ${failure}.`, trace);
+  }
+  if (text === undefined) {
+    throw new ExplainerError("The explanation ended without a result.", trace);
+  }
+  if (!ENDING.test(text.trimStart())) {
+    throw new ExplainerError(
+      "The explanation ended with neither APPROVED nor NOT APPROVED.",
+      trace,
+    );
   }
   return { text, trace };
 }

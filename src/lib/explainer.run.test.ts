@@ -1,7 +1,7 @@
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { EXPLAINER_LIMITS, explain } from "./explainer";
+import { EXPLAINER_LIMITS, explain, ExplainerError } from "./explainer";
 
 // The real explainer with the SDK's query() replaced, so no process starts and no
 // model is called; each test sets what the run does.
@@ -40,6 +40,43 @@ describe("explain", () => {
 
     expect((await explain("Can I refund $250?")).text).toBe(
       "APPROVED\nUp to $200.",
+    );
+  });
+
+  it("returns NOT APPROVED with the draft and the edits left", async () => {
+    const text = "NOT APPROVED\nDraft…\n1. Say $200.";
+    sdk.run = async function* () {
+      yield result({ subtype: "success", result: text });
+    };
+
+    expect((await explain("Can I refund $250?")).text).toBe(text);
+  });
+
+  it("throws, rather than returning nothing, for a run that ends in an SDK error", async () => {
+    for (const subtype of ["error_max_turns", "error_max_budget_usd"]) {
+      sdk.run = async function* () {
+        yield result({ subtype, errors: [] });
+      };
+
+      const failure = await explain("Can I refund $250?").catch(
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(ExplainerError);
+      expect((failure as Error).message).toContain(subtype);
+    }
+  });
+
+  it("throws for a run with no result, or one that ends neither way", async () => {
+    sdk.run = async function* () {};
+    await expect(explain("Can I refund $250?")).rejects.toThrow(
+      "ended without a result",
+    );
+
+    sdk.run = async function* () {
+      yield result({ subtype: "success", result: "Up to $200, I think." });
+    };
+    await expect(explain("Can I refund $250?")).rejects.toThrow(
+      "neither APPROVED nor NOT APPROVED",
     );
   });
 
