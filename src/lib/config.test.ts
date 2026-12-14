@@ -212,6 +212,26 @@ describe("config.agentEnv", () => {
   });
 });
 
+describe("config.agentEnv, local only", () => {
+  it("refuses in production and on Vercel, since it runs on your own sign-in", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    await expect(loadConfig().then((c) => c.agentEnv)).rejects.toThrow(
+      "local use only, not in production",
+    );
+
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await expect(loadConfig().then((c) => c.agentEnv)).rejects.toThrow(
+      "not in preview",
+    );
+
+    // Plain Node, as pnpm explain runs, has no NODE_ENV: allowed.
+    vi.stubEnv("NODE_ENV", undefined);
+    vi.stubEnv("VERCEL_ENV", undefined);
+    expect((await loadConfig()).agentEnv.PATH).toBe(process.env.PATH);
+  });
+});
+
 describe("config.chatModel", () => {
   it("is the CHAT_MODEL value, or null when unset or blank", async () => {
     vi.stubEnv("CHAT_MODEL", "claude-sonnet-5-5");

@@ -161,10 +161,18 @@ export const config = {
   },
   /**
    * The environment for the Agent SDK's process: only what it needs to run (PATH, HOME,
-   * TMPDIR, USER, LOGNAME). No ANTHROPIC_API_KEY, so it runs on this machine's Claude Code sign-in, and
+   * TMPDIR, USER, LOGNAME). Throws in production and on Vercel. No ANTHROPIC_API_KEY, so it runs on this machine's Claude Code sign-in, and
    * no other secret, such as DATABASE_URL or CHAT_API_SECRET, reaches it.
    */
   get agentEnv(): Record<string, string | undefined> {
+    // A subscription covers one person's own use: never in production or on Vercel.
+    const vercel = optional(process.env.VERCEL_ENV);
+    const node = optional(process.env.NODE_ENV);
+    if (vercel || node === "production") {
+      throw new Error(
+        `The Agent SDK runs on your own Claude Code sign-in, so it is for local use only, not in ${vercel ?? node}.`,
+      );
+    }
     return {
       PATH: process.env.PATH,
       HOME: process.env.HOME,

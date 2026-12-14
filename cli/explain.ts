@@ -30,8 +30,11 @@ if (!question) {
 const clean = terminalText();
 try {
   const explanation = await explain(question, {
+    // Cleaned like the reply: names in the trace come from the model.
     trace: (entry) =>
-      stdout.write(`${DIM}${formatTraceEntry(entry)}${UNDIM}\n`),
+      stdout.write(
+        `${DIM}${terminalText()(formatTraceEntry(entry))}${UNDIM}\n`,
+      ),
   });
   stdout.write(`\n${clean(formatExplanation(explanation))}\n`);
 } catch (error) {

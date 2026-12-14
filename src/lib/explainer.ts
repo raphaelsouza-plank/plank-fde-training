@@ -334,7 +334,12 @@ export function record(
     };
     if (input.tool_name === AGENT_TOOL) {
       const handoff = subagentOf(input.tool_input);
-      if (handoff) entry.handoff = handoff;
+      // The name comes from the model: keep it only when it is one of the agents.
+      if (handoff) {
+        entry.handoff = Object.hasOwn(AGENTS, handoff)
+          ? handoff
+          : "an unknown agent";
+      }
     }
     trace.push(entry);
     onEntry?.(entry);
@@ -490,13 +495,12 @@ export async function explain(
   let failure: string | undefined;
   let totals: RunTotals = { cost: 0, turns: 0 };
   try {
-    for await (const message of run({
-      prompt: question,
-      options: explainerOptions(trace, abortController, {
-        model,
-        onEntry: on.trace,
-      }),
-    })) {
+    // Inside the try: options refuse to build outside local use.
+    const options = explainerOptions(trace, abortController, {
+      model,
+      onEntry: on.trace,
+    });
+    for await (const message of run({ prompt: question, options })) {
       if (message.type === "assistant") {
         const agent = agentFor(message.parent_tool_use_id, trace);
         for (const block of message.message.content) {

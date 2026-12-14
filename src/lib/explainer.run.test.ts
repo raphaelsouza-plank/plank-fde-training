@@ -399,6 +399,19 @@ describe("explain", () => {
     ).toEqual(["haiku", "sonnet", "sonnet"]);
   });
 
+  it("refuses to run in production, before the SDK starts", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    let started = false;
+    const failure = await explain(QUESTION, {}, async function* () {
+      started = true;
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ExplainerError);
+    expect((failure as Error).message).toContain("local use only");
+    expect(started).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
   it("throws for a run with no result, or one that ends neither way", async () => {
     const seen = freshSeen();
     await expect(explain(QUESTION, {}, async function* () {})).rejects.toThrow(
