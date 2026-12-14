@@ -47,6 +47,8 @@ const defaultLookup: Lookup = async (hostname) =>
 
 export type FetchPageOptions = {
   fetch?: typeof fetch;
+  /** Sent as the User-Agent header, so a site can tell who is reading it. */
+  userAgent?: string;
   lookup?: Lookup;
   maxBytes?: number;
   timeoutMs?: number;
@@ -358,7 +360,10 @@ export async function fetchPage(
       // One timeout per hop; it also covers reading the body of the last one.
       response = await fetchFn(url, {
         redirect: "manual",
-        headers: { accept: "text/html, text/plain;q=0.9" },
+        headers: {
+          accept: "text/html, text/plain;q=0.9",
+          ...(options.userAgent ? { "user-agent": options.userAgent } : {}),
+        },
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
