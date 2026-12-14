@@ -30,7 +30,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   the chat memory's extraction and round trip on Haiku, and `-t compaction` only the
   long-chat summary and a chat past the context budget on Haiku, `-t investigation` a
   policy investigation on Haiku (10 steps, $0.10 and 150 seconds), and `-t intake` the
-  triage of a real printer message on Haiku (nothing stored), and `-t explainer` the
+  triage of a real printer message on Haiku (nothing stored), `-t scrape` the first 2
+  pages of Hacker News on Haiku (more than 30 stories; about $0.002, and 30 seconds of the
+  site's Crawl-delay between the pages), and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed
@@ -61,7 +63,11 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   hours, services, prices and contact, each copied as the page writes it, null for what
   the page doesn't state. `--pages n` (1 by default, 20 at most) follows each page's next
   link. One claude-haiku-5-5 call per page with ANTHROPIC_API_KEY, which spends that key's
-  credit: ask before running it
+  credit: ask before running it. Before scraping a site you don't own, read its terms of
+  use (what it allows) and its robots.txt (what it asks crawlers to skip). Content a page
+  draws with JavaScript isn't in its HTML, so the scraper doesn't see it: a JavaScript
+  page gives few or no records. Firecrawl, a paid service that fetches, renders and cleans
+  pages for a model, would close that gap; it isn't used here
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -170,7 +176,16 @@ too when you change `site/`.
   instruction to copy values exactly as written; the records come back validated, then
   `nextLink(html, base)` finds the next page (a rel="next" link, or a link whose text is
   next, more, older, › or »), up to `pages` pages (1 by default). A page with no records
-  adds none; a page that can't be fetched throws fetchPage's error
+  adds none; a page that can't be fetched throws fetchPage's error. To keep cost down the
+  model gets only `recordsSection(html)`: the page's `<main>` (or role="main"), otherwise
+  its body without header, nav, aside and footer; the next link still comes from the whole
+  page. Each schema's records are cached in memory by page address, so a page read again
+  in the same process costs no fetch and no model call. It reads politely: every request
+  sends `User-Agent: WorkBot-Scraper/1.0` (nothing personal), each site's robots.txt is
+  read once (`src/lib/robots.ts`: its group for WorkBot-Scraper, else `*`; the longest
+  rule wins; no robots.txt allows all, an unreadable one allows nothing) and a disallowed
+  page throws before it is fetched, and pages are at least 1 second apart, or the site's
+  Crawl-delay, up to a minute
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
