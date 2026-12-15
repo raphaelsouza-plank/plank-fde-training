@@ -220,6 +220,44 @@ describe("VoiceLine", () => {
     expect(screen.getByText("Request filed")).toBeTruthy();
   });
 
+  it("still shows the filed request's card when the call is ended while the filing turn is in flight", async () => {
+    let answer!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<VoiceLine speech={{ listener: null, speaker: null }} />);
+
+    await user.click(screen.getByRole("button", { name: "Start the call" }));
+    await user.type(
+      screen.getByLabelText("What you would say"),
+      "The shipping desk label printer jams, 40 orders at 4pm.{Enter}",
+    );
+    await waitFor(() => expect(status()).toBe("Thinking"));
+    await user.click(screen.getByRole("button", { name: "End the call" }));
+    expect(status()).toBe("Not in a call");
+
+    await act(async () => {
+      answer(
+        Response.json(
+          { say: FILING, done: true, request: FILED },
+          { status: 201 },
+        ),
+      );
+    });
+
+    expect(await screen.findByText("Request filed")).toBeTruthy();
+    expect(status()).toBe("Call ended");
+    // The call stays ended: the late line isn't spoken or added to the transcript.
+    expect(screen.queryByText(FILING)).toBeNull();
+  });
+
   it("switches to typing when the microphone is refused", async () => {
     const { listener, deny } = fakeListener();
     const user = userEvent.setup();

@@ -203,6 +203,8 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
   const services = useRef<Speech | null>(null);
   // The request number of the filing reply: once it is spoken, the call ends.
   const lastRequest = useRef<number | null>(null);
+  // Counts the calls started, so a late answer from an earlier call can't touch this one.
+  const calls = useRef(0);
 
   const canListen = speech ? speech.listener !== null : browserListens;
   const typing = !canListen || denied;
@@ -216,6 +218,7 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
     setFiled(null);
     setMessage(null);
     lastRequest.current = null;
+    calls.current += 1;
     services.current ??= speech ?? {
       listener: webSpeechListener(),
       speaker: webSpeechSpeaker(),
@@ -235,11 +238,13 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
     dispatch({ type: "stop" });
   }
 
-  // Thinking: post the turns, then hand WorkBot's line to the reducer.
+  // Thinking: post the turns, then hand WorkBot's line to the reducer. The request isn't
+  // aborted when the call ends meanwhile: the server may already be filing, and a request
+  // it files still shows its card.
   useEffect(() => {
     if (voice.state !== "thinking") return;
     let current = true;
-    const controller = new AbortController();
+    const call = calls.current;
     const request = voice.request;
 
     function fail(text: string) {
@@ -258,14 +263,13 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
             ...accessKeyHeaders(),
           },
           body: JSON.stringify({ turns: voice.turns }),
-          signal: controller.signal,
         });
-        if (!current) return;
         if (response.status === 401) {
-          setNeedsKey(true);
+          if (current) setNeedsKey(true);
           return;
         }
         if (!response.ok) {
+          if (!current) return;
           fail(
             response.status === 429
               ? "You reached the hourly limit for WorkBot. Try again later."
@@ -278,8 +282,8 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
         if (current) fail("WorkBot couldn't be reached. The call ended.");
         return;
       }
+      if (answer.request && call === calls.current) setFiled(answer.request);
       if (!current) return;
-      if (answer.request) setFiled(answer.request);
       if (answer.done) {
         lastRequest.current = request;
         services.current?.listener?.stop();
@@ -289,7 +293,6 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
 
     return () => {
       current = false;
-      controller.abort();
     };
   }, [voice.state, voice.request, voice.turns, attempt]);
 
