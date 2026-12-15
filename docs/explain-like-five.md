@@ -509,3 +509,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Voice Model (the rules of a phone call).** WorkBot will get the rulebook for a spoken
+conversation: whose turn it is, when it is thinking, and what happens when the caller
+talks over it, which hands the turn back to the caller. The microphone and the speaking
+voice come in a later ticket.

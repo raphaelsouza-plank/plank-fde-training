@@ -500,6 +500,13 @@ High · S · Feature
 3. Entry is { at, agent } plus one of 3 kinds: a thought with its text, a tool with the name, input, result and failed, and a done with the outcome, the steps and the dollars. events(agent) adapts the agent loop's callbacks to entries, and record appends an entry to the log and calls on.log. A specialist's final text is logged as a thought and its done entry follows; the log is in the order things happened, so a specialist's entries come before the analyst's tool entry for the call that ran it. cost: Record<Agent, number> is built from each run's dollars, and costOf(modelId, usage) in providers.ts prices the browser agent's tokens from the price table; a model with no published price costs 0 in the log, as in /cost.
 4. pnpm test runs 4 end-to-end tests of the analyst with scripted models: delegation with sources, the text fallback, the retry with its bill, and a run cut off by its limits.
 
+### Voice Model
+
+High · S · Feature
+
+1. pnpm test src/lib/voice-model passes 3 tests: a full turn, the interruption, and the events the reducer ignores.
+2. The interruption test starts in speaking and ends in listening, with interim set to the words heard.
+
 ## Backlog
 
 ### Detail Page
