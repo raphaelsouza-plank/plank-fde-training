@@ -476,3 +476,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Investigation Specialists (a lead detective with two helpers).** `/investigate` will
+become a small team: a lead who decides and writes the report, a helper who reads the
+company's documents, and a helper who reads the web only for what the documents don't
+say. Each helper writes what it finds on one shared list, and the report cites where
+each fact came from.
