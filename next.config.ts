@@ -3,6 +3,13 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  experimental: {
+    serverActions: {
+      // A request's recordings upload through a Server Action; the default is 1 MB.
+      // Vercel caps request bodies at 4.5 MB whatever this says (and has no ffmpeg).
+      bodySizeLimit: "50mb",
+    },
+  },
   partialPrefetching: true,
   // PGlite loads its WebAssembly from its own files at run time; bundled, it cannot
   // find them (readFile gets a URL it rejects). Load it with Node's require instead.
