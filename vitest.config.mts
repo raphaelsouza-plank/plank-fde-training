@@ -13,8 +13,14 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["src/**/*.test.{ts,tsx}"],
-          // Live tests call paid APIs; only `pnpm test:live` runs them.
-          exclude: [...configDefaults.exclude, "src/**/*.live.test.ts"],
+          // Live tests call paid APIs; only `pnpm test:live` runs them. The video tests
+          // need ffmpeg; CI runs them in a job of their own, so its main job sets
+          // SKIP_VIDEO_TESTS and leaves them out.
+          exclude: [
+            ...configDefaults.exclude,
+            "src/**/*.live.test.ts",
+            ...(process.env.SKIP_VIDEO_TESTS ? ["src/lib/video.test.ts"] : []),
+          ],
           setupFiles: ["./vitest.setup.ts"],
           // A throwaway in-memory database per test run, never .data/pg or a server.
           env: { DATABASE_URL: "memory://" },

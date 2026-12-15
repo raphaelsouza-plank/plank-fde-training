@@ -121,7 +121,10 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
 runs the same four steps in that order, so unit tests fail fast before the slow build, and
 also builds `site/` (`pnpm --filter workbot-site build`) after the app's build; run that
-too when you change `site/`.
+too when you change `site/`. The video tests (`src/lib/video.test.ts`) need ffmpeg: CI
+runs them in a `video` job of its own, which installs it, beside the main job, which sets
+`SKIP_VIDEO_TESTS` to leave them out. Locally, `pnpm test:unit` runs them, so install
+ffmpeg (`brew install ffmpeg`).
 
 ## Where files go
 
@@ -275,20 +278,23 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   with an image per step, so runs are budgeted in steps
 - `src/lib/video.ts`: notes on a recording. `extractFrames(file, { every, limit })` runs
   ffmpeg with `fps=1/every` (a frame at 0 s, then every `every` s), a scale to at most
-  1024 pixels wide (never up) and `-frames:v limit` (90 by default), writing PNGs to its
+  1024 pixels wide (never up), `-frames:v limit` (90 by default) and `-t every × limit`
+  before the input, so a long recording isn't decoded past its last frame, writing PNGs to its
   output, cut apart by `splitPngs` at each PNG signature and read to the IEND chunk;
-  frames are `{ at, png }`. `duration(file)` asks ffprobe for the length; both throw a
+  frames are `{ at, png }`. `duration(file)` asks ffprobe for the length (null when the
+  file doesn't state it, as many browser-made WebM recordings don't); both throw a
   `VideoError` (ffmpeg missing, a file it can't read). `describeFrames(frames, model, {
-batch })` sends 8 frames a call (`DESCRIBE_BATCH`), each after a text part with its
-  time, and returns a note `{ at, text }` per frame through `Output.object`, text on
-  screen copied in quotes. `summarize(scenes, model)` writes the timeline, one span `{
+batch })` sends 8 frames a call (`DESCRIBE_BATCH`), 3 calls at a time
+  (`DESCRIBE_CONCURRENCY`), each frame after a text part with its time, and returns a
+  note `{ at, text }` per frame, in frame order, through `Output.object`, text on screen
+  copied in quotes. Notes are matched to frames by time, and by position only when the
+  reply has one per frame; a frame with no note gets "(no note)", never another's. `summarize(scenes, model)` writes the timeline, one span `{
 from, to, text }` per stretch of time, merging consecutive frames that show the same
   thing (`formatSpan`: `0:00–0:04  …`); `askRecording(scenes, question, model)` answers
   from the notes in 1 text call, not another pass over the images, with the time.
   `src/lib/fixtures/scene-video.ts` makes a recording of labeled scenes for the live
   test: Chrome draws each label, ffmpeg only stitches (some builds have no drawtext),
-  3 seconds a scene. CI installs ffmpeg before the unit tests, which run it on
-  recordings they generate
+  3 seconds a scene. The unit tests run ffmpeg on recordings they generate
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
