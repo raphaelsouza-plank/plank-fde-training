@@ -1,8 +1,12 @@
 "use server";
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { type ReadableStream as NodeReadableStream } from "node:stream/web";
 
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
@@ -11,11 +15,17 @@ import { z } from "zod";
 import { STATUSES } from "@/lib/request-model";
 import { track } from "@/lib/analytics";
 import { ChatModelError, chatModel } from "@/lib/chat";
-import { clientIp, takeChatRequest } from "@/lib/chat-access";
+import {
+  CHAT_REQUESTS_PER_HOUR,
+  chatRequestsLeft,
+  clientIp,
+  takeChatRequest,
+} from "@/lib/chat-access";
 import { getRecording, saveRecording } from "@/lib/recordings";
 import { getRequest, updateRequest } from "@/lib/requests";
 import {
   askRecording,
+  DESCRIBE_BATCH,
   describeFrames,
   duration,
   extractFrames,
@@ -56,6 +66,12 @@ export async function changeStatus(id: string, status: string): Promise<void> {
 
 /** The largest recording an upload may be, the same as next.config.ts's bodySizeLimit. */
 const MAX_RECORDING_BYTES = 50 * 1024 * 1024;
+/**
+ * The most frames an attach reads: 10 batches of 8, one hourly turn each, so the longest
+ * recording WorkBot reads in full (2:40 at a frame every 2 seconds) fits one hour's
+ * turns. A longer one is read up to there.
+ */
+const MAX_ATTACH_FRAMES = DESCRIBE_BATCH * CHAT_REQUESTS_PER_HOUR;
 /** The longest name kept for a recording. */
 const NAME_MAX_LENGTH = 200;
 /** The longest question about a recording. */
@@ -74,56 +90,74 @@ export type AskState = {
 const LIMIT_MESSAGE =
   "You reached the hourly limit for WorkBot. Try again later.";
 
-/** The hour's budget for this caller, shared with the chat: one per attach or question. */
-async function takeTurn(): Promise<boolean> {
-  const quota = await takeChatRequest(clientIp(await headers()));
-  return quota.allowed;
+/** Takes one of the caller's turns this hour, shared with the chat: false when none is left. */
+async function takeTurn(ip: string): Promise<boolean> {
+  return (await takeChatRequest(ip)).allowed;
 }
 
 /**
  * Server Action behind "Attach a recording", bound to a request id (useActionState). It
- * writes the uploaded file to a temporary directory, where ffmpeg reads it: the frames
- * (one every 2 seconds, at most 90) and the length. The small model describes the frames
+ * streams the uploaded file to a temporary directory, where ffmpeg reads it: the frames
+ * (one every 2 seconds, at most 80, so up to 2:40) and the length. The small model describes the frames
  * and writes the timeline; the row keeps only those, and a finally block removes the
  * directory, so the video itself is never stored. Then it records recording_attached
- * with the request id and the seconds, and refreshes the page. Each attach counts against
- * the caller's hourly budget, shared with the chat, before the file is written or read.
- * It answers with an error instead:
- * for an unknown request, a missing, empty or over-50 MB file, a used-up budget, a server
- * without ffmpeg (Vercel has none), or a file ffmpeg can't read.
+ * with the request id and the seconds, and refreshes the page.
+ *
+ * It costs the caller's hourly turns, shared with the chat: one per 8 frames (one model
+ * call each), the first taken before the file is written or read, the rest once the
+ * frames are counted; a recording that needs more turns than are left is refused. It
+ * answers with an error instead: for an unknown request, a missing, empty or over-50 MB
+ * file, a used-up budget, a server without ffmpeg (Vercel has none), a file ffmpeg can't
+ * read, or a database or model failure.
  */
 export async function attachRecording(
   id: string,
   _state: AttachState,
   formData: FormData,
 ): Promise<AttachState> {
-  if (!z.uuid().safeParse(id).success || !(await getRequest(id))) {
-    return { error: "This request no longer exists." };
-  }
-  const file = formData.get("recording");
-  if (!(file instanceof File) || file.size === 0) {
-    return { error: "Choose a recording to attach." };
-  }
-  if (file.size > MAX_RECORDING_BYTES) {
-    return { error: "That recording is over 50 MB. Attach a shorter one." };
-  }
-  // Counted before anything is written or ffmpeg runs, so a caller over the budget
-  // can't make the server store and decode files either.
-  if (!(await takeTurn())) return { error: LIMIT_MESSAGE };
-
-  const dir = await mkdtemp(join(tmpdir(), "workbot-recording-"));
+  let dir: string | null = null;
   try {
+    if (!z.uuid().safeParse(id).success || !(await getRequest(id))) {
+      return { error: "This request no longer exists." };
+    }
+    const file = formData.get("recording");
+    if (!(file instanceof File) || file.size === 0) {
+      return { error: "Choose a recording to attach." };
+    }
+    if (file.size > MAX_RECORDING_BYTES) {
+      return { error: "That recording is over 50 MB. Attach a shorter one." };
+    }
+    // The first turn, before anything is written or ffmpeg runs, so a caller over the
+    // budget can't make the server store and decode files either.
+    const ip = clientIp(await headers());
+    if (!(await takeTurn(ip))) return { error: LIMIT_MESSAGE };
+
+    dir = await mkdtemp(join(tmpdir(), "workbot-recording-"));
     // Only the extension comes from the caller's file name, for ffmpeg's format guess.
     const extension = extname(file.name)
       .toLowerCase()
       .replace(/[^.a-z0-9]/g, "")
       .slice(0, 8);
     const path = join(dir, `recording${extension}`);
-    await writeFile(path, Buffer.from(await file.arrayBuffer()));
+    await pipeline(
+      Readable.fromWeb(file.stream() as NodeReadableStream),
+      createWriteStream(path),
+    );
 
-    const frames = await extractFrames(path);
+    const frames = await extractFrames(path, { limit: MAX_ATTACH_FRAMES });
     if (frames.length === 0) {
       return { error: "No pictures could be read from that file." };
+    }
+    // One turn per batch of frames, since each is a model call: the rest of them now.
+    const turns = Math.ceil(frames.length / DESCRIBE_BATCH);
+    const left = await chatRequestsLeft(ip);
+    if (left < turns - 1) {
+      return {
+        error: `That recording needs ${turns} of your hourly turns (one per ${DESCRIBE_BATCH * 2} seconds), and you have ${left + 1}. Attach a shorter one, or try again later.`,
+      };
+    }
+    for (let turn = 1; turn < turns; turn += 1) {
+      if (!(await takeTurn(ip))) return { error: LIMIT_MESSAGE };
     }
     const seconds = await duration(path);
 
@@ -155,7 +189,7 @@ export async function attachRecording(
     console.error(`attachRecording: ${error}`);
     return { error: "WorkBot couldn't read the recording. Try again." };
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    if (dir) await rm(dir, { recursive: true, force: true });
   }
 }
 
@@ -189,12 +223,16 @@ export async function askAboutRecording(
     };
   }
   const asked = question.data;
-  const recording = await getRecording(recordingId);
-  if (!recording) {
-    return { question: asked, answer: null, error: "This recording is gone." };
-  }
   try {
-    if (!(await takeTurn())) {
+    const recording = await getRecording(recordingId);
+    if (!recording) {
+      return {
+        question: asked,
+        answer: null,
+        error: "This recording is gone.",
+      };
+    }
+    if (!(await takeTurn(clientIp(await headers())))) {
       return { question: asked, answer: null, error: LIMIT_MESSAGE };
     }
     const answer = await askRecording(

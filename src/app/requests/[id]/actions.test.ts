@@ -43,6 +43,15 @@ vi.mock("@/lib/chat", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/chat")>();
   return { ...actual, chatModel: () => model.current };
 });
+// The real reads, wrapped so a test can make one fail like a database would.
+vi.mock("@/lib/recordings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/recordings")>();
+  return { ...actual, getRecording: vi.fn(actual.getRecording) };
+});
+vi.mock("@/lib/requests", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/requests")>();
+  return { ...actual, getRequest: vi.fn(actual.getRequest) };
+});
 
 beforeEach(async () => {
   await query("DELETE FROM recordings");
@@ -209,8 +218,14 @@ describe("attachRecording", () => {
     expect(video.seen).toHaveLength(1);
     expect(video.seen[0]!.bytes).toBe("fake video bytes");
     expect(video.seen[0]!.path).toMatch(/recording\.mp4$/);
+    // At most 80 frames: 10 batches of 8, one hour's turns.
+    expect(extractFrames).toHaveBeenCalledWith(video.seen[0]!.path, {
+      limit: 80,
+    });
     expect(existsSync(video.seen[0]!.path)).toBe(false);
-    const [recording] = await listRecordings(request.id);
+    const [listed] = await listRecordings(request.id);
+    const recording = await getRecording(listed!.id);
+    expect(listed).not.toHaveProperty("scenes");
     expect(recording).toMatchObject({
       requestId: request.id,
       name: "walk.mp4",
@@ -292,6 +307,69 @@ describe("attachRecording", () => {
     expect(duration).not.toHaveBeenCalled();
     expect(await listRecordings(request.id)).toEqual([]);
   });
+
+  it("costs one hourly turn per 8 frames, and refuses a recording that needs more turns than are left", async () => {
+    const request = await stored();
+    const frames = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        at: index * 2,
+        png: Buffer.from("png"),
+      }));
+    vi.mocked(extractFrames).mockResolvedValue(frames(20));
+    const notes = (from: number, count: number) => ({
+      frames: Array.from({ length: count }, (_, index) => ({
+        at: (from + index) * 2,
+        text: `Frame ${from + index}.`,
+      })),
+    });
+    model.current = scripted(notes(0, 8), notes(8, 8), notes(16, 4), TIMELINE);
+    const used = async () =>
+      (
+        (await query(
+          `SELECT count(*)::int AS n FROM chat_requests WHERE ip = '203.0.113.7'`,
+        )) as [{ n: number }]
+      )[0].n;
+
+    // 20 frames are 3 calls: 3 turns.
+    expect(
+      await attachRecording(request.id, { error: null }, upload()),
+    ).toEqual({ error: null });
+    expect(await used()).toBe(3);
+
+    // With 2 turns left, the first is taken and the recording is refused.
+    await query(
+      `INSERT INTO chat_requests (ip) SELECT '203.0.113.7' FROM generate_series(1, $1)`,
+      [CHAT_REQUESTS_PER_HOUR - 3 - 2],
+    );
+    model.current = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new Error("The model must not be called.");
+      },
+    });
+    const refused = await attachRecording(
+      request.id,
+      { error: null },
+      upload(),
+    );
+    expect(refused.error).toBe(
+      "That recording needs 3 of your hourly turns (one per 16 seconds), and you have 2. Attach a shorter one, or try again later.",
+    );
+    expect(await used()).toBe(CHAT_REQUESTS_PER_HOUR - 1);
+    expect(await listRecordings(request.id)).toHaveLength(1);
+  });
+
+  it("shows an error instead of failing when the database does", async () => {
+    vi.mocked(getRequest).mockRejectedValueOnce(new Error("connection lost"));
+
+    const state = await attachRecording(
+      crypto.randomUUID(),
+      { error: null },
+      upload(),
+    );
+
+    expect(state.error).toBe("WorkBot couldn't read the recording. Try again.");
+    expect(extractFrames).not.toHaveBeenCalled();
+  });
 });
 
 describe("askAboutRecording", () => {
@@ -349,6 +427,22 @@ describe("askAboutRecording", () => {
       (await askAboutRecording(crypto.randomUUID(), INITIAL, ask("Why?")))
         .error,
     ).toBe("This recording is gone.");
+  });
+
+  it("says WorkBot couldn't answer when the database fails", async () => {
+    vi.mocked(getRecording).mockRejectedValueOnce(new Error("connection lost"));
+
+    const state = await askAboutRecording(
+      crypto.randomUUID(),
+      INITIAL,
+      ask("Why?"),
+    );
+
+    expect(state).toEqual({
+      question: "Why?",
+      answer: null,
+      error: "WorkBot couldn't answer. Try again.",
+    });
   });
 
   it("says WorkBot couldn't answer when the model fails", async () => {
