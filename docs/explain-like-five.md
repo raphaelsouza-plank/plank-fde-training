@@ -259,6 +259,17 @@ browse` clicked the invoice box, typed INV-4411, clicked Look up and reported "P
 costs one look at a screenshot, so it belongs on test sites, never on live company
 systems.
 
+**Investigation Specialists (a lead detective with two helpers).** `/investigate` in
+`pnpm chat` is now a small team. A lead (the analyst, on the bigger model) decides and
+writes the report; it always asks a documents helper first, and a web helper (which can
+read pages and even click through a site) only for what the documents don't say or when
+the question names a site. Both helpers, on the small model, write each fact and its
+source on one shared list, and each starts from what is already on it. A helper gets at
+most 8 steps, $0.20 and 90 seconds, and stops early enough to leave the lead 30 seconds to
+write; the lead gets 15 steps, $0.50 and 5 minutes. The chat shows every step with who
+took it, then the report and what each of the three cost. It hasn't been tried on a
+real model yet, only on scripted ones.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now
@@ -476,9 +487,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Investigation Specialists (a lead detective with two helpers).** `/investigate` will
-become a small team: a lead who decides and writes the report, a helper who reads the
-company's documents, and a helper who reads the web only for what the documents don't
-say. Each helper writes what it finds on one shared list, and the report cites where
-each fact came from.
