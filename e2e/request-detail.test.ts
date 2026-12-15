@@ -39,6 +39,16 @@ describe("/requests/<id> (production build)", () => {
     expect(html).toMatch(/<a[^>]*href="\/requests"[^>]*>.*All requests<\/a>/);
   });
 
+  it("has a Recordings section with the button to attach one, and no recordings yet", async () => {
+    const id = await create({ title: "Recordings check", team: "operations" });
+    const html = await (await fetch(`${BASE_URL}/requests/${id}`)).text();
+
+    expect(html).toMatch(/<h2[^>]*>Recordings<\/h2>/);
+    expect(html).toMatch(/<button[^>]*>Attach a recording<\/button>/);
+    expect(html).toMatch(/<input[^>]*type="file"[^>]*accept="video\/\*"/);
+    expect(html).not.toContain('aria-label="Timeline"');
+  });
+
   it("says when a request has no details", async () => {
     const id = await create({ title: "No details", team: "design" });
     const html = await (await fetch(`${BASE_URL}/requests/${id}`)).text();
