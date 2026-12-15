@@ -299,21 +299,27 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   3 seconds a scene. The unit tests run ffmpeg on recordings they generate
 - `src/lib/recordings.ts`: recordings attached to a request, in the `recordings` table
   (request, name, seconds, null when the file doesn't state it, `scenes` and `summary`
-  as jsonb, time): `saveRecording`, `listRecordings(requestId)` (oldest first) and
-  `getRecording(id)`. Only WorkBot's notes and timeline are kept, never the video. The
+  as jsonb, time): `saveRecording`, `listRecordings(requestId)` (oldest first, without the frame
+  notes, which only a question needs) and `getRecording(id)`. Only WorkBot's notes and timeline are kept, never the video. The
   scenes and timeline are bound as the arrays themselves: postgres.js and PGlite both
   serialize a value bound to a jsonb column, so a JSON string would be encoded twice.
   On a request's page (`src/app/requests/[id]/`), "Attach a recording" (`RecordingUpload`:
   a hidden file input whose change event calls `requestSubmit()`, and a `PendingButton`
   from `src/components/pending-button.tsx`, which shows a spinner and "Reading the
   recording…" while the action runs) calls `attachRecording(id, state, formData)`. It
-  writes the file to a temporary directory, extracts the frames, reads the length, has
+  streams the file to a temporary directory, extracts the frames, reads the length, has
   the small model describe them and write the timeline, saves the row, records
   `recording_attached` (request id and seconds) and calls `refresh()`; a finally block
   removes the directory. Under each recording's timeline, `RecordingQuestion` calls
   `askAboutRecording(recordingId, state, formData)`, which answers from the stored notes
-  in 1 call and returns `{ question, answer }` for useActionState. Each attach and each
-  question counts against the caller's hourly budget, shared with the chat. Uploads go
+  in 1 call and returns `{ question, answer }` for useActionState. Both count against
+  the caller's hourly budget, shared with the chat (`chatRequestsLeft(ip)` says how much
+  is left): a question 1 turn, an attach 1 per 8 frames (one model call each), the first
+  taken before the file is written or ffmpeg runs, the rest once the frames are counted,
+  and a recording that needs more turns than are left is refused. A database or model
+  failure shows a message, never an error page. An attach reads at most 80 frames, 10
+  batches, the most one hour's turns pay for, so up to 2:40; past that the page says
+  WorkBot read only the first 2:40. Uploads go
   up to 50 MB (`experimental.serverActions.bodySizeLimit` in `next.config.ts`), and the
   page's `maxDuration` is 300 seconds (a 2-minute recording is 60 frames and 8 calls).
   Without ffmpeg (Vercel has none, and caps bodies at 4.5 MB) the upload says recordings
