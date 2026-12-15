@@ -498,6 +498,15 @@ can be edited, while a page with a real mistake (a part WorkBot doesn't have, or
 value) is still turned away. When a request is turned away, the page now says why instead
 of "Something went wrong".
 
+## Talking out loud
+
+**Voice Model (the rules of a phone call).** WorkBot now has the rulebook for a spoken
+conversation. A call is always in one of 4 moments: off, listening to you, thinking, or
+speaking. Your words show in italics as you say them, and once you finish, WorkBot thinks
+and then answers aloud. If you talk over it, it stops and listens to you again. While it
+is thinking it ignores what it hears, so one question never gets two answers at once. The
+microphone and the speaking voice aren't built yet; they come in a later ticket.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
