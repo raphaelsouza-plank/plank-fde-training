@@ -176,12 +176,14 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   `browse_site({ url, task })` runs `browse` on the small model in `chromeBrowser(url)`
   (`publicBrowser()`: only a public http(s) address, checked with `checkUrl` before
   Chrome opens, since the model, or a page it read, picks it), or in the `browser`
-  option's, 8 steps at most, and closes it in a `finally`. A thrown error (a crash, no
-  browser) gets one more attempt in a new browser, and an error on that one becomes a
+  option's, 8 steps at most, and closes it in a `finally` (a close that fails doesn't
+  change the outcome). A thrown error (a crash, no browser) gets one more attempt in a
+  new browser, unless the specialist's time is up, and an error on that one becomes a
   "failed" outcome, never a throw. On done it returns the answer; on any other outcome,
   "The browser could not finish (<outcome>: <text>). The page's text instead:" and the
   page's text through `readPage`, as `read_url` reads it (public addresses only, at most
-  6,000 characters, `FALLBACK_CHARACTERS`). With a search key, the web specialist's prompt
+  6,000 characters, `FALLBACK_CHARACTERS`); past the specialist's deadline it returns the
+  outcome alone. With a search key, the web specialist's prompt
   says to search for another page when one couldn't be read. Each browser model call is
   added to the web specialist's cost as it returns (`on.spend`), so an attempt that fails
   midway is on the bill. `specialist(agent, name, description, system, tools)`

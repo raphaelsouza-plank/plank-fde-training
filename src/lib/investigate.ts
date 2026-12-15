@@ -413,12 +413,15 @@ type BrowseOutcome =
  * browse_site: the browser agent (`browse`) on the small model, BROWSE_SITE_STEPS steps
  * at most, in a browser held to the bounds of the address it starts at and closed in a
  * `finally`. A thrown error (the browser crashed, couldn't start) gets one more attempt
- * in a new browser; an error on that one becomes a "failed" outcome, never a throw.
+ * in a new browser, unless the specialist's time is up; an error on that one becomes a
+ * "failed" outcome, never a throw. A browser that fails to close doesn't change the
+ * outcome.
  *
  * On done, the tool returns the answer. On any other outcome it returns the outcome and,
  * in its place, the page's text through `readPage`, as read_url reads it (public
  * addresses only, at most FALLBACK_CHARACTERS), naming the fallback so the specialist
- * knows what it is reading.
+ * knows what it is reading. Past the specialist's deadline there is no fallback: the
+ * outcome alone.
  *
  * Each model call's tokens go into the web specialist's cost as the call returns
  * (`on.spend`), so an attempt that fails midway is on the bill too, though not against
@@ -463,7 +466,9 @@ function browseSite(
               on: { spend: (usage) => run.usage("web", usage) },
             });
           } finally {
-            await browser.close();
+            // A close that fails mustn't replace the outcome: a done answer would be
+            // thrown away and the task run again in a second browser.
+            await browser.close().catch(() => {});
           }
         };
         const failed = (error: unknown): BrowseOutcome => ({
@@ -472,10 +477,18 @@ function browseSite(
           steps: [],
           tokens: { input: 0, output: 0 },
         });
-        const result = await once().catch(once).catch(failed);
+        // No second browser once the specialist's time is up: the error stands.
+        const retry = (error: unknown) => {
+          if (abortSignal?.aborted) throw error;
+          return once();
+        };
+        const result = await once().catch(retry).catch(failed);
 
         if (result.status === "done") return `Found: ${result.text}`;
         const outcome = `${result.status}: ${result.text}`;
+        if (abortSignal?.aborted) {
+          return `The browser could not finish (${outcome}), and there is no time left to read the page's text.`;
+        }
         try {
           const page = await readPage(url, {
             ...reader,
