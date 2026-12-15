@@ -11,7 +11,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { chatModel } from "./chat";
-import { investigate, type LogEntry } from "./investigate";
+import { formatEntry } from "./chat-commands";
+import { investigate, type Entry } from "./investigate";
 
 const viaCli = process.env.LIVE_PROVIDER === "claude";
 
@@ -31,10 +32,7 @@ describe.skipIf(viaCli)("policy investigation", () => {
         web: false,
         limits: { analyst: { steps: 10, dollars: 0.1, time: 150_000 } },
         on: {
-          log: (entry) =>
-            console.info(
-              `[${entry.agent}] ${entry.kind === "tool" ? `↳ ${entry.name} ${JSON.stringify(entry.input)}` : entry.kind === "finish" ? `finished (${entry.stopped})` : entry.text}`,
-            ),
+          log: (entry) => console.info(formatEntry(entry)),
         },
       },
     );
@@ -44,7 +42,7 @@ describe.skipIf(viaCli)("policy investigation", () => {
     );
 
     const tools = result.log.filter(
-      (entry): entry is Extract<LogEntry, { kind: "tool" }> =>
+      (entry): entry is Extract<Entry, { kind: "tool" }> =>
         entry.kind === "tool",
     );
     const by = (agent: string) =>

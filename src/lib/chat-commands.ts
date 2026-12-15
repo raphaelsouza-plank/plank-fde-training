@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 
-import { investigate, type LogEntry } from "./investigate.ts";
+import { investigate, type Entry } from "./investigate.ts";
 import {
   anthropic,
   claudeCli,
@@ -108,25 +108,33 @@ export function formatToolCall(call: ToolCall): string {
   return `${DIM}↳ ${name} ${input} ${call.isError ? "✗" : "→"} ${result}${UNDIM}`;
 }
 
+/** Dollars as /investigate shows them: to the millionth, as /cost does. */
+export const formatDollars = (value: number) => `$${value.toFixed(6)}`;
+
 /**
- * One line of an investigation's log for the terminal, dimmed and prefixed with its
- * agent: a thought, a tool call (cut as `formatToolCall` cuts it), a specialist's answer
- * (cut too: the analyst's call shows it again) or how a run ended.
+ * One entry of an investigation's log on one dimmed line: the clock (HH:MM:SS, local
+ * time) and the agent, then · and the text for a thought, ⚙ and the call for a tool
+ * (input and result cut as `formatToolCall` cuts them, ✗ for a failed one), or ✓ and
+ * the outcome, steps and dollars for a finished run.
  */
-export function formatLogEntry(
-  entry: LogEntry,
+export function formatEntry(
+  entry: Entry,
   clean: (text: string) => string = terminalText(),
 ): string {
-  const who = `[${entry.agent}]`;
+  const clock = entry.at.toTimeString().slice(0, 8);
+  const who = `${clock} ${entry.agent.padEnd(9)}`;
+  const line = (text: string) =>
+    clean(text).replace(CONTROL_CHARACTERS, "").replace(/\s+/g, " ").trim();
   switch (entry.kind) {
     case "thought":
-      return `${DIM}${who} · ${clean(entry.text).trim()}${UNDIM}`;
-    case "tool":
-      return `${DIM}${who}${UNDIM} ${formatToolCall({ name: entry.name, input: entry.input, result: entry.result, isError: entry.failed })}`;
-    case "answer":
-      return `${DIM}${who} answers: ${shorten(clean(entry.text).trim())}${UNDIM}`;
-    case "finish":
-      return `${DIM}${who} finished (${entry.stopped}) after ${entry.steps} step${entry.steps === 1 ? "" : "s"}${UNDIM}`;
+      return `${DIM}${who} · ${line(entry.text)}${UNDIM}`;
+    case "tool": {
+      const input = shorten(JSON.stringify(entry.input) ?? "");
+      const name = entry.name.replace(CONTROL_CHARACTERS, "");
+      return `${DIM}${who} ⚙ ${name} ${input} ${entry.failed ? "✗" : "→"} ${shorten(entry.result)}${UNDIM}`;
+    }
+    case "done":
+      return `${DIM}${who} ✓ ${entry.outcome} · ${entry.steps} step${entry.steps === 1 ? "" : "s"} · ${formatDollars(entry.dollars)}${UNDIM}`;
   }
 }
 
@@ -278,8 +286,8 @@ export class ChatCommands {
   /**
    * Runs an investigation: the analyst on the session's model, the knowledge and web
    * specialists on the provider's small model (the first in its list). Each log entry is
-   * written as it happens, prefixed with its agent, then the report and the cost by
-   * agent. Each model call goes into the session, so /cost counts the run.
+   * written on one line as it happens (`formatEntry`), then the report and a last line
+   * with the cost by agent and in all. Each model call goes into the session, so /cost counts the run.
    */
   private async investigate(
     question: string,
@@ -290,7 +298,6 @@ export class ChatCommands {
     }
     const analyst = this.session.model;
     const small = this.session.provider.models[0] ?? analyst;
-    const clean = terminalText();
     const result = await investigate(
       question,
       {
@@ -300,7 +307,9 @@ export class ChatCommands {
       {
         braveSearchApiKey: this.braveSearchApiKey,
         on: {
-          log: (entry) => write(`${formatLogEntry(entry, clean)}\n`),
+          // A fresh filter per line: one sequence left open in a thought (text a page
+          // may have steered) can't swallow the lines after it, or the report.
+          log: (entry) => write(`${formatEntry(entry)}\n`),
           usage: (agent, usage) =>
             this.session.record(agent === "analyst" ? analyst : small, {
               inputTokens: usage.inputTokens ?? 0,
@@ -316,11 +325,10 @@ export class ChatCommands {
         },
       },
     );
-    const dollars = (value: number) => `$${value.toFixed(4)}`;
     return (
-      `${clean(result.report)}\n\n` +
-      `Cost: analyst ${dollars(result.cost.analyst)}, knowledge ${dollars(result.cost.knowledge)}, ` +
-      `web ${dollars(result.cost.web)}; total ${dollars(result.total)}.`
+      `${terminalText()(result.report)}\n\n` +
+      `Cost: analyst ${formatDollars(result.cost.analyst)} · knowledge ${formatDollars(result.cost.knowledge)} · ` +
+      `web ${formatDollars(result.cost.web)} · total ${formatDollars(result.total)}`
     );
   }
 

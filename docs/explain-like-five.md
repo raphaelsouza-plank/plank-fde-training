@@ -283,6 +283,15 @@ be read. Every look the browser takes goes on the web helper's bill as it happen
 try that breaks halfway is still counted. It hasn't been tried on a real model yet, only
 on scripted ones.
 
+**Investigation Log and Costs (a timesheet for the detective team).** `/investigate` now
+prints every step on its own line with the time and who took it: the lead, the documents
+helper or the web helper, then a dot for a thought, a gear for a tool, or a tick when
+someone finishes, with how many steps it took and what it cost. The last line adds up
+what each of the three cost and the total, priced from WorkBot's price list (a model with
+no listed price shows $0, as in `/cost`). `pnpm compare:retrieval` now shows the dollars
+of both ways of answering next to each question. Like the team itself, it has only been
+tried on scripted models so far.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now

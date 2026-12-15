@@ -7,6 +7,7 @@ import { generateText, type LanguageModel, type LanguageModelUsage } from "ai";
 import type { Embedder } from "./embeddings.ts";
 import { investigate } from "./investigate.ts";
 import { find, SECTIONS, type Found } from "./knowledge.ts";
+import { costOf } from "./providers.ts";
 import type { Tool } from "./tools.ts";
 
 /**
@@ -261,6 +262,11 @@ function addUsage(tokens: Tokens, usage: LanguageModelUsage): Tokens {
 export type Answer = {
   text: string;
   tokens: Tokens;
+  /**
+   * Dollars, from the price table in `providers.ts` (0 for a model with no price); null
+   * when the call threw, since what it spent before failing is unknown.
+   */
+  dollars: number | null;
   grade: Grade;
 };
 
@@ -275,8 +281,16 @@ export type Grade = {
   failure?: string;
 };
 
-/** What an answerer hands back: the answer, its tokens, and why it is incomplete, if it is. */
-export type Answered = { text: string; tokens: Tokens; failure?: string };
+/**
+ * What an answerer hands back: the answer, its tokens and dollars (0 when left out), and
+ * why it is incomplete, if it is.
+ */
+export type Answered = {
+  text: string;
+  tokens: Tokens;
+  dollars?: number | null;
+  failure?: string;
+};
 
 /** A document path such as `policies/refunds`, in any citation form. */
 const CITATION = new RegExp(
@@ -337,6 +351,10 @@ export async function answerFromTopFive(
   return {
     text: response.text.trim(),
     tokens: addUsage(NO_TOKENS, response.usage),
+    dollars: costOf(
+      typeof model === "string" ? model : model.modelId,
+      response.usage,
+    ),
   };
 }
 
@@ -368,6 +386,8 @@ export async function answerWithAgent(
   return {
     text: result.report.trim(),
     tokens,
+    // Every agent's model calls: the analyst's and each specialist run's.
+    dollars: result.total,
     // A run a limit stopped wrote no report: its findings so far aren't an answer.
     ...(result.stopped === "answered"
       ? {}
@@ -410,12 +430,14 @@ export async function compareRetrieval(
         answered = {
           text: "",
           tokens: NO_TOKENS,
+          dollars: null,
           failure: `the call failed: ${(error as Error).message}`,
         };
       }
-      const { failure, ...rest } = answered;
+      const { failure, dollars = 0, ...rest } = answered;
       return {
         ...rest,
+        dollars,
         grade: failure
           ? { correct: false, missing: [], uncited: [], failure }
           : grade(answered.text, question),
@@ -444,6 +466,10 @@ function describeGrade(grade: Grade): string {
   return `WRONG (${why.join("; ")})`;
 }
 
+/** Dollars to the millionth, as /cost and /investigate show them; n/a when unknown. */
+const formatDollars = (value: number | null) =>
+  value === null ? "n/a" : `$${value.toFixed(6)}`;
+
 function describeTokens(tokens: Tokens): string {
   return `${count(tokens.total)} tokens: ${count(tokens.input)} in, ${count(tokens.output)} out`;
 }
@@ -457,7 +483,8 @@ const indent = (text: string) =>
 /** One pair for the terminal: the question, then each answer with its tokens and grade. */
 export function formatPair(pair: Pair, index: number): string {
   return [
-    `${index + 1}. ${pair.question.question} (${pair.question.kind})`,
+    // Each row ends with what both answers cost.
+    `${index + 1}. ${pair.question.question} (${pair.question.kind}) · top-5 ${formatDollars(pair.topFive.dollars)} · agent ${formatDollars(pair.agent.dollars)}`,
     `   Top-5 (${describeTokens(pair.topFive.tokens)}): ${describeGrade(pair.topFive.grade)}`,
     indent(pair.topFive.text),
     `   Agent (${describeTokens(pair.agent.tokens)}): ${describeGrade(pair.agent.grade)}`,

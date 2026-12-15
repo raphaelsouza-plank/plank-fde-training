@@ -452,16 +452,21 @@ describe("/investigate", () => {
     "No. A support agent can refund up to $200 without approval; a $250 refund is above " +
     "that limit, so it needs approval from the Finance team before it is issued.";
 
-  it("runs the analyst on the session's model and the specialists on the small one, showing each step by agent, then the report and the cost by agent", async () => {
+  it("prints each entry of all 3 agents on one line with the clock, a ✓ line per agent, then the report and the costs", async () => {
+    const QUESTION =
+      "Can a support agent approve a $250 refund alone, and what does refunds.example say?";
     const analyst = scripted([
       [
         say("I'll ask the knowledge base about refund approval."),
-        call("ask_knowledge_base", {
-          question: "Can a support agent approve a $250 refund alone?",
-        }),
+        call("ask_knowledge_base", { question: QUESTION }),
+      ],
+      [
+        say("The question names a site, so I'll ask the web."),
+        call("ask_web", { question: "What does refunds.example say?" }),
       ],
       [call("write_report", { report: REPORT })],
     ]);
+    // One small model for both specialists, the knowledge one first.
     const specialist = scripted([
       [call("find", { query: "support agent refund approve" })],
       [call("cat", { path: "policies/refunds" })],
@@ -480,6 +485,13 @@ describe("/investigate", () => {
           "Up to $200 alone; above that, Finance approves (policies/refunds).",
         ),
       ],
+      [
+        call("save_finding", {
+          text: "refunds.example says refunds take 5 days.",
+          source: "https://refunds.example/",
+        }),
+      ],
+      [say("Refunds take 5 days (https://refunds.example/).")],
     ]);
     const models: string[] = [];
     const session = new Session({
@@ -495,55 +507,85 @@ describe("/investigate", () => {
     });
     const written: string[] = [];
 
-    const result = await commands.run(
-      "/investigate Can a support agent approve a $250 refund alone?",
-      (text) => written.push(text),
+    const result = await commands.run(`/investigate ${QUESTION}`, (text) =>
+      written.push(text),
     );
 
     // The analyst on the session's model, the specialists on the provider's first.
     expect(models).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
-    expect(JSON.stringify(analyst.doGenerateCalls[0]!.prompt)).toContain(
-      "Can a support agent approve a $250 refund alone?",
+
+    // Each entry is one line: the clock and the agent, then ·, ⚙ or ✓, in the order
+    // things happened (a specialist's lines before the analyst's call that ran it).
+    const lines = written
+      .join("")
+      .split("\n")
+      .filter(Boolean)
+      .map((text) => text.replace(/\u001b\[[0-9;]*m/g, ""));
+    for (const text of lines) {
+      expect(text).toMatch(/^\d\d:\d\d:\d\d (analyst|knowledge|web) +[·⚙✓] /);
+    }
+    const shape = lines.map((text) =>
+      text.slice(9).replace(/ +/, " ").slice(0, 40),
+    );
+    expect(shape.map((text) => text.split(" ").slice(0, 3).join(" "))).toEqual([
+      "analyst · I'll",
+      "knowledge ⚙ find",
+      "knowledge ⚙ cat",
+      "knowledge ⚙ save_finding",
+      "knowledge ⚙ save_finding",
+      "knowledge · Up",
+      "knowledge ✓ answered",
+      "analyst ⚙ ask_knowledge_base",
+      "analyst · The",
+      "web ⚙ save_finding",
+      "web · Refunds",
+      "web ✓ answered",
+      "analyst ⚙ ask_web",
+      "analyst ⚙ write_report",
+      "analyst ✓ answered",
+    ]);
+    // A ✓ line per agent, with its steps and dollars (Haiku: 1,000 in, 100 out a call).
+    const call$ = (1_000 * 0.1 + 100 * 0.5) / 1_000_000;
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        new RegExp(
+          `knowledge ✓ answered · 4 steps · \\$${(4 * call$).toFixed(6)}$`,
+        ),
+      ),
+    );
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        new RegExp(`web +✓ answered · 2 steps · \\$${(2 * call$).toFixed(6)}$`),
+      ),
+    );
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        new RegExp(
+          `analyst +✓ answered · 3 steps · \\$${(3 * call$).toFixed(6)}$`,
+        ),
+      ),
     );
 
-    // Each log entry is written as it happens, in order, with its agent.
-    const shown = written.join("");
-    const order = [
-      "[analyst] · I'll ask the knowledge base about refund approval.",
-      "[knowledge]",
-      "↳ find",
-      "→ Searched by words.",
-      '↳ cat {"path":"policies/refunds"} → policies/refunds: Refunds',
-      "→ Saved finding 1.",
-      "→ Saved finding 2.",
-      "[knowledge] answers: Up to $200 alone",
-      "[knowledge] finished (answered) after 4 steps",
-      "↳ ask_knowledge_base",
-      "↳ write_report",
-      "[analyst] finished (answered) after 2 steps",
-    ].map((text) => shown.indexOf(text));
-    expect(order.every((at) => at >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-
     // The report's input is cut to 160 characters, so the report is printed once.
-    const reportLine = written.find((line) => line.includes("↳ write_report"))!;
-    expect(reportLine).toContain("…");
-    expect(shown).not.toContain("before it is issued");
+    expect(written.join("")).not.toContain("before it is issued");
 
+    // The output ends with the cost by agent and in all.
     expect(result?.output).toBe(
       `${REPORT}\n\nFindings:\n` +
         "1. A support agent can refund up to $200 without approval. (source: policies/refunds)\n" +
-        "2. A refund above $200 needs Finance approval first. (source: policies/refunds)\n\n" +
-        "Cost: analyst $0.0003, knowledge $0.0006, web $0.0000; total $0.0009.",
+        "2. A refund above $200 needs Finance approval first. (source: policies/refunds)\n" +
+        "3. refunds.example says refunds take 5 days. (source: https://refunds.example/)\n\n" +
+        `Cost: analyst $${(3 * call$).toFixed(6)} · knowledge $${(4 * call$).toFixed(6)} · ` +
+        `web $${(2 * call$).toFixed(6)} · total $${(9 * call$).toFixed(6)}`,
     );
 
     // /cost counts every call, each on the model that made it.
     const cost = (await commands.run("/cost"))?.output ?? "";
     expect(cost).toContain(
-      "anthropic/claude-opus-5-5: 2000 input, 200 output tokens",
+      "anthropic/claude-opus-5-5: 3000 input, 300 output tokens",
     );
     expect(cost).toContain(
-      "anthropic/claude-haiku-5-5: 4000 input, 400 output tokens, $0.000600",
+      `anthropic/claude-haiku-5-5: 6000 input, 600 output tokens, $${(6 * call$).toFixed(6)}`,
     );
   });
 
@@ -571,6 +613,28 @@ describe("/investigate", () => {
     expect((await commands.run("/investigate Refund limit?"))?.output).toBe(
       "/investigate runs on Anthropic models only. Switch with /model anthropic.",
     );
+  });
+
+  it("doesn't let a thought's unfinished escape sequence swallow the lines after it or the report", async () => {
+    const session = new Session({ provider: anthropic, system: "" });
+    const commands = new ChatCommands(session, undefined, {
+      agentModel: () =>
+        scripted([
+          [
+            say("Reading\u001b]0;never closed"),
+            call("ask_knowledge_base", { question: "Refund limit?" }),
+          ],
+          [say("Second thought."), call("write_report", { report: "Done." })],
+        ]),
+    });
+    const written: string[] = [];
+
+    const result = await commands.run("/investigate Refund limit?", (text) =>
+      written.push(text),
+    );
+
+    expect(written.join("")).toContain("· Second thought.");
+    expect(result?.output.startsWith("Done.")).toBe(true);
   });
 
   it("strips escape sequences from the thoughts and the report", async () => {

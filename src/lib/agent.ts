@@ -80,7 +80,7 @@ const MAX_OUTPUT_TOKENS = 4_000;
  * Dollars per million tokens for `model`. A model WorkBot doesn't list is priced as the
  * most expensive one it does, so the dollar limit still holds.
  */
-export function pricesOf(model: LanguageModel): {
+function pricesOf(model: LanguageModel): {
   inputPrice: number;
   outputPrice: number;
 } {
@@ -96,8 +96,12 @@ export function pricesOf(model: LanguageModel): {
 /** Anthropic prompt caching, priced by `weightedInput` in `providers.ts`. */
 const CACHE = { anthropic: { cacheControl: { type: "ephemeral" } } } as const;
 
-/** A model call's cost in dollars, cached input at its own price. */
-export function costOf(
+/**
+ * A model call's cost in dollars for the loop's dollar limit, cached input at its own
+ * price: unlike `costOf` in `providers.ts`, an unpriced model is charged at the most
+ * expensive price (`pricesOf`), so the limit still holds.
+ */
+function dollarsOf(
   usage: LanguageModelUsage,
   prices: { inputPrice: number; outputPrice: number },
 ): number {
@@ -223,7 +227,7 @@ export async function runAgent({
       throw error;
     }
     steps += 1;
-    dollars += costOf(response.usage, prices);
+    dollars += dollarsOf(response.usage, prices);
     on.usage?.(response.usage);
 
     // The model's own messages; the tool results are this loop's, below.

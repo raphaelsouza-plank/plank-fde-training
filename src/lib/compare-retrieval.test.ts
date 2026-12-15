@@ -202,6 +202,8 @@ describe("answerFromTopFive", () => {
     expect(answer).toEqual({
       text: "Up to $200 [policies/refunds#Refunds above the $200 limit].",
       tokens: { input: 100, output: 20, total: 120 },
+      // 100 in and 20 out at Haiku's price.
+      dollars: (100 * 0.1 + 20 * 0.5) / 1_000_000,
     });
   });
 });
@@ -239,6 +241,8 @@ describe("answerWithAgent", () => {
       "save_finding",
     ]);
     expect(answer.tokens).toEqual({ input: 600, output: 120, total: 720 });
+    // 6 Haiku calls of 100 in and 20 out: the analyst's and the specialist's.
+    expect(answer.dollars).toBeCloseTo((6 * (100 * 0.1 + 20 * 0.5)) / 1e6, 12);
     expect(answer.text).toContain("Up to $200 without approval.");
     expect(answer.text).toContain("(source: policies/refunds)");
     expect(grade(answer.text, REFUND).correct).toBe(true);
@@ -295,6 +299,7 @@ function answerers(
       return {
         text: topFive[question] ?? "I don't know.",
         tokens: tokens(1_000),
+        dollars: 0.0001,
       };
     },
     agent: async (question) => {
@@ -302,6 +307,7 @@ function answerers(
       return {
         text: agent[question] ?? "I don't know.",
         tokens: tokens(15_000),
+        dollars: 0.0045,
       };
     },
   };
@@ -340,7 +346,10 @@ describe("compareRetrieval", () => {
     expect(pairs.map((pair) => pair.agent.grade.correct)).toEqual([true, true]);
 
     const printed = formatPair(pairs[1]!, 1);
-    expect(printed).toContain(`2. ${SOFTWARE.question} (spans)`);
+    // The row ends with both answers' dollars.
+    expect(printed.split("\n")[0]).toBe(
+      `2. ${SOFTWARE.question} (spans) · top-5 $0.000100 · agent $0.004500`,
+    );
     expect(printed).toContain(
       "Top-5 (1,000 tokens: 990 in, 10 out): WRONG (doesn't state the $30 a month limit;",
     );
@@ -448,6 +457,8 @@ describe("a run that goes wrong", () => {
     expect(pairs[0]!.topFive).toEqual({
       text: "",
       tokens: { input: 0, output: 0, total: 0 },
+      // What the failed call spent is unknown, not $0.
+      dollars: null,
       grade: {
         correct: false,
         missing: [],
@@ -457,6 +468,9 @@ describe("a run that goes wrong", () => {
     });
     expect(formatPair(pairs[0]!, 0)).toContain(
       "Top-5 (0 tokens: 0 in, 0 out): FAILED (the call failed: 529 overloaded)",
+    );
+    expect(formatPair(pairs[0]!, 0).split("\n")[0]).toMatch(
+      / · top-5 n\/a · agent \$0\.004500$/,
     );
     expect(pairs[1]!.topFive.grade.correct).toBe(true);
     expect(formatReport(pairs, "2026-12-14")).toContain("| failed, 0 |");

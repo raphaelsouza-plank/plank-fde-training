@@ -205,6 +205,31 @@ export function priceOf(
   );
 }
 
+/** A model call's tokens, as the AI SDK reports them (`LanguageModelUsage`). */
+export type CallUsage = {
+  inputTokens?: number;
+  outputTokens?: number;
+  inputTokenDetails?: { cacheReadTokens?: number; cacheWriteTokens?: number };
+};
+
+/**
+ * What a model call cost in dollars, from the price table: cached input at its own rate.
+ * A model with no published price costs 0, as in the session's /cost.
+ */
+export function costOf(modelId: string, usage: CallUsage): number {
+  const price = priceOf(modelId);
+  if (!price) return 0;
+  const input = weightedInput({
+    inputTokens: usage.inputTokens ?? 0,
+    cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
+    cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
+  });
+  return (
+    (input * price.inputPrice + (usage.outputTokens ?? 0) * price.outputPrice) /
+    1_000_000
+  );
+}
+
 /** Throws when `model` is not one of the provider's models. */
 function checkModel(
   provider: string,
