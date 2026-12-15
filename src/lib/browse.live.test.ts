@@ -41,10 +41,12 @@ describe.skipIf(viaCli)("browser agent", () => {
         browser,
         {
           maxSteps: 10,
-          on: (step) =>
-            console.info(
-              `${step.step}. ${describeAction(step.action)} → ${step.outcome}`,
-            ),
+          on: {
+            step: (step) =>
+              console.info(
+                `${step.step}. ${describeAction(step.action)} → ${step.outcome}`,
+              ),
+          },
         },
       );
     } finally {

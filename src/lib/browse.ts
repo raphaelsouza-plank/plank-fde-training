@@ -1,4 +1,9 @@
-import { generateText, Output, type LanguageModel } from "ai";
+import {
+  generateText,
+  Output,
+  type LanguageModel,
+  type LanguageModelUsage,
+} from "ai";
 import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for `pnpm browse`.
@@ -232,7 +237,8 @@ async function run(
  * default). Each step sends the task, the address, the history of actions with their
  * reasons and outcomes, and a screenshot, gets one action back through Output.object,
  * runs it and records it. A run ends on done or give_up, or at the limit with "Stopped
- * after N steps". `on` gets each step as it is recorded; `signal` stops it between
+ * after N steps". `on.step` gets each step as it is recorded and `on.spend` each model
+ * call's tokens (the result's `tokens` is their total); `signal` stops it between
  * steps ("Stopped at step N: out of time") and aborts a model call in flight.
  */
 export async function browse(
@@ -242,7 +248,12 @@ export async function browse(
   browser: Browser,
   options: {
     maxSteps?: number;
-    on?: (step: Step) => void;
+    on?: {
+      /** Each step as it is recorded. */
+      step?: (step: Step) => void;
+      /** Each model call's tokens, as soon as the call returns: a run that fails later is still counted. */
+      spend?: (usage: LanguageModelUsage) => void;
+    };
     /** Stops the run between steps, and aborts a model call in flight, when it fires. */
     signal?: AbortSignal;
   } = {},
@@ -293,6 +304,7 @@ export async function browse(
       });
       tokens.input += usage.inputTokens ?? 0;
       tokens.output += usage.outputTokens ?? 0;
+      options.on?.spend?.(usage);
       // Output.object has already validated it against the schema.
       action = output.next;
     } catch (error) {
@@ -309,7 +321,7 @@ export async function browse(
     const recorded: Step = { step, action, outcome };
     steps.push(recorded);
     history.push(`${step}. ${describeAction(action)}: ${outcome}`);
-    options.on?.(recorded);
+    options.on?.step?.(recorded);
 
     if (action.action === "done") {
       return { status: "done", text: action.result, steps, tokens };

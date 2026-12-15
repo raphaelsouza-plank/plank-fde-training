@@ -137,7 +137,10 @@ describe("browse", () => {
     const seen: string[] = [];
 
     const result = await browse(GOAL, PORTAL, model, browser, {
-      on: (step) => seen.push(`${step.step}. ${describeAction(step.action)}`),
+      on: {
+        step: (step) =>
+          seen.push(`${step.step}. ${describeAction(step.action)}`),
+      },
     });
 
     expect(result).toMatchObject({ status: "done", text: STATUS });
@@ -340,7 +343,7 @@ describe("browse", () => {
     ]);
     const result = await browse(GOAL, PORTAL, model, browser, {
       signal: stop.signal,
-      on: () => stop.abort(),
+      on: { step: () => stop.abort() },
     });
     expect(result).toMatchObject({
       status: "stopped",
