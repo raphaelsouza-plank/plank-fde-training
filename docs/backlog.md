@@ -507,6 +507,16 @@ High · S · Feature
 1. pnpm test src/lib/voice-model passes 3 tests: a full turn, the interruption, and the events the reducer ignores.
 2. The interruption test starts in speaking and ends in listening, with interim set to the words heard.
 
+### Voice Line
+
+High · M · Feature
+
+1. As an employee, I can open /voice in Chrome and click Start the call, and the page shows Listening and a moving waveform. (Tested manually.)
+2. As an employee, I say what happened and WorkBot asks a question aloud; when I cut in while it speaks, it stops. (Tested manually.)
+3. As an employee, after at most 2 questions, a card shows the filed request (its team and title, with a link) and the call ends. (Tested manually.)
+4. As an employee, in another browser or with the microphone refused, I can have the same conversation by typing.
+5. pnpm test:live src/lib/voice.live.test.ts passes: on the small model (chatModel("small"), Haiku), the caller's report is filed as an open request with priority high and a title that names the printer.
+
 ## Backlog
 
 ### Detail Page

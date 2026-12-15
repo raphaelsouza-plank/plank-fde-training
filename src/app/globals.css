@@ -157,3 +157,18 @@
     @apply text-sky-700 dark:text-sky-300;
   }
 }
+
+/* The voice line's waveform: each bar grows and shrinks, offset by its delay. */
+@theme {
+  --animate-voice-wave: voice-wave 1s ease-in-out infinite;
+
+  @keyframes voice-wave {
+    0%,
+    100% {
+      transform: scaleY(0.3);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+}

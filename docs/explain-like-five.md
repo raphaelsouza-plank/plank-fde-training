@@ -505,7 +505,15 @@ conversation. A call is always in one of 4 moments: off, listening to you, think
 speaking. Your words show in italics as you say them, and once you finish, WorkBot thinks
 and then answers aloud. If you talk over it, it stops and listens to you again. While it
 is thinking it ignores what it hears, so one question never gets two answers at once. The
-microphone and the speaking voice aren't built yet; they come in a later ticket.
+Voice Line below gives it the microphone and the speaking voice.
+
+**Voice Line (a help desk you can phone).** Open `/voice`, press Start the call and tell
+WorkBot out loud what went wrong. It asks at most 2 questions, one at a time, then files
+the request for you, says the title and the team it went to, and hangs up; a card shows
+the request with a link to that team's list on `/requests`. Talk over it and it stops to
+listen. In a browser that can't listen, or with the microphone refused, you type the same
+conversation instead. It works best in Chrome, and it uses the same access key as the
+chat.
 
 ## Not built yet
 
