@@ -518,3 +518,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Voice Line (a help desk you can phone).** You will be able to open `/voice`, press Start
+the call and tell WorkBot out loud what went wrong. It asks at most 2 questions, files the
+request for you and shows a card with the team and title it went to. You can cut in while
+it talks, and you can type instead when your browser can't listen.
