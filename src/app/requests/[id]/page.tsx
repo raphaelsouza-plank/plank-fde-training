@@ -15,11 +15,24 @@ import { pageMetadata } from "@/lib/metadata";
 import { listRecordings } from "@/lib/recordings";
 import { type WorkRequest } from "@/lib/request-model";
 import { getRequest } from "@/lib/requests";
-import { clock, formatSpan } from "@/lib/video";
+import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
+import {
+  clock,
+  DESCRIBE_BATCH,
+  formatSpan,
+  FRAME_EVERY_SECONDS,
+} from "@/lib/video";
 
 import { RecordingQuestion } from "./recording-question";
 import { RecordingUpload } from "./recording-upload";
 import { StatusButtons } from "./status-buttons";
+
+/**
+ * The longest stretch of a recording an attach reads: 80 frames, 2 seconds apart (2:40),
+ * as many as one hour's turns pay for (attachRecording's MAX_ATTACH_FRAMES).
+ */
+const READ_SECONDS =
+  DESCRIBE_BATCH * CHAT_REQUESTS_PER_HOUR * FRAME_EVERY_SECONDS;
 
 /**
  * Attaching a recording waits for every model call on its frames: a 2-minute recording
@@ -172,6 +185,12 @@ async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
                     </time>
                   </p>
                 </div>
+                {recording.seconds !== null &&
+                recording.seconds > READ_SECONDS ? (
+                  <p className="text-sm text-muted-foreground">
+                    WorkBot read only the first {clock(READ_SECONDS)}.
+                  </p>
+                ) : null}
                 <ol
                   aria-label="Timeline"
                   className="flex flex-col gap-1 text-sm"

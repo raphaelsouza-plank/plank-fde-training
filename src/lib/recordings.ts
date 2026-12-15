@@ -30,6 +30,10 @@ export const RecordingSchema = z.object({
 
 export type Recording = z.infer<typeof RecordingSchema>;
 
+/** A recording as its request's page lists it: everything but the frame notes. */
+export const ListedRecordingSchema = RecordingSchema.omit({ scenes: true });
+export type ListedRecording = z.infer<typeof ListedRecordingSchema>;
+
 /** What saveRecording stores. */
 export type NewRecording = {
   requestId: string;
@@ -39,7 +43,8 @@ export type NewRecording = {
   summary: Span[];
 };
 
-const COLUMNS = `id, request_id AS "requestId", name, seconds, scenes, summary, created_at AS "createdAt"`;
+const LISTED_COLUMNS = `id, request_id AS "requestId", name, seconds, summary, created_at AS "createdAt"`;
+const COLUMNS = `${LISTED_COLUMNS}, scenes`;
 
 function toRecordings(rows: unknown[]): Recording[] {
   return rows.map((row) => RecordingSchema.parse(row));
@@ -74,16 +79,21 @@ export async function saveRecording(
   return toRecordings(rows)[0]!;
 }
 
-/** A request's recordings, oldest first, as they were attached. */
-export async function listRecordings(requestId: string): Promise<Recording[]> {
+/**
+ * A request's recordings, oldest first, as they were attached, without their frame
+ * notes (up to 90 each), which only a question needs: getRecording reads those.
+ */
+export async function listRecordings(
+  requestId: string,
+): Promise<ListedRecording[]> {
   if (!isId(requestId)) return [];
   const rows = await query(
-    `SELECT ${COLUMNS} FROM recordings
+    `SELECT ${LISTED_COLUMNS} FROM recordings
      WHERE request_id = $1
      ORDER BY created_at, seq`,
     [requestId],
   );
-  return toRecordings(rows);
+  return rows.map((row) => ListedRecordingSchema.parse(row));
 }
 
 /** One recording by its id, or undefined when there is none. */
