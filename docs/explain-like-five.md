@@ -526,3 +526,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Video Notes (a flipbook with sticky notes).** You will be able to hand WorkBot a screen
+recording with `pnpm video`, a terminal command. It looks at one picture every 2 seconds,
+writes a timeline of what happened when, and answers a question about it with the time it
+happened. It won't hear what is said in the recording.
