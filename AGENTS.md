@@ -55,7 +55,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm compare:retrieval`: asks the 10 questions in `src/lib/compare-retrieval.ts` two
   ways on claude-haiku-5-5 (`cli/compare-retrieval.ts`): from the 5 best chunks pasted into
   one call, and by the investigation, its analyst and knowledge base specialist both on
-  Haiku, exploring with the knowledge tools (no web, the analyst $0.10 at most per question). Each pair prints with both answers' tokens and grades (an
+  Haiku, exploring with the knowledge tools (no web; the analyst and each specialist call $0.10 at most per question). Each pair prints with both answers' tokens and grades (an
   answer is correct when it states the figure or rule each question expects and cites a
   document that holds it; a failed call, or an investigation a limit stopped, counts as FAILED and the
   run goes on), then the list: the questions one approach got wrong, the
@@ -179,8 +179,10 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   option's. `specialist(agent, name, description, system, tools)`
   makes each one a tool: its run is `runAgent` with its tools plus the shared
   `save_finding`, which appends to the run's one list of findings, and its task is the
-  analyst's question plus "Known so far" with the findings to date; it returns its
-  answer as text. Each specialist has 8 steps, $0.20 and 90 seconds (`SPECIALIST_LIMITS`),
+  analyst's question plus "Known so far" with the latest 20 findings (the web specialist
+  gets only the web's, so a page's injected text can't have it send out what the
+  documents say); it returns its answer as text. A web specialist's run may call
+  `browse_site` once, and its deadline stops the browser agent between steps. Each specialist has 8 steps, $0.20 and 90 seconds (`SPECIALIST_LIMITS`),
   never past 30 seconds before the analyst's deadline (`REPORT_TIME_MS`), since it runs
   inside the analyst's tool call: one a limit stops returns a sentence that says so (its
   findings stay); one the analyst's deadline cuts short fails as a tool, and the analyst
@@ -231,7 +233,7 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   separately, so a host that changes its answer in between (DNS rebinding) isn't stopped,
   unlike `fetchPage`; and the start site is allowed without a DNS check, by design, so a
   portal on the private network works
-- `src/lib/browse.ts`: `browse(goal, start, model, browser, { maxSteps, on })`, the loop
+- `src/lib/browse.ts`: `browse(goal, start, model, browser, { maxSteps, on, signal })` (`signal` stops it between steps), the loop
   of Anthropic's and OpenAI's computer-use tools on one browser: each step sends the task,
   the address, the history (every action with its why and what came of it) and a
   1024×768 screenshot, gets one `Action` back through `Output.object` (a discriminated

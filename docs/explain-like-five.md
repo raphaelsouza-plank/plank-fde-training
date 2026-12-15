@@ -266,8 +266,11 @@ read pages and even click through a site) only for what the documents don't say 
 the question names a site. Both helpers, on the small model, write each fact and its
 source on one shared list, and each starts from what is already on it. A helper gets at
 most 8 steps, $0.20 and 90 seconds, and stops early enough to leave the lead 30 seconds to
-write; the lead gets 15 steps, $0.50 and 5 minutes. The chat shows every step with who
-took it, then the report and what each of the three cost. It hasn't been tried on a
+write; the lead gets 15 steps, $0.50 and 5 minutes. The web helper may click through
+only one public site per question (never this computer or the office network), and it
+never sees what the company's documents said, so a sneaky web page can't trick it into
+sending those facts away. The chat shows every step with who took it, then the report
+and what each of the three cost. It hasn't been tried on a
 real model yet, only on scripted ones.
 
 ## The web chat

@@ -106,6 +106,15 @@ export const REPORT_TIME_MS = 30_000;
 /** Steps browse_site's browser agent takes at most (one model call with an image each). */
 export const BROWSE_SITE_STEPS = 8;
 
+/**
+ * browse_site calls a web specialist's run may make: its screenshots don't count against
+ * the specialist's dollar limit, so the number of runs bounds them instead.
+ */
+export const BROWSE_SITE_PER_RUN = 1;
+
+/** Findings a specialist is given under "Known so far" at most: the latest ones. */
+export const KNOWN_SO_FAR_MAX = 20;
+
 export const ANALYST_PROMPT = `You are WorkBot's analyst. You answer an employee's question with the help of two specialists, and you write the report.
 
 Your tools:
@@ -171,6 +180,29 @@ function asAgentTools(registered: Tool[]): ToolSet {
   );
 }
 
+/**
+ * What a specialist is told is known so far: the latest KNOWN_SO_FAR_MAX findings. The
+ * web specialist gets only the findings from the web (a URL source): it reads untrusted
+ * pages and can request any address, so what the company's documents say stays out of
+ * its reach, where a page's injected text could have it send them out.
+ */
+export function knownSoFar(
+  findings: Finding[],
+  agent: Exclude<AgentName, "analyst">,
+): string {
+  const shown =
+    agent === "web"
+      ? findings.filter((finding) => /^https?:\/\//i.test(finding.source))
+      : findings;
+  if (shown.length === 0) return "Nothing yet.";
+  const latest = shown.slice(-KNOWN_SO_FAR_MAX);
+  const left = shown.length - latest.length;
+  return (
+    (left ? `(${left} earlier findings left out.)\n` : "") +
+    listFindings(latest)
+  );
+}
+
 /** Where a limit stopped a run, in words. */
 const LIMIT_WORDS: Record<Stopped, string> = {
   answered: "",
@@ -205,6 +237,8 @@ type Run = {
   limits: AgentLimits;
   /** When the analyst's time is up, in Date.now() terms. */
   analystEndsAt: number;
+  /** browse_site calls left in the web specialist's current run. */
+  browsesLeft: number;
   emit: (entry: LogEntry) => void;
   usage: (agent: AgentName, usage: LanguageModelUsage) => void;
 };
@@ -250,7 +284,8 @@ const answerTool = tool({
  * `specialist(agent, name, description, system, tools)` returns the tool `name`: its
  * input is the question to work on, and its run calls `runAgent` on the small model
  * with `tools` plus the shared save_finding. The task is that question plus "Known so
- * far", the findings to date, and the tool returns the specialist's answer as text.
+ * far", the findings to date (`knownSoFar`), and the tool returns the specialist's
+ * answer as text.
  *
  * Its limits are SPECIALIST_LIMITS, but its time never runs past REPORT_TIME_MS before
  * the analyst's deadline. A specialist a limit stops returns a sentence that says so,
@@ -280,13 +315,13 @@ function specialists(run: Run) {
           const time = Math.min(run.limits.time, left);
           const cut = time < run.limits.time;
           if (time <= 0) {
+            run.emit({ agent, kind: "finish", stopped: "failed", steps: 0 });
             throw new Error(
               `The ${agent} specialist wasn't started: the investigation is almost out of time. Write the report with what you have.`,
             );
           }
-          const known = run.findings.length
-            ? listFindings(run.findings)
-            : "Nothing yet.";
+          run.browsesLeft = BROWSE_SITE_PER_RUN;
+          const known = knownSoFar(run.findings, agent);
           let result;
           try {
             result = await runAgent({
@@ -357,7 +392,9 @@ function specialists(run: Run) {
 
 /**
  * browse_site: the browser agent (`browse`) on the small model, in a browser held to the
- * bounds of the address it starts at. Its model calls count as the web specialist's.
+ * bounds of the address it starts at. Its model calls count as the web specialist's
+ * cost, though not against its dollar limit: so it may run BROWSE_SITE_PER_RUN times per
+ * question, and the specialist's deadline stops it between steps.
  */
 function browseSite(run: Run, open: OpenBrowser): ToolSet {
   return {
@@ -374,11 +411,19 @@ function browseSite(run: Run, open: OpenBrowser): ToolSet {
           .min(1)
           .describe("What to do and find there, in one sentence"),
       }),
-      execute: async ({ url, task }) => {
+      execute: async ({ url, task }, { abortSignal }) => {
+        if (run.browsesLeft <= 0) {
+          throw new Error(
+            `browse_site can be used ${BROWSE_SITE_PER_RUN} time per question. Answer with what you found.`,
+          );
+        }
+        run.browsesLeft -= 1;
         const browser = await open(url);
         try {
+          // The specialist's deadline stops the browser agent too, between steps.
           const result = await browse(task, url, run.specialistModel, browser, {
             maxSteps: BROWSE_SITE_STEPS,
+            signal: abortSignal,
           });
           run.usage("web", {
             inputTokens: result.tokens.input,
@@ -461,6 +506,7 @@ export async function investigate(
     limits: { ...SPECIALIST_LIMITS, ...options.limits?.specialist },
     // Set before the analyst's own loop starts its clock, so it is never later.
     analystEndsAt: Date.now() + analystLimits.time,
+    browsesLeft: BROWSE_SITE_PER_RUN,
     emit: (entry) => {
       log.push(entry);
       options.on?.log?.(entry);

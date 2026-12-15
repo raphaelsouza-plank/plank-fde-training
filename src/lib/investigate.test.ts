@@ -7,6 +7,8 @@ import {
   ANALYST_PROMPT,
   investigate,
   KNOWLEDGE_PROMPT,
+  KNOWN_SO_FAR_MAX,
+  knownSoFar,
   publicBrowser,
   REPORT_TIME_MS,
   SPECIALIST_LIMITS,
@@ -299,6 +301,12 @@ describe("investigate", () => {
     );
 
     expect(specialist.doGenerateCalls).toHaveLength(0);
+    expect(result.log.map(line)).toEqual([
+      "knowledge finish failed",
+      "analyst ask_knowledge_base failed",
+      "analyst write_report",
+      "analyst finish answered",
+    ]);
     expect(toolResultsSentOn(analyst, 1)[0]!.output).toMatchObject({
       type: "error-text",
       value: expect.stringContaining("wasn't started"),
@@ -444,6 +452,120 @@ describe("investigate", () => {
         result: expect.stringContaining("private or local address"),
       }),
     );
+  });
+
+  /** A fake browser; each scroll takes `scrollMs`, and `scrolls` counts them. */
+  function slowBrowser(scrollMs: number) {
+    const state = { scrolls: 0, opened: 0 };
+    const browser: Browser = {
+      goto: async () => {},
+      screenshot: async () => new Uint8Array([137, 80, 78, 71]),
+      click: async () => {},
+      type: async () => {},
+      press: async () => {},
+      scroll: async () => {
+        await new Promise((resolve) => setTimeout(resolve, scrollMs));
+        state.scrolls += 1;
+      },
+      wait: async () => {},
+      url: () => "https://portal.example/",
+      close: async () => {},
+    };
+    const open = async () => {
+      state.opened += 1;
+      return browser;
+    };
+    return { state, open };
+  }
+  const browseTurn = () => [
+    call("browse_site", { url: "https://portal.example/", task: "Look." }),
+  ];
+  const scroll = say(
+    JSON.stringify({ next: { action: "scroll", dy: 300, why: "Look" } }),
+  );
+  const done = say(
+    JSON.stringify({ next: { action: "done", result: "Empty", why: "Seen" } }),
+  );
+
+  it("lets a web specialist's run use browse_site once", async () => {
+    const { state, open } = slowBrowser(0);
+    const analyst = scripted([
+      [call("ask_web", { question: "What does the portal show?" })],
+      [call("write_report", { report: "Nothing found." })],
+    ]);
+    const specialist = scripted([
+      browseTurn(),
+      [done],
+      browseTurn(),
+      [say("The portal is empty.")],
+    ]);
+
+    const result = await investigate(
+      QUESTION,
+      { analyst, specialist },
+      { browser: open },
+    );
+
+    const browses = result.log.filter(
+      (entry) => entry.kind === "tool" && entry.name === "browse_site",
+    );
+    expect(state.opened).toBe(1);
+    expect(browses).toMatchObject([
+      { failed: false, result: "Found: Empty" },
+      {
+        failed: true,
+        result:
+          "browse_site can be used 1 time per question. Answer with what you found.",
+      },
+    ]);
+  });
+
+  it("stops the browser agent between steps at the specialist's deadline", async () => {
+    const { state, open } = slowBrowser(100);
+    const analyst = scripted([
+      [call("ask_web", { question: "What does the portal show?" })],
+      [call("write_report", { report: "Nothing found." })],
+    ]);
+    // Browses, scrolling forever: 100 ms a scroll, 250 ms for the specialist.
+    const specialist = scripted([browseTurn(), [scroll]]);
+
+    const result = await investigate(
+      QUESTION,
+      { analyst, specialist },
+      { browser: open, limits: { specialist: { time: 250 } } },
+    );
+    expect(result.log.map(line)).toContain("web finish time");
+    // The browser agent stops at its next step, not after its 8 steps.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const after = state.scrolls;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(state.scrolls).toBe(after);
+    expect(state.scrolls).toBeLessThan(5);
+  });
+
+  it("gives the web specialist only the web's findings, and at most the latest 20", () => {
+    const findings = [
+      FINDING,
+      { text: "The portal lists INV-4411.", source: "https://portal.example/" },
+    ];
+    expect(knownSoFar(findings, "knowledge")).toBe(
+      "1. Hotels are covered up to $200 a night. (source: policies/travel)\n" +
+        "2. The portal lists INV-4411. (source: https://portal.example/)",
+    );
+    expect(knownSoFar(findings, "web")).toBe(
+      "1. The portal lists INV-4411. (source: https://portal.example/)",
+    );
+    expect(knownSoFar([FINDING], "web")).toBe("Nothing yet.");
+
+    const many = Array.from({ length: KNOWN_SO_FAR_MAX + 3 }, (_, index) => ({
+      text: `Fact ${index + 1}.`,
+      source: "policies/travel",
+    }));
+    const known = knownSoFar(many, "knowledge");
+    expect(known.startsWith("(3 earlier findings left out.)\n1. Fact 4.")).toBe(
+      true,
+    );
+    expect(known.split("\n")).toHaveLength(KNOWN_SO_FAR_MAX + 1);
   });
 
   it("returns the findings saved so far when a limit stops the analyst before the report", async () => {

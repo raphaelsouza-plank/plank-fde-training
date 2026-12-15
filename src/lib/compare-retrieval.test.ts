@@ -244,6 +244,36 @@ describe("answerWithAgent", () => {
     expect(grade(answer.text, REFUND).correct).toBe(true);
     expect(AGENT_DOLLAR_LIMIT).toBe(0.1);
   });
+
+  it("caps each specialist call at the same $0.10 as the analyst", async () => {
+    // Each call costs $0.12 at Opus prices (6,000 output tokens): over $0.10, so the
+    // specialist stops after 1 call ($0.20 would allow 2), and so does the analyst.
+    const turns = [
+      [call("ask_knowledge_base", { question: REFUND.question })],
+      [call("find", { query: "refund" })],
+    ];
+    let next = 0;
+    const model = new MockLanguageModelV4({
+      modelId: "claude-opus-5-5",
+      doGenerate: async () => ({
+        content: turns[Math.min(next++, turns.length - 1)]!,
+        finishReason: { unified: "tool-calls", raw: undefined },
+        usage: {
+          inputTokens: {
+            total: 0,
+            noCache: 0,
+            cacheRead: undefined,
+            cacheWrite: undefined,
+          },
+          outputTokens: { total: 6_000, text: 6_000, reasoning: undefined },
+        },
+        warnings: [],
+      }),
+    });
+    const answer = await answerWithAgent(REFUND.question, model);
+    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(answer.failure).toBe("stopped at its dollars limit");
+  });
 });
 
 const tokens = (total: number): Tokens => ({
