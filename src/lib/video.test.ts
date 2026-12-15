@@ -4,7 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MockLanguageModelV4 } from "ai/test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import {
   askRecording,
@@ -21,10 +29,12 @@ import {
   type Scene,
 } from "./video";
 
-// Real ffmpeg on recordings it generates here; only the model is scripted.
+// Real ffmpeg on recordings it generates here; only the model is scripted. These tests
+// need ffmpeg and ffprobe on the machine (`brew install ffmpeg`; CI installs them).
 let dir: string;
 let pattern: string;
 let wide: string;
+let raw: string;
 
 /** A test-pattern recording, made by ffmpeg: `seconds` long at `size`. */
 function testPattern(file: string, seconds: number, size: string) {
@@ -43,15 +53,29 @@ function testPattern(file: string, seconds: number, size: string) {
 }
 
 beforeAll(() => {
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+  } catch {
+    throw new Error(
+      "The video tests need ffmpeg and ffprobe: run brew install ffmpeg.",
+    );
+  }
   dir = mkdtempSync(join(tmpdir(), "workbot-video-"));
   pattern = join(dir, "pattern.mp4");
   wide = join(dir, "wide.mp4");
+  raw = join(dir, "raw.h264");
   testPattern(pattern, 5, "320x240");
   testPattern(wide, 1, "1600x900");
+  // A raw H.264 stream states no duration, like many browser-made WebM recordings.
+  testPattern(raw, 3, "320x240");
 }, 30_000);
 
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("extractFrames", () => {
@@ -78,6 +102,22 @@ describe("extractFrames", () => {
 
     expect(frames.map((frame) => frame.at)).toEqual([0, 1, 2]);
   }, 20_000);
+
+  it("gives no length, but still the frames, for a recording that doesn't state its duration", async () => {
+    expect(await duration(raw)).toBeNull();
+    expect((await extractFrames(raw)).map((frame) => frame.at)).toEqual([0, 2]);
+  }, 20_000);
+
+  it("refuses every of 0, and says to install ffmpeg when it is missing", async () => {
+    await expect(extractFrames(pattern, { every: 0 })).rejects.toThrow(
+      "every must be over 0 seconds.",
+    );
+    vi.stubEnv("PATH", join(dir, "no-such-bin"));
+    await expect(extractFrames(pattern)).rejects.toThrow(
+      "ffmpeg isn't installed: run brew install ffmpeg.",
+    );
+    await expect(duration(pattern)).rejects.toThrow("ffprobe isn't installed");
+  });
 
   it("throws a VideoError for a file ffmpeg can't read", async () => {
     await expect(extractFrames(join(dir, "missing.mp4"))).rejects.toThrow(
@@ -199,6 +239,79 @@ const scenes: Scene[] = [
   { at: 4, text: 'A slide that says "Scene 2: Open the report".' },
   { at: 6, text: 'A slide that says "Scene 3: Send it".' },
 ];
+
+describe("describeFrames, when replies don't line up", () => {
+  it("never gives a frame another frame's note: unmatched frames get (no note), and position counts only when the counts match", async () => {
+    const three = frames.slice(0, 3);
+    const short = scripted({
+      frames: [
+        { at: 0, text: "First." },
+        { at: 6, text: "A time that isn't in the batch." },
+      ],
+    });
+    expect(
+      (await describeFrames(three, short.model, { batch: 3 })).map(
+        (scene) => scene.text,
+      ),
+    ).toEqual(["First.", "(no note)", "(no note)"]);
+
+    const renumbered = scripted({
+      frames: [
+        { at: 1, text: "A." },
+        { at: 3, text: "B." },
+        { at: 5, text: "C." },
+      ],
+    });
+    expect(
+      (await describeFrames(three, renumbered.model, { batch: 3 })).map(
+        (scene) => scene.text,
+      ),
+    ).toEqual(["A.", "B.", "C."]);
+  });
+
+  it("runs at most 3 calls at a time and keeps the notes in frame order when later calls finish first", async () => {
+    let inFlight = 0;
+    let most = 0;
+    const model = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) => {
+        inFlight++;
+        most = Math.max(most, inFlight);
+        const user = prompt.find((message) => message.role === "user");
+        const at = Number(/at: (\d+)/.exec(JSON.stringify(user?.content))?.[1]);
+        // Later frames answer sooner.
+        await new Promise((resolve) => setTimeout(resolve, 50 - at * 5));
+        inFlight--;
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ frames: [{ at, text: `Note ${at}.` }] }),
+            },
+          ],
+          finishReason: { unified: "stop", raw: undefined },
+          usage,
+          warnings: [],
+        };
+      },
+    });
+    const progress: number[] = [];
+
+    const scenes = await describeFrames(frames, model, {
+      batch: 1,
+      onBatch: (done) => progress.push(done),
+    });
+
+    expect(scenes.map((scene) => scene.text)).toEqual([
+      "Note 0.",
+      "Note 2.",
+      "Note 4.",
+      "Note 6.",
+      "Note 8.",
+    ]);
+    expect(most).toBe(3);
+    expect(progress).toEqual([1, 2, 3, 4, 5]);
+  });
+});
 
 describe("summarize and askRecording", () => {
   it("writes the timeline as spans from 0:00, merging frames that show the same thing", async () => {

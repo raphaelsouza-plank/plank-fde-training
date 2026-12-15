@@ -19,6 +19,8 @@ export const MAX_FRAMES = 90;
 export const FRAME_MAX_WIDTH = 1024;
 /** Frames described per model call. */
 export const DESCRIBE_BATCH = 8;
+/** Describe calls in flight at once: 12 batches take 4 rounds, not 12. */
+export const DESCRIBE_CONCURRENCY = 3;
 
 /** Output tokens per call: a sentence a frame, the timeline, and the answer. */
 const DESCRIBE_MAX_OUTPUT_TOKENS = 2_000;
@@ -104,7 +106,9 @@ export function pngSize(png: Buffer): { width: number; height: number } {
  * Frames of the recording at `file`: one at 0 seconds and one every `every` seconds
  * after (fps=1/every), at most `limit` (-frames:v), each scaled down to at most
  * FRAME_MAX_WIDTH pixels wide (never up), which bounds what a frame costs in memory and
- * in a request. ffmpeg writes them as PNGs to its output, cut apart here.
+ * in a request. ffmpeg reads only the first `every × limit` seconds (-t before -i), so a
+ * long recording isn't decoded past its last frame. It writes the frames as PNGs to its
+ * output, cut apart here.
  */
 export async function extractFrames(
   file: string,
@@ -118,6 +122,8 @@ export async function extractFrames(
     "-hide_banner",
     "-loglevel",
     "error",
+    "-t",
+    String(every * limit),
     "-i",
     file,
     "-vf",
@@ -133,8 +139,11 @@ export async function extractFrames(
   return splitPngs(output).map((png, index) => ({ at: index * every, png }));
 }
 
-/** The recording's length in seconds, from ffprobe. */
-export async function duration(file: string): Promise<number> {
+/**
+ * The recording's length in seconds, from ffprobe, or null when the file doesn't state
+ * it (ffprobe prints N/A, as for many WebM screen recordings made in a browser).
+ */
+export async function duration(file: string): Promise<number | null> {
   const output = await run("ffprobe", [
     "-v",
     "error",
@@ -145,10 +154,7 @@ export async function duration(file: string): Promise<number> {
     file,
   ]);
   const seconds = Number.parseFloat(output.toString().trim());
-  if (!Number.isFinite(seconds)) {
-    throw new VideoError(`ffprobe gave no duration for ${file}.`);
-  }
-  return seconds;
+  return Number.isFinite(seconds) ? seconds : null;
 }
 
 /** Seconds as m:ss, as a timeline shows them. */
@@ -173,9 +179,11 @@ const NotesSchema = z.object({
 });
 
 /**
- * A note per frame, from `model`, `batch` frames a call (DESCRIBE_BATCH by default).
- * Each frame goes after a text part with its time, and the notes come back through
- * Output.object, matched to the frames by time. `onBatch` gets the frames done so far.
+ * A note per frame, in frame order, from `model`, `batch` frames a call (DESCRIBE_BATCH
+ * by default), DESCRIBE_CONCURRENCY calls at a time. Each frame goes after a text part
+ * with its time, and the notes come back through Output.object, matched to the frames by
+ * time; by position only when the reply has one note per frame, so a frame never gets
+ * another frame's note ("(no note)" instead). `onBatch` gets the frames done so far.
  */
 export async function describeFrames(
   frames: Frame[],
@@ -185,41 +193,65 @@ export async function describeFrames(
     onBatch,
   }: { batch?: number; onBatch?: (done: number) => void } = {},
 ): Promise<Scene[]> {
-  const scenes: Scene[] = [];
+  const groups: Frame[][] = [];
   for (let start = 0; start < frames.length; start += batch) {
-    const group = frames.slice(start, start + batch);
-    const { output } = await generateText({
-      model,
-      system:
-        "You describe frames of a screen recording, one note per frame, in order. Say what each frame shows in one sentence and copy any text on screen exactly. Describe only what you see.",
-      messages: [
-        {
-          role: "user",
-          content: group.flatMap((frame) => [
-            {
-              type: "text" as const,
-              text: `Frame at ${clock(frame.at)} (at: ${frame.at}):`,
-            },
-            {
-              type: "file" as const,
-              data: frame.png,
-              mediaType: "image/png",
-            },
-          ]),
-        },
-      ],
-      output: Output.object({ schema: NotesSchema }),
-      maxOutputTokens: DESCRIBE_MAX_OUTPUT_TOKENS,
-    });
-    group.forEach((frame, index) => {
-      const note =
-        output.frames.find((candidate) => candidate.at === frame.at) ??
-        output.frames[index];
-      scenes.push({ at: frame.at, text: note?.text ?? "(no note)" });
-    });
-    onBatch?.(scenes.length);
+    groups.push(frames.slice(start, start + batch));
   }
-  return scenes;
+  const described: Scene[][] = new Array(groups.length);
+  let done = 0;
+  let next = 0;
+  async function worker() {
+    while (next < groups.length) {
+      const index = next++;
+      described[index] = await describeGroup(groups[index]!, model);
+      done += groups[index]!.length;
+      onBatch?.(done);
+    }
+  }
+  await Promise.all(
+    Array.from(
+      { length: Math.min(DESCRIBE_CONCURRENCY, groups.length) },
+      worker,
+    ),
+  );
+  return described.flat();
+}
+
+/** One call's notes, one per frame of `group`. */
+async function describeGroup(
+  group: Frame[],
+  model: LanguageModel,
+): Promise<Scene[]> {
+  const { output } = await generateText({
+    model,
+    system:
+      "You describe frames of a screen recording, one note per frame, in order. Say what each frame shows in one sentence and copy any text on screen exactly. Describe only what you see.",
+    messages: [
+      {
+        role: "user",
+        content: group.flatMap((frame) => [
+          {
+            type: "text" as const,
+            text: `Frame at ${clock(frame.at)} (at: ${frame.at}):`,
+          },
+          {
+            type: "file" as const,
+            data: frame.png,
+            mediaType: "image/png",
+          },
+        ]),
+      },
+    ],
+    output: Output.object({ schema: NotesSchema }),
+    maxOutputTokens: DESCRIBE_MAX_OUTPUT_TOKENS,
+  });
+  const byPosition = output.frames.length === group.length;
+  return group.map((frame, index) => {
+    const note =
+      output.frames.find((candidate) => candidate.at === frame.at) ??
+      (byPosition ? output.frames[index] : undefined);
+    return { at: frame.at, text: note?.text ?? "(no note)" };
+  });
 }
 
 /** The notes as a model reads them: one line per frame, its time first. */

@@ -84,7 +84,7 @@ try {
   const seconds = await duration(file);
   const frames = await extractFrames(file, { every, limit: MAX_FRAMES });
   stdout.write(
-    `${basename(file)}: ${seconds.toFixed(1)} s, ${frames.length} frame${frames.length === 1 ? "" : "s"} (one every ${every} s${frames.length === MAX_FRAMES ? `, the first ${MAX_FRAMES}` : ""}), on ${VIDEO_MODEL}.\n`,
+    `${basename(file)}: ${seconds === null ? "length unknown" : `${seconds.toFixed(1)} s`}, ${frames.length} frame${frames.length === 1 ? "" : "s"} (one every ${every} s${frames.length === MAX_FRAMES ? `, the first ${MAX_FRAMES}` : ""}), on ${VIDEO_MODEL}.\n`,
   );
   const scenes = await describeFrames(frames, model, {
     onBatch: (done) =>
