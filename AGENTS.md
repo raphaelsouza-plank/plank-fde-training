@@ -36,7 +36,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   site's Crawl-delay between the pages), `-t browser` the real browser against its
   bounds (no paid API: Chrome, or Playwright's Chromium, and two servers on 127.0.0.1),
   `-t "browser agent"` the browser agent on Haiku through the legacy invoice portal fixture
-  (about 5 steps with a screenshot each, $0.002), and `-t explainer` the
+  (about 5 steps with a screenshot each, $0.002), `-t "voice call"` a voice call on Haiku
+  that files a printer report (at most 2 questions, then intake; about $0.001, stored in
+  an in-memory database), and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed
@@ -319,7 +321,7 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   (it doesn't fit the triage, or the request schema rejects it), 503 when the triage
   takes over 30 seconds, and records
   `request_submitted` with `channel: "api"`, so the intake funnel counts it with the form
-- `src/lib/voice-model.ts`: a spoken call as data, for a voice component not built yet:
+- `src/lib/voice-model.ts`: a spoken call as data, for the voice line (`VoiceLine`):
   `Voice` is `{ state, turns, interim, request }` (idle, listening, thinking or speaking;
   caller and WorkBot turns; the caller's words so far; the number of the caller's latest
   turn, never reset), and `next(voice, event)` moves it on start (a fresh transcript),
@@ -330,6 +332,32 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   never gets a second request beside it; a final transcript with no words adds no turn;
   an event that doesn't apply returns the same object. It holds no browser objects: the
   component alone touches the microphone, the speech recognizer and the synthesizer
+- `src/lib/voice.ts`: `voiceTurn(turns, model)`, the voice line's next line on the small
+  model (`NextLineSchema`: `say`, at most 300 characters, and `done`). The prompt forbids
+  lists and markdown and allows at most 2 questions a call (`MAX_QUESTIONS`, also
+  enforced in code: after 2 it files without asking); the transcript goes in a tag the
+  caller's words can't close. Once done, the caller's turns, joined, go through
+  `intake`, which files the request, and the line is `filingLine(request)`, naming its
+  title and team. `POST /api/voice` takes `{ turns }` (1 to 20, the last the caller's)
+  behind the same key and hourly budget as `/api/intake`, and answers 200 with
+  `{ say, done: false, request: null }`, or 201 with the request once filed (recorded as
+  `request_submitted` with `channel: "voice"`); 502 when the model's answer can't be used
+- `src/components/voice-line.tsx`: `VoiceLine` on `/voice`, the only code that touches
+  the microphone and speech. `webSpeechListener()` (`{ start(on), stop() }`, null without
+  a recognizer) listens continuously with interim results, passes on the latest result's
+  text and whether it is final, starts again on end until stopped, and reports a refused
+  microphone; `webSpeechSpeaker()` (`{ speak(text), stop() }`) resolves `speak` on the
+  utterance's end or error (a cancel fires error), or after `speechTimeout(text)` (3
+  seconds plus 90 ms a character), since Chrome doesn't always fire end. The reducer
+  lives in the component: entering thinking posts the turns (the chat's access key,
+  asked for on a 401), entering speaking reads the last line, and leaving it early (a
+  cut-in) runs the effect's cleanup, which cancels the speech; the effect's `current`
+  flag keeps the cut-off line's late resolve from dispatching. Once a request is filed
+  it stops listening, reads the filing line and ends the call, since another turn would
+  file a second request; a card shows the title, team and priority, linking to
+  `/requests` filtered to the team. Without a recognizer, or with the microphone
+  refused, a text field feeds the same reducer. Headless Chrome under Playwright has
+  both services (silent synthesis), but can't hear a WAV file as a fake microphone
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
   first message and the newest that fit (`fitContext`, cut between turns), and a summary
   of the rest from the small model (`summarize`), which goes in the instructions as
