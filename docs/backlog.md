@@ -491,6 +491,15 @@ High · M · Feature
 4. A test with a fake browser and a scripted model: the agent gives up, the tool result starts with "The browser could not finish (gave_up: …). The page's text instead:", and the fake browser saw exactly a goto and a close.
 5. A test where a browser that throws midway is launched again: the browser factory was called twice, the result is the agent's, and the web agent's cost is 4 model calls (the specialist's 2 and 1 per browser attempt).
 
+### Investigation Log and Costs
+
+High · S · Feature
+
+1. As an employee, /investigate in pnpm chat prints each log entry on one line: the clock and the agent, then · for a thought, ⚙ for a tool call or ✓ for a finish. On a question that needs the web it shows lines from all 3 agents, with timestamps; each agent gets a ✓ line with its steps and dollars, and a final line shows the 3 costs and the total.
+2. As the developer, pnpm compare:retrieval runs the analyst for the agentic column and ends each row with 2 dollar figures, one per column.
+3. Entry is { at, agent } plus one of 3 kinds: a thought with its text, a tool with the name, input, result and failed, and a done with the outcome, the steps and the dollars. events(agent) adapts the agent loop's callbacks to entries, and record appends an entry to the log and calls on.log. A specialist's final text is logged as a thought and its done entry follows; the log is in the order things happened, so a specialist's entries come before the analyst's tool entry for the call that ran it. cost: Record<Agent, number> is built from each run's dollars, and costOf(modelId, usage) in providers.ts prices the browser agent's tokens from the price table; a model with no published price costs 0 in the log, as in /cost.
+4. pnpm test runs 4 end-to-end tests of the analyst with scripted models: delegation with sources, the text fallback, the retry with its bill, and a run cut off by its limits.
+
 ## Backlog
 
 ### Detail Page

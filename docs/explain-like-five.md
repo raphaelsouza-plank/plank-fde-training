@@ -500,3 +500,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Investigation Log and Costs (a timesheet for the detective team).** `/investigate` will
+print every step on its own line with the time and who took it (a dot for a thought, a
+gear for a tool, a tick when someone finishes), then what the lead and each helper cost
+and the total. `pnpm compare:retrieval` will show the dollars of both ways of answering
+next to each question.
