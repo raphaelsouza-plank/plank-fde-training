@@ -273,6 +273,16 @@ sending those facts away. The chat shows every step with who took it, then the r
 and what each of the three cost. It hasn't been tried on a
 real model yet, only on scripted ones.
 
+**Browse Site Fallback (a plan B when the clicking fails).** When the web helper opens a
+site in its browser and the browser crashes, it gets one fresh browser to try again. If
+the browser still can't finish (it gives up, runs out of its 8 moves, or breaks twice),
+the helper gets the page's plain text instead, at most 6,000 characters, with a note
+saying "The browser could not finish… The page's text instead", so it knows what it is
+reading. With a search key, the helper is told to look for another page when one can't
+be read. Every look the browser takes goes on the web helper's bill as it happens, so a
+try that breaks halfway is still counted. It hasn't been tried on a real model yet, only
+on scripted ones.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now
@@ -490,9 +500,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Browse Site Fallback (a plan B when the clicking fails).** When the web helper's browser
-gives up, runs out of moves or breaks twice on a site, the investigation will still get
-that page's plain text (at most 6,000 characters), clearly marked as the plan B. Every
-look the browser takes will be added to the bill as it happens, so a run that breaks
-halfway is still counted.
