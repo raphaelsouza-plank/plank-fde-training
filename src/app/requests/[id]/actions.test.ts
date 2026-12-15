@@ -50,6 +50,8 @@ beforeEach(async () => {
   await query("DELETE FROM chat_requests");
   vi.mocked(refresh).mockClear();
   vi.mocked(track).mockClear();
+  vi.mocked(extractFrames).mockClear();
+  vi.mocked(duration).mockClear();
   video.seen = [];
   vi.mocked(extractFrames).mockImplementation(async (path) => {
     video.seen.push({ path, bytes: readFileSync(path, "utf8") });
@@ -269,7 +271,7 @@ describe("attachRecording", () => {
     expect(await listRecordings(request.id)).toEqual([]);
   });
 
-  it("counts against the hourly budget shared with the chat, before any model call", async () => {
+  it("counts against the hourly budget shared with the chat, before the file is written or ffmpeg runs", async () => {
     const request = await stored();
     await query(
       `INSERT INTO chat_requests (ip) SELECT '203.0.113.7' FROM generate_series(1, $1)`,
@@ -286,6 +288,8 @@ describe("attachRecording", () => {
     expect(state.error).toBe(
       "You reached the hourly limit for WorkBot. Try again later.",
     );
+    expect(extractFrames).not.toHaveBeenCalled();
+    expect(duration).not.toHaveBeenCalled();
     expect(await listRecordings(request.id)).toEqual([]);
   });
 });

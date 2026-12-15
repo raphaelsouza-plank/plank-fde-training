@@ -87,7 +87,8 @@ async function takeTurn(): Promise<boolean> {
  * and writes the timeline; the row keeps only those, and a finally block removes the
  * directory, so the video itself is never stored. Then it records recording_attached
  * with the request id and the seconds, and refreshes the page. Each attach counts against
- * the caller's hourly budget, shared with the chat. It answers with an error instead:
+ * the caller's hourly budget, shared with the chat, before the file is written or read.
+ * It answers with an error instead:
  * for an unknown request, a missing, empty or over-50 MB file, a used-up budget, a server
  * without ffmpeg (Vercel has none), or a file ffmpeg can't read.
  */
@@ -106,6 +107,9 @@ export async function attachRecording(
   if (file.size > MAX_RECORDING_BYTES) {
     return { error: "That recording is over 50 MB. Attach a shorter one." };
   }
+  // Counted before anything is written or ffmpeg runs, so a caller over the budget
+  // can't make the server store and decode files either.
+  if (!(await takeTurn())) return { error: LIMIT_MESSAGE };
 
   const dir = await mkdtemp(join(tmpdir(), "workbot-recording-"));
   try {
@@ -122,7 +126,6 @@ export async function attachRecording(
       return { error: "No pictures could be read from that file." };
     }
     const seconds = await duration(path);
-    if (!(await takeTurn())) return { error: LIMIT_MESSAGE };
 
     const model = chatModel("small");
     const scenes = await describeFrames(frames, model);
