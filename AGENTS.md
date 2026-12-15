@@ -176,7 +176,15 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   `browse_site({ url, task })` runs `browse` on the small model in `chromeBrowser(url)`
   (`publicBrowser()`: only a public http(s) address, checked with `checkUrl` before
   Chrome opens, since the model, or a page it read, picks it), or in the `browser`
-  option's. `specialist(agent, name, description, system, tools)`
+  option's, 8 steps at most, and closes it in a `finally`. A thrown error (a crash, no
+  browser) gets one more attempt in a new browser, and an error on that one becomes a
+  "failed" outcome, never a throw. On done it returns the answer; on any other outcome,
+  "The browser could not finish (<outcome>: <text>). The page's text instead:" and the
+  page's text through `readPage`, as `read_url` reads it (public addresses only, at most
+  6,000 characters, `FALLBACK_CHARACTERS`). With a search key, the web specialist's prompt
+  says to search for another page when one couldn't be read. Each browser model call is
+  added to the web specialist's cost as it returns (`on.spend`), so an attempt that fails
+  midway is on the bill. `specialist(agent, name, description, system, tools)`
   makes each one a tool: its run is `runAgent` with its tools plus the shared
   `save_finding`, which appends to the run's one list of findings, and its task is the
   analyst's question plus "Known so far" with the latest 20 findings (the web specialist
@@ -233,7 +241,7 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   separately, so a host that changes its answer in between (DNS rebinding) isn't stopped,
   unlike `fetchPage`; and the start site is allowed without a DNS check, by design, so a
   portal on the private network works
-- `src/lib/browse.ts`: `browse(goal, start, model, browser, { maxSteps, on, signal })` (`signal` stops it between steps), the loop
+- `src/lib/browse.ts`: `browse(goal, start, model, browser, { maxSteps, on: { step, spend }, signal })` (`on.spend` gets each model call's tokens as it returns, the result's `tokens` their total; `signal` stops it between steps), the loop
   of Anthropic's and OpenAI's computer-use tools on one browser: each step sends the task,
   the address, the history (every action with its why and what came of it) and a
   1024×768 screenshot, gets one `Action` back through `Output.object` (a discriminated
