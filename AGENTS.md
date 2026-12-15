@@ -55,7 +55,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm compare:retrieval`: asks the 10 questions in `src/lib/compare-retrieval.ts` two
   ways on claude-haiku-5-5 (`cli/compare-retrieval.ts`): from the 5 best chunks pasted into
   one call, and by the investigation, its analyst and knowledge base specialist both on
-  Haiku, exploring with the knowledge tools (no web; the analyst and each specialist call $0.10 at most per question). Each pair prints with both answers' tokens and grades (an
+  Haiku, exploring with the knowledge tools (no web; the analyst and each specialist call $0.10 at most per question). Each pair prints with both answers' tokens and grades, its first line ending with
+  both answers' dollars (`costOf`; the agent's is the investigation's total) (an
   answer is correct when it states the figure or rule each question expects and cites a
   document that holds it; a failed call, or an investigation a limit stopped, counts as FAILED and the
   run goes on), then the list: the questions one approach got wrong, the
@@ -92,10 +93,12 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   (plan on the small model, extract and write on the large one, with numbered citations);
   its calls count in `/cost`. `/investigate <question>` runs `investigate()` in
   `src/lib/investigate.ts`: the analyst on the current Anthropic model and the specialists
-  on the provider's small one (other providers are refused), showing each log entry as it
-  happens with its agent (`[analyst]`, `[knowledge]`, `[web]`; a tool's input and a
-  specialist's answer cut to 160 characters, so the report isn't printed twice), then the
-  report and the cost by agent; every agent's model calls count in `/cost` too. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
+  on the provider's small one (other providers are refused), printing each log entry on one
+  line as it happens (`formatEntry`): the clock (HH:MM:SS) and the agent, then `·` and
+  the text for a thought, `⚙` and the call for a tool (input and result cut to 160
+  characters, so the report isn't printed twice) or `✓` with the outcome, steps and
+  dollars when a run ends; then the report and a last line with the cost by agent and
+  in all; every agent's model calls count in `/cost` too. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
   Ollama server with a pulled model (`ollama pull <model>`); `claude` runs `claude -p` on
   your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only.
   The model gets `employeeTools` from `src/lib/tools.ts` (the Claude CLI gets none): the
@@ -198,9 +201,17 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   findings stay); one the analyst's deadline cuts short fails as a tool, and the analyst
   goes on with the error. It returns the report (ending with the findings and their
   sources; a run a limit stops first returns "The investigation stopped (<reason>) before
-  a report was written" and the findings so far), the findings, the log (each agent's
-  thoughts, tool calls, a specialist's answer and each run's finish, in order), the
-  cost by agent and the total. It and `agent.ts` import with relative paths, so
+  a report was written" and the findings so far), the findings, the log and the cost by
+  agent and the total. The log is `Entry[]`: `{ at, agent }` plus a thought (`text`: the
+  model's words between tool calls, a specialist's final answer too), a tool (`name`,
+  `input`, `result`, `failed`) or a done (`outcome`, `steps`, `dollars`, for each run).
+  `events(run, agent)` adapts the loop's callbacks to entries and `record` appends one
+  and calls `on.log`. It is in the order things happened: the loop records a tool call
+  once its result is in, so a specialist's entries come before the analyst's call that
+  ran it. Dollars come from `costOf(modelId, usage)` in `src/lib/providers.ts` (the price
+  table; a model with no published price costs 0, as in `/cost`, while `runAgent` still
+  charges it the most expensive price for its dollar limit), the browser agent's calls
+  included. It and `agent.ts` import with relative paths, so
   `pnpm chat` can load them
 - `src/lib/tool.ts`: the `Tool` type, `tool()` and `inputSchema()`, which every registry
   tool is built with (`src/lib/tools.ts` re-exports them). `run` parses its input with
