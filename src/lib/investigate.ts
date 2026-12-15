@@ -10,9 +10,8 @@ import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for `pnpm chat`.
 import {
-  costOf,
-  pricesOf,
   runAgent,
+  type AgentEvents,
   type AgentLimits,
   type Stopped,
 } from "./agent.ts";
@@ -20,7 +19,7 @@ import { browse, type BrowseResult } from "./browse.ts";
 import { chromeBrowser, type Browser } from "./browser-agent.ts";
 import { config } from "./config.ts";
 import { knowledgeTools } from "./knowledge-tools.ts";
-import { runTool } from "./providers.ts";
+import { costOf, runTool } from "./providers.ts";
 import { readUrl, untrusted, webSearch, type Tool } from "./tools.ts";
 import {
   checkUrl,
@@ -57,23 +56,34 @@ export type Finding = { text: string; source: string };
 /** How an agent's run ended: a loop's ending, or "failed" when it threw. */
 export type Finish = Stopped | "failed";
 
-/** One line of the investigation's log, by the agent it came from. */
-export type LogEntry =
-  /** The agent's words before its tool calls. */
-  | { agent: AgentName; kind: "thought"; text: string }
-  /** A tool call once it has run, with its result or error text. */
+/**
+ * One line of the investigation's log: when it happened, the agent, and one of 3 kinds.
+ * A thought is the model's words between tool calls (a specialist's final answer too); a
+ * tool is a call once it has run; a done is how the agent's run ended, after how many
+ * model calls and for how many dollars.
+ *
+ * The log is in the order things happened, not the order the analyst sees them: the
+ * loop records a tool call only once its result is in, so a specialist's entries come
+ * before the analyst's tool entry for the call that ran it.
+ */
+export type Entry = { at: Date; agent: AgentName } & (
+  | { kind: "thought"; text: string }
   | {
-      agent: AgentName;
       kind: "tool";
       name: string;
       input: unknown;
       result: string;
       failed: boolean;
     }
-  /** A specialist's answer to the analyst. */
-  | { agent: AgentName; kind: "answer"; text: string }
-  /** How the agent's run ended, after how many model calls. */
-  | { agent: AgentName; kind: "finish"; stopped: Finish; steps: number };
+  | { kind: "done"; outcome: Finish; steps: number; dollars: number }
+);
+
+/** An entry before `record` stamps its time. */
+type NewEntry = Entry extends infer E
+  ? E extends Entry
+    ? Omit<E, "at">
+    : never
+  : never;
 
 export type Investigation = {
   /** How the analyst's run ended. */
@@ -81,8 +91,8 @@ export type Investigation = {
   /** The report and its findings, or, when the run stopped first, the findings so far. */
   report: string;
   findings: Finding[];
-  log: LogEntry[];
-  /** Dollars each agent spent, from its model calls' tokens. */
+  log: Entry[];
+  /** Dollars each agent spent, from its runs' model calls (and the web's browser agent). */
   cost: Record<AgentName, number>;
   /** Dollars the whole investigation spent. */
   total: number;
@@ -241,16 +251,50 @@ type Run = {
   question: string;
   specialistModel: LanguageModel;
   findings: Finding[];
-  log: LogEntry[];
   cost: Record<AgentName, number>;
   limits: AgentLimits;
   /** When the analyst's time is up, in Date.now() terms. */
   analystEndsAt: number;
   /** browse_site calls left in the web specialist's current run. */
   browsesLeft: number;
-  emit: (entry: LogEntry) => void;
+  /** Appends an entry to the log, stamped with the time, and calls `on.log`. */
+  record: (entry: NewEntry) => void;
+  /** Adds a model call's dollars to its agent's cost (and the current run's), and calls `on.usage`. */
   usage: (agent: AgentName, usage: LanguageModelUsage) => void;
+  /** Dollars of the run in progress, per agent: what its done entry reports. */
+  running: Record<AgentName, number>;
 };
+
+/**
+ * The agent loop's callbacks for one run of `agent`, as log entries: each thought and
+ * tool call is recorded as it happens, and each model call's tokens are priced into the
+ * agent's cost. `done` records how the run ended, with the dollars it spent.
+ */
+function events(run: Run, agent: AgentName) {
+  run.running[agent] = 0;
+  const on: AgentEvents = {
+    thought: (text) => run.record({ agent, kind: "thought", text }),
+    tool: (call) =>
+      run.record({
+        agent,
+        kind: "tool",
+        name: call.name,
+        input: call.input,
+        result: call.result,
+        failed: call.failed,
+      }),
+    usage: (usage) => run.usage(agent, usage),
+  };
+  const done = (outcome: Finish, steps: number) =>
+    run.record({
+      agent,
+      kind: "done",
+      outcome,
+      steps,
+      dollars: run.running[agent],
+    });
+  return { on, done };
+}
 
 /**
  * save_finding, the tool every specialist shares: it appends a finding's text and source
@@ -323,8 +367,9 @@ function specialists(run: Run) {
           const left = run.analystEndsAt - Date.now() - REPORT_TIME_MS;
           const time = Math.min(run.limits.time, left);
           const cut = time < run.limits.time;
+          const log = events(run, agent);
           if (time <= 0) {
-            run.emit({ agent, kind: "finish", stopped: "failed", steps: 0 });
+            log.done("failed", 0);
             throw new Error(
               `The ${agent} specialist wasn't started: the investigation is almost out of time. Write the report with what you have.`,
             );
@@ -344,22 +389,10 @@ function specialists(run: Run) {
               },
               done: "answer",
               limits: { ...run.limits, time },
-              on: {
-                thought: (text) => run.emit({ agent, kind: "thought", text }),
-                tool: (call) =>
-                  run.emit({
-                    agent,
-                    kind: "tool",
-                    name: call.name,
-                    input: call.input,
-                    result: call.result,
-                    failed: call.failed,
-                  }),
-                usage: (usage) => run.usage(agent, usage),
-              },
+              on: log.on,
             });
           } catch (error) {
-            run.emit({ agent, kind: "finish", stopped: "failed", steps: 0 });
+            log.done("failed", 0);
             throw error;
           }
           if (result.stopped === "answered") {
@@ -367,21 +400,15 @@ function specialists(run: Run) {
               (result.done as { answer?: string } | null)?.answer ??
               result.answer ??
               "";
-            run.emit({ agent, kind: "answer", text });
-            run.emit({
-              agent,
-              kind: "finish",
-              stopped: "answered",
-              steps: result.steps,
-            });
+            // A final text answer is the model's words, so a thought; the answer tool's
+            // call is already in the log.
+            if (result.answer !== null && result.done === null) {
+              log.on.thought?.(text);
+            }
+            log.done("answered", result.steps);
             return text;
           }
-          run.emit({
-            agent,
-            kind: "finish",
-            stopped: result.stopped,
-            steps: result.steps,
-          });
+          log.done(result.stopped, result.steps);
           if (result.stopped === "time" && cut) {
             // Its time was the analyst's last: a tool error, so the analyst writes now.
             throw new Error(
@@ -529,7 +556,7 @@ const writeReport = tool({
 export type InvestigationOptions = {
   /** Each log entry as it is written. */
   on?: {
-    log?: (entry: LogEntry) => void;
+    log?: (entry: Entry) => void;
     /** Each model call's tokens, by the agent that made it. */
     usage?: (agent: AgentName, usage: LanguageModelUsage) => void;
   };
@@ -563,26 +590,37 @@ export async function investigate(
 ): Promise<Investigation> {
   const analystLimits = { ...ANALYST_LIMITS, ...options.limits?.analyst };
   const cost: Record<AgentName, number> = { analyst: 0, knowledge: 0, web: 0 };
-  const log: LogEntry[] = [];
+  const log: Entry[] = [];
+  const running: Record<AgentName, number> = {
+    analyst: 0,
+    knowledge: 0,
+    web: 0,
+  };
+  const modelId = (model: LanguageModel) =>
+    typeof model === "string" ? model : model.modelId;
   const run: Run = {
     question,
     specialistModel: models.specialist,
     findings: [],
-    log,
     cost,
+    running,
     limits: { ...SPECIALIST_LIMITS, ...options.limits?.specialist },
     // Set before the analyst's own loop starts its clock, so it is never later.
     analystEndsAt: Date.now() + analystLimits.time,
     browsesLeft: BROWSE_SITE_PER_RUN,
-    emit: (entry) => {
-      log.push(entry);
-      options.on?.log?.(entry);
+    record: (entry) => {
+      const stamped = { ...entry, at: new Date() } as Entry;
+      log.push(stamped);
+      options.on?.log?.(stamped);
     },
     usage: (agent, usage) => {
-      cost[agent] += costOf(
+      // From the price table; a model with no published price costs 0.
+      const dollars = costOf(
+        modelId(agent === "analyst" ? models.analyst : models.specialist),
         usage,
-        pricesOf(agent === "analyst" ? models.analyst : models.specialist),
       );
+      cost[agent] += dollars;
+      running[agent] += dollars;
       options.on?.usage?.(agent, usage);
     },
   };
@@ -627,6 +665,7 @@ export async function investigate(
     };
   }
 
+  const analyst = events(run, "analyst");
   const result = await runAgent({
     model: models.analyst,
     system: ANALYST_PROMPT,
@@ -634,26 +673,9 @@ export async function investigate(
     tools,
     done: "write_report",
     limits: analystLimits,
-    on: {
-      thought: (text) => run.emit({ agent: "analyst", kind: "thought", text }),
-      tool: (call) =>
-        run.emit({
-          agent: "analyst",
-          kind: "tool",
-          name: call.name,
-          input: call.input,
-          result: call.result,
-          failed: call.failed,
-        }),
-      usage: (usage) => run.usage("analyst", usage),
-    },
+    on: analyst.on,
   });
-  run.emit({
-    agent: "analyst",
-    kind: "finish",
-    stopped: result.stopped,
-    steps: result.steps,
-  });
+  analyst.done(result.stopped, result.steps);
 
   const saved = run.findings.length
     ? listFindings(run.findings)
