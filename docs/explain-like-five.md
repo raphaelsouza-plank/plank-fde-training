@@ -490,3 +490,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Browse Site Fallback (a plan B when the clicking fails).** When the web helper's browser
+gives up, runs out of moves or breaks twice on a site, the investigation will still get
+that page's plain text (at most 6,000 characters), clearly marked as the plan B. Every
+look the browser takes will be added to the bill as it happens, so a run that breaks
+halfway is still counted.
