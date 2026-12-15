@@ -38,7 +38,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `-t "browser agent"` the browser agent on Haiku through the legacy invoice portal fixture
   (about 5 steps with a screenshot each, $0.002), `-t "voice call"` a voice call on Haiku
   that files a printer report (at most 2 questions, then intake; about $0.001, stored in
-  an in-memory database), `-t "video notes"` the video notes on Haiku over a 9-second
+  an in-memory database), `-t "request recordings"` a 9-second, 3-scene recording
+  attached to a request and asked about, through the Server Actions, on Haiku (needs
+  Chrome and ffmpeg; 3 calls, about $0.001, stored in an in-memory database), `-t "video notes"` the video notes on Haiku over a 9-second
   recording of 3 labeled scenes that Chrome draws and ffmpeg stitches (needs Chrome and
   ffmpeg; 3 calls, about $0.002), and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
@@ -295,6 +297,27 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   `src/lib/fixtures/scene-video.ts` makes a recording of labeled scenes for the live
   test: Chrome draws each label, ffmpeg only stitches (some builds have no drawtext),
   3 seconds a scene. The unit tests run ffmpeg on recordings they generate
+- `src/lib/recordings.ts`: recordings attached to a request, in the `recordings` table
+  (request, name, seconds, null when the file doesn't state it, `scenes` and `summary`
+  as jsonb, time): `saveRecording`, `listRecordings(requestId)` (oldest first) and
+  `getRecording(id)`. Only WorkBot's notes and timeline are kept, never the video. The
+  scenes and timeline are bound as the arrays themselves: postgres.js and PGlite both
+  serialize a value bound to a jsonb column, so a JSON string would be encoded twice.
+  On a request's page (`src/app/requests/[id]/`), "Attach a recording" (`RecordingUpload`:
+  a hidden file input whose change event calls `requestSubmit()`, and a `PendingButton`
+  from `src/components/pending-button.tsx`, which shows a spinner and "Reading the
+  recording…" while the action runs) calls `attachRecording(id, state, formData)`. It
+  writes the file to a temporary directory, extracts the frames, reads the length, has
+  the small model describe them and write the timeline, saves the row, records
+  `recording_attached` (request id and seconds) and calls `refresh()`; a finally block
+  removes the directory. Under each recording's timeline, `RecordingQuestion` calls
+  `askAboutRecording(recordingId, state, formData)`, which answers from the stored notes
+  in 1 call and returns `{ question, answer }` for useActionState. Each attach and each
+  question counts against the caller's hourly budget, shared with the chat. Uploads go
+  up to 50 MB (`experimental.serverActions.bodySizeLimit` in `next.config.ts`), and the
+  page's `maxDuration` is 300 seconds (a 2-minute recording is 60 frames and 8 calls).
+  Without ffmpeg (Vercel has none, and caps bodies at 4.5 MB) the upload says recordings
+  can't be read on this server
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
