@@ -29,6 +29,9 @@ jobs:
       # then the unit tests.
       - name: Check
         run: pnpm check
+      # The video tests run ffmpeg on recordings they generate.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Unit tests
         run: pnpm test:unit
       - name: Build
