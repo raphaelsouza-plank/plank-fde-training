@@ -524,6 +524,13 @@ High · M · Feature
 1. pnpm video walk.mp4 --ask "What did the second scene say?" prints the frame count and a timeline with time spans.
 2. The same command prints an answer that names the second scene and its time.
 
+### Request Recordings
+
+High · M · Feature
+
+1. As an employee, on a request's page I click Attach a recording and choose a short video; the page shows "Reading the recording…" until the timeline appears, with its length in m:ss. (Tested manually.)
+2. As an employee, a question I ask under a recording's timeline gets an answer with a time. (Tested manually.)
+
 ## Backlog
 
 ### Detail Page
