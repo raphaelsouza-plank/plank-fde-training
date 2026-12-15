@@ -211,6 +211,7 @@ describe("schema", () => {
       "chat_requests",
       "memories",
       "notes",
+      "recordings",
       "requests",
     ]);
     expect(tables.requests.columns).toEqual(
@@ -267,7 +268,7 @@ describe("describe-table", () => {
     ["SQL in the name", 'requests"; DROP TABLE requests; --'],
   ])("refuses %s and lists the real tables", async (_, table) => {
     expect(await callFailing("describe-table", { table })).toMatch(
-      /^Unknown table .*Tables: chat_notes, chat_requests, memories, notes, requests\.$/,
+      /^Unknown table .*Tables: chat_notes, chat_requests, memories, notes, recordings, requests\.$/,
     );
     expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
       { n: 0 },
@@ -288,7 +289,14 @@ describe("db://tables", () => {
     if (!content || !("text" in content))
       throw new Error("Expected text contents");
     expect(JSON.parse(content.text)).toEqual({
-      tables: ["chat_notes", "chat_requests", "memories", "notes", "requests"],
+      tables: [
+        "chat_notes",
+        "chat_requests",
+        "memories",
+        "notes",
+        "recordings",
+        "requests",
+      ],
     });
   });
 });
