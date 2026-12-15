@@ -1,6 +1,6 @@
 /**
  * Attaching a real recording to a request and asking about it, run only by `pnpm
- * test:live` (only this one: `pnpm test:live -t "request recordings"`). It needs Chrome,
+ * test:live` (only this one: `pnpm test:live recordings.live -t "request recordings"`). It needs Chrome,
  * ffmpeg and ANTHROPIC_API_KEY in `.env.local`. Chrome draws 3 labeled scenes and ffmpeg
  * stitches them into 9 seconds; attachRecording has Claude Haiku 5.5 describe the 5
  * frames (1 call) and write the timeline (1 call), and askAboutRecording answers a

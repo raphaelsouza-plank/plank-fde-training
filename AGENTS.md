@@ -38,7 +38,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `-t "browser agent"` the browser agent on Haiku through the legacy invoice portal fixture
   (about 5 steps with a screenshot each, $0.002), `-t "voice call"` a voice call on Haiku
   that files a printer report (at most 2 questions, then intake; about $0.001, stored in
-  an in-memory database), `-t "request recordings"` a 9-second, 3-scene recording
+  an in-memory database), `recordings.live -t "request recordings"` a 9-second, 3-scene recording
   attached to a request and asked about, through the Server Actions, on Haiku (needs
   Chrome and ffmpeg; 3 calls, about $0.001, stored in an in-memory database), `-t "video notes"` the video notes on Haiku over a 9-second
   recording of 3 labeled scenes that Chrome draws and ffmpeg stitches (needs Chrome and
