@@ -259,6 +259,20 @@ browse` clicked the invoice box, typed INV-4411, clicked Look up and reported "P
 costs one look at a screenshot, so it belongs on test sites, never on live company
 systems.
 
+**Investigation Specialists (a lead detective with two helpers).** `/investigate` in
+`pnpm chat` is now a small team. A lead (the analyst, on the bigger model) decides and
+writes the report; it always asks a documents helper first, and a web helper (which can
+read pages and even click through a site) only for what the documents don't say or when
+the question names a site. Both helpers, on the small model, write each fact and its
+source on one shared list, and each starts from what is already on it. A helper gets at
+most 8 steps, $0.20 and 90 seconds, and stops early enough to leave the lead 30 seconds to
+write; the lead gets 15 steps, $0.50 and 5 minutes. The web helper may click through
+only one public site per question (never this computer or the office network), and it
+never sees what the company's documents said, so a sneaky web page can't trick it into
+sending those facts away. The chat shows every step with who took it, then the report
+and what each of the three cost. It hasn't been tried on a
+real model yet, only on scripted ones.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now

@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 
-import { investigate } from "./investigate.ts";
+import { investigate, type LogEntry } from "./investigate.ts";
 import {
   anthropic,
   claudeCli,
@@ -109,6 +109,28 @@ export function formatToolCall(call: ToolCall): string {
 }
 
 /**
+ * One line of an investigation's log for the terminal, dimmed and prefixed with its
+ * agent: a thought, a tool call (cut as `formatToolCall` cuts it), a specialist's answer
+ * (cut too: the analyst's call shows it again) or how a run ended.
+ */
+export function formatLogEntry(
+  entry: LogEntry,
+  clean: (text: string) => string = terminalText(),
+): string {
+  const who = `[${entry.agent}]`;
+  switch (entry.kind) {
+    case "thought":
+      return `${DIM}${who} · ${clean(entry.text).trim()}${UNDIM}`;
+    case "tool":
+      return `${DIM}${who}${UNDIM} ${formatToolCall({ name: entry.name, input: entry.input, result: entry.result, isError: entry.failed })}`;
+    case "answer":
+      return `${DIM}${who} answers: ${shorten(clean(entry.text).trim())}${UNDIM}`;
+    case "finish":
+      return `${DIM}${who} finished (${entry.stopped}) after ${entry.steps} step${entry.steps === 1 ? "" : "s"}${UNDIM}`;
+  }
+}
+
+/**
  * A filter for model text streaming to the terminal. It drops control characters (all but
  * newline and tab) and whole escape sequences (CSI such as `ESC [2J`, OSC such as a window
  * title, and two-character escapes), even when a sequence is split across pieces, so text
@@ -160,9 +182,10 @@ export const HELP = `Commands:
   /system <text>             replace the system prompt
   /research <question>       research the policies (and the web, with a Brave key) and
                              answer with numbered citations
-  /investigate <question>    an agent investigates the policies (and the web, with a
-                             Brave key), showing each step, and writes a report with
-                             its sources (anthropic only)
+  /investigate <question>    an analyst asks a knowledge base specialist, and a web
+                             specialist for what the documents don't cover, showing
+                             each step, and writes a report with its sources and the
+                             cost by agent (anthropic only)
   /cost                      tokens and dollars so far, per model
   /help                      this list
   /exit                      quit
@@ -186,7 +209,7 @@ export class ChatCommands {
     loaders: ProviderLoaders = PROVIDERS,
     options: {
       braveSearchApiKey?: string | null;
-      /** The AI SDK model /investigate runs on, for an Anthropic model id. */
+      /** The AI SDK model for an Anthropic model id: /investigate's analyst and specialists. */
       agentModel?: (modelId: string) => LanguageModel;
     } = {},
   ) {
@@ -253,9 +276,10 @@ export class ChatCommands {
   }
 
   /**
-   * Runs an investigation on the current Anthropic model, writing each thought and tool
-   * call as it happens, and returns the report. Each model call goes into the session,
-   * so /cost counts the run.
+   * Runs an investigation: the analyst on the session's model, the knowledge and web
+   * specialists on the provider's small model (the first in its list). Each log entry is
+   * written as it happens, prefixed with its agent, then the report and the cost by
+   * agent. Each model call goes into the session, so /cost counts the run.
    */
   private async investigate(
     question: string,
@@ -264,34 +288,40 @@ export class ChatCommands {
     if (this.session.provider.name !== "anthropic" || !this.agentModel) {
       return "/investigate runs on Anthropic models only. Switch with /model anthropic.";
     }
-    const model = this.session.model;
-    const result = await investigate(question, {
-      model: this.agentModel(model.id),
-      braveSearchApiKey: this.braveSearchApiKey,
-      on: {
-        thought: (text) =>
-          write(`${DIM}· ${terminalText()(text).trim()}${UNDIM}\n`),
-        // The input is cut to SHOWN_LENGTH, so the report given to write_report
-        // isn't printed twice.
-        tool: (call) =>
-          write(
-            `${formatToolCall({ name: call.name, input: call.input, result: call.result, isError: call.failed })}\n`,
-          ),
-        usage: (usage) =>
-          this.session.record(model, {
-            inputTokens: usage.inputTokens ?? 0,
-            outputTokens: usage.outputTokens ?? 0,
-            // The loop caches the prompt; /cost prices cached input at its own rate.
-            cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
-            cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
-            ...(usage.inputTokens === undefined &&
-            usage.outputTokens === undefined
-              ? { unreported: true as const }
-              : {}),
-          }),
+    const analyst = this.session.model;
+    const small = this.session.provider.models[0] ?? analyst;
+    const clean = terminalText();
+    const result = await investigate(
+      question,
+      {
+        analyst: this.agentModel(analyst.id),
+        specialist: this.agentModel(small.id),
       },
-    });
-    return terminalText()(result.report);
+      {
+        braveSearchApiKey: this.braveSearchApiKey,
+        on: {
+          log: (entry) => write(`${formatLogEntry(entry, clean)}\n`),
+          usage: (agent, usage) =>
+            this.session.record(agent === "analyst" ? analyst : small, {
+              inputTokens: usage.inputTokens ?? 0,
+              outputTokens: usage.outputTokens ?? 0,
+              // The loop caches the prompt; /cost prices cached input at its own rate.
+              cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
+              cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
+              ...(usage.inputTokens === undefined &&
+              usage.outputTokens === undefined
+                ? { unreported: true as const }
+                : {}),
+            }),
+        },
+      },
+    );
+    const dollars = (value: number) => `$${value.toFixed(4)}`;
+    return (
+      `${clean(result.report)}\n\n` +
+      `Cost: analyst ${dollars(result.cost.analyst)}, knowledge ${dollars(result.cost.knowledge)}, ` +
+      `web ${dollars(result.cost.web)}; total ${dollars(result.total)}.`
+    );
   }
 
   private async model(args: string[]): Promise<string> {

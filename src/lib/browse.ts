@@ -232,14 +232,20 @@ async function run(
  * default). Each step sends the task, the address, the history of actions with their
  * reasons and outcomes, and a screenshot, gets one action back through Output.object,
  * runs it and records it. A run ends on done or give_up, or at the limit with "Stopped
- * after N steps". `on` gets each step as it is recorded.
+ * after N steps". `on` gets each step as it is recorded; `signal` stops it between
+ * steps ("Stopped at step N: out of time") and aborts a model call in flight.
  */
 export async function browse(
   goal: string,
   start: string,
   model: LanguageModel,
   browser: Browser,
-  options: { maxSteps?: number; on?: (step: Step) => void } = {},
+  options: {
+    maxSteps?: number;
+    on?: (step: Step) => void;
+    /** Stops the run between steps, and aborts a model call in flight, when it fires. */
+    signal?: AbortSignal;
+  } = {},
 ): Promise<BrowseResult> {
   const maxSteps = options.maxSteps ?? BROWSE_MAX_STEPS;
   const steps: Step[] = [];
@@ -255,6 +261,14 @@ export async function browse(
   }
 
   for (let step = 1; step <= maxSteps; step += 1) {
+    if (options.signal?.aborted) {
+      return {
+        status: "stopped",
+        text: `Stopped at step ${step}: out of time`,
+        steps,
+        tokens,
+      };
+    }
     const screenshot = await browser.screenshot();
     let action: Action;
     try {
@@ -275,6 +289,7 @@ export async function browse(
         ],
         output: Output.object({ schema: StepSchema }),
         maxOutputTokens: BROWSE_MAX_OUTPUT_TOKENS,
+        abortSignal: options.signal,
       });
       tokens.input += usage.inputTokens ?? 0;
       tokens.output += usage.outputTokens ?? 0;

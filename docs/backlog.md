@@ -471,6 +471,16 @@ High · M · Feature
 4. pnpm test:live passes: on the small model, the agent drives the legacy invoice portal fixture (src/lib/fixtures/legacy-portal.html), clicks the field, types INV-4411, clicks Look up, and reports "Paid on 2026-09-10 by ACH, reference FS-88213" word for word.
 5. pnpm browse --start file://$PWD/src/lib/fixtures/legacy-portal.html "Find the payment status of invoice INV-4411 and report it word for word." prints those actions and that status, and its output is shown to the user.
 
+### Investigation Specialists
+
+High · M · Feature
+
+1. As an employee, I can run /investigate <question> in pnpm chat, and an analyst asks the knowledge base specialist first and the web specialist only for what the documents don't cover or when the question names a site, then writes a report whose claims cite the saved findings' sources.
+2. As the developer, I can follow an investigation's log in order (the analyst's thoughts and calls, each specialist's calls, answer and finish) and see the cost by agent (analyst, knowledge, web) and the total.
+3. specialist(agent, name, description, system, tools) returns a tool whose run calls runAgent on the small model with the specialist's tools plus the shared save_finding (which appends a finding's text and source to the one list); the task is the question plus "Known so far" with the findings to date, and the tool returns the specialist's answer in text. Specialists have limits of 8 steps, $0.20 and 90 seconds; the analyst 15 steps, $0.50 and 300 seconds. ask_knowledge_base has find, ls, cat, grep; ask_web has read_url, browse_site and, when a search key is set, web_search. investigate(question, { analyst, specialist }, { on, limits, browser }) returns the report, the findings, the log, the cost by agent and the total.
+4. A test runs a scripted analyst that calls ask_knowledge_base and then write_report, and a scripted specialist that calls find, saves a finding and answers. The report cites the finding's source, and the log is in this order: the analyst's thought, the specialist's 2 calls and its answer, the specialist's finish, the analyst's 2 calls, and the analyst's finish.
+5. A specialist that stops on a limit returns a sentence that says so, and the findings it saved stay in the list. A specialist that outlives the deadline fails as a tool, and the analyst continues with the tool error as the result.
+
 ## Backlog
 
 ### Detail Page

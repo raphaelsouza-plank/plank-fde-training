@@ -332,6 +332,24 @@ describe("browse", () => {
     expect(result.tokens).toEqual({ input: 1_500, output: 600 });
   });
 
+  it("stops between steps once its signal fires, keeping the steps so far", async () => {
+    const { browser } = fakeBrowser();
+    const stop = new AbortController();
+    const model = scripted([
+      { action: "scroll", dy: 300, why: "Look further down" },
+    ]);
+    const result = await browse(GOAL, PORTAL, model, browser, {
+      signal: stop.signal,
+      on: () => stop.abort(),
+    });
+    expect(result).toMatchObject({
+      status: "stopped",
+      text: "Stopped at step 2: out of time",
+    });
+    expect(result.steps).toHaveLength(1);
+    expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
   it('describes a zero scroll as no movement, not "up 0px"', () => {
     expect(describeAction({ action: "scroll", dy: 0, why: "check" })).toBe(
       "scroll 0px (no movement) (why: check)",

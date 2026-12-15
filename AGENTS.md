@@ -29,7 +29,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   on Haiku (`CHAT_MODEL`), `-t "generated view"` only `POST /api/generate` on Haiku, `-t memory` only
   the chat memory's extraction and round trip on Haiku, and `-t compaction` only the
   long-chat summary and a chat past the context budget on Haiku, `-t investigation` a
-  policy investigation on Haiku (10 steps, $0.10 and 150 seconds), and `-t intake` the
+  policy investigation with the analyst and its knowledge base specialist both on Haiku
+  and no web (the analyst 10 steps, $0.10 and 150 seconds; at most about $0.30), and `-t intake` the
   triage of a real printer message on Haiku (nothing stored), `-t scrape` the first 2
   pages of Hacker News on Haiku (more than 30 stories; about $0.002, and 30 seconds of the
   site's Crawl-delay between the pages), `-t browser` the real browser against its
@@ -53,8 +54,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `brew install pgvector`
 - `pnpm compare:retrieval`: asks the 10 questions in `src/lib/compare-retrieval.ts` two
   ways on claude-haiku-5-5 (`cli/compare-retrieval.ts`): from the 5 best chunks pasted into
-  one call, and by the investigation agent exploring with the knowledge tools (no web,
-  $0.10 at most per question). Each pair prints with both answers' tokens and grades (an
+  one call, and by the investigation, its analyst and knowledge base specialist both on
+  Haiku, exploring with the knowledge tools (no web; the analyst and each specialist call $0.10 at most per question). Each pair prints with both answers' tokens and grades (an
   answer is correct when it states the figure or rule each question expects and cites a
   document that holds it; a failed call, or an investigation a limit stopped, counts as FAILED and the
   run goes on), then the list: the questions one approach got wrong, the
@@ -90,10 +91,11 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `/exit`), and `/research <question>` runs the research chain in `src/lib/research.ts`
   (plan on the small model, extract and write on the large one, with numbered citations);
   its calls count in `/cost`. `/investigate <question>` runs `investigate()` in
-  `src/lib/investigate.ts` on the current Anthropic model (other providers are refused),
-  showing each thought and tool call as it happens (a tool's input cut to 160
-  characters, so the report isn't printed twice), then the report; its model calls
-  count in `/cost` too. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
+  `src/lib/investigate.ts`: the analyst on the current Anthropic model and the specialists
+  on the provider's small one (other providers are refused), showing each log entry as it
+  happens with its agent (`[analyst]`, `[knowledge]`, `[web]`; a tool's input and a
+  specialist's answer cut to 160 characters, so the report isn't printed twice), then the
+  report and the cost by agent; every agent's model calls count in `/cost` too. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
   Ollama server with a pulled model (`ollama pull <model>`); `claude` runs `claude -p` on
   your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only.
   The model gets `employeeTools` from `src/lib/tools.ts` (the Claude CLI gets none): the
@@ -161,17 +163,35 @@ too when you change `site/`.
   sent back to be answered again), caches the system prompt and history,
   and emits `thought` and `tool` events as it runs. Tested with a scripted
   `MockLanguageModelV4`
-- `src/lib/investigate.ts`: `investigate(question, { model })`, a knowledge-base investigation on
-  `runAgent`, within 15 steps, $0.50 and 120 seconds unless `limits` says otherwise
-  (`INVESTIGATION_LIMITS`; `runAgent`'s own defaults stay lower). It and `agent.ts`
-  import with relative paths, so `pnpm chat` can load them.
-  Its tools are built per run, since `save_finding` keeps that run's findings: the
-  knowledge tools over every section (`knowledgeTools()`; its prompt says find, then
-  cat, and sources are document paths such as `policies/refunds`), plus its own
-  `save_finding` and `write_report`, the done tool; `web_search` and `read_url` join
-  them only with `BRAVE_SEARCH_API_KEY`. The report ends with the findings and their
-  sources; a run a limit stops first returns "The investigation stopped (<reason>)
-  before a report was written" and the findings so far
+- `src/lib/investigate.ts`: `investigate(question, { analyst, specialist }, { on, limits,
+browser, web })`, an investigation by three agents, each a `runAgent` loop with its own
+  prompt, so a test scripts every one. The **analyst** (`analyst`, the large model:
+  `chatModel()`) decides and writes: it asks the knowledge base first, the web only for
+  what the documents don't cover or when the question names a site, and ends with
+  `write_report`; 15 steps, $0.50 and 300 seconds (`ANALYST_LIMITS`). Its other tools
+  are the two specialists, both on `specialist`, the small model (`chatModel("small")`):
+  `ask_knowledge_base` (find, ls, cat, grep over every section; sources are document
+  paths such as `policies/refunds`) and, unless `web: false`, `ask_web` (`read_url`,
+  `browse_site`, and `web_search` with `BRAVE_SEARCH_API_KEY`; sources are URLs).
+  `browse_site({ url, task })` runs `browse` on the small model in `chromeBrowser(url)`
+  (`publicBrowser()`: only a public http(s) address, checked with `checkUrl` before
+  Chrome opens, since the model, or a page it read, picks it), or in the `browser`
+  option's. `specialist(agent, name, description, system, tools)`
+  makes each one a tool: its run is `runAgent` with its tools plus the shared
+  `save_finding`, which appends to the run's one list of findings, and its task is the
+  analyst's question plus "Known so far" with the latest 20 findings (the web specialist
+  gets only the web's, so a page's injected text can't have it send out what the
+  documents say); it returns its answer as text. A web specialist's run may call
+  `browse_site` once, and its deadline stops the browser agent between steps. Each specialist has 8 steps, $0.20 and 90 seconds (`SPECIALIST_LIMITS`),
+  never past 30 seconds before the analyst's deadline (`REPORT_TIME_MS`), since it runs
+  inside the analyst's tool call: one a limit stops returns a sentence that says so (its
+  findings stay); one the analyst's deadline cuts short fails as a tool, and the analyst
+  goes on with the error. It returns the report (ending with the findings and their
+  sources; a run a limit stops first returns "The investigation stopped (<reason>) before
+  a report was written" and the findings so far), the findings, the log (each agent's
+  thoughts, tool calls, a specialist's answer and each run's finish, in order), the
+  cost by agent and the total. It and `agent.ts` import with relative paths, so
+  `pnpm chat` can load them
 - `src/lib/tool.ts`: the `Tool` type, `tool()` and `inputSchema()`, which every registry
   tool is built with (`src/lib/tools.ts` re-exports them). `run` parses its input with
   the tool's schema, so defaults and trimming apply to every caller, tests included
@@ -213,7 +233,7 @@ too when you change `site/`.
   separately, so a host that changes its answer in between (DNS rebinding) isn't stopped,
   unlike `fetchPage`; and the start site is allowed without a DNS check, by design, so a
   portal on the private network works
-- `src/lib/browse.ts`: `browse(goal, start, model, browser, { maxSteps, on })`, the loop
+- `src/lib/browse.ts`: `browse(goal, start, model, browser, { maxSteps, on, signal })` (`signal` stops it between steps), the loop
   of Anthropic's and OpenAI's computer-use tools on one browser: each step sends the task,
   the address, the history (every action with its why and what came of it) and a
   1024×768 screenshot, gets one `Action` back through `Output.object` (a discriminated

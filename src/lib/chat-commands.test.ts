@@ -286,7 +286,7 @@ describe("/research", () => {
       name: "anthropic",
       models: [
         { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
-        { id: "claude-sonnet-5-5", inputPrice: 2, outputPrice: 10 },
+        { id: "claude-opus-5-5", inputPrice: 2, outputPrice: 10 },
       ],
       accepts: ["effort"],
       async stream(completion, events) {
@@ -321,7 +321,7 @@ describe("/research", () => {
     expect(shown).toContain(
       "\u001b[2m· Planning on claude-haiku-5-5\u001b[22m\n",
     );
-    expect(shown).toContain("· Writing the answer on claude-sonnet-5-5");
+    expect(shown).toContain("· Writing the answer on claude-opus-5-5");
     expect(shown).toContain(
       "Up to $200 [1].\n\nSources\n[1] Refunds policy (content/knowledge/policies/refunds.md)",
     );
@@ -330,7 +330,7 @@ describe("/research", () => {
     expect((await commands.run("/cost"))?.output).toBe(
       [
         "anthropic/claude-haiku-5-5: 1000 input, 100 output tokens, $0.000150",
-        "anthropic/claude-sonnet-5-5: 2000 input, 200 output tokens, $0.006000",
+        "anthropic/claude-opus-5-5: 2000 input, 200 output tokens, $0.006000",
         "Total: 3000 input, 300 output tokens, $0.006150",
       ].join("\n"),
     );
@@ -452,20 +452,20 @@ describe("/investigate", () => {
     "No. A support agent can refund up to $200 without approval; a $250 refund is above " +
     "that limit, so it needs approval from the Finance team before it is issued.";
 
-  it("searches, reads the refunds policy, saves findings and writes a report with sources, showing each step", async () => {
-    const model = scripted([
+  it("runs the analyst on the session's model and the specialists on the small one, showing each step by agent, then the report and the cost by agent", async () => {
+    const analyst = scripted([
       [
-        say("I'll search the knowledge base for refund approval."),
-        call("find", {
-          query: "support agent refund approve",
+        say("I'll ask the knowledge base about refund approval."),
+        call("ask_knowledge_base", {
+          question: "Can a support agent approve a $250 refund alone?",
         }),
       ],
+      [call("write_report", { report: REPORT })],
+    ]);
+    const specialist = scripted([
+      [call("find", { query: "support agent refund approve" })],
+      [call("cat", { path: "policies/refunds" })],
       [
-        say("I'll read the refunds policy."),
-        call("cat", { path: "policies/refunds" }),
-      ],
-      [
-        say("I'll save the limit and who approves above it."),
         call("save_finding", {
           text: "A support agent can refund up to $200 without approval.",
           source: "policies/refunds",
@@ -475,14 +475,22 @@ describe("/investigate", () => {
           source: "policies/refunds",
         }),
       ],
-      [say("I'll write the report."), call("write_report", { report: REPORT })],
+      [
+        say(
+          "Up to $200 alone; above that, Finance approves (policies/refunds).",
+        ),
+      ],
     ]);
     const models: string[] = [];
-    const session = new Session({ provider: anthropic, system: "Be brief." });
+    const session = new Session({
+      provider: anthropic,
+      model: "claude-opus-5-5",
+      system: "Be brief.",
+    });
     const commands = new ChatCommands(session, undefined, {
       agentModel: (id) => {
         models.push(id);
-        return model;
+        return models.length === 1 ? analyst : specialist;
       },
     });
     const written: string[] = [];
@@ -492,24 +500,27 @@ describe("/investigate", () => {
       (text) => written.push(text),
     );
 
-    // It runs on the session's model, and the question is the task.
-    expect(models).toEqual(["claude-haiku-5-5"]);
-    expect(JSON.stringify(model.doGenerateCalls[0]!.prompt)).toContain(
+    // The analyst on the session's model, the specialists on the provider's first.
+    expect(models).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
+    expect(JSON.stringify(analyst.doGenerateCalls[0]!.prompt)).toContain(
       "Can a support agent approve a $250 refund alone?",
     );
 
-    // Each thought and tool call is written as it happens, in order.
+    // Each log entry is written as it happens, in order, with its agent.
     const shown = written.join("");
     const order = [
-      "· I'll search the knowledge base for refund approval.",
+      "[analyst] · I'll ask the knowledge base about refund approval.",
+      "[knowledge]",
       "↳ find",
       "→ Searched by words.",
-      "· I'll read the refunds policy.",
       '↳ cat {"path":"policies/refunds"} → policies/refunds: Refunds',
-      "↳ save_finding",
       "→ Saved finding 1.",
       "→ Saved finding 2.",
+      "[knowledge] answers: Up to $200 alone",
+      "[knowledge] finished (answered) after 4 steps",
+      "↳ ask_knowledge_base",
       "↳ write_report",
+      "[analyst] finished (answered) after 2 steps",
     ].map((text) => shown.indexOf(text));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -519,15 +530,19 @@ describe("/investigate", () => {
     expect(reportLine).toContain("…");
     expect(shown).not.toContain("before it is issued");
 
-    expect(result).toEqual({
-      output:
-        `${REPORT}\n\nFindings:\n` +
+    expect(result?.output).toBe(
+      `${REPORT}\n\nFindings:\n` +
         "1. A support agent can refund up to $200 without approval. (source: policies/refunds)\n" +
-        "2. A refund above $200 needs Finance approval first. (source: policies/refunds)",
-    });
+        "2. A refund above $200 needs Finance approval first. (source: policies/refunds)\n\n" +
+        "Cost: analyst $0.0003, knowledge $0.0006, web $0.0000; total $0.0009.",
+    );
 
-    // /cost counts the run's 4 model calls on the session's model.
-    expect((await commands.run("/cost"))?.output).toContain(
+    // /cost counts every call, each on the model that made it.
+    const cost = (await commands.run("/cost"))?.output ?? "";
+    expect(cost).toContain(
+      "anthropic/claude-opus-5-5: 2000 input, 200 output tokens",
+    );
+    expect(cost).toContain(
       "anthropic/claude-haiku-5-5: 4000 input, 400 output tokens, $0.000600",
     );
   });
