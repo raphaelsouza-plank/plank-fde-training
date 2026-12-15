@@ -525,6 +525,15 @@ time it happened, like "the second scene said the printer request is urgent, at 
 It answers from its notes, so a question costs one quick call instead of looking at every
 picture again. It doesn't hear the recording: what people say in it is left out.
 
+**Request Recordings (a video clipped to the ticket).** On a request's page, press Attach
+a recording and pick a short screen recording. The button spins and says "Reading the
+recording…" until WorkBot has looked at a picture every 2 seconds; then the request shows
+the recording's length, like 0:09, and a timeline of what happened when. Under it you can
+ask a question and get an answer with the time it happened. WorkBot keeps only its notes,
+not the video, and each attach or question counts toward the same 10-an-hour limit as the
+chat. It works where the server has ffmpeg, the video tool: on the live website, the
+upload says it can't read recordings there.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -536,8 +545,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Request Recordings (a video clipped to the ticket).** On a request's page you will be
-able to attach a short screen recording. WorkBot watches it, writes a timeline of what
-happened when, and answers your questions about it with the time, keeping only its notes,
-not the video.
