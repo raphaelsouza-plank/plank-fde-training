@@ -64,4 +64,18 @@ export const SCHEMA: readonly string[] = [
   // When a chat's note was last used, for pruning notes of chats left untouched.
   `ALTER TABLE chat_notes ADD COLUMN IF NOT EXISTS used_at timestamptz NOT NULL DEFAULT now()`,
   `CREATE INDEX IF NOT EXISTS chat_notes_used_at_idx ON chat_notes (used_at)`,
+  // Recordings attached to a request (src/lib/recordings.ts): only what WorkBot read from
+  // them, a note per frame and the timeline, never the video. seconds is null when the
+  // file doesn't state its length.
+  `CREATE TABLE IF NOT EXISTS recordings (
+    id uuid PRIMARY KEY,
+    request_id uuid NOT NULL REFERENCES requests (id) ON DELETE CASCADE,
+    name text NOT NULL,
+    seconds double precision,
+    scenes jsonb NOT NULL,
+    summary jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    seq bigint GENERATED ALWAYS AS IDENTITY
+  )`,
+  `CREATE INDEX IF NOT EXISTS recordings_request_id_idx ON recordings (request_id, created_at)`,
 ];

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CHAT_REQUESTS_PER_HOUR,
+  chatRequestsLeft,
   checkChatAccess,
   clientIp,
   peekChatRequest,
@@ -160,5 +161,31 @@ describe("peekChatRequest", () => {
     const peek = await peekChatRequest(IP);
     expect(peek.allowed).toBe(false);
     if (!peek.allowed) expect(peek.retryAfterSeconds).toBeGreaterThan(3_500);
+  });
+});
+
+describe("chatRequestsLeft", () => {
+  const IP = "203.0.113.21";
+
+  beforeEach(async () => {
+    await query("DELETE FROM chat_requests");
+  });
+
+  it("counts down from the hour's budget to 0, counting nothing itself, and ignores other IPs and old rows", async () => {
+    expect(await chatRequestsLeft(IP)).toBe(CHAT_REQUESTS_PER_HOUR);
+    await takeChatRequest(IP, { purge: false });
+    await takeChatRequest(IP, { purge: false });
+    await takeChatRequest("198.51.100.1", { purge: false });
+    await query(
+      `INSERT INTO chat_requests (ip, created_at) VALUES ($1, now() - interval '2 hours')`,
+      [IP],
+    );
+    expect(await chatRequestsLeft(IP)).toBe(CHAT_REQUESTS_PER_HOUR - 2);
+    expect(await chatRequestsLeft(IP)).toBe(CHAT_REQUESTS_PER_HOUR - 2);
+
+    for (let n = 0; n < CHAT_REQUESTS_PER_HOUR; n += 1) {
+      await takeChatRequest(IP, { purge: false });
+    }
+    expect(await chatRequestsLeft(IP)).toBe(0);
   });
 });

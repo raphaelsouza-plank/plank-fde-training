@@ -74,6 +74,16 @@ export async function peekChatRequest(ip: string): Promise<ChatQuota> {
   };
 }
 
+/** How many chat requests `ip` has left this hour, without counting one. */
+export async function chatRequestsLeft(ip: string): Promise<number> {
+  const [row] = await query(
+    `SELECT count(*)::int AS count FROM chat_requests
+     WHERE ip = $1 AND created_at > now() - interval '1 hour'`,
+    [ip],
+  );
+  return Math.max(0, CHAT_REQUESTS_PER_HOUR - Number(row?.count ?? 0));
+}
+
 /** About one request in this many also deletes every expired row, for all IPs. */
 const PURGE_EVERY = 50;
 
