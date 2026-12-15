@@ -319,6 +319,14 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   (it doesn't fit the triage, or the request schema rejects it), 503 when the triage
   takes over 30 seconds, and records
   `request_submitted` with `channel: "api"`, so the intake funnel counts it with the form
+- `src/lib/voice-model.ts`: a spoken call as data, for a voice component not built yet:
+  `Voice` is `{ state, turns, interim }` (idle, listening, thinking or speaking; caller
+  and WorkBot turns; the caller's words so far), and `next(voice, event)` moves it on
+  start, stop, heard (`text`, `final`), reply and spoken. Heard while speaking is the
+  interruption (back to listening, the words as interim); heard while idle or thinking
+  is ignored, so a reply in progress never gets a second request beside it; an event
+  that doesn't apply returns the same object. It holds no browser objects: the component
+  alone touches the microphone, the speech recognizer and the synthesizer
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
   first message and the newest that fit (`fitContext`, cut between turns), and a summary
   of the rest from the small model (`summarize`), which goes in the instructions as
