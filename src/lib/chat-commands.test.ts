@@ -615,6 +615,28 @@ describe("/investigate", () => {
     );
   });
 
+  it("doesn't let a thought's unfinished escape sequence swallow the lines after it or the report", async () => {
+    const session = new Session({ provider: anthropic, system: "" });
+    const commands = new ChatCommands(session, undefined, {
+      agentModel: () =>
+        scripted([
+          [
+            say("Reading\u001b]0;never closed"),
+            call("ask_knowledge_base", { question: "Refund limit?" }),
+          ],
+          [say("Second thought."), call("write_report", { report: "Done." })],
+        ]),
+    });
+    const written: string[] = [];
+
+    const result = await commands.run("/investigate Refund limit?", (text) =>
+      written.push(text),
+    );
+
+    expect(written.join("")).toContain("· Second thought.");
+    expect(result?.output.startsWith("Done.")).toBe(true);
+  });
+
   it("strips escape sequences from the thoughts and the report", async () => {
     const session = new Session({ provider: anthropic, system: "" });
     const commands = new ChatCommands(session, undefined, {

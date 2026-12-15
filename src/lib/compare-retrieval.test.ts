@@ -457,7 +457,8 @@ describe("a run that goes wrong", () => {
     expect(pairs[0]!.topFive).toEqual({
       text: "",
       tokens: { input: 0, output: 0, total: 0 },
-      dollars: 0,
+      // What the failed call spent is unknown, not $0.
+      dollars: null,
       grade: {
         correct: false,
         missing: [],
@@ -467,6 +468,9 @@ describe("a run that goes wrong", () => {
     });
     expect(formatPair(pairs[0]!, 0)).toContain(
       "Top-5 (0 tokens: 0 in, 0 out): FAILED (the call failed: 529 overloaded)",
+    );
+    expect(formatPair(pairs[0]!, 0).split("\n")[0]).toMatch(
+      / · top-5 n\/a · agent \$0\.004500$/,
     );
     expect(pairs[1]!.topFive.grade.correct).toBe(true);
     expect(formatReport(pairs, "2026-12-14")).toContain("| failed, 0 |");

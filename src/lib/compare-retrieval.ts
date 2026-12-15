@@ -262,8 +262,11 @@ function addUsage(tokens: Tokens, usage: LanguageModelUsage): Tokens {
 export type Answer = {
   text: string;
   tokens: Tokens;
-  /** Dollars, from the price table in `providers.ts` (0 for a model with no price). */
-  dollars: number;
+  /**
+   * Dollars, from the price table in `providers.ts` (0 for a model with no price); null
+   * when the call threw, since what it spent before failing is unknown.
+   */
+  dollars: number | null;
   grade: Grade;
 };
 
@@ -285,7 +288,7 @@ export type Grade = {
 export type Answered = {
   text: string;
   tokens: Tokens;
-  dollars?: number;
+  dollars?: number | null;
   failure?: string;
 };
 
@@ -427,6 +430,7 @@ export async function compareRetrieval(
         answered = {
           text: "",
           tokens: NO_TOKENS,
+          dollars: null,
           failure: `the call failed: ${(error as Error).message}`,
         };
       }
@@ -462,8 +466,9 @@ function describeGrade(grade: Grade): string {
   return `WRONG (${why.join("; ")})`;
 }
 
-/** Dollars to the millionth, as /cost and /investigate show them. */
-const formatDollars = (value: number) => `$${value.toFixed(6)}`;
+/** Dollars to the millionth, as /cost and /investigate show them; n/a when unknown. */
+const formatDollars = (value: number | null) =>
+  value === null ? "n/a" : `$${value.toFixed(6)}`;
 
 function describeTokens(tokens: Tokens): string {
   return `${count(tokens.total)} tokens: ${count(tokens.input)} in, ${count(tokens.output)} out`;

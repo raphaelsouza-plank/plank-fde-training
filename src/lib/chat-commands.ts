@@ -298,7 +298,6 @@ export class ChatCommands {
     }
     const analyst = this.session.model;
     const small = this.session.provider.models[0] ?? analyst;
-    const clean = terminalText();
     const result = await investigate(
       question,
       {
@@ -308,7 +307,9 @@ export class ChatCommands {
       {
         braveSearchApiKey: this.braveSearchApiKey,
         on: {
-          log: (entry) => write(`${formatEntry(entry, clean)}\n`),
+          // A fresh filter per line: one sequence left open in a thought (text a page
+          // may have steered) can't swallow the lines after it, or the report.
+          log: (entry) => write(`${formatEntry(entry)}\n`),
           usage: (agent, usage) =>
             this.session.record(agent === "analyst" ? analyst : small, {
               inputTokens: usage.inputTokens ?? 0,
@@ -325,7 +326,7 @@ export class ChatCommands {
       },
     );
     return (
-      `${clean(result.report)}\n\n` +
+      `${terminalText()(result.report)}\n\n` +
       `Cost: analyst ${formatDollars(result.cost.analyst)} · knowledge ${formatDollars(result.cost.knowledge)} · ` +
       `web ${formatDollars(result.cost.web)} · total ${formatDollars(result.total)}`
     );
