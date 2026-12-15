@@ -13,8 +13,8 @@ import type { Tool } from "./tools.ts";
  * Two ways to answer a question from the knowledge base, side by side:
  *
  * - **top-5**: the 5 chunks `find` ranks best, pasted into a single model call;
- * - **agent**: the investigation (`investigate`), which explores with find, ls, cat and
- *   grep before it writes its report.
+ * - **agent**: the investigation (`investigate`): its analyst asks the knowledge base
+ *   specialist, which explores with find, ls, cat and grep, then writes its report.
  *
  * Both run on the same model, so the comparison measures retrieval, not model size. An
  * answer is correct when it states the figure or rule the document gives and cites the
@@ -27,7 +27,7 @@ export const COMPARISON_MODEL = "claude-haiku-5-5";
 /** Chunks the top-5 approach pastes into its one call. */
 export const TOP_K = 5;
 
-/** The investigation's spending cap per question, below its usual $0.50. */
+/** The analyst's spending cap per question, below its usual $0.50. */
 export const AGENT_DOLLAR_LIMIT = 0.1;
 
 /** A top-5 answer's output cap: one short answer. */
@@ -341,9 +341,10 @@ export async function answerFromTopFive(
 }
 
 /**
- * Answers with the investigation agent: its report and findings, each finding with its
- * source path. It works on the knowledge base only (no web), within
- * AGENT_DOLLAR_LIMIT, and counts the tokens of every step.
+ * Answers with the investigation: the analyst and its knowledge base specialist, both on
+ * `model`, with no web. Its report and findings, each finding with its source path. The
+ * analyst stays within AGENT_DOLLAR_LIMIT, and the tokens of every agent's every step
+ * count.
  */
 export async function answerWithAgent(
   question: string,
@@ -351,13 +352,16 @@ export async function answerWithAgent(
   knowledge?: Tool[],
 ): Promise<Answered> {
   let tokens = NO_TOKENS;
-  const result = await investigate(question, {
-    model,
-    braveSearchApiKey: null,
-    knowledge,
-    limits: { dollars: AGENT_DOLLAR_LIMIT },
-    on: { usage: (usage) => (tokens = addUsage(tokens, usage)) },
-  });
+  const result = await investigate(
+    question,
+    { analyst: model, specialist: model },
+    {
+      web: false,
+      knowledge,
+      limits: { analyst: { dollars: AGENT_DOLLAR_LIMIT } },
+      on: { usage: (_agent, usage) => (tokens = addUsage(tokens, usage)) },
+    },
+  );
   return {
     text: result.report.trim(),
     tokens,

@@ -207,8 +207,11 @@ describe("answerFromTopFive", () => {
 });
 
 describe("answerWithAgent", () => {
-  it("explores with the knowledge tools, no web, and counts the tokens of every step", async () => {
+  it("has the analyst ask the knowledge base specialist, no web, and counts the tokens of every agent's step", async () => {
+    // One model for both agents: the analyst asks, the specialist explores and answers,
+    // then the analyst writes the report.
     const model = scripted([
+      [call("ask_knowledge_base", { question: REFUND.question })],
       [say("I'll search."), call("find", { query: "refund approval" })],
       [say("I'll read refunds."), call("cat", { path: "policies/refunds" })],
       [
@@ -218,23 +221,24 @@ describe("answerWithAgent", () => {
           source: "policies/refunds",
         }),
       ],
+      [say("Agents refund up to $200 alone (policies/refunds).")],
       [call("write_report", { report: "Up to $200 without approval." })],
     ]);
     const answer = await answerWithAgent(REFUND.question, model);
 
-    expect(model.doGenerateCalls).toHaveLength(4);
-    const tools = (model.doGenerateCalls[0]!.tools ?? [])
-      .map((tool) => tool.name)
-      .sort();
-    expect(tools).toEqual([
+    expect(model.doGenerateCalls).toHaveLength(6);
+    const toolsOn = (n: number) =>
+      (model.doGenerateCalls[n]!.tools ?? []).map((tool) => tool.name).sort();
+    expect(toolsOn(0)).toEqual(["ask_knowledge_base", "write_report"]);
+    expect(toolsOn(1)).toEqual([
+      "answer",
       "cat",
       "find",
       "grep",
       "ls",
       "save_finding",
-      "write_report",
     ]);
-    expect(answer.tokens).toEqual({ input: 400, output: 80, total: 480 });
+    expect(answer.tokens).toEqual({ input: 600, output: 120, total: 720 });
     expect(answer.text).toContain("Up to $200 without approval.");
     expect(answer.text).toContain("(source: policies/refunds)");
     expect(grade(answer.text, REFUND).correct).toBe(true);
@@ -429,14 +433,18 @@ describe("a run that goes wrong", () => {
   });
 
   it("grades an investigation a limit stopped as failed, even when its findings would pass", async () => {
-    // Saves the right finding, then never writes the report: the step limit stops it.
+    // The specialist saves the right finding, then the analyst never writes the
+    // report: its step limit stops it.
     const model = scripted([
+      [call("ask_knowledge_base", { question: REFUND.question })],
       [
         call("save_finding", {
           text: "Agents refund up to $200 alone.",
           source: "policies/refunds",
         }),
       ],
+      [say("Saved.")],
+      // The analyst then calls a tool it doesn't have, until its 15 steps run out.
       [call("find", { query: "refund" })],
     ]);
     const answer = await answerWithAgent(REFUND.question, model);
