@@ -22,6 +22,7 @@ import { config } from "./config.ts";
 import { knowledgeTools } from "./knowledge-tools.ts";
 import { runTool } from "./providers.ts";
 import { readUrl, webSearch, type Tool } from "./tools.ts";
+import { checkUrl, type Lookup } from "./web.ts";
 
 /**
  * An investigation by three agents, each a `runAgent` loop of this repository's own, so a
@@ -178,8 +179,21 @@ const LIMIT_WORDS: Record<Stopped, string> = {
   time: "time",
 };
 
-/** Opens a browser held to the bounds of `start`; `chromeBrowser` by default. */
+/** Opens a browser held to the bounds of `start`; `publicBrowser()` by default. */
 export type OpenBrowser = (start: string) => Promise<Browser>;
+
+/**
+ * browse_site's browser: `chromeBrowser(start)`, but only for a public http(s) start
+ * (`checkUrl`, the rule `fetchPage` uses). The model picks the address, and a page it
+ * read may have picked it, while the bounds allow the start site with no address check:
+ * so a local file, this machine or the private network is refused before Chrome opens.
+ */
+export function publicBrowser(lookup?: Lookup): OpenBrowser {
+  return async (start) => {
+    await checkUrl(new URL(start), lookup);
+    return chromeBrowser(start, { lookup });
+  };
+}
 
 /** What a run shares among its agents: the question, the one list, the log and the cost. */
 type Run = {
@@ -414,7 +428,7 @@ export type InvestigationOptions = {
     analyst?: Partial<AgentLimits>;
     specialist?: Partial<AgentLimits>;
   };
-  /** Opens browse_site's browser; `chromeBrowser` by default. */
+  /** Opens browse_site's browser; `publicBrowser()` (public addresses only) by default. */
   browser?: OpenBrowser;
   /** Whether the analyst has ask_web; true by default. */
   web?: boolean;
@@ -480,7 +494,7 @@ export async function investigate(
         : options.braveSearchApiKey;
     const web: ToolSet = {
       ...asAgentTools(key ? [readUrl, webSearch(key)] : [readUrl]),
-      ...browseSite(run, options.browser ?? ((start) => chromeBrowser(start))),
+      ...browseSite(run, options.browser ?? publicBrowser()),
     };
     tools = {
       ...tools,

@@ -7,6 +7,7 @@ import {
   ANALYST_PROMPT,
   investigate,
   KNOWLEDGE_PROMPT,
+  publicBrowser,
   REPORT_TIME_MS,
   SPECIALIST_LIMITS,
   WEB_PROMPT,
@@ -403,6 +404,46 @@ describe("investigate", () => {
       }),
     );
     expect(result.cost.web).toBeCloseTo(3 * ONE_CALL, 12);
+  });
+
+  it("refuses browse_site on a local file, this machine or the private network before a browser opens", async () => {
+    const open = publicBrowser(async () => ["10.0.0.7"]);
+    await expect(open("file:///etc/passwd")).rejects.toThrow(
+      "Only http and https URLs can be read, not file:",
+    );
+    await expect(open("http://127.0.0.1:8080/")).rejects.toThrow(
+      "127.0.0.1 is a private or local address",
+    );
+    await expect(open("http://169.254.169.254/latest/")).rejects.toThrow(
+      "private or local address",
+    );
+    await expect(open("https://intranet.example/")).rejects.toThrow(
+      "intranet.example is a private or local address",
+    );
+
+    // By default, in a run: the tool fails, and the specialist reads why.
+    const analyst = scripted([
+      [call("ask_web", { question: "What is on the admin page?" })],
+      [call("write_report", { report: "Nothing." })],
+    ]);
+    const specialist = scripted([
+      [
+        call("browse_site", {
+          url: "http://127.0.0.1:8080/admin",
+          task: "Read the admin page.",
+        }),
+      ],
+      [say("The page can't be opened.")],
+    ]);
+    const result = await investigate(QUESTION, { analyst, specialist });
+    expect(result.log).toContainEqual(
+      expect.objectContaining({
+        agent: "web",
+        name: "browse_site",
+        failed: true,
+        result: expect.stringContaining("private or local address"),
+      }),
+    );
   });
 
   it("returns the findings saved so far when a limit stops the analyst before the report", async () => {

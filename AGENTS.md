@@ -173,8 +173,10 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   `ask_knowledge_base` (find, ls, cat, grep over every section; sources are document
   paths such as `policies/refunds`) and, unless `web: false`, `ask_web` (`read_url`,
   `browse_site`, and `web_search` with `BRAVE_SEARCH_API_KEY`; sources are URLs).
-  `browse_site({ url, task })` runs `browse` on the small model in `chromeBrowser(url)`,
-  or in the `browser` option's. `specialist(agent, name, description, system, tools)`
+  `browse_site({ url, task })` runs `browse` on the small model in `chromeBrowser(url)`
+  (`publicBrowser()`: only a public http(s) address, checked with `checkUrl` before
+  Chrome opens, since the model, or a page it read, picks it), or in the `browser`
+  option's. `specialist(agent, name, description, system, tools)`
   makes each one a tool: its run is `runAgent` with its tools plus the shared
   `save_finding`, which appends to the run's one list of findings, and its task is the
   analyst's question plus "Known so far" with the findings to date; it returns its
