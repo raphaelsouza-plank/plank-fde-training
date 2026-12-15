@@ -517,6 +517,13 @@ High · M · Feature
 4. As an employee, in another browser or with the microphone refused, I can have the same conversation by typing.
 5. pnpm test:live src/lib/voice.live.test.ts passes: on the small model (chatModel("small"), Haiku), the caller's report is filed as an open request with priority high and a title that names the printer.
 
+### Video Notes
+
+High · M · Feature
+
+1. pnpm video walk.mp4 --ask "What did the second scene say?" prints the frame count and a timeline with time spans.
+2. The same command prints an answer that names the second scene and its time.
+
 ## Backlog
 
 ### Detail Page

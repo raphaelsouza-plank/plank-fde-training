@@ -515,6 +515,16 @@ listen. In a browser that can't listen, or with the microphone refused, you type
 conversation instead. It works best in Chrome, and it uses the same access key as the
 chat.
 
+## Watching recordings
+
+**Video Notes (a flipbook with sticky notes).** Hand WorkBot a screen recording with
+`pnpm video`, a terminal command, and it looks at one picture every 2 seconds, up to 90
+pictures, writing a short note on each. It prints how many pictures it took, a timeline
+such as "0:00–0:02 the requests page", and, if you ask with `--ask`, an answer with the
+time it happened, like "the second scene said the printer request is urgent, at 0:04".
+It answers from its notes, so a question costs one quick call instead of looking at every
+picture again. It doesn't hear the recording: what people say in it is left out.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
