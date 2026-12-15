@@ -80,7 +80,7 @@ const MAX_OUTPUT_TOKENS = 4_000;
  * Dollars per million tokens for `model`. A model WorkBot doesn't list is priced as the
  * most expensive one it does, so the dollar limit still holds.
  */
-function pricesOf(model: LanguageModel): {
+export function pricesOf(model: LanguageModel): {
   inputPrice: number;
   outputPrice: number;
 } {
@@ -97,7 +97,7 @@ function pricesOf(model: LanguageModel): {
 const CACHE = { anthropic: { cacheControl: { type: "ephemeral" } } } as const;
 
 /** A model call's cost in dollars, cached input at its own price. */
-function costOf(
+export function costOf(
   usage: LanguageModelUsage,
   prices: { inputPrice: number; outputPrice: number },
 ): number {

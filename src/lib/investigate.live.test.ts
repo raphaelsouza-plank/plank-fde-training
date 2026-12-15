@@ -1,16 +1,17 @@
 /**
  * A real investigation, run only by `pnpm test:live` (only this one: `pnpm test:live -t
- * investigation`). Claude Haiku 5.5, the small model, investigates whether a support
- * agent can approve a $250 refund alone, within 10 steps, $0.10 and 150 seconds: fewer
- * steps and dollars than an investigation's defaults, and more time, since a real model
- * is slower than a scripted one. It needs ANTHROPIC_API_KEY in `.env.local` and spends
- * the key owner's credit, about $0.004 and at most about $0.10 (the dollar limit). The
- * Claude CLI has no AI SDK adapter, so it is skipped with LIVE_PROVIDER=claude.
+ * investigation`). The analyst and its knowledge base specialist both run on Claude
+ * Haiku 5.5, the small model, with no web, and investigate whether a support agent can
+ * approve a $250 refund alone, the analyst within 10 steps, $0.10 and 150 seconds: fewer
+ * steps and dollars than its defaults, since a real model is slower than a scripted one.
+ * It needs ANTHROPIC_API_KEY in `.env.local` and spends the key owner's credit, about
+ * $0.005 and at most about $0.30 (the analyst's $0.10 plus a specialist's $0.20 limit).
+ * The Claude CLI has no AI SDK adapter, so it is skipped with LIVE_PROVIDER=claude.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { chatModel } from "./chat";
-import { investigate } from "./investigate";
+import { investigate, type LogEntry } from "./investigate";
 
 const viaCli = process.env.LIVE_PROVIDER === "claude";
 
@@ -21,47 +22,54 @@ afterEach(() => {
 describe.skipIf(viaCli)("policy investigation", () => {
   it("cites the refunds policy's $200 limit for a $250 refund, on Haiku", async () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
-    const tools: { name: string; input: unknown; failed: boolean }[] = [];
+    const haiku = chatModel({ model: "claude-haiku-5-5" });
 
     const result = await investigate(
       "Can a support agent approve a $250 refund alone?",
+      { analyst: haiku, specialist: haiku },
       {
-        model: chatModel({ model: "claude-haiku-5-5" }),
-        braveSearchApiKey: null,
-        limits: { steps: 10, dollars: 0.1, time: 150_000 },
+        web: false,
+        limits: { analyst: { steps: 10, dollars: 0.1, time: 150_000 } },
         on: {
-          thought: (text) => console.info(`· ${text}`),
-          tool: (call) => {
-            tools.push(call);
-            console.info(`↳ ${call.name} ${JSON.stringify(call.input)}`);
-          },
+          log: (entry) =>
+            console.info(
+              `[${entry.agent}] ${entry.kind === "tool" ? `↳ ${entry.name} ${JSON.stringify(entry.input)}` : entry.kind === "finish" ? `finished (${entry.stopped})` : entry.text}`,
+            ),
         },
       },
     );
     console.info(result.report);
     console.info(
-      `investigation on Haiku: ${result.steps} steps, $${result.dollars.toFixed(6)}`,
+      `investigation on Haiku: analyst $${result.cost.analyst.toFixed(6)}, knowledge $${result.cost.knowledge.toFixed(6)}, total $${result.total.toFixed(6)}`,
     );
 
-    const used = tools.map((call) => call.name);
+    const tools = result.log.filter(
+      (entry): entry is Extract<LogEntry, { kind: "tool" }> =>
+        entry.kind === "tool",
+    );
+    const by = (agent: string) =>
+      tools.filter((call) => call.agent === agent).map((call) => call.name);
     expect(result.stopped).toBe("answered");
-    // find first, then cat on the refunds policy (the whole document or one heading).
-    expect(used[0]).toBe("find");
+    // The analyst asks the knowledge base first and ends with the report.
+    expect(by("analyst")[0]).toBe("ask_knowledge_base");
+    expect(by("analyst").at(-1)).toBe("write_report");
+    // The specialist: find first, then cat on the refunds policy, and saves.
+    const knowledge = by("knowledge");
+    expect(knowledge[0]).toBe("find");
     expect(tools).toContainEqual(
       expect.objectContaining({
+        agent: "knowledge",
         name: "cat",
         input: { path: expect.stringMatching(/^policies\/refunds(#|$)/) },
         failed: false,
       }),
     );
-    expect(used.indexOf("find")).toBeLessThan(used.indexOf("cat"));
-    expect(used).toContain("save_finding");
-    expect(used.at(-1)).toBe("write_report");
+    expect(knowledge).toContain("save_finding");
     expect(result.findings.some((f) => f.source.includes("refunds"))).toBe(
       true,
     );
     expect(result.report).toContain("$200");
     expect(result.report).toMatch(/source: policies\/refunds/);
-    expect(result.dollars).toBeLessThan(0.1);
+    expect(result.total).toBeLessThan(0.3);
   });
 });
