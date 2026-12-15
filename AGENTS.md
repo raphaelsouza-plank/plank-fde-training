@@ -38,7 +38,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `-t "browser agent"` the browser agent on Haiku through the legacy invoice portal fixture
   (about 5 steps with a screenshot each, $0.002), `-t "voice call"` a voice call on Haiku
   that files a printer report (at most 2 questions, then intake; about $0.001, stored in
-  an in-memory database), and `-t explainer` the
+  an in-memory database), `-t "video notes"` the video notes on Haiku over a 9-second
+  recording of 3 labeled scenes that Chrome draws and ffmpeg stitches (needs Chrome and
+  ffmpeg; 3 calls, about $0.002), and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed
@@ -82,6 +84,13 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   claude-haiku-5-5 call with a screenshot on ANTHROPIC_API_KEY: ask before running it. Try
   it on `file://$PWD/src/lib/fixtures/legacy-portal.html`. Run it only on sites you may
   automate, in a sandbox, never against production systems
+- `pnpm video <file> [--every n] [--ask "<question>"]`: notes on a recording in the
+  terminal (`cli/video.ts`): a frame every n seconds (2 by default, 90 at most) described
+  by claude-haiku-5-5, 8 frames a call, then the frame count, a timeline with time spans
+  and, with --ask, an answer from the notes with its time. It spends ANTHROPIC_API_KEY
+  credit (90 frames are 12 image calls, plus 1 for the timeline and 1 for the answer): ask
+  before running it. Only the pictures are read; the audio isn't transcribed, which would
+  need a hosted speech-to-text provider. Needs ffmpeg and ffprobe (`brew install ffmpeg`)
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -264,6 +273,22 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   done {result}, give_up {reason}, each with a `why`), runs it and records it. A failed goto is written into the history as "page did not load", never thrown, and so is a goto off the start site whose address carries a query or fragment (refused, since a page's injected text could use one to smuggle out the task or what the agent read). A model answer that isn't a valid action ends the run as stopped, with its steps so far. The prompt
   states the viewport, since coordinates are read off the screenshot. Cost: one model call
   with an image per step, so runs are budgeted in steps
+- `src/lib/video.ts`: notes on a recording. `extractFrames(file, { every, limit })` runs
+  ffmpeg with `fps=1/every` (a frame at 0 s, then every `every` s), a scale to at most
+  1024 pixels wide (never up) and `-frames:v limit` (90 by default), writing PNGs to its
+  output, cut apart by `splitPngs` at each PNG signature and read to the IEND chunk;
+  frames are `{ at, png }`. `duration(file)` asks ffprobe for the length; both throw a
+  `VideoError` (ffmpeg missing, a file it can't read). `describeFrames(frames, model, {
+batch })` sends 8 frames a call (`DESCRIBE_BATCH`), each after a text part with its
+  time, and returns a note `{ at, text }` per frame through `Output.object`, text on
+  screen copied in quotes. `summarize(scenes, model)` writes the timeline, one span `{
+from, to, text }` per stretch of time, merging consecutive frames that show the same
+  thing (`formatSpan`: `0:00–0:04  …`); `askRecording(scenes, question, model)` answers
+  from the notes in 1 text call, not another pass over the images, with the time.
+  `src/lib/fixtures/scene-video.ts` makes a recording of labeled scenes for the live
+  test: Chrome draws each label, ffmpeg only stitches (some builds have no drawtext),
+  3 seconds a scene. CI installs ffmpeg before the unit tests, which run it on
+  recordings they generate
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
