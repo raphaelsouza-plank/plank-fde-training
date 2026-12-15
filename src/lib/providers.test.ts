@@ -11,6 +11,7 @@ import {
   MAX_RETRIES,
   ollama,
   openaiCompatible,
+  costOf,
   priceOf,
 } from "@/lib/providers";
 
@@ -468,6 +469,29 @@ describe("ollama", () => {
     }) as typeof globalThis.fetch;
     await expect(ollama({ fetch })).rejects.toThrow(
       "Ollama is not running at http://localhost:11434/v1",
+    );
+  });
+});
+
+describe("costOf", () => {
+  it("prices a call from the table, cached input at its own rate", () => {
+    // Haiku: $0.10 in and $0.50 out per million tokens.
+    expect(
+      costOf("claude-haiku-5-5", { inputTokens: 1_000, outputTokens: 100 }),
+    ).toBeCloseTo((1_000 * 0.1 + 100 * 0.5) / 1_000_000, 12);
+    // 800 of the 1,000 read from the cache, at a tenth.
+    expect(
+      costOf("claude-haiku-5-5", {
+        inputTokens: 1_000,
+        outputTokens: 0,
+        inputTokenDetails: { cacheReadTokens: 800 },
+      }),
+    ).toBeCloseTo(((200 + 800 * 0.1) * 0.1) / 1_000_000, 12);
+  });
+
+  it("costs 0 for a model with no published price, as /cost shows it", () => {
+    expect(costOf("llama3.2", { inputTokens: 1_000, outputTokens: 100 })).toBe(
+      0,
     );
   });
 });
