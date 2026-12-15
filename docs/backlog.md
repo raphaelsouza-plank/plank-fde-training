@@ -481,6 +481,16 @@ High · M · Feature
 4. A test runs a scripted analyst that calls ask_knowledge_base and then write_report, and a scripted specialist that calls find, saves a finding and answers. The report cites the finding's source, and the log is in this order: the analyst's thought, the specialist's 2 calls and its answer, the specialist's finish, the analyst's 2 calls, and the analyst's finish.
 5. A specialist that stops on a limit returns a sentence that says so, and the findings it saved stay in the list. A specialist that outlives the deadline fails as a tool, and the analyst continues with the tool error as the result.
 
+### Browse Site Fallback
+
+High · M · Feature
+
+1. As an employee, when the web specialist can't finish on a site (it gives up, runs out of steps, or the browser fails twice), the investigation still gets that page's text in its place, labelled as a fallback (public addresses only, at most 6,000 characters), and with a search key the specialist is told to use web_search to find another page when one could not be read.
+2. As the developer, every model call the browser agent makes is added to the web agent's cost as it happens, so an attempt that fails midway is still on the bill.
+3. browse_site({ url, task }) opens a browser at the address, runs browse with at most 8 steps, and closes the browser in a finally; it retries once on a thrown error (once().catch(once).catch(failed)) and then returns a failed outcome with the message instead of throwing. browse reports each model call's tokens through an on.spend event and returns the total; the tool prices them with costOf and adds them to the web agent's cost call by call. On done it returns the result; on any other outcome, the outcome and the page's text through readPage, naming the fallback.
+4. A test with a fake browser and a scripted model: the agent gives up, the tool result starts with "The browser could not finish (gave_up: …). The page's text instead:", and the fake browser saw exactly a goto and a close.
+5. A test where a browser that throws midway is launched again: the browser factory was called twice, the result is the agent's, and the web agent's cost is 4 model calls (the specialist's 2 and 1 per browser attempt).
+
 ## Backlog
 
 ### Detail Page

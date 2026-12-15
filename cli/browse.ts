@@ -86,10 +86,12 @@ try {
   );
   const result = await browse(task, start, model, browser, {
     maxSteps: steps,
-    on: (step) =>
-      stdout.write(
-        `${DIM}${step.step}. ${clean(describeAction(step.action))} → ${clean(step.outcome)}${UNDIM}\n`,
-      ),
+    on: {
+      step: (step) =>
+        stdout.write(
+          `${DIM}${step.step}. ${clean(describeAction(step.action))} → ${clean(step.outcome)}${UNDIM}\n`,
+        ),
+    },
   });
   const label = { done: "Done", gave_up: "Gave up", stopped: "Stopped" }[
     result.status

@@ -444,15 +444,28 @@ describe("investigate", () => {
       [say("The page can't be opened.")],
     ]);
     const result = await investigate(QUESTION, { analyst, specialist });
+    // Refused twice (the retry), then the fallback refuses the page too.
     expect(result.log).toContainEqual(
       expect.objectContaining({
         agent: "web",
         name: "browse_site",
-        failed: true,
-        result: expect.stringContaining("private or local address"),
+        result:
+          "The browser could not finish (failed: 127.0.0.1 is a private or local address, which can't be read.), " +
+          "and the page's text couldn't be read either (127.0.0.1 is a private or local address, which can't be read.).",
       }),
     );
   });
+
+  /** browse_site's fallback reads this page, with no network: a public address and a fake fetch. */
+  const PAGE_HTML =
+    "<html><head><title>Invoices</title></head><body><main>INV-4411: Paid on 2026-09-10.</main></body></html>";
+  const pageReader = {
+    lookup: async () => ["93.184.216.34"],
+    fetch: (async () =>
+      new Response(PAGE_HTML, {
+        headers: { "content-type": "text/html" },
+      })) as unknown as typeof fetch,
+  };
 
   /** A fake browser; each scroll takes `scrollMs`, and `scrolls` counts them. */
   function slowBrowser(scrollMs: number) {
@@ -503,7 +516,7 @@ describe("investigate", () => {
     const result = await investigate(
       QUESTION,
       { analyst, specialist },
-      { browser: open },
+      { browser: open, reader: pageReader },
     );
 
     const browses = result.log.filter(
@@ -532,7 +545,11 @@ describe("investigate", () => {
     const result = await investigate(
       QUESTION,
       { analyst, specialist },
-      { browser: open, limits: { specialist: { time: 250 } } },
+      {
+        browser: open,
+        reader: pageReader,
+        limits: { specialist: { time: 250 } },
+      },
     );
     expect(result.log.map(line)).toContain("web finish time");
     // The browser agent stops at its next step, not after its 8 steps.
@@ -541,6 +558,316 @@ describe("investigate", () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(state.scrolls).toBe(after);
     expect(state.scrolls).toBeLessThan(5);
+  });
+
+  it("returns the page's text in place of a browser agent that gave up, and closes the browser", async () => {
+    const calls: string[] = [];
+    const browser: Browser = {
+      goto: async (url) => {
+        calls.push(`goto ${url}`);
+      },
+      screenshot: async () => new Uint8Array([137, 80, 78, 71]),
+      click: async () => {
+        calls.push("click");
+      },
+      type: async () => {
+        calls.push("type");
+      },
+      press: async () => {
+        calls.push("press");
+      },
+      scroll: async () => {
+        calls.push("scroll");
+      },
+      wait: async () => {
+        calls.push("wait");
+      },
+      url: () => "https://portal.example/invoices",
+      close: async () => {
+        calls.push("close");
+      },
+    };
+    const analyst = scripted([
+      [call("ask_web", { question: "Status of INV-4411 on the portal?" })],
+      [call("write_report", { report: "Paid." })],
+    ]);
+    const specialist = scripted([
+      [
+        call("browse_site", {
+          url: "https://portal.example/invoices",
+          task: "Find the status of INV-4411.",
+        }),
+      ],
+      [
+        say(
+          JSON.stringify({
+            next: {
+              action: "give_up",
+              reason: "The page needs a login",
+              why: "A login form",
+            },
+          }),
+        ),
+      ],
+      [
+        say(
+          "INV-4411 was paid on 2026-09-10 (https://portal.example/invoices).",
+        ),
+      ],
+    ]);
+
+    const result = await investigate(
+      QUESTION,
+      { analyst, specialist },
+      { browser: async () => browser, reader: pageReader },
+    );
+
+    const browsed = result.log.find(
+      (entry) => entry.kind === "tool" && entry.name === "browse_site",
+    ) as Extract<LogEntry, { kind: "tool" }>;
+    expect(browsed.failed).toBe(false);
+    expect(
+      browsed.result.startsWith(
+        "The browser could not finish (gave_up: The page needs a login). The page's text instead:",
+      ),
+    ).toBe(true);
+    expect(browsed.result).toContain("INV-4411: Paid on 2026-09-10.");
+    expect(calls).toEqual(["goto https://portal.example/invoices", "close"]);
+  });
+
+  it("launches the browser again after it throws midway, and bills both attempts", async () => {
+    let launches = 0;
+    const closed: number[] = [];
+    const launch = async () => {
+      const attempt = ++launches;
+      let shots = 0;
+      const browser: Browser = {
+        goto: async () => {},
+        // The first browser crashes on its second screenshot, after one model call.
+        screenshot: async () => {
+          shots += 1;
+          if (attempt === 1 && shots === 2) throw new Error("Target crashed");
+          return new Uint8Array([137, 80, 78, 71]);
+        },
+        click: async () => {},
+        type: async () => {},
+        press: async () => {},
+        scroll: async () => {},
+        wait: async () => {},
+        url: () => "https://portal.example/invoices",
+        close: async () => {
+          closed.push(attempt);
+        },
+      };
+      return browser;
+    };
+    const analyst = scripted([
+      [call("ask_web", { question: "Status of INV-4411 on the portal?" })],
+      [call("write_report", { report: "Paid." })],
+    ]);
+    const specialist = scripted([
+      [
+        call("browse_site", {
+          url: "https://portal.example/invoices",
+          task: "Find the status of INV-4411.",
+        }),
+      ],
+      [
+        say(
+          JSON.stringify({ next: { action: "scroll", dy: 300, why: "Look" } }),
+        ),
+      ],
+      [
+        say(
+          JSON.stringify({
+            next: { action: "done", result: "Paid", why: "On screen" },
+          }),
+        ),
+      ],
+      [say("INV-4411 is paid (https://portal.example/invoices).")],
+    ]);
+
+    const result = await investigate(
+      QUESTION,
+      { analyst, specialist },
+      { browser: launch, reader: pageReader },
+    );
+
+    expect(launches).toBe(2);
+    expect(closed).toEqual([1, 2]);
+    expect(result.log).toContainEqual(
+      expect.objectContaining({
+        agent: "web",
+        name: "browse_site",
+        failed: false,
+        result: "Found: Paid",
+      }),
+    );
+    // The specialist's 2 calls, and 1 per browser attempt.
+    expect(result.cost.web).toBeCloseTo(4 * ONE_CALL, 12);
+  });
+
+  it("returns a failed outcome, never a throw, when the retry throws too", async () => {
+    let launches = 0;
+    const analyst = scripted([
+      [call("ask_web", { question: "Status of INV-4411 on the portal?" })],
+      [call("write_report", { report: "Paid." })],
+    ]);
+    const specialist = scripted([
+      [
+        call("browse_site", {
+          url: "https://portal.example/invoices",
+          task: "Find the status of INV-4411.",
+        }),
+      ],
+      [say("Read from the page's text.")],
+    ]);
+
+    const result = await investigate(
+      QUESTION,
+      { analyst, specialist },
+      {
+        browser: async () => {
+          launches += 1;
+          throw new Error("No browser to start");
+        },
+        reader: pageReader,
+      },
+    );
+
+    expect(launches).toBe(2);
+    expect(result.log).toContainEqual(
+      expect.objectContaining({
+        name: "browse_site",
+        failed: false,
+        result: expect.stringMatching(
+          /^The browser could not finish \(failed: No browser to start\)\. The page's text instead:/,
+        ),
+      }),
+    );
+  });
+
+  it("keeps a done answer when the browser fails to close, with no second browser", async () => {
+    let launches = 0;
+    const browser: Browser = {
+      goto: async () => {},
+      screenshot: async () => new Uint8Array([137, 80, 78, 71]),
+      click: async () => {},
+      type: async () => {},
+      press: async () => {},
+      scroll: async () => {},
+      wait: async () => {},
+      url: () => "https://portal.example/invoices",
+      close: async () => {
+        throw new Error("The browser is already gone");
+      },
+    };
+    const analyst = scripted([
+      [call("ask_web", { question: "Status of INV-4411 on the portal?" })],
+      [call("write_report", { report: "Paid." })],
+    ]);
+    const specialist = scripted([
+      [
+        call("browse_site", {
+          url: "https://portal.example/invoices",
+          task: "Find the status of INV-4411.",
+        }),
+      ],
+      [
+        say(
+          JSON.stringify({
+            next: { action: "done", result: "Paid", why: "On screen" },
+          }),
+        ),
+      ],
+      [say("INV-4411 is paid (https://portal.example/invoices).")],
+    ]);
+
+    const result = await investigate(
+      QUESTION,
+      { analyst, specialist },
+      {
+        browser: async () => {
+          launches += 1;
+          return browser;
+        },
+        reader: pageReader,
+      },
+    );
+
+    expect(launches).toBe(1);
+    expect(result.log).toContainEqual(
+      expect.objectContaining({ name: "browse_site", result: "Found: Paid" }),
+    );
+  });
+
+  it("neither retries nor reads the page's text once the specialist's time is up", async () => {
+    let launches = 0;
+    let fetches = 0;
+    const launch = async () => {
+      launches += 1;
+      let shots = 0;
+      const browser: Browser = {
+        goto: async () => {},
+        // The second screenshot comes after the deadline, and the browser has crashed.
+        screenshot: async () => {
+          if (++shots === 2) throw new Error("Target crashed");
+          return new Uint8Array([137, 80, 78, 71]);
+        },
+        click: async () => {},
+        type: async () => {},
+        press: async () => {},
+        scroll: () => new Promise((resolve) => setTimeout(resolve, 300)),
+        wait: async () => {},
+        url: () => "https://portal.example/invoices",
+        close: async () => {},
+      };
+      return browser;
+    };
+    const analyst = scripted([
+      [call("ask_web", { question: "Status of INV-4411 on the portal?" })],
+      [call("write_report", { report: "Not found in time." })],
+    ]);
+    const specialist = scripted([
+      [
+        call("browse_site", {
+          url: "https://portal.example/invoices",
+          task: "Find the status of INV-4411.",
+        }),
+      ],
+      [
+        say(
+          JSON.stringify({ next: { action: "scroll", dy: 300, why: "Look" } }),
+        ),
+      ],
+    ]);
+
+    const result = await investigate(
+      QUESTION,
+      { analyst, specialist },
+      {
+        browser: launch,
+        reader: {
+          ...pageReader,
+          fetch: (async (...args: Parameters<typeof fetch>) => {
+            fetches += 1;
+            return pageReader.fetch(...args);
+          }) as typeof fetch,
+        },
+        limits: { specialist: { time: 150 } },
+      },
+    );
+    expect(result.log.map(line)).toContain("web finish time");
+    // Let the cut-off tool finish in the background.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(launches).toBe(1);
+    expect(fetches).toBe(0);
+  });
+
+  it("tells the web specialist to search for another page when one couldn't be read", () => {
+    expect(WEB_PROMPT).toContain(
+      "When a page could not be read (read_url failed, or browse_site's text doesn't answer), search with web_search, when you have it, for another page that does.",
+    );
   });
 
   it("gives the web specialist only the web's findings, and at most the latest 20", () => {
