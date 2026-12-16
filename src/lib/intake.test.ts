@@ -70,9 +70,11 @@ describe("TriageSchema", () => {
     const vendor = lines.filter((line) => /vendor/i.test(line));
 
     expect(vendor).toEqual([
-      "operations: vendor and supplier questions, contracts, invoices, renewals and purchases.",
+      "operations: vendor and supplier questions, contracts, renewals and purchases.",
     ]);
     expect(lines.find((line) => /printers/.test(line))).toMatch(/^operations:/);
+    expect(lines.find((line) => /invoices/.test(line))).toMatch(/^finance:/);
+    expect(lines.find((line) => /complaint/.test(line))).toMatch(/^support:/);
   });
 
   it("keeps urgent for outages and security incidents, never one broken device", () => {
