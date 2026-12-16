@@ -1,7 +1,14 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import * as db from "./db";
 import { isDatabaseReachable } from "./health";
+
+// The first query in a worker starts the in-memory database and creates every table,
+// which can take longer than the check's 3 seconds on a busy CI runner: start it first,
+// so the test measures a running database, as /api/health does.
+beforeAll(async () => {
+  await db.query("SELECT 1");
+}, 30_000);
 
 afterEach(() => {
   vi.restoreAllMocks();

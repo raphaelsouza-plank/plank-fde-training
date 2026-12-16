@@ -24,6 +24,7 @@ export function FileUpload({
   label,
   busyLabel,
   inputLabel,
+  multiple = false,
 }: {
   action: (state: UploadState, formData: FormData) => Promise<UploadState>;
   /** The form field the file goes under. */
@@ -34,6 +35,8 @@ export function FileUpload({
   busyLabel: string;
   /** The input's accessible name. */
   inputLabel: string;
+  /** Whether several files can be chosen at once, all sent under `name`. */
+  multiple?: boolean;
 }) {
   const [state, formAction] = useActionState(action, INITIAL);
   const form = useRef<HTMLFormElement>(null);
@@ -46,6 +49,7 @@ export function FileUpload({
         type="file"
         name={name}
         accept={accept}
+        multiple={multiple}
         hidden
         aria-label={inputLabel}
         onChange={(event) => {

@@ -55,6 +55,19 @@ export async function createRequest(
 }
 
 /** The stored requests that match every given filter (all of them by default), newest first. */
+/** Open requests created `days` or more ago, oldest first: what the reminders check on. */
+export async function openRequestsOlderThan(
+  days: number,
+): Promise<WorkRequest[]> {
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM requests
+     WHERE status = 'open' AND created_at <= now() - make_interval(days => $1)
+     ORDER BY created_at`,
+    [days],
+  );
+  return toRequests(rows);
+}
+
 export async function listRequests({
   team,
   status,

@@ -39,14 +39,22 @@ import { documentReceived, documentReviewed } from "./events";
 /** How long a doubtful document waits for its review. */
 export const REVIEW_TIMEOUT = "3d";
 
-/** Where a reviewer reads a document's row. */
+/** Where a reviewer finds a document: its row on the inbox page. */
 export function inboxLink(id: string): string {
-  return `/inbox/${id}`;
+  return `/admin/inbox#${id}`;
 }
 
 /** Who reviews a document filed for `team`: until there are users, a team address. */
 export function reviewersOf(team: Team): string {
   return `${team}-reviewers`;
+}
+
+/** The team a document's request goes to, from its kind and record. */
+export function teamOf(
+  kind: DocumentKind,
+  record: Record<string, unknown>,
+): Team {
+  return toRequest(asRecord(kind, record)).team;
 }
 
 /** The record's shape, by kind, as toRequest takes it. */
@@ -138,7 +146,7 @@ export const documentApproval = inngest.createFunction(
         }),
         step.run("ask-for-review", async () => {
           const item = await itemOf(id);
-          const team = toRequest(asRecord(kind, record)).team;
+          const team = teamOf(kind, record);
           await updateItem(id, { status: "awaiting_review" });
           await notify(
             reviewersOf(team),

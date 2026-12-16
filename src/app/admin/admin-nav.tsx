@@ -2,6 +2,7 @@
 
 import {
   Bot,
+  FileStack,
   Inbox,
   LayoutDashboard,
   Settings,
@@ -18,6 +19,7 @@ type NavLink = { href: string; label: string; icon: LucideIcon };
 export const ADMIN_LINKS: NavLink[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/requests", label: "Requests", icon: Inbox },
+  { href: "/admin/inbox", label: "Inbox", icon: FileStack },
   { href: "/admin/assistant", label: "Assistant", icon: Bot },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];

@@ -10,11 +10,13 @@ const ID = "5b1f0f7e-0000-4000-8000-000000000001";
 
 describe("the event schemas", () => {
   it("name a document by its inbox id", () => {
-    for (const schema of [DocumentReceivedSchema, RemindersRequestedSchema]) {
-      expect(schema.safeParse({ id: ID }).success).toBe(true);
-      expect(schema.safeParse({ id: "doc-1" }).success).toBe(false);
-      expect(schema.safeParse({}).success).toBe(false);
-    }
+    expect(DocumentReceivedSchema.safeParse({ id: ID }).success).toBe(true);
+    expect(DocumentReceivedSchema.safeParse({ id: "doc-1" }).success).toBe(
+      false,
+    );
+    expect(DocumentReceivedSchema.safeParse({}).success).toBe(false);
+    // A reminders run is about everything waiting, so it names nothing.
+    expect(RemindersRequestedSchema.safeParse({}).success).toBe(true);
   });
 
   it("take a review with a decision and the corrected fields", () => {

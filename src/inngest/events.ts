@@ -32,8 +32,11 @@ export const documentReviewed = eventType("document/reviewed", {
   schema: DocumentReviewedSchema,
 });
 
-/** Someone asked for reminders about a document still waiting for its review. */
-export const RemindersRequestedSchema = Item;
+/**
+ * Someone asked for the reminders to run now, as they do every morning: about every
+ * review that has waited over a day and every request open over a week.
+ */
+export const RemindersRequestedSchema = z.object({});
 export const remindersRequested = eventType("reminders/requested", {
   schema: RemindersRequestedSchema,
 });

@@ -16,7 +16,12 @@ describe("GET /admin (production build)", () => {
 
   it("has a side navigation with Overview marked as the current page", async () => {
     const html = await (await fetch(`${BASE_URL}/admin`)).text();
-    const nav = html.match(/<nav aria-label="Admin">.*?<\/nav>/)?.[0];
+    // The layout may send its unmarked fallback nav first, then the marked one as the
+    // pathname resolves (as /admin/settings does): check the nav the page ends with.
+    const navs = [...html.matchAll(/<nav aria-label="Admin">.*?<\/nav>/g)].map(
+      (match) => match[0],
+    );
+    const nav = navs.at(-1);
 
     expect(nav).toBeDefined();
     // Attribute order differs between renderers, so look ahead for both.
