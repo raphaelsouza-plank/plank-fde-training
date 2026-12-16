@@ -563,6 +563,16 @@ shows up. A wrong answer is a question, not a verdict: on the first full run, al
 misses turned out to be mistakes in the answer key, and the key was fixed. It runs only when you
 start it, not on every change, since each run costs about a cent.
 
+**Document Intake (a mail slot for papers).** On the new-request page, "File it from a
+document" takes a PDF or a picture of an invoice, an email, a letter or a job posting, and
+files the request for you. An invoice goes to the new Finance team, titled like "Pay Acme
+Supplies Co. invoice INV-4471, USD 1,551.35"; a complaint or a question goes to the new
+Support team, with the email's urgency as its priority; everything else goes to
+Operations. The request's page then shows what WorkBot read under Documents, field by
+field, with a Check badge on each one it isn't sure of. Each document costs 2 of your 10
+hourly turns with WorkBot, and other programs can send one to `/api/documents` with the
+chat's access key.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -574,9 +584,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Document Intake (a mail slot for papers).** You'll be able to drop an invoice, an email,
-a letter or a job posting into WorkBot, as a PDF or a picture, and it will file the request
-for you: an invoice goes to the new finance team, a complaint or a question to the new
-support team, and the rest to operations. The request page will show what WorkBot read,
-field by field, with a Check badge where it isn't sure.
