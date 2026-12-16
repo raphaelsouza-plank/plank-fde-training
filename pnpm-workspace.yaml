@@ -6,5 +6,7 @@ packages:
 allowBuilds:
   # core-js's install script only prints a funding message.
   core-js: false
+  inngest-cli: true
+  protobufjs: false
   sharp: false
   unrs-resolver: false
