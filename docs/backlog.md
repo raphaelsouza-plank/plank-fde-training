@@ -611,6 +611,23 @@ Invariants:
 - A call is traced under the tenant, name and prompt in effect when it started, even when its stream finishes after the request's context is gone.
 - Every model call through chatModel lands in the traces table exactly once.
 
+### Prompt Versions
+
+High · M · Feature
+
+1. As an admin, I can see at /admin/prompts each version of WorkBot's system prompt with its note, the date it was added and its share of the traffic, and add a new version with a note, which starts at a 0% share so no visitor gets it until I give it one.
+2. As an admin, I can save a new split of the traffic between the versions at /admin/prompts, and the shares must add up to 100: any other split gets a clear message and nothing changes, and saving 100 to version 1 rolls every new chat back to it. A chat already under way keeps the version it started with.
+3. As an admin, I can see at /admin/traces which prompt version each chat call used, as workbot/system@1 or workbot/system@2, so I can compare their calls, cost and latency.
+4. src/lib/prompts.ts and a prompts table: versions(name), addVersion(name, text, note) (share 0), setShares(name, { version: share }) (shares add up to 100) and promptOf(name, tenant, seed), which seeds version 1 from the code on first use and picks the live version by the tenant's bucket, the FNV-1a hash of the tenant modulo 100, in one indexed query per request. The chat route calls promptOf("workbot/system", tenant, systemPrompt), records the version in the trace's prompt, sends the prompt as the first system message with providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } }, and sends the memory note and the conversation summary as a second system message only when there is something to say. Tests cover the seed, a new version without traffic, a split that must sum to 100, 200 tenants on a 50/50 split with more than 60 on each version, the same tenant landing on the same version, and 2 first requests at once seeding only once.
+5. At /admin/prompts, you add a version and give it 50%. After a few conversations from different browsers, /admin/traces lists both workbot/system@1 and workbot/system@2 with their calls. Saving the split as 100 to version 1 rolls back. (Tested manually.)
+
+Invariants:
+
+- A saved split gives every version of the prompt a whole-number share from 0 to 100, names only versions that exist and adds up to exactly 100; any other split is rejected and the old split stays.
+- The same tenant always gets the same version while the split is unchanged, a chat keeps the version it started with, and a prompt always has exactly one version 1, even when 2 first requests seed it at once.
+- Adding a version or saving a split needs the chat's access key, and a version with empty text is rejected; either refusal changes nothing.
+- The chat never sends an empty system text block: the memory note and the summary go in the second system message only when one of them has something to say.
+
 ## Backlog
 
 ### Detail Page

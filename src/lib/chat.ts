@@ -9,6 +9,7 @@ import {
   tool as sdkTool,
   toUIMessageStream,
   type LanguageModel,
+  type SystemModelMessage,
   type ToolSet,
   type UIMessage,
 } from "ai";
@@ -16,7 +17,6 @@ import {
 import { config, type LlmProvider } from "@/lib/config";
 import { summaryNote } from "@/lib/context";
 import { ANTHROPIC_MODELS, MAX_TOOL_ROUNDS, runTool } from "@/lib/providers";
-import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { traced } from "@/lib/tracing";
 import { customerTools, type Tool } from "@/lib/tools";
 
@@ -136,14 +136,42 @@ export function unknownTools(messages: UIMessage[], tools: ToolSet): string[] {
 }
 
 /**
+ * The chat's instructions as system messages: the prompt first, marked as a cache
+ * breakpoint, so the tools and the prompt, the same on every turn, are read from
+ * Anthropic's prompt cache (once they clear the model's minimum prefix); then the
+ * memory note and the summary of what was left out, which differ between visitors and
+ * chats, as a second message only when one of them has something to say, since the API
+ * rejects an empty text block.
+ */
+export function systemMessages(
+  prompt: string,
+  memoryNote?: string,
+  summary?: string | null,
+): SystemModelMessage[] {
+  const extra = [memoryNote, summary ? summaryNote(summary) : null]
+    .filter(Boolean)
+    .join("\n\n");
+  return [
+    {
+      role: "system",
+      content: prompt,
+      providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+    },
+    ...(extra ? [{ role: "system" as const, content: extra }] : []),
+  ];
+}
+
+/**
  * Streams the model's reply to validated UI messages as a UI message stream response:
- * with WorkBot's system prompt and `tools`, for up to MAX_TOOL_ROUNDS steps, the same 8
+ * with the given system prompt (`systemMessages`) and `tools`, for up to MAX_TOOL_ROUNDS steps, the same 8
  * rounds as the terminal's tool loop, and CHAT_MAX_OUTPUT_TOKENS per step.
  */
 export async function streamChat(options: {
   model: LanguageModel;
   messages: UIMessage[];
   tools: ToolSet;
+  /** The system prompt's text: the version `promptOf` picked for this chat. */
+  system: string;
   /** What WorkBot remembers about the person (`memoryNote`), added to the instructions. */
   memoryNote?: string;
   /** A summary of the messages left out to fit the budget (`summaryNote`), if any. */
@@ -156,13 +184,7 @@ export async function streamChat(options: {
 }): Promise<Response> {
   const result = streamText({
     model: options.model,
-    system: [
-      SYSTEM_PROMPT,
-      options.memoryNote,
-      options.summary ? summaryNote(options.summary) : null,
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
+    system: systemMessages(options.system, options.memoryNote, options.summary),
     messages: await convertToModelMessages(options.messages, {
       tools: options.tools,
       // A tool call the client stopped before its result arrived is left out; the

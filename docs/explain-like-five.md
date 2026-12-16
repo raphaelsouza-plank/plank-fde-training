@@ -174,6 +174,14 @@ failures, dollars, the typical and the slowest answer times, the spending per vi
 per prompt version, and the latest 20 calls. A visitor shows as only the first 8
 characters of their id, and a broken receipt never stops the answer from going out.
 
+**Prompt Versions (trying a new script on half the callers).** WorkBot's instructions now
+come in numbered versions. At `/admin/prompts` an admin with the chat's access key can
+write a new version, which starts with no visitors, then hand it a share, such as 50 out
+of 100; the shares must add up to exactly 100. Each visitor always lands on the same
+version, a chat keeps the version it started with, and `/admin/traces` lists the calls
+under `workbot/system@1` or `workbot/system@2`, so the two can be compared on cost and
+speed. Saving 100 on version 1 puts every new chat back on it.
+
 ## The brain
 
 **LLM Providers (a phone to call the brain).** The smart part of WorkBot is an AI model

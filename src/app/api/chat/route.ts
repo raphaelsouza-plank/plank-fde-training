@@ -17,6 +17,8 @@ import {
 import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
 import { chatMemoryNote, rememberExchange } from "@/lib/memory";
+import { promptOf, SYSTEM_PROMPT_NAME } from "@/lib/prompts";
+import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { visitorId, visitorTenant } from "@/lib/visitor";
 import { withTrace } from "@/lib/tracing";
 
@@ -41,6 +43,10 @@ export const maxDuration = 60;
  * configured (provider, CHAT_MODEL or API key); the detail goes to the server log only.
  * A client that disconnects stops the model and the tools.
  *
+ * The system prompt is the version of `workbot/system` the caller's tenant gets
+ * (`promptOf`, split at /admin/prompts), pinned for the chat's id, and the reply's calls
+ * are traced under its label, as workbot/system@2; a 503 when it can't be read.
+ *
  * With a visitor id (the browser's cookie), the reply knows what earlier conversations
  * taught WorkBot about the person, as it stood when this chat began (the note never
  * changes mid-chat), and once the reply has gone out, the provider's small model picks
@@ -48,13 +54,6 @@ export const maxDuration = 60;
  * curl, nothing is read or kept.
  */
 export async function POST(request: Request) {
-  return withTrace(
-    { tenant: await visitorTenant(), name: "chat", prompt: "chat-v1" },
-    () => post(request),
-  );
-}
-
-async function post(request: Request) {
   const access = checkChatAccess(request.headers.get("Authorization"));
   if (access === "unauthorized") {
     return Response.json(
@@ -159,65 +158,80 @@ async function post(request: Request) {
     );
   }
 
-  // The visitor's memory: read before the reply, added to after it. No visitor id (an
-  // API call without the cookie): no memory read or kept.
+  // Read together before the reply, and kept for the whole chat, so its system prompt
+  // never changes mid-conversation: the system prompt's version for this tenant (an A/B
+  // split set at /admin/prompts) and, with a visitor id, the memory note the chat started
+  // with. Going on without either would change the prompt mid-chat and fail the next
+  // turn, so a failure is a 503. No visitor id (an API call without the cookie): no
+  // memory read or kept.
+  const tenant = await visitorTenant();
   const visitor = await visitorId();
-  let note = "";
-  let finished: (reply: UIMessage | null) => void = () => {};
-  if (visitor) {
-    try {
-      // The note this chat started with, so its system prompt never changes mid-chat.
-      note = await chatMemoryNote(visitor, input.data.id);
-    } catch (error) {
-      // Going on without it would change the note mid-chat and fail the next turn.
-      console.error(
-        `/api/chat: the chat's memory note can't be read: ${error}`,
-      );
-      return unavailable();
+  const unreadable = (what: string) => (error: unknown) => {
+    console.error(`/api/chat: ${what} can't be read: ${error}`);
+    return null;
+  };
+  const [prompt, note] = await Promise.all([
+    promptOf(SYSTEM_PROMPT_NAME, tenant, SYSTEM_PROMPT, input.data.id).catch(
+      unreadable("the system prompt"),
+    ),
+    visitor
+      ? chatMemoryNote(visitor, input.data.id).catch(
+          unreadable("the chat's memory note"),
+        )
+      : "",
+  ]);
+  if (prompt === null || note === null) return unavailable();
+
+  // Every model call from here, the reply's and its side calls', is traced under the
+  // prompt's version, as workbot/system@2.
+  return withTrace({ tenant, name: "chat", prompt: prompt.label }, async () => {
+    let finished: (reply: UIMessage | null) => void = () => {};
+    if (visitor) {
+      const reply = new Promise<UIMessage | null>((resolve) => {
+        finished = resolve;
+      });
+      // A client that leaves before the end: nothing to remember.
+      request.signal.addEventListener("abort", () => finished(null));
+      // Runs once the response has gone out, so remembering adds nothing to the reply's
+      // time; the next conversation sees what it keeps, this one doesn't.
+      after(async () => {
+        const message = await reply;
+        if (!message) return;
+        try {
+          await rememberExchange({
+            visitor,
+            model: chatModel("small"),
+            exchange: {
+              user: textOf(messages.data.findLast((m) => m.role === "user")),
+              assistant: textOf(message),
+            },
+          });
+        } catch (error) {
+          console.error(`/api/chat: the memories can't be updated: ${error}`);
+        }
+      });
     }
-    const reply = new Promise<UIMessage | null>((resolve) => {
-      finished = resolve;
-    });
-    // A client that leaves before the end: nothing to remember.
-    request.signal.addEventListener("abort", () => finished(null));
-    // Runs once the response has gone out, so remembering adds nothing to the reply's
-    // time; the next conversation sees what it keeps, this one doesn't.
-    after(async () => {
-      const message = await reply;
-      if (!message) return;
-      try {
-        await rememberExchange({
-          visitor,
-          model: chatModel("small"),
-          exchange: {
-            user: textOf(messages.data.findLast((m) => m.role === "user")),
-            assistant: textOf(message),
-          },
-        });
-      } catch (error) {
-        console.error(`/api/chat: the memories can't be updated: ${error}`);
-      }
-    });
-  }
 
-  // A long chat: the first message and the newest that fit, and a summary of the rest
-  // from the small model. Within budget, the messages go as they came.
-  const history = await compact(messages.data, () => chatModel("small"), {
-    onError: (error) =>
-      console.error(
-        `/api/chat: the conversation can't be summarized: ${error}`,
-      ),
-  });
+    // A long chat: the first message and the newest that fit, and a summary of the rest
+    // from the small model. Within budget, the messages go as they came.
+    const history = await compact(messages.data, () => chatModel("small"), {
+      onError: (error) =>
+        console.error(
+          `/api/chat: the conversation can't be summarized: ${error}`,
+        ),
+    });
 
-  return streamChat({
-    model,
-    messages: history.messages,
-    summary: history.summary,
-    tools,
-    memoryNote: note,
-    onEnd: (message, aborted) => finished(aborted ? null : message),
-    headers,
-    signal: request.signal,
+    return streamChat({
+      model,
+      system: prompt.text,
+      messages: history.messages,
+      summary: history.summary,
+      tools,
+      memoryNote: note,
+      onEnd: (message, aborted) => finished(aborted ? null : message),
+      headers,
+      signal: request.signal,
+    });
   });
 }
 

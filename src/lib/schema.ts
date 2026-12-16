@@ -143,4 +143,33 @@ export const SCHEMA: readonly string[] = [
     seq bigint GENERATED ALWAYS AS IDENTITY
   )`,
   `CREATE INDEX IF NOT EXISTS traces_time_idx ON traces (time DESC)`,
+  // Versions of each prompt (src/lib/prompts.ts): its text, a note on what changed, and
+  // its share of the traffic, a whole percent; a prompt's shares add up to 100. Version 1
+  // is seeded from the code on first use. The primary key is the one lookup per request.
+  `CREATE TABLE IF NOT EXISTS prompts (
+    name text NOT NULL,
+    version integer NOT NULL,
+    text text NOT NULL,
+    note text NOT NULL,
+    share integer NOT NULL CHECK (share BETWEEN 0 AND 100),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (name, version)
+  )`,
+  // The prompt version each chat started with, so a new split never changes a chat's
+  // system prompt mid-conversation. The chat id comes from the browser: stored hashed.
+  `CREATE TABLE IF NOT EXISTS chat_prompts (
+    tenant text NOT NULL,
+    chat text NOT NULL,
+    name text NOT NULL,
+    version integer NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant, chat, name)
+  )`,
+  `CREATE INDEX IF NOT EXISTS chat_prompts_created_at_idx ON chat_prompts (created_at)`,
+  // When a chat's pin was last used: a chat in use keeps its version past 30 days, and
+  // only pins of chats left untouched are pruned, as chat_notes are.
+  `ALTER TABLE chat_prompts ADD COLUMN IF NOT EXISTS used_at timestamptz NOT NULL DEFAULT now()`,
+  `CREATE INDEX IF NOT EXISTS chat_prompts_used_at_idx ON chat_prompts (used_at)`,
+  // Pins are pruned by used_at now: the created_at index only slowed every new pin.
+  `DROP INDEX IF EXISTS chat_prompts_created_at_idx`,
 ];

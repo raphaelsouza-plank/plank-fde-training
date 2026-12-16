@@ -5,6 +5,7 @@ import {
   FileStack,
   Inbox,
   LayoutDashboard,
+  MessageSquareText,
   ReceiptText,
   Settings,
   type LucideIcon,
@@ -22,6 +23,7 @@ export const ADMIN_LINKS: NavLink[] = [
   { href: "/requests", label: "Requests", icon: Inbox },
   { href: "/admin/inbox", label: "Inbox", icon: FileStack },
   { href: "/admin/assistant", label: "Assistant", icon: Bot },
+  { href: "/admin/prompts", label: "Prompts", icon: MessageSquareText },
   { href: "/admin/traces", label: "Traces", icon: ReceiptText },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
