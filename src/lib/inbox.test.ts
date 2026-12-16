@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "./db";
 import {
+  deleteItem,
   fileOf,
   getItem,
   listInbox,
@@ -80,6 +81,14 @@ describe("the inbox", () => {
     expect(raw).toEqual({ record: "object" });
   });
 
+  it("deletes a row and its bytes", async () => {
+    const item = await pdf();
+
+    expect(await deleteItem(item.id)).toBe(true);
+    expect(await getItem(item.id)).toBeUndefined();
+    expect(await deleteItem(item.id)).toBe(false);
+  });
+
   it("lists the newest first, or one status", async () => {
     const first = await pdf("first.pdf");
     const second = await pdf("second.pdf");
@@ -107,12 +116,7 @@ describe("the inbox", () => {
       [old.id],
     );
 
-    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    expect((await waitingSince(dayAgo)).map((item) => item.id)).toEqual([
-      old.id,
-    ]);
-    expect(
-      await waitingSince(new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)),
-    ).toEqual([]);
+    expect((await waitingSince(24)).map((item) => item.id)).toEqual([old.id]);
+    expect(await waitingSince(72)).toEqual([]);
   });
 });

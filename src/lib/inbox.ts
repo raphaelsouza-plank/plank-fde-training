@@ -55,6 +55,11 @@ function isId(id: string): boolean {
   return z.uuid().safeParse(id).success;
 }
 
+/** The most files one upload keeps. */
+export const MAX_UPLOAD_FILES = 10;
+/** Who uploads from the inbox page, until WorkBot has users. */
+export const INBOX_UPLOADER = "admin";
+
 /** The longest name and uploader kept. */
 const TEXT_MAX_LENGTH = 200;
 
@@ -154,6 +159,18 @@ export async function updateItem(
   return row ? InboxItemSchema.parse(row) : undefined;
 }
 
+/**
+ * Removes a row and its bytes: for an upload the workflow never heard of, when sending
+ * its event failed. True when there was one.
+ */
+export async function deleteItem(id: string): Promise<boolean> {
+  if (!isId(id)) return false;
+  const rows = await query(`DELETE FROM inbox WHERE id = $1 RETURNING id`, [
+    id,
+  ]);
+  return rows.length > 0;
+}
+
 /** The inbox, newest first, or only the rows at `status`; at most 100. */
 export async function listInbox(status?: InboxStatus): Promise<InboxItem[]> {
   const rows = status
@@ -168,13 +185,17 @@ export async function listInbox(status?: InboxStatus): Promise<InboxItem[]> {
   return rows.map((row) => InboxItemSchema.parse(row));
 }
 
-/** The rows awaiting review since `before` or earlier, oldest first: for reminders. */
-export async function waitingSince(before: Date): Promise<InboxItem[]> {
+/**
+ * The rows that have awaited review for `hours` or longer, oldest first: what the
+ * reminders nudge.
+ */
+export async function waitingSince(hours: number): Promise<InboxItem[]> {
   const rows = await query(
     `SELECT ${COLUMNS} FROM inbox
-     WHERE status = 'awaiting_review' AND updated_at <= $1
+     WHERE status = 'awaiting_review'
+       AND updated_at <= now() - make_interval(hours => $1)
      ORDER BY updated_at, seq`,
-    [before.toISOString()],
+    [hours],
   );
   return rows.map((row) => InboxItemSchema.parse(row));
 }

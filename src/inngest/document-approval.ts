@@ -49,6 +49,14 @@ export function reviewersOf(team: Team): string {
   return `${team}-reviewers`;
 }
 
+/** The team a document's request goes to, from its kind and record. */
+export function teamOf(
+  kind: DocumentKind,
+  record: Record<string, unknown>,
+): Team {
+  return toRequest(asRecord(kind, record)).team;
+}
+
 /** The record's shape, by kind, as toRequest takes it. */
 function asRecord(kind: DocumentKind, data: Record<string, unknown>) {
   return { type: kind, data } as DocumentRecord;
@@ -138,7 +146,7 @@ export const documentApproval = inngest.createFunction(
         }),
         step.run("ask-for-review", async () => {
           const item = await itemOf(id);
-          const team = toRequest(asRecord(kind, record)).team;
+          const team = teamOf(kind, record);
           await updateItem(id, { status: "awaiting_review" });
           await notify(
             reviewersOf(team),
