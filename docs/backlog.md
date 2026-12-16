@@ -531,6 +531,13 @@ High · M · Feature
 1. As an employee, on a request's page I click Attach a recording and choose a short video; the page shows "Reading the recording…" until the timeline appears, with its length in m:ss. (Tested manually.)
 2. As an employee, a question I ask under a recording's timeline gets an answer with a time. (Tested manually.)
 
+### Document Model
+
+High · S · Feature
+
+1. As the developer, I can get the schema for each of 4 document kinds by its kind (invoice, email, letter or filled form, job posting), each field described for the model, with dates asked as YYYY-MM-DD and kept as text.
+2. As the developer, each enum is defined in words the model can apply, so an email about something that went wrong is a complaint even when it asks for a fix or a replacement.
+
 ## Backlog
 
 ### Detail Page

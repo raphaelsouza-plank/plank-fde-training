@@ -535,6 +535,16 @@ recording is longer. It shares the chat's 10 turns an hour: a question costs one
 for every 16 seconds, so a 2-minute one costs 8. It works where the server has ffmpeg, the
 video tool: on the live website, the upload says it can't read recordings there.
 
+## Reading documents
+
+**Document Model (blank forms to fill in).** WorkBot now has 4 blank forms for the papers
+people send it: an invoice (who bills, the lines, tax, total and terms), an email (who
+wrote, what they want and how urgent it is), a letter or filled form, and a job posting.
+Each blank says in plain words how to fill it: dates go in as 2026-10-01 even when the
+paper says "October 1, 2026", and an email about a broken delivery is a complaint even when
+it asks for a replacement. The same forms work with Claude and with OpenAI's models.
+Nothing fills them in yet: reading a real document is left for the next tickets.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8

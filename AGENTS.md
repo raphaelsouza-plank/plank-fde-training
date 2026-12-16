@@ -324,6 +324,17 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   page's `maxDuration` is 300 seconds (a 2-minute recording is 60 frames and 8 calls).
   Without ffmpeg (Vercel has none, and caps bodies at 4.5 MB) the upload says recordings
   can't be read on this server
+- `src/lib/document-model.ts`: what WorkBot reads out of a document, one Zod schema per
+  kind in `documentSchemas`, keyed by `DOCUMENT_KINDS` (`invoice`, `email`, `letter` for
+  letters and filled forms, `job_posting`), for `Output.object({ schema })`. Every field
+  is described for the model, and the enum descriptions (`EMAIL_INTENTS`, the email's
+  urgency, which reuses `PRIORITIES`, and `WORKPLACES`) are the only place their rules
+  live: an email about something that went wrong is a complaint even when it asks for a
+  fix or a replacement. Every field is required, nullable rather than optional, so the
+  same schema works with OpenAI's `strict: true` and with @ai-sdk/anthropic's default
+  `structuredOutputMode: "auto"`. Dates are strings the model writes as YYYY-MM-DD, with
+  no schema constraint, since only the model can read "October 1, 2026". Nothing reads
+  documents with it yet
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
