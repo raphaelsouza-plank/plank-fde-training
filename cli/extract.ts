@@ -57,8 +57,10 @@ const args = process.argv.slice(2);
 const asAt = args.indexOf("--as");
 const parsed = ArgsSchema.safeParse({
   target:
-    args.find((arg, index) => !arg.startsWith("--") && index !== asAt + 1) ??
-    "",
+    args.find(
+      (arg, index) =>
+        !arg.startsWith("--") && (asAt === -1 || index !== asAt + 1),
+    ) ?? "",
   as: asAt === -1 ? undefined : (args[asAt + 1] ?? ""),
 });
 if (!parsed.success) {
