@@ -1,0 +1,15 @@
+From: Lena Ortiz <lena.ortiz@acme.example>
+To: Marcus Webb <marcus.webb@acme.example>
+Date: Tue, 15 Dec 2026 10:15:00 -0500
+Subject: Leave request: January 4-8
+
+Hi Marcus,
+
+I'd like to request annual leave from Monday, January 4 to Friday, January 8, 2027
+(5 working days). My sprint tasks will be done before then, and Sam has agreed to cover
+the on-call shift.
+
+Could you approve it in the HR system when you get a chance?
+
+Thanks,
+Lena Ortiz
