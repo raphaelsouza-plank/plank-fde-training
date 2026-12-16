@@ -1,0 +1,56 @@
+import { DocumentFields } from "@/components/document-fields";
+import { type StoredDocument } from "@/lib/documents";
+
+const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "long",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+
+/**
+ * The Documents section of a request's page: each document the request was filed from,
+ * with its name, when WorkBot read it and its record field by field (DocumentFields),
+ * the doubtful fields marked Check. Nothing when the request has no documents.
+ */
+export function DocumentsSection({
+  documents,
+}: {
+  documents: StoredDocument[];
+}) {
+  if (documents.length === 0) return null;
+  return (
+    <section aria-labelledby="documents-heading" className="mt-10">
+      <h2 id="documents-heading" className="text-lg font-medium">
+        Documents
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        What WorkBot read from the document this request was filed from. Check
+        the fields it marks before you act on them.
+      </p>
+      <ul className="mt-4 flex flex-col gap-6">
+        {documents.map((document) => (
+          <li
+            key={document.id}
+            className="flex flex-col gap-3 rounded-lg border border-border p-4"
+          >
+            <p className="text-sm text-muted-foreground">
+              <span className="font-medium break-words text-foreground">
+                {document.name}
+              </span>{" "}
+              · read{" "}
+              <time dateTime={document.createdAt.toISOString()}>
+                {DATE_FORMAT.format(document.createdAt)} UTC
+              </time>
+            </p>
+            <DocumentFields
+              type={document.type}
+              data={document.data}
+              confidence={document.confidence}
+              review={document.review}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

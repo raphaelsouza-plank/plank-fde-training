@@ -11,6 +11,7 @@ import {
   TeamBadge,
 } from "@/components/request-badges";
 import { track } from "@/lib/analytics";
+import { listDocuments } from "@/lib/documents";
 import { pageMetadata } from "@/lib/metadata";
 import { listRecordings } from "@/lib/recordings";
 import { type WorkRequest } from "@/lib/request-model";
@@ -23,6 +24,7 @@ import {
   FRAME_EVERY_SECONDS,
 } from "@/lib/video";
 
+import { DocumentsSection } from "./documents-section";
 import { RecordingQuestion } from "./recording-question";
 import { RecordingUpload } from "./recording-upload";
 import { StatusButtons } from "./status-buttons";
@@ -101,7 +103,10 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
 
 async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
   const request = await findRequest(params);
-  const recordings = await listRecordings(request.id);
+  const [recordings, documents] = await Promise.all([
+    listRecordings(request.id),
+    listDocuments(request.id),
+  ]);
   // A status change's Server Action re-renders this page in its response (refresh());
   // that is not a new view, so only count renders that are not answering an action.
   if (!(await headers()).has("next-action")) {
@@ -148,6 +153,8 @@ async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
           </p>
         )}
       </section>
+
+      <DocumentsSection documents={documents} />
 
       <section aria-labelledby="change-status" className="mt-10">
         <h2 id="change-status" className="text-lg font-medium">

@@ -49,6 +49,14 @@ describe("/requests/<id> (production build)", () => {
     expect(html).not.toContain('aria-label="Timeline"');
   });
 
+  it("shows no Documents section for a request not filed from a document, and lists the finance team", async () => {
+    const id = await create({ title: "Pay the copier lease", team: "finance" });
+    const html = await (await fetch(`${BASE_URL}/requests/${id}`)).text();
+
+    expect(html).not.toMatch(/<h2[^>]*>Documents<\/h2>/);
+    expect(html).toMatch(/>Finance</);
+  });
+
   it("says when a request has no details", async () => {
     const id = await create({ title: "No details", team: "design" });
     const html = await (await fetch(`${BASE_URL}/requests/${id}`)).text();

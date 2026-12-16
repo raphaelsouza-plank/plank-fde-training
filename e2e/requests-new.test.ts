@@ -19,6 +19,18 @@ describe("/requests/new (production build)", () => {
     expect(html).toContain(">Submit request</button>");
   });
 
+  it("offers to file the request from a document: a PDF or an image", async () => {
+    const html = await (await fetch(PAGE)).text();
+
+    expect(html).toMatch(/<button[^>]*>File it from a document<\/button>/);
+    const input = html.match(/<input[^>]*type="file"[^>]*>/)?.[0] ?? "";
+    expect(input).toContain('name="document"');
+    expect(input).toContain('accept=".pdf,image/png,image/jpeg,image/webp"');
+    for (const team of ["Finance", "Support"]) {
+      expect(html).toContain(`>${team}</option>`);
+    }
+  });
+
   it("answers an invalid submit with field errors", async () => {
     const response = await submit({ title: " ", team: "", priority: "low" });
     const html = await response.text();

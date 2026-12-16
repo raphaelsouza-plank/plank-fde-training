@@ -1,9 +1,25 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { type UploadState } from "@/components/file-upload";
 import { track } from "@/lib/analytics";
+import { ChatModelError, chatModel } from "@/lib/chat";
+import {
+  CHAT_REQUESTS_PER_HOUR,
+  chatRequestsLeft,
+  clientIp,
+  takeChatRequest,
+} from "@/lib/chat-access";
+import { ingest, INGEST_CALLS } from "@/lib/documents";
+import {
+  ExtractError,
+  MAX_FILE_BYTES,
+  MEDIA_TYPES,
+  type MediaType,
+} from "@/lib/extract";
 import { NewRequestSchema } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
 
@@ -48,4 +64,81 @@ export async function submitRequest(
   });
   // redirect() throws to end the action, so it must stay outside any try/catch.
   redirect("/requests");
+}
+
+const LIMIT_MESSAGE = `Filing a document takes ${INGEST_CALLS} of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with WorkBot, shared with the chat. Try again later.`;
+
+/**
+ * Server Action behind "File it from a document" (a FileUpload, through
+ * useActionState). It reads the file under `document`, checks its type (a PDF, PNG, JPEG
+ * or WebP) and size before reading a byte, takes the 2 hourly turns the 2 model calls
+ * cost, and ingests it on the small model: classified, extracted, filed as the request
+ * toRequest makes, with the record kept under Documents. Then it records
+ * request_submitted with `channel: "document"` and redirects to the new request. Any
+ * failure answers with an error to show instead, and stores nothing.
+ */
+export async function submitDocument(
+  _state: UploadState,
+  formData: FormData,
+): Promise<UploadState> {
+  const file = formData.get("document");
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: "Choose a PDF or an image of the document." };
+  }
+  const mediaType = file.type.split(";")[0]!.trim().toLowerCase();
+  if (!(MEDIA_TYPES as readonly string[]).includes(mediaType)) {
+    return {
+      error:
+        "WorkBot reads a PDF or a PNG, JPEG or WebP image. Choose one of those.",
+    };
+  }
+  const limit = MAX_FILE_BYTES[mediaType as MediaType];
+  if (file.size > limit) {
+    return {
+      error: `That file is over ${limit / 1024 / 1024} MB. Choose a smaller one.`,
+    };
+  }
+
+  let requestId: string;
+  try {
+    const ip = clientIp(await headers());
+    if ((await chatRequestsLeft(ip)) < INGEST_CALLS) {
+      return { error: LIMIT_MESSAGE };
+    }
+    for (let turn = 0; turn < INGEST_CALLS; turn += 1) {
+      if (!(await takeChatRequest(ip)).allowed) return { error: LIMIT_MESSAGE };
+    }
+    const { request } = await ingest(
+      {
+        kind: "file",
+        data: new Uint8Array(await file.arrayBuffer()),
+        mediaType: mediaType as MediaType,
+      },
+      file.name,
+      chatModel("small"),
+    );
+    await track("request_submitted", {
+      requestId: request.id,
+      team: request.team,
+      priority: request.priority,
+      channel: "document",
+    });
+    requestId = request.id;
+  } catch (error) {
+    if (error instanceof ExtractError) {
+      console.error(`submitDocument: ${error.message}`);
+      return {
+        error:
+          "WorkBot couldn't read that document. Try a clearer copy, or fill in the form.",
+      };
+    }
+    if (error instanceof ChatModelError) {
+      console.error(`submitDocument: ${error.message}`);
+      return { error: "WorkBot can't read documents right now." };
+    }
+    console.error(`submitDocument: ${error}`);
+    return { error: "WorkBot couldn't file the document. Try again." };
+  }
+  // redirect() throws to end the action, so it must stay outside any try/catch.
+  redirect(`/requests/${requestId}`);
 }
