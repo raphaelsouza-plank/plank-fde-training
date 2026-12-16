@@ -42,7 +42,10 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   attached to a request and asked about, through the Server Actions, on Haiku (needs
   Chrome and ffmpeg; 3 calls, about $0.001, stored in an in-memory database), `-t "video notes"` the video notes on Haiku over a 9-second
   recording of 3 labeled scenes that Chrome draws and ffmpeg stitches (needs Chrome and
-  ffmpeg; 3 calls, about $0.002), and `-t explainer` the
+  ffmpeg; 3 calls, about $0.002), `src/lib/extract.live.test.ts` the extraction on Haiku of
+  an invoice Chrome prints to PDF, a visitor form it screenshots and the damaged-delivery
+  email (needs Chrome; 3 calls, about $0.002, at most 9 with corrections, about $0.02),
+  and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed
@@ -93,6 +96,14 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   credit (90 frames are 12 image calls, plus 1 for the timeline and 1 for the answer): ask
   before running it. Only the pictures are read; the audio isn't transcribed, which would
   need a hosted speech-to-text provider. Needs ffmpeg and ffprobe (`brew install ffmpeg`)
+- `pnpm extract <file or url> [--as invoice|email|letter|job]`: a document's record in the
+  terminal (`cli/extract.ts`): a PDF or an image read whole, HTML as its text, anything
+  else as text, or a public web page; claude-haiku-5-5 fills in the kind's schema
+  (`src/lib/document-model.ts`), classifying the document first without --as (one more
+  call). Prints the kind and how it was chosen, the record as JSON, the confidence in
+  each field and the fields to check (under 0.8). It spends ANTHROPIC_API_KEY credit, a
+  PDF or an image by the token: ask before running it. Try it on
+  `content/eval/documents/email-1.txt`, the damaged-delivery email
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -335,6 +346,24 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   `structuredOutputMode: "auto"`. Dates are strings the model writes as YYYY-MM-DD, with
   no schema constraint, since only the model can read "October 1, 2026". Nothing reads
   documents with it yet
+- `src/lib/extract.ts`: a document into a record. A `Source` is `{ kind: "text", text }`,
+  `{ kind: "url", url }` or `{ kind: "file", data, mediaType }` (`MEDIA_TYPES`: PDF, PNG,
+  JPEG, WebP). `content(source)` makes the message parts: text cut at 20,000 characters
+  (`MAX_TEXT_CHARACTERS`), a page read with `fetchPage` (public addresses only, redirects
+  checked, at most 512 KB) and `htmlToText` under its address, a file as a file part,
+  whole, billed by the token (a PDF past the model's page limit fails; it isn't split).
+  `fromPath(path)` reads .pdf, .png, .jpg, .jpeg and .webp as files, .html as its text,
+  anything else as text. `extract(input, schema, model, { attempts, threshold })` (a
+  source, or parts already made, so a page is read once) wraps the schema as `{ data,
+confidence: [{ field, score }] }`, an array, since a record with open keys needs
+  `additionalProperties`, which OpenAI's strict mode forbids. On `NoObjectGeneratedError`
+  it appends the raw answer as an assistant message and "That did not match the schema:
+  <reason>. Return the corrected record only." (`missReason`: Zod's issues, or the
+  parser's message), then tries again, 3 attempts by default, and throws `ExtractError`
+  after the last. It returns `data`, `confidence` keyed by field (kept within 0 to 1),
+  `review` (fields under the threshold, 0.8 by default, or without a score) and
+  `attempts`. `classify(input, model)` picks the kind in one call: the simplest
+  progressive extraction, the kind first, then the kind's schema
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
