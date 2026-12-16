@@ -46,18 +46,22 @@ function split(shares: Record<number, string>, key = SECRET) {
 /** Each version's share, by version. */
 async function shares() {
   return Object.fromEntries(
-    (await versions(SYSTEM_PROMPT_NAME)).map((v) => [v.version, v.share]),
+    (await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT)).map((v) => [
+      v.version,
+      v.share,
+    ]),
   );
 }
 
 describe("addPromptVersion", () => {
-  it("seeds version 1 from the code, then adds the new one with no traffic", async () => {
+  it("adds the new version with no traffic", async () => {
+    await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
     const state = await add("You are WorkBot, brief.", "Shorter answers");
     expect(state).toEqual({
       error: null,
       saved: "Added version 2, with no traffic yet.",
     });
-    expect(await versions(SYSTEM_PROMPT_NAME)).toEqual([
+    expect(await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT)).toEqual([
       expect.objectContaining({ version: 1, text: SYSTEM_PROMPT, share: 100 }),
       expect.objectContaining({
         version: 2,
@@ -69,6 +73,7 @@ describe("addPromptVersion", () => {
   });
 
   it("refuses empty text and stores nothing", async () => {
+    await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
     const state = await add("   ");
     expect(state.error).toMatch(/can't be empty/);
     expect(await shares()).toEqual({ 1: 100 });
@@ -82,7 +87,7 @@ describe("addPromptVersion", () => {
     async (_, key) => {
       const state = await add("You are WorkBot, brief.", "", key);
       expect(state).toMatchObject({ needsKey: true });
-      expect(await versions(SYSTEM_PROMPT_NAME)).toEqual([]);
+      expect(await query("SELECT * FROM prompts")).toEqual([]);
       const [row] = await query(
         "SELECT count(*)::int AS count FROM chat_requests",
       );
@@ -93,6 +98,7 @@ describe("addPromptVersion", () => {
 
 describe("saveSplit", () => {
   beforeEach(async () => {
+    await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
     await add("Version two.");
   });
 

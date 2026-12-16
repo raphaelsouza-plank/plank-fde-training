@@ -495,9 +495,9 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the latest 20 calls; `/admin/traces` shows the last 24 hours, each tenant cut to its
   first 8 characters, since a visitor's id also unlocks their chat memories
 - `src/lib/prompts.ts`: versioned prompts for A/B tests, in the `prompts` table (name,
-  version, text, note, share, time). `versions(name)`, `seed(name, text)` (version 1,
-  100% of the traffic, only when the prompt has none; two seeds at once insert one row),
-  `addVersion(name, text, note)` (the next version at share 0; empty text throws a
+  version, text, note, share, time). `versions(name, seed)` (oldest first; seeds version 1 from `seed`, with 100% of the
+  traffic, when the prompt has none; two seeds at once insert one row),
+  `addVersion(name, text, note)` (the next version at share 0, returning its number; empty text throws a
   `PromptError`) and `setShares(name, { version: share })` (whole percents adding up to
   100, only versions that exist, a version left out at 0, in one UPDATE; any other split
   throws a `PromptError` and changes nothing). `promptOf(name, tenant, seed, chat?)`
@@ -509,8 +509,9 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `workbot/system@2`; one indexed query per request (at scale, cache it for a minute;
   Langfuse's prompt API would plug in here). `/api/chat` calls
   `promptOf("workbot/system", tenant, SYSTEM_PROMPT, chat id)`, answers 503 when it
-  can't be read, and traces the reply's calls under the label (its side calls, the
-  summary and the memory extraction, stay `chat-v1`). `systemMessages` in
+  can't be read (it reads the prompt and the memory note together), and traces every
+  model call of the request under the label, the summary and the memory extraction
+  included. `systemMessages` in
   `src/lib/chat.ts` sends the prompt as the first system message with
   `providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } }`, so the tools
   and the prompt are read from the prompt cache once they clear the model's minimum

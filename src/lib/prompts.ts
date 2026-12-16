@@ -41,13 +41,13 @@ const PURGE_EVERY = 50;
 export const SEED_NOTE = "Seeded from the code.";
 
 /** A version's text and note: the text can't be empty, since the API rejects an empty block. */
-export const NewVersionSchema = z.object({
+const NewVersionSchema = z.object({
   text: z.string().trim().min(1, "The prompt's text can't be empty."),
   note: z.string().trim().max(500, "Keep the note under 500 characters."),
 });
 
 /** A split: version → whole percent, each 0 to 100, adding up to 100. */
-export const SharesSchema = z
+const SharesSchema = z
   .record(
     z.string(),
     z
@@ -100,19 +100,31 @@ export function pick<V extends { version: number; share: number }>(
   );
 }
 
-/** Every version of `name`, oldest first. */
-export async function versions(name: string): Promise<PromptVersion[]> {
-  const rows = await query<{
-    version: number;
-    text: string;
-    note: string;
-    share: number;
-    created_at: Date;
-  }>(
-    `SELECT version, text, note, share, created_at FROM prompts
-     WHERE name = $1 ORDER BY version`,
-    [name],
-  );
+/**
+ * Every version of `name`, oldest first, seeding version 1 from `seedText` when the
+ * prompt has none yet, so a first look shows the code's prompt.
+ */
+export async function versions(
+  name: string,
+  seedText: string,
+): Promise<PromptVersion[]> {
+  const read = () =>
+    query<{
+      version: number;
+      text: string;
+      note: string;
+      share: number;
+      created_at: Date;
+    }>(
+      `SELECT version, text, note, share, created_at FROM prompts
+       WHERE name = $1 ORDER BY version`,
+      [name],
+    );
+  let rows = await read();
+  if (rows.length === 0) {
+    await seed(name, seedText);
+    rows = await read();
+  }
   return rows.map(({ created_at, ...row }) => ({
     ...row,
     createdAt: new Date(created_at),
@@ -120,10 +132,10 @@ export async function versions(name: string): Promise<PromptVersion[]> {
 }
 
 /**
- * Seeds version 1 of `name` from `text`, with all the traffic, unless the prompt has
- * versions already. Two seeds at once insert one row: the primary key keeps the other out.
+ * Seeds version 1 of `name` from `text`, with all the traffic. Two seeds at once insert
+ * one row: the primary key keeps the other out, and a seeded prompt is never seeded over.
  */
-export async function seed(name: string, text: string): Promise<void> {
+async function seed(name: string, text: string): Promise<void> {
   await query(
     `INSERT INTO prompts (name, version, text, note, share)
      VALUES ($1, 1, $2, $3, 100)
@@ -134,31 +146,25 @@ export async function seed(name: string, text: string): Promise<void> {
 
 /**
  * Adds the next version of `name` with no traffic (share 0), so no one gets it until a
- * split gives it some. Throws a PromptError for empty text, or when the prompt has no
- * version 1 yet (`seed` it first).
+ * split gives it some, and returns its number. Throws a PromptError for empty text, or
+ * when the prompt has no version 1 yet (`versions` or `promptOf` seed it).
  */
 export async function addVersion(
   name: string,
   text: string,
   note: string,
-): Promise<PromptVersion> {
+): Promise<number> {
   const input = NewVersionSchema.safeParse({ text, note });
   if (!input.success) throw new PromptError(input.error.issues[0]!.message);
-  const [row] = await query<{ version: number; created_at: Date }>(
+  const [row] = await query<{ version: number }>(
     `INSERT INTO prompts (name, version, text, note, share)
      SELECT $1, max(version) + 1, $2, $3, 0 FROM prompts WHERE name = $1
      HAVING count(*) > 0
-     RETURNING version, created_at`,
+     RETURNING version`,
     [name, input.data.text, input.data.note],
   );
   if (!row) throw new PromptError(`The prompt ${name} has no version 1 yet.`);
-  return {
-    version: row.version,
-    text: input.data.text,
-    note: input.data.note,
-    share: 0,
-    createdAt: new Date(row.created_at),
-  };
+  return row.version;
 }
 
 /**
@@ -173,7 +179,14 @@ export async function setShares(
 ): Promise<void> {
   const input = SharesSchema.safeParse(shares);
   if (!input.success) throw new PromptError(input.error.issues[0]!.message);
-  const known = new Set((await versions(name)).map((v) => String(v.version)));
+  const known = new Set(
+    (
+      await query<{ version: number }>(
+        "SELECT version FROM prompts WHERE name = $1",
+        [name],
+      )
+    ).map((row) => String(row.version)),
+  );
   const unknown = Object.keys(input.data).filter((v) => !known.has(v));
   if (unknown.length > 0) {
     throw new PromptError(
@@ -224,18 +237,18 @@ export async function promptOf(
     await seed(name, seedText);
     rows = await read();
   }
-  const label = (version: number) => `${name}@${version}`;
-  const byVersion = (version: number) => {
-    const row = rows.find((r) => r.version === version);
-    if (!row) throw new Error(`${label(version)} is pinned but missing.`);
-    return { version, text: row.text, label: label(version) };
-  };
+  const toPrompt = (version: number): Prompt => ({
+    version,
+    text: rows.find((row) => row.version === version)!.text,
+    label: `${name}@${version}`,
+  });
 
-  const pinned = chatHash ? rows[0]?.pinned : null;
-  if (pinned != null) return byVersion(pinned);
+  // A pinned version always exists: versions are never deleted.
+  const pinned = rows[0]!.pinned;
+  if (pinned != null) return toPrompt(pinned);
 
-  const chosen = pick(rows, bucketOf(tenant));
-  if (!chatHash) return byVersion(chosen.version);
+  const chosen = pick(rows, bucketOf(tenant)).version;
+  if (!chatHash) return toPrompt(chosen);
 
   if (Math.random() < 1 / PURGE_EVERY) {
     await query(
@@ -248,7 +261,7 @@ export async function promptOf(
     `INSERT INTO chat_prompts (tenant, chat, name, version) VALUES ($1, $2, $3, $4)
      ON CONFLICT (tenant, chat, name) DO UPDATE SET version = chat_prompts.version
      RETURNING version`,
-    [tenant, chatHash, name, chosen.version],
+    [tenant, chatHash, name, chosen],
   );
-  return byVersion(pin!.version);
+  return toPrompt(pin!.version);
 }

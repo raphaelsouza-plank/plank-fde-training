@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { pageMetadata } from "@/lib/metadata";
-import { seed, SYSTEM_PROMPT_NAME, versions } from "@/lib/prompts";
+import { SYSTEM_PROMPT_NAME, versions } from "@/lib/prompts";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 
 import { AddVersionForm, SplitForm } from "./prompt-forms";
@@ -40,9 +40,8 @@ export default function PromptsPage() {
 async function Prompts() {
   // The versions change with every save: never prerender them.
   await connection();
-  // Version 1 is the code's prompt, here before the first chat too.
-  await seed(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
-  const all = await versions(SYSTEM_PROMPT_NAME);
+  // Version 1 is the code's prompt, seeded here before the first chat too.
+  const all = await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
   return (
     <>
       <PromptsView versions={all} />
@@ -54,9 +53,7 @@ async function Prompts() {
           Whole percents that add up to 100. Saving 100 on version 1 rolls every
           new chat back to it.
         </p>
-        <SplitForm
-          versions={all.map(({ version, share }) => ({ version, share }))}
-        />
+        <SplitForm versions={all} />
       </section>
       <section aria-labelledby="add-heading" className="mt-10">
         <h2 id="add-heading" className="text-lg font-medium">

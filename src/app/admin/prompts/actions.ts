@@ -7,11 +7,9 @@ import { checkChatAccess, clientIp, takeChatRequest } from "@/lib/chat-access";
 import {
   addVersion,
   PromptError,
-  seed,
   setShares,
   SYSTEM_PROMPT_NAME,
 } from "@/lib/prompts";
-import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { withTrace } from "@/lib/tracing";
 
 import { SHARE_FIELD } from "./fields";
@@ -38,12 +36,12 @@ export async function addPromptVersion(
 ): Promise<PromptFormState> {
   return withTrace(TRACE, () =>
     guarded(formData, "adding a version", async () => {
-      const added = await addVersion(
+      const version = await addVersion(
         SYSTEM_PROMPT_NAME,
         String(formData.get("text") ?? ""),
         String(formData.get("note") ?? ""),
       );
-      return `Added version ${added.version}, with no traffic yet.`;
+      return `Added version ${version}, with no traffic yet.`;
     }),
   );
 }
@@ -77,8 +75,7 @@ export async function saveSplit(
 }
 
 /**
- * Runs `change` only with the chat's access key, after seeding version 1, then
- * refreshes the page. A PromptError becomes the form's message; any other failure is
+ * Runs `change` only with the chat's access key, then refreshes the page. A PromptError becomes the form's message; any other failure is
  * logged and shown as a plain one.
  */
 async function guarded(
@@ -111,7 +108,6 @@ async function guarded(
     };
   }
   try {
-    await seed(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
     const saved = await change();
     refresh();
     return { error: null, saved };

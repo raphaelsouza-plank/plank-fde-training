@@ -7,7 +7,6 @@ import { query } from "@/lib/db";
 import { listMemories, remember } from "@/lib/memory";
 import {
   addVersion,
-  seed,
   setShares,
   SYSTEM_PROMPT_NAME,
   versions,
@@ -876,15 +875,15 @@ describe("POST /api/chat prompt versions", () => {
     visitor.id = ANA;
     // A visitor with no memories: the prompt alone, no empty second message.
     expect(await reply("chat-1")).toEqual([SYSTEM]);
-    expect((await versions(SYSTEM_PROMPT_NAME)).map((v) => v.version)).toEqual([
-      1,
-    ]);
+    expect(
+      (await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT)).map((v) => v.version),
+    ).toEqual([1]);
     expect(await tracedPrompts()).toEqual(["workbot/system@1"]);
   });
 
   it("sends the version the split gives the tenant, and traces it as workbot/system@2", async () => {
     visitor.id = ANA;
-    await seed(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
+    await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
     await addVersion(SYSTEM_PROMPT_NAME, V2, "Shorter");
     await setShares(SYSTEM_PROMPT_NAME, { 2: 100 });
 
@@ -894,7 +893,7 @@ describe("POST /api/chat prompt versions", () => {
   });
 
   it("keeps a chat on its version when the split changes, while new chats follow it", async () => {
-    await seed(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
+    await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
     await addVersion(SYSTEM_PROMPT_NAME, V2, "");
     expect((await reply("chat-1"))[0]!.content).toBe(SYSTEM_PROMPT);
 

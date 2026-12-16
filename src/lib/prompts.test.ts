@@ -9,7 +9,6 @@ import {
   PromptError,
   promptOf,
   SEED_NOTE,
-  seed,
   setShares,
   versions,
 } from "./prompts";
@@ -66,7 +65,7 @@ describe("promptOf", () => {
   it("seeds version 1 from the code on first use, with all the traffic", async () => {
     const prompt = await promptOf(NAME, "ana", SEED);
     expect(prompt).toEqual({ version: 1, text: SEED, label: `${NAME}@1` });
-    expect(await versions(NAME)).toEqual([
+    expect(await versions(NAME, SEED)).toEqual([
       expect.objectContaining({
         version: 1,
         text: SEED,
@@ -83,26 +82,31 @@ describe("promptOf", () => {
     ]);
     expect([a.version, b.version]).toEqual([1, 1]);
     expect(a.text).toBe(b.text);
-    expect(await versions(NAME)).toHaveLength(1);
+    expect(await versions(NAME, SEED)).toHaveLength(1);
   });
 
   it("never seeds over existing versions", async () => {
     await promptOf(NAME, "ana", SEED);
-    await seed(NAME, "A different text");
+    await versions(NAME, "A different text");
     expect((await promptOf(NAME, "ana", "A different text")).text).toBe(SEED);
   });
 
   it("gives a new version no traffic until a split gives it some", async () => {
-    await seed(NAME, SEED);
-    const added = await addVersion(NAME, "You are WorkBot, brief.", "Shorter");
-    expect(added).toMatchObject({ version: 2, share: 0, note: "Shorter" });
+    await versions(NAME, SEED);
+    expect(await addVersion(NAME, "You are WorkBot, brief.", "Shorter")).toBe(
+      2,
+    );
+    expect((await versions(NAME, SEED))[1]).toMatchObject({
+      share: 0,
+      note: "Shorter",
+    });
     for (const tenant of tenants(200)) {
       expect((await promptOf(NAME, tenant, SEED)).version).toBe(1);
     }
   });
 
   it("splits 200 tenants 50/50 with more than 60 on each version", async () => {
-    await seed(NAME, SEED);
+    await versions(NAME, SEED);
     await addVersion(NAME, "Version two.", "");
     await setShares(NAME, { 1: 50, 2: 50 });
     const counts = { 1: 0, 2: 0 } as Record<number, number>;
@@ -117,7 +121,7 @@ describe("promptOf", () => {
   });
 
   it("gives the same tenant the same version on every request", async () => {
-    await seed(NAME, SEED);
+    await versions(NAME, SEED);
     await addVersion(NAME, "Version two.", "");
     await setShares(NAME, { 1: 50, 2: 50 });
     for (const tenant of tenants(20)) {
@@ -129,7 +133,7 @@ describe("promptOf", () => {
   });
 
   it("keeps a chat on the version it started with after the split changes", async () => {
-    await seed(NAME, SEED);
+    await versions(NAME, SEED);
     await addVersion(NAME, "Version two.", "");
     const started = await promptOf(NAME, "ana", SEED, "chat-1");
     expect(started.version).toBe(1);
@@ -145,7 +149,7 @@ describe("promptOf", () => {
   });
 
   it("pins once when 2 first requests of a chat come at once", async () => {
-    await seed(NAME, SEED);
+    await versions(NAME, SEED);
     const [a, b] = await Promise.all([
       promptOf(NAME, "ana", SEED, "chat-1"),
       promptOf(NAME, "ana", SEED, "chat-1"),
@@ -160,35 +164,39 @@ describe("promptOf", () => {
 
 describe("addVersion", () => {
   it("numbers versions in order", async () => {
-    await seed(NAME, SEED);
-    expect((await addVersion(NAME, "Two.", "")).version).toBe(2);
-    expect((await addVersion(NAME, "Three.", "")).version).toBe(3);
-    expect((await versions(NAME)).map((v) => v.version)).toEqual([1, 2, 3]);
+    await versions(NAME, SEED);
+    expect(await addVersion(NAME, "Two.", "")).toBe(2);
+    expect(await addVersion(NAME, "Three.", "")).toBe(3);
+    expect((await versions(NAME, SEED)).map((v) => v.version)).toEqual([
+      1, 2, 3,
+    ]);
   });
 
   it.each(["", "   \n "])(
     "refuses empty text (%j) and stores nothing",
     async (text) => {
-      await seed(NAME, SEED);
+      await versions(NAME, SEED);
       await expect(addVersion(NAME, text, "")).rejects.toThrow(PromptError);
-      expect(await versions(NAME)).toHaveLength(1);
+      expect(await versions(NAME, SEED)).toHaveLength(1);
     },
   );
 
   it("refuses a prompt with no version 1 yet", async () => {
     await expect(addVersion(NAME, "Two.", "")).rejects.toThrow(/no version 1/);
-    expect(await versions(NAME)).toEqual([]);
+    expect(await query("SELECT * FROM prompts")).toEqual([]);
   });
 });
 
 describe("setShares", () => {
   beforeEach(async () => {
-    await seed(NAME, SEED);
+    await versions(NAME, SEED);
     await addVersion(NAME, "Two.", "");
   });
 
   const shares = async () =>
-    Object.fromEntries((await versions(NAME)).map((v) => [v.version, v.share]));
+    Object.fromEntries(
+      (await versions(NAME, SEED)).map((v) => [v.version, v.share]),
+    );
 
   it("saves a split that adds up to 100, a version left out getting 0", async () => {
     await setShares(NAME, { 1: 30, 2: 70 });
