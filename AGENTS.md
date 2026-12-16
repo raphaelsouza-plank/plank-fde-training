@@ -104,13 +104,13 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   each field and the fields to check (under 0.8). It spends ANTHROPIC_API_KEY credit, a
   PDF or an image by the token: ask before running it. Try it on
   `content/eval/documents/email-1.txt`, the damaged-delivery email
-- `pnpm extract:eval`: the extraction eval (`cli/extract-eval.ts`): the 18 documents in
-  `content/eval/documents` (5 invoices, 5 emails, 5 job postings, 3 letters and forms),
+- `pnpm extract:eval`: the extraction eval (`cli/extract-eval.ts`): the 19 documents in
+  `content/eval/documents` (6 invoices, 5 emails, 5 job postings, 3 letters and forms),
   each drawn by Chrome (an invoice printed to PDF, anything else a PNG screenshot),
   classified and then extracted on claude-haiku-5-5 with its expected kind's schema
   (`expected.json` holds each document's kind and 5 fields to check). Prints a Markdown
   row per document, with each wrong field as expected → extracted, then the kinds right
-  and the fields right with the percentage, and exits 1 under 90%. 36 calls, one after
+  and the fields right with the percentage, and exits 1 under 90%. 38 calls, one after
   another, about $0.01, on ANTHROPIC_API_KEY: ask before running it. CI doesn't run it.
   A wrong field is a question, not a verdict: the expected value may be the one to fix.
   Add every corrected document, with its expected fields, so the number shows when a
@@ -390,6 +390,25 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   schema from the same parts; a step that throws `ExtractError` is recorded in the row,
   its fields scored wrong, and the run goes on), `row`, `summary` (`EVAL_THRESHOLD`, 0.9), `renderAs` and
   `pageOf` (a text document as an escaped monospace page)
+- `src/lib/documents.ts`: documents as requests. `toRequest({ type, data })` (a union by
+  kind, so each branch sees its own record) makes the request: an invoice goes to
+  finance, titled "Pay <vendor> invoice <number>, <currency> <total>"; an email that is a
+  complaint or a question goes to support, any other email to operations, with its
+  urgency as the priority; a letter, a form or a job posting goes to operations; the
+  title is cut to 120 characters and the details to 2,000. `ingest(source, name, model)`
+  reads the source once, classifies it, extracts it, files the request and keeps the
+  record with `saveDocument` in the `documents` table (request, type, name, time, and
+  data, confidence and review as jsonb, bound as the values themselves); `listDocuments`
+  reads them back. Two model calls (`INGEST_CALLS`), so each filing costs 2 of the IP's
+  hourly turns. `POST /api/documents` takes JSON `{ text }` or `{ url }` (public http(s),
+  checked with `checkUrl`), or a multipart file under `document` (one check tells them
+  apart), behind the chat key, and answers 201 with `{ request, document }`. On the
+  new-request page, "File it from a document" (a `FileUpload` from
+  `src/components/file-upload.tsx`, which "Attach a recording" uses too) calls
+  `submitDocument`, which checks the file's type and size before reading it, ingests it
+  and redirects to the request; the request's page shows the record under Documents with
+  `DocumentFields`, a Check badge on each field to review. The page and the route allow
+  120 seconds
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

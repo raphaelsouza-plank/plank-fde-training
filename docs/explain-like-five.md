@@ -555,7 +555,7 @@ tries in all. Long text is cut at 20,000 characters, and a long PDF isn't split 
 parts yet.
 
 **Extraction Eval (a practice test with an answer key).** `pnpm extract:eval` gives WorkBot
-the same 18 documents every time (5 invoices, 5 emails, 5 job postings and 3 letters or
+the same documents every time (now 19: 6 invoices, 5 emails, 5 job postings and 3 letters or
 forms), drawn as a PDF or a picture, and prints a scorecard: one line per document with the
 kind it guessed and the answers that don't match the key. It ends with a total, such as 87
 of 90 answers right (97%), and fails under 9 in 10, so a change that makes reading worse
