@@ -623,3 +623,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Prompt Versions (trying a new script on half the callers).** An admin will be able to
+write a new version of WorkBot's instructions at `/admin/prompts` and choose how much of
+the traffic gets it, for example half. Each visitor always gets the same version, and
+`/admin/traces` will show which version answered each chat, so the two can be compared;
+saving 100 to version 1 puts everyone back.
