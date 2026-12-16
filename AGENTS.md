@@ -428,20 +428,24 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   (the decision, approved or rejected, and the corrected fields) and
   `reminders/requested`. `document-approval.ts` is the workflow (`retries: 3`, per step):
   the steps `classify` and `extract` (on the small model, the bytes read from the inbox
-  row), then, when fields need review, `ask-for-review` (the row awaits review, and
-  `<team>-reviewers` are told which fields to check) and `waitForEvent("review", { event:
-documentReviewed, match: "data.id", timeout: "3d" })`: no answer runs `expire`, a
-  rejection `reject`, and an approval's corrected fields are merged into the record;
+  row), then, when fields need review, `waitForEvent("review", { event: documentReviewed,
+match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the row
+  awaits review, and `<team>-reviewers` are told which fields to check), so a review
+  sent at once is never missed: no answer runs `expire`, a rejection `reject`, and an
+  approval's corrected fields are merged into the record and checked against the kind's
+  schema (`corrected`: unknown keys dropped; a value that doesn't fit fails the run with
+  a `NonRetriableError`, as a missing inbox row does);
   then `file` (the request `toRequest` makes; it returns the id, title and team, since a
-  step's result is serialized), `attach` (the record as a document on the request, and
-  the row stored) and `notify` (the uploader, with the link). Every step writes its
+  step's result is serialized), `attach` (the record as a document on the request), `store`
+  (the row, now stored: a separate step, so a retry never saves the record twice) and `notify` (the uploader, with the link). Every step writes its
   outcome to the row. `onFailure`, served as its own function, marks the row failed with
   the error once a step's retries are spent. `functions.ts` lists what `/api/inngest`
   serves: document-approval, its failure handler and `reminders`, which sends nothing
   yet. Tests run a function with `InngestTestEngine` from `@inngest/test`, the model's
   steps mocked by id and the rest real on the in-memory database; a mocked
   `waitForEvent` step fails inngest 4's event validation in `@inngest/test` 1.0.0, so a
-  test replaces the step tool itself through `transformCtx` (with `mockCtx`)
+  test replaces the step tool itself through `transformCtx` (with `mockCtx`); a stub that
+  holds its answer back shows the run paused at review
 - `src/lib/inbox.ts`: the `inbox` table, documents the workflow reads: the file's bytes
   (bytea), its name, type and uploader, its status (received, extracted,
   awaiting_review, stored, rejected, expired or failed), the kind, record, confidence and

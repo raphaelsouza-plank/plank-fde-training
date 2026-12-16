@@ -8,7 +8,11 @@ import { getItem, receive } from "@/lib/inbox";
 import { listNotifications } from "@/lib/notify";
 import { getRequest, listRequests } from "@/lib/requests";
 
-import { documentApproval, REVIEW_TIMEOUT } from "./document-approval";
+import {
+  corrected,
+  documentApproval,
+  REVIEW_TIMEOUT,
+} from "./document-approval";
 import { documentReviewed } from "./events";
 
 // The small model, for the run that calls the real classify and extract steps.
@@ -73,7 +77,7 @@ function answering(answer: unknown) {
       const ctx = mockCtx(raw);
       // A mocked waitForEvent step fails inngest 4's event validation in
       // @inngest/test 1.0.0, so the step tool itself is replaced.
-      ctx.step.waitForEvent = vi.fn(async () => answer) as never;
+      ctx.step.waitForEvent = vi.fn(() => Promise.resolve(answer)) as never;
       return ctx;
     },
   });
@@ -126,18 +130,32 @@ describe("document-approval", () => {
     const item = await received();
     const t = new InngestTestEngine({ function: documentApproval });
 
+    // The real tool: the wait is asked for this document's review, for 3 days.
     const paused = await t.executeStep("review", {
       events: receivedEvent(item.id),
       steps: modelSteps(["total", "dueDate"]),
     });
-
     expect(paused.ctx.step.waitForEvent).toHaveBeenCalledWith("review", {
       event: documentReviewed,
       match: "data.id",
       timeout: "3d",
     });
     expect(REVIEW_TIMEOUT).toBe("3d");
-    expect((await getItem(item.id))?.status).toBe("awaiting_review");
+
+    // A wait that holds its answer back: while it waits, the row awaits review and
+    // the reviewers know which fields to check; nothing is filed yet.
+    let answer!: (review: unknown) => void;
+    const run = answering(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    ).execute({
+      events: receivedEvent(item.id),
+      steps: modelSteps(["total", "dueDate"]),
+    });
+    await vi.waitFor(async () =>
+      expect((await getItem(item.id))?.status).toBe("awaiting_review"),
+    );
     expect(await listNotifications("finance-reviewers")).toMatchObject([
       {
         message:
@@ -147,17 +165,15 @@ describe("document-approval", () => {
     ]);
     expect(await listRequests()).toEqual([]);
 
-    const { result } = await answering({
+    answer({
       name: "document/reviewed",
       data: {
         id: item.id,
         decision: "approved",
         corrected: { total: 1651.35, dueDate: "2027-01-05" },
       },
-    }).execute({
-      events: receivedEvent(item.id),
-      steps: modelSteps(["total", "dueDate"]),
     });
+    const { result } = await run;
 
     const [request] = await listRequests();
     expect(result).toEqual({
@@ -173,6 +189,46 @@ describe("document-approval", () => {
       total: 1651.35,
       dueDate: "2027-01-05",
     });
+  });
+
+  it("fails at once, filing nothing, when the approval's corrections don't fit the kind", async () => {
+    const item = await received();
+
+    const run = answering({
+      name: "document/reviewed",
+      data: {
+        id: item.id,
+        decision: "approved",
+        corrected: { total: "a lot" },
+      },
+    }).execute({
+      events: receivedEvent(item.id),
+      steps: modelSteps(["total"]),
+    });
+
+    const { error } = await run;
+    expect(JSON.stringify(error)).toMatch(/NonRetriableError/);
+    expect(JSON.stringify(error)).toMatch(
+      /corrections don't fit the invoice schema/,
+    );
+    expect(await listRequests()).toEqual([]);
+  });
+
+  it("fails without retries when its inbox row is gone", async () => {
+    const t = new InngestTestEngine({ function: documentApproval });
+
+    const { error } = await t.execute({
+      events: receivedEvent("5b1f0f7e-0000-4000-8000-0000000000ff"),
+    });
+
+    expect(JSON.stringify(error)).toMatch(/NonRetriableError/);
+    expect(JSON.stringify(error)).toMatch(/There is no inbox item/);
+  });
+
+  it("drops corrected fields the kind doesn't have", () => {
+    expect(corrected("invoice", INVOICE, { total: 10, isAdmin: true })).toEqual(
+      { ...INVOICE, total: 10 },
+    );
   });
 
   it("ends a rejection and a review that never came without a request", async () => {

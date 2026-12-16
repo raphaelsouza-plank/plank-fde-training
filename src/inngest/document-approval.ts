@@ -1,3 +1,6 @@
+import { NonRetriableError } from "inngest";
+import { z } from "zod";
+
 import { chatModel } from "@/lib/chat";
 import { documentSchemas, type DocumentKind } from "@/lib/document-model";
 import { saveDocument, toRequest, type DocumentRecord } from "@/lib/documents";
@@ -22,7 +25,11 @@ import { documentReceived, documentReviewed } from "./events";
  *    document/reviewed, up to REVIEW_TIMEOUT; no answer runs expire, a rejection runs
  *    reject, and an approval's corrected fields are merged into the record;
  * 3. file (the request toRequest makes), attach (the record on the request, as a
- *    document, and on the row, now stored) and notify (the uploader, with the link).
+ *    document), store (the row, now stored) and notify (the uploader, with the link).
+ *
+ * The wait starts together with ask-for-review, so a reviewer who answers at once is
+ * never missed. An approval's corrections are checked against the kind's schema. A
+ * missing inbox row, or corrections that don't fit, fail the run without retries.
  *
  * retries: 3 means 3 retries after the first attempt, for each step: a model call that
  * fails 4 times fails the run, and the steps before it don't run again. Then onFailure
@@ -47,11 +54,35 @@ function asRecord(kind: DocumentKind, data: Record<string, unknown>) {
   return { type: kind, data } as DocumentRecord;
 }
 
+/** A run whose inbox row is gone: retrying can't bring it back. */
+function missing(id: string) {
+  return new NonRetriableError(`There is no inbox item ${id}.`);
+}
+
 /** The inbox row a step works on; it exists for as long as its run does. */
 async function itemOf(id: string) {
   const item = await getItem(id);
-  if (!item) throw new Error(`There is no inbox item ${id}.`);
+  if (!item) throw missing(id);
   return item;
+}
+
+/**
+ * The record with a reviewer's corrections, checked against the kind's schema: keys the
+ * schema doesn't have are dropped, and a value of the wrong type fails the run at once,
+ * since no retry would make it fit.
+ */
+export function corrected(
+  kind: DocumentKind,
+  record: Record<string, unknown>,
+  corrections: Record<string, unknown>,
+): Record<string, unknown> {
+  const parsed = documentSchemas[kind].safeParse({ ...record, ...corrections });
+  if (!parsed.success) {
+    throw new NonRetriableError(
+      `The review's corrections don't fit the ${kind} schema: ${z.prettifyError(parsed.error)}`,
+    );
+  }
+  return parsed.data as Record<string, unknown>;
 }
 
 export const documentApproval = inngest.createFunction(
@@ -70,7 +101,7 @@ export const documentApproval = inngest.createFunction(
 
     const kind = await step.run("classify", async () => {
       const file = await fileOf(id);
-      if (!file) throw new Error(`There is no inbox item ${id}.`);
+      if (!file) throw missing(id);
       const found = await classify(await content(file), chatModel("small"));
       await updateItem(id, { kind: found });
       return found;
@@ -78,7 +109,7 @@ export const documentApproval = inngest.createFunction(
 
     const extracted = await step.run("extract", async () => {
       const file = await fileOf(id);
-      if (!file) throw new Error(`There is no inbox item ${id}.`);
+      if (!file) throw missing(id);
       const result = await extract(
         await content(file),
         documentSchemas[kind],
@@ -97,23 +128,26 @@ export const documentApproval = inngest.createFunction(
 
     let record = extracted.record;
     if (extracted.review.length > 0) {
-      await step.run("ask-for-review", async () => {
-        const item = await itemOf(id);
-        const team = toRequest(asRecord(kind, record)).team;
-        await updateItem(id, { status: "awaiting_review" });
-        await notify(
-          reviewersOf(team),
-          `Check ${extracted.review.join(", ")} on "${item.name}", then approve or reject it.`,
-          inboxLink(id),
-        );
-        return { reviewers: reviewersOf(team), fields: extracted.review };
-      });
-
-      const answer = await step.waitForEvent("review", {
-        event: documentReviewed,
-        match: "data.id",
-        timeout: REVIEW_TIMEOUT,
-      });
+      // The wait is started with ask-for-review, not after it: Inngest matches only a
+      // review sent once the wait exists, and ask-for-review is what tells the reviewers.
+      const [answer] = await Promise.all([
+        step.waitForEvent("review", {
+          event: documentReviewed,
+          match: "data.id",
+          timeout: REVIEW_TIMEOUT,
+        }),
+        step.run("ask-for-review", async () => {
+          const item = await itemOf(id);
+          const team = toRequest(asRecord(kind, record)).team;
+          await updateItem(id, { status: "awaiting_review" });
+          await notify(
+            reviewersOf(team),
+            `Check ${extracted.review.join(", ")} on "${item.name}", then approve or reject it.`,
+            inboxLink(id),
+          );
+          return { reviewers: reviewersOf(team), fields: extracted.review };
+        }),
+      ]);
 
       if (!answer) {
         await step.run("expire", async () => {
@@ -139,7 +173,7 @@ export const documentApproval = inngest.createFunction(
         });
         return { id, status: "rejected" as const };
       }
-      record = { ...record, ...answer.data.corrected };
+      record = corrected(kind, record, answer.data.corrected);
     }
 
     const filed = await step.run("file", async () => {
@@ -148,6 +182,7 @@ export const documentApproval = inngest.createFunction(
       return { id: request.id, title: request.title, team: request.team };
     });
 
+    // Two steps, one write each, so a retry of the second never saves the record twice.
     await step.run("attach", async () => {
       const item = await itemOf(id);
       await saveDocument({
@@ -158,6 +193,8 @@ export const documentApproval = inngest.createFunction(
         confidence: extracted.confidence,
         review: extracted.review,
       });
+    });
+    await step.run("store", async () => {
       await updateItem(id, { status: "stored", record, requestId: filed.id });
     });
 
