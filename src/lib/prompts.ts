@@ -1,0 +1,254 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+
+import { z } from "zod";
+
+import { query } from "@/lib/db";
+
+/**
+ * Versioned prompts in the `prompts` table, split between visitors for A/B tests. Each
+ * prompt (a name such as `workbot/system`) has numbered versions, each with a whole
+ * percent of the traffic; the shares add up to 100. A tenant's bucket, the FNV-1a hash
+ * of the tenant modulo 100, picks its version, so the same tenant gets the same version
+ * while the split stays. A hosted prompt registry (Langfuse's prompt API returns the
+ * same fields) would plug in at `promptOf`, the one place that reads them.
+ */
+
+/** WorkBot's system prompt in the web chat. */
+export const SYSTEM_PROMPT_NAME = "workbot/system";
+
+/** One version of a prompt, as /admin/prompts shows it. */
+export type PromptVersion = {
+  version: number;
+  text: string;
+  note: string;
+  /** Percent of the traffic, 0 to 100. */
+  share: number;
+  createdAt: Date;
+};
+
+/** The version a caller gets: its number, its text, and its label for traces (`name@version`). */
+export type Prompt = { version: number; text: string; label: string };
+
+/** Days a chat keeps the version it started with; a chat resumed later picks again. */
+export const CHAT_PROMPT_DAYS = 30;
+
+/** About one new chat in this many also deletes pins older than CHAT_PROMPT_DAYS. */
+const PURGE_EVERY = 50;
+
+/** The note version 1 gets when it is seeded from the code. */
+export const SEED_NOTE = "Seeded from the code.";
+
+/** A version's text and note: the text can't be empty, since the API rejects an empty block. */
+export const NewVersionSchema = z.object({
+  text: z.string().trim().min(1, "The prompt's text can't be empty."),
+  note: z.string().trim().max(500, "Keep the note under 500 characters."),
+});
+
+/** A split: version → whole percent, each 0 to 100, adding up to 100. */
+export const SharesSchema = z
+  .record(
+    z.string(),
+    z
+      .number()
+      .int("A share is a whole percent.")
+      .min(0, "A share can't be under 0.")
+      .max(100, "A share can't be over 100."),
+  )
+  .refine(
+    (shares) => Object.values(shares).reduce((sum, s) => sum + s, 0) === 100,
+    "The shares must add up to 100.",
+  );
+
+/** A prompt or split the rules refuse: the message says why, for the admin. */
+export class PromptError extends Error {
+  override name = "PromptError";
+}
+
+/** The FNV-1a hash (32-bit) of `text`'s UTF-8 bytes. */
+export function fnv1a(text: string): number {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(text)) {
+    hash ^= byte;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+/** A tenant's bucket, 0 to 99: the same tenant, the same bucket. */
+export function bucketOf(tenant: string): number {
+  return fnv1a(tenant) % 100;
+}
+
+/**
+ * The version whose share covers `bucket`: the shares laid end to end in version order,
+ * so with 50/50 buckets 0–49 get the first and 50–99 the second. Throws when the shares
+ * don't cover it (they always add up to 100, so that is a broken table).
+ */
+export function pick<V extends { version: number; share: number }>(
+  versions: readonly V[],
+  bucket: number,
+): V {
+  let end = 0;
+  for (const version of versions) {
+    end += version.share;
+    if (bucket < end) return version;
+  }
+  throw new Error(
+    `The prompt's shares add up to ${end}, not 100: no version covers bucket ${bucket}.`,
+  );
+}
+
+/** Every version of `name`, oldest first. */
+export async function versions(name: string): Promise<PromptVersion[]> {
+  const rows = await query<{
+    version: number;
+    text: string;
+    note: string;
+    share: number;
+    created_at: Date;
+  }>(
+    `SELECT version, text, note, share, created_at FROM prompts
+     WHERE name = $1 ORDER BY version`,
+    [name],
+  );
+  return rows.map(({ created_at, ...row }) => ({
+    ...row,
+    createdAt: new Date(created_at),
+  }));
+}
+
+/**
+ * Seeds version 1 of `name` from `text`, with all the traffic, unless the prompt has
+ * versions already. Two seeds at once insert one row: the primary key keeps the other out.
+ */
+export async function seed(name: string, text: string): Promise<void> {
+  await query(
+    `INSERT INTO prompts (name, version, text, note, share)
+     VALUES ($1, 1, $2, $3, 100)
+     ON CONFLICT (name, version) DO NOTHING`,
+    [name, text, SEED_NOTE],
+  );
+}
+
+/**
+ * Adds the next version of `name` with no traffic (share 0), so no one gets it until a
+ * split gives it some. Throws a PromptError for empty text, or when the prompt has no
+ * version 1 yet (`seed` it first).
+ */
+export async function addVersion(
+  name: string,
+  text: string,
+  note: string,
+): Promise<PromptVersion> {
+  const input = NewVersionSchema.safeParse({ text, note });
+  if (!input.success) throw new PromptError(input.error.issues[0]!.message);
+  const [row] = await query<{ version: number; created_at: Date }>(
+    `INSERT INTO prompts (name, version, text, note, share)
+     SELECT $1, max(version) + 1, $2, $3, 0 FROM prompts WHERE name = $1
+     HAVING count(*) > 0
+     RETURNING version, created_at`,
+    [name, input.data.text, input.data.note],
+  );
+  if (!row) throw new PromptError(`The prompt ${name} has no version 1 yet.`);
+  return {
+    version: row.version,
+    text: input.data.text,
+    note: input.data.note,
+    share: 0,
+    createdAt: new Date(row.created_at),
+  };
+}
+
+/**
+ * Saves a new split of `name`'s traffic: `{ version: share }`, whole percents adding up
+ * to 100; a version left out gets 0. Throws a PromptError, changing nothing, for a split
+ * that breaks those rules or names a version that doesn't exist. One UPDATE writes every
+ * share, so no request ever reads half a split.
+ */
+export async function setShares(
+  name: string,
+  shares: Record<number, number>,
+): Promise<void> {
+  const input = SharesSchema.safeParse(shares);
+  if (!input.success) throw new PromptError(input.error.issues[0]!.message);
+  const known = new Set((await versions(name)).map((v) => String(v.version)));
+  const unknown = Object.keys(input.data).filter((v) => !known.has(v));
+  if (unknown.length > 0) {
+    throw new PromptError(
+      `The prompt ${name} has no version ${unknown.join(", ")}.`,
+    );
+  }
+  // Versions are never deleted, so every one named still exists; one added since the
+  // read above isn't named and gets 0, so the shares still add up to 100.
+  await query(
+    `UPDATE prompts SET share = coalesce(($2::jsonb ->> version::text)::integer, 0)
+     WHERE name = $1`,
+    [name, JSON.stringify(input.data)],
+  );
+}
+
+/**
+ * The version of `name` that `tenant` gets, seeding version 1 from `seedText` on first
+ * use. With `chat`, the chat keeps the version it started with: the first request pins
+ * it, and every later one gets the same, whatever the split says by then. One indexed
+ * query on most requests (the versions and the chat's pin together); a new chat adds
+ * the pin. At scale, cache the versions for a minute.
+ */
+export async function promptOf(
+  name: string,
+  tenant: string,
+  seedText: string,
+  chat?: string,
+): Promise<Prompt> {
+  const chatHash = chat
+    ? createHash("sha256").update(chat).digest("hex")
+    : null;
+  const read = () =>
+    query<{
+      version: number;
+      text: string;
+      share: number;
+      pinned: number | null;
+    }>(
+      `SELECT version, text, share,
+         (SELECT version FROM chat_prompts
+          WHERE tenant = $2 AND chat = $3 AND name = $1) AS pinned
+       FROM prompts WHERE name = $1 ORDER BY version`,
+      [name, tenant, chatHash ?? ""],
+    );
+
+  let rows = await read();
+  if (rows.length === 0) {
+    await seed(name, seedText);
+    rows = await read();
+  }
+  const label = (version: number) => `${name}@${version}`;
+  const byVersion = (version: number) => {
+    const row = rows.find((r) => r.version === version);
+    if (!row) throw new Error(`${label(version)} is pinned but missing.`);
+    return { version, text: row.text, label: label(version) };
+  };
+
+  const pinned = chatHash ? rows[0]?.pinned : null;
+  if (pinned != null) return byVersion(pinned);
+
+  const chosen = pick(rows, bucketOf(tenant));
+  if (!chatHash) return byVersion(chosen.version);
+
+  if (Math.random() < 1 / PURGE_EVERY) {
+    await query(
+      `DELETE FROM chat_prompts WHERE created_at <= now() - make_interval(days => $1)`,
+      [CHAT_PROMPT_DAYS],
+    );
+  }
+  // Two first requests of a chat at once: the first pin wins, and both get its version.
+  const [pin] = await query<{ version: number }>(
+    `INSERT INTO chat_prompts (tenant, chat, name, version) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (tenant, chat, name) DO UPDATE SET version = chat_prompts.version
+     RETURNING version`,
+    [tenant, chatHash, name, chosen.version],
+  );
+  return byVersion(pin!.version);
+}
