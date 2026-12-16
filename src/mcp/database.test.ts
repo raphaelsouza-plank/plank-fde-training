@@ -216,6 +216,7 @@ describe("schema", () => {
       "notifications",
       "recordings",
       "requests",
+      "traces",
     ]);
     expect(tables.requests.columns).toEqual(
       expect.arrayContaining([
@@ -271,7 +272,7 @@ describe("describe-table", () => {
     ["SQL in the name", 'requests"; DROP TABLE requests; --'],
   ])("refuses %s and lists the real tables", async (_, table) => {
     expect(await callFailing("describe-table", { table })).toMatch(
-      /^Unknown table .*Tables: chat_notes, chat_requests, documents, inbox, memories, notes, notifications, recordings, requests\.$/,
+      /^Unknown table .*Tables: chat_notes, chat_requests, documents, inbox, memories, notes, notifications, recordings, requests, traces\.$/,
     );
     expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
       { n: 0 },
@@ -302,6 +303,7 @@ describe("db://tables", () => {
         "notifications",
         "recordings",
         "requests",
+        "traces",
       ],
     });
   });

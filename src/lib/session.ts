@@ -16,7 +16,8 @@ import type {
   StreamEvents,
   Usage,
 } from "./providers.ts";
-import { weightedInput } from "./providers.ts";
+import { dollarsOf } from "./providers.ts";
+import { recordTrace } from "./tracing.ts";
 import type { Tool } from "./tools.ts";
 
 /** One answered turn: who answered it, at what price, and the tokens it used. */
@@ -58,6 +59,16 @@ export type Cost = {
   /** `provider/model` of every model used through a subscription. */
   subscription: string[];
 };
+
+/** What one call cost on `model`; null for a model without a per-token price. */
+function dollarsOn(model: Model, usage: Usage): number | null {
+  const { inputPrice, outputPrice, cacheReadRate } = model;
+  return inputPrice === undefined ||
+    outputPrice === undefined ||
+    cacheReadRate === undefined
+    ? null
+    : dollarsOf({ inputPrice, outputPrice, cacheReadRate }, usage);
+}
 
 export class Session {
   provider: Provider;
@@ -109,6 +120,7 @@ export class Session {
       { role: "user", content: text },
     ];
     let reply = "";
+    const began = performance.now();
     const usage = await this.provider.stream(
       {
         model: this.model.id,
@@ -125,7 +137,7 @@ export class Session {
         tool: (call) => onTool?.(call),
       },
     );
-    this.turns.push({ provider: this.provider.name, model: this.model, usage });
+    this.record(this.model, usage, Math.round(performance.now() - began));
     if (!reply.trim()) {
       throw new Error(
         "The model sent an empty reply; it was left out of the conversation.",
@@ -148,11 +160,27 @@ export class Session {
   }
 
   /**
-   * Records a model call made outside `send`, such as a step of the research chain, so
-   * `cost()` counts it, priced by its own model. The history is left as it is.
+   * Records a model call, priced by its own model, so `cost()` counts it, and stores it
+   * in the traces table under the tenant `terminal` (`ms` is null when untimed). `send`
+   * records its own turns; other callers record calls made outside it, such as a step
+   * of the research chain. The history is left as it is.
    */
-  record(model: Model, usage: Usage): void {
+  record(model: Model, usage: Usage, ms: number | null = null): void {
     this.turns.push({ provider: this.provider.name, model, usage });
+    void recordTrace({
+      tenant: "terminal",
+      name: "pnpm chat",
+      prompt: "terminal",
+      model: model.id,
+      input: usage.inputTokens,
+      output: usage.outputTokens,
+      cached: usage.cacheReadTokens ?? 0,
+      // A model without a per-token price (local, or on a subscription) costs 0, as in /cost.
+      dollars: dollarsOn(model, usage) ?? 0,
+      ms,
+      ok: true,
+      error: null,
+    });
   }
 
   /** Tokens and dollars per model, each turn priced by the model that answered it. */
@@ -172,15 +200,8 @@ export class Session {
       if (turn.model.billing === "subscription") entry.subscription = true;
       entry.inputTokens += turn.usage.inputTokens;
       entry.outputTokens += turn.usage.outputTokens;
-      const { inputPrice, outputPrice } = turn.model;
-      if (inputPrice !== undefined && outputPrice !== undefined) {
-        entry.dollars =
-          (entry.dollars ?? 0) +
-          // Cached input at its own rate, as the agent loop prices it.
-          (weightedInput(turn.usage) * inputPrice +
-            turn.usage.outputTokens * outputPrice) /
-            1_000_000;
-      }
+      const dollars = dollarsOn(turn.model, turn.usage);
+      if (dollars !== null) entry.dollars = (entry.dollars ?? 0) + dollars;
       byModel.set(key, entry);
     }
     const models = [...byModel.values()];

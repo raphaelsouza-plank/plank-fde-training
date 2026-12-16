@@ -1,0 +1,317 @@
+import "server-only";
+
+import { AsyncLocalStorage } from "node:async_hooks";
+
+import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
+import { z } from "zod";
+
+// Relative `.ts` imports, not `@/`, so `pnpm chat` (plain Node) can load this module.
+import { query } from "./db.ts";
+import { costOf, type CallUsage } from "./providers.ts";
+
+/**
+ * A row per model call in the `traces` table: who it was for, what it cost and how long
+ * it took. `withTrace` names the caller for everything inside it; `traced(model)` records
+ * each call the model makes; `traceSummary` reads the table back for /admin/traces.
+ */
+
+/** Who a call is for (a visitor id, `api`, `admin`, `workflow`, `terminal`), what made it, and the prompt's version. */
+export const TraceContextSchema = z.object({
+  tenant: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(100),
+  prompt: z.string().trim().min(1).max(100),
+});
+export type TraceContext = z.infer<typeof TraceContextSchema>;
+
+/** The context of a call made outside any `withTrace`: recorded, never dropped. */
+export const UNTRACED: TraceContext = {
+  tenant: "unknown",
+  name: "unknown",
+  prompt: "unknown",
+};
+
+const store = new AsyncLocalStorage<TraceContext>();
+
+/** Runs `fn` with `context` as the trace context of every model call inside it. */
+export function withTrace<T>(context: TraceContext, fn: () => T): T {
+  return store.run(TraceContextSchema.parse(context), fn);
+}
+
+/** One model call, as it is stored. */
+export type Trace = TraceContext & {
+  model: string;
+  input: number;
+  output: number;
+  /** Input tokens read from the prompt cache. */
+  cached: number;
+  dollars: number;
+  /** Null when the caller didn't time the call, as for an investigation's steps in `pnpm chat`. */
+  ms: number | null;
+  ok: boolean;
+  error: string | null;
+};
+
+/** Longest error message kept, in characters. */
+const MAX_ERROR = 1_000;
+
+/**
+ * Stores one call. Never throws: a tracing failure is logged, and the call it describes
+ * goes on as if nothing happened.
+ */
+export async function recordTrace(trace: Trace): Promise<void> {
+  try {
+    await query(
+      `INSERT INTO traces
+         (tenant, name, prompt, model, input, output, cached, dollars, ms, ok, error)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [
+        trace.tenant,
+        trace.name,
+        trace.prompt,
+        trace.model,
+        trace.input,
+        trace.output,
+        trace.cached,
+        trace.dollars,
+        trace.ms,
+        trace.ok,
+        trace.error?.slice(0, MAX_ERROR) ?? null,
+      ],
+    );
+  } catch (error) {
+    console.error("Tracing failed; the call went on untraced:", error);
+  }
+}
+
+/** A trace's token counts and dollars, from a call's usage as the AI SDK reports it. */
+function measure(
+  model: string,
+  usage: CallUsage,
+): Pick<Trace, "input" | "output" | "cached" | "dollars"> {
+  return {
+    input: usage.inputTokens ?? 0,
+    output: usage.outputTokens ?? 0,
+    cached: usage.inputTokenDetails?.cacheReadTokens ?? 0,
+    dollars: costOf(model, usage),
+  };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The provider's usage (`LanguageModelV4Usage`) as the AI SDK's `CallUsage`. */
+type ProviderUsage = {
+  inputTokens: {
+    total: number | undefined;
+    cacheRead: number | undefined;
+    cacheWrite: number | undefined;
+  };
+  outputTokens: { total: number | undefined };
+};
+
+function callUsage(usage: ProviderUsage): CallUsage {
+  return {
+    inputTokens: usage.inputTokens.total,
+    outputTokens: usage.outputTokens.total,
+    inputTokenDetails: {
+      cacheReadTokens: usage.inputTokens.cacheRead,
+      cacheWriteTokens: usage.inputTokens.cacheWrite,
+    },
+  };
+}
+
+/**
+ * Starts timing a call under the current context, taken now, since a stream can finish
+ * after the request's store is gone. The returned function records it, once.
+ */
+function start(model: string) {
+  const context = store.getStore() ?? UNTRACED;
+  const began = performance.now();
+  let done = false;
+  return async (usage: ProviderUsage | undefined, error?: unknown) => {
+    if (done) return;
+    done = true;
+    const failed = error !== undefined || usage === undefined;
+    await recordTrace({
+      ...context,
+      model,
+      ...measure(model, usage ? callUsage(usage) : {}),
+      ms: Math.round(performance.now() - began),
+      ok: !failed,
+      error: failed
+        ? error === undefined
+          ? "The stream ended without reporting its usage."
+          : messageOf(error)
+        : null,
+    });
+  };
+}
+
+const tracing: LanguageModelMiddleware = {
+  specificationVersion: "v4",
+
+  wrapGenerate: async ({ doGenerate, model }) => {
+    const finish = start(model.modelId);
+    try {
+      const result = await doGenerate();
+      await finish(result.usage);
+      return result;
+    } catch (error) {
+      await finish(undefined, error);
+      throw error;
+    }
+  },
+
+  // A stream fails in 2 ways: doStream rejects, recorded as it throws, or the stream
+  // carries an error part, recorded at flush.
+  wrapStream: async ({ doStream, model }) => {
+    const finish = start(model.modelId);
+    let result: Awaited<ReturnType<typeof doStream>>;
+    try {
+      result = await doStream();
+    } catch (error) {
+      await finish(undefined, error);
+      throw error;
+    }
+    let usage: ProviderUsage | undefined;
+    let failure: unknown;
+    const reader = result.stream.getReader();
+    const stream = new ReadableStream<StreamPart<typeof result.stream>>({
+      async pull(controller) {
+        let next: Awaited<ReturnType<typeof reader.read>>;
+        try {
+          next = await reader.read();
+        } catch (error) {
+          // The source broke mid-stream: recorded as failed, and the error passed on.
+          await finish(usage, error);
+          controller.error(error);
+          return;
+        }
+        if (next.done) {
+          await finish(usage, failure);
+          controller.close();
+          return;
+        }
+        const part = next.value;
+        if (part.type === "finish") usage = part.usage;
+        if (part.type === "error" && failure === undefined)
+          failure = part.error;
+        controller.enqueue(part);
+      },
+      // The reader gave up (a client that went away): the call still spent its tokens.
+      async cancel(reason) {
+        await finish(usage, reason ?? new Error("The stream was cancelled."));
+        await reader.cancel(reason);
+      },
+    });
+    return { ...result, stream };
+  },
+};
+
+type Wrappable = Parameters<typeof wrapLanguageModel>[0]["model"];
+
+type StreamPart<S> = S extends ReadableStream<infer Part> ? Part : never;
+
+/** `model`, recording each call it makes in the traces table. */
+export function traced<M extends Wrappable>(model: M): M {
+  return wrapLanguageModel({ model, middleware: tracing }) as M;
+}
+
+const SummarySchema = z.object({
+  calls: z.coerce.number(),
+  errors: z.coerce.number(),
+  dollars: z.coerce.number(),
+  cached: z.coerce.number(),
+  p50: z.coerce.number().nullable(),
+  p95: z.coerce.number().nullable(),
+});
+
+const TenantSpendSchema = z.object({
+  tenant: z.string(),
+  calls: z.coerce.number(),
+  dollars: z.coerce.number(),
+});
+
+const PromptSpendSchema = z.object({
+  prompt: z.string(),
+  calls: z.coerce.number(),
+  dollars: z.coerce.number(),
+  p50: z.coerce.number().nullable(),
+  p95: z.coerce.number().nullable(),
+});
+
+const StoredTraceSchema = z.object({
+  time: z.coerce.date(),
+  tenant: z.string(),
+  name: z.string(),
+  prompt: z.string(),
+  model: z.string(),
+  input: z.coerce.number(),
+  output: z.coerce.number(),
+  cached: z.coerce.number(),
+  dollars: z.coerce.number(),
+  ms: z.coerce.number().nullable(),
+  ok: z.boolean(),
+  error: z.string().nullable(),
+});
+export type StoredTrace = z.infer<typeof StoredTraceSchema>;
+
+export type TraceSummary = z.infer<typeof SummarySchema> & {
+  byTenant: z.infer<typeof TenantSpendSchema>[];
+  byPrompt: z.infer<typeof PromptSpendSchema>[];
+  latest: StoredTrace[];
+};
+
+/** Calls shown under "latest" in a summary. */
+export const LATEST_CALLS = 20;
+
+/**
+ * The last `hours` of calls: their count, errors, dollars and cached tokens, the median
+ * (p50) and 95th percentile (p95) latency in ms, spend by tenant, spend and latency by
+ * prompt version, and the latest calls, newest first.
+ */
+export async function traceSummary(hours: number): Promise<TraceSummary> {
+  const window = z
+    .number()
+    .positive()
+    .max(24 * 366)
+    .parse(hours);
+  const since = `time > now() - make_interval(secs => $1 * 3600)`;
+  const latency = `percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) AS p50,
+    percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95`;
+  const [totals, tenants, prompts, latest] = await Promise.all([
+    query(
+      `SELECT count(*) AS calls, count(*) FILTER (WHERE NOT ok) AS errors,
+         coalesce(sum(dollars), 0) AS dollars, coalesce(sum(cached), 0) AS cached,
+         ${latency}
+       FROM traces WHERE ${since}`,
+      [window],
+    ),
+    query(
+      `SELECT tenant, count(*) AS calls, sum(dollars) AS dollars
+       FROM traces WHERE ${since}
+       GROUP BY tenant ORDER BY dollars DESC, tenant`,
+      [window],
+    ),
+    query(
+      `SELECT prompt, count(*) AS calls, sum(dollars) AS dollars, ${latency}
+       FROM traces WHERE ${since}
+       GROUP BY prompt ORDER BY dollars DESC, prompt`,
+      [window],
+    ),
+    query(
+      `SELECT time, tenant, name, prompt, model, input, output, cached, dollars, ms, ok,
+         error
+       FROM traces WHERE ${since}
+       ORDER BY time DESC, seq DESC LIMIT ${LATEST_CALLS}`,
+      [window],
+    ),
+  ]);
+  return {
+    ...SummarySchema.parse(totals[0]),
+    byTenant: tenants.map((row) => TenantSpendSchema.parse(row)),
+    byPrompt: prompts.map((row) => PromptSpendSchema.parse(row)),
+    latest: latest.map((row) => StoredTraceSchema.parse(row)),
+  };
+}
