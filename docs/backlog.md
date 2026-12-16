@@ -538,6 +538,16 @@ High · S · Feature
 1. As the developer, I can get the schema for each of 4 document kinds by its kind (invoice, email, letter or filled form, job posting), each field described for the model, with dates asked as YYYY-MM-DD and kept as text.
 2. As the developer, each enum is defined in words the model can apply, so an email about something that went wrong is a complaint even when it asks for a fix or a replacement.
 
+### Document Extraction
+
+High · M · Feature
+
+1. As the developer, I can run pnpm extract on a file (PDF, PNG, JPEG, WebP, HTML or text) or a public web page with --as invoice|email|letter|job, and it prints the record, a confidence per field and the fields to check.
+2. As the developer, when the model's answer doesn't match the schema, WorkBot sends it back with the reason and keeps the corrected record; after 3 misses it stops with an error.
+3. pnpm test src/lib/extract passes: a string where a number belongs goes back with the reason and the second answer is accepted (exactly 2 model calls, an assistant message between them); 3 misses throw; a page's text and a PDF's bytes arrive as the right parts.
+4. pnpm test:live src/lib/extract.live.test.ts passes on Haiku: an invoice PDF gives its vendor, number, due date and total; a form image lists the visitor's name among its fields; the damaged-delivery email is a complaint with high urgency.
+5. pnpm extract content/eval/documents/email-1.txt prints email (classified), an Email record and a confidence per field.
+
 ## Backlog
 
 ### Detail Page
