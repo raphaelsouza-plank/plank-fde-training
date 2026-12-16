@@ -193,6 +193,22 @@ export const config = {
   get voyageApiKey(): string | null {
     return optional(process.env.VOYAGE_API_KEY);
   },
+  /**
+   * Inngest Cloud's event key, which sending events needs, or null. Inngest's Vercel
+   * integration sets it on Vercel; locally the dev server needs none.
+   */
+  get inngestEventKey(): string | null {
+    return optional(process.env.INNGEST_EVENT_KEY);
+  },
+  /**
+   * Inngest Cloud's signing key, which signs the calls to /api/inngest, or null. Without
+   * it the Inngest client runs in dev mode, against the local dev server (pnpm inngest),
+   * so INNGEST_DEV is never read: this module stays the only one that reads the
+   * environment, and tests run in dev mode with no setup.
+   */
+  get inngestSigningKey(): string | null {
+    return optional(process.env.INNGEST_SIGNING_KEY);
+  },
   /** The Anthropic API key, or null: without it, the web chat answers 503. */
   get anthropicApiKey(): string | null {
     return optional(process.env.ANTHROPIC_API_KEY);
