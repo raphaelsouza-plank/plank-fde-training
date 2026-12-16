@@ -594,6 +594,15 @@ a job that keeps failing after 3 more tries is marked failed, so nothing stays s
 "received". The messages wait in an outbox for now: nothing sends them by mail or chat
 yet, and nothing in the app puts documents in the inbox yet.
 
+**Document Inbox (an in-tray on the desk).** The admin page `/admin/inbox` takes up to 10
+PDFs or pictures at once (after the chat's access key) and lists each one, moving from
+Received to Filed or Needs review as WorkBot reads it, several at the same time. A document
+that waits has Approve and Reject buttons, and a filed one links to its request.
+Underneath is the outbox, the messages WorkBot would send: every morning at 9, or when you
+press "Run the reminders now", it nudges the reviewers of anything waiting over a day and
+checks in with the team of any request open over a week. Nothing actually sends those
+messages by mail or chat yet.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -605,9 +614,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Document Inbox (an in-tray on the desk).** An admin page, `/admin/inbox`, will take up
-to 10 documents at once and show each one moving from Received to Filed or Needs review,
-with Approve and Reject buttons on the ones that wait. Underneath, it will show the
-messages WorkBot would send, and every morning at 9 WorkBot will nudge reviews waiting
-over a day and check in on requests open over a week.
