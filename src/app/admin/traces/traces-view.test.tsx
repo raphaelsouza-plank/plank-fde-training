@@ -1,3 +1,4 @@
+import { isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -73,6 +74,25 @@ describe("TracesView", () => {
     expect(html).toContain(">250 ms<");
     expect(html).toContain(">385 ms<");
     expect(html).toContain(">chat-v1<");
+  });
+});
+
+/** Every React key in an element tree, as the page's data sends them to the browser. */
+function keysOf(node: ReactNode): string[] {
+  if (Array.isArray(node)) return node.flatMap(keysOf);
+  if (!isValidElement<{ children?: ReactNode }>(node)) return [];
+  return [
+    ...(node.key === null ? [] : [node.key]),
+    ...keysOf(node.props.children),
+  ];
+}
+
+describe("the page's data", () => {
+  it("never carries a visitor's whole id, not even as a React key", () => {
+    const keys = keysOf(TracesView({ summary: SUMMARY }));
+
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.some((key) => key.includes(VISITOR))).toBe(false);
   });
 });
 

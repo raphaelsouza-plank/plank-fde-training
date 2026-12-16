@@ -71,8 +71,10 @@ export function TracesView({ summary }: { summary: TraceSummary }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {summary.byTenant.map((row) => (
-              <TableRow key={row.tenant}>
+            {/* Keyed by position: a key is sent to the browser, and the tenant is a
+                visitor's whole id. */}
+            {summary.byTenant.map((row, index) => (
+              <TableRow key={index}>
                 <TableCell className="font-mono">
                   {shortTenant(row.tenant)}
                 </TableCell>
