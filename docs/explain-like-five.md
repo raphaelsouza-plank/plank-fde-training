@@ -174,6 +174,14 @@ failures, dollars, the typical and the slowest answer times, the spending per vi
 per prompt version, and the latest 20 calls. A visitor shows as only the first 8
 characters of their id, and a broken receipt never stops the answer from going out.
 
+**Prompt Versions (trying a new script on half the callers).** WorkBot's instructions now
+come in numbered versions. At `/admin/prompts` an admin with the chat's access key can
+write a new version, which starts with no visitors, then hand it a share, such as 50 out
+of 100; the shares must add up to exactly 100. Each visitor always lands on the same
+version, a chat keeps the version it started with, and `/admin/traces` lists the calls
+under `workbot/system@1` or `workbot/system@2`, so the two can be compared on cost and
+speed. Saving 100 on version 1 puts every new chat back on it.
+
 ## The brain
 
 **LLM Providers (a phone to call the brain).** The smart part of WorkBot is an AI model
@@ -623,9 +631,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Prompt Versions (trying a new script on half the callers).** An admin will be able to
-write a new version of WorkBot's instructions at `/admin/prompts` and choose how much of
-the traffic gets it, for example half. Each visitor always gets the same version, and
-`/admin/traces` will show which version answered each chat, so the two can be compared;
-saving 100 to version 1 puts everyone back.
