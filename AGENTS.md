@@ -421,16 +421,36 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   signing key it is in dev mode, against `pnpm inngest`'s dev server, but only where
   `config.inngestDevAllowed` (a local dev server or the tests; INNGEST_DEV is never read),
   since dev mode skips request signatures: a deployment without the key stays in cloud
-  mode, and the SDK refuses every unsigned call to `/api/inngest`; with the keys (Inngest's Vercel integration sets them and syncs the functions on
-  each deploy) it talks to Inngest Cloud. `events.ts` holds the events, each an
-  `eventType` with a Zod schema: `document/received` (documentId, requestId),
-  `document/reviewed` (the decision, approved or rejected, and the corrected fields) and
-  `reminders/requested`. `functions.ts` holds the functions `/api/inngest` serves (3 in
-  the engine's count): `document-approval`, which waits up to 7 days for the document's
-  review and returns the decision, with an `onFailure` handler (a run that uses up its
-  retries raises `inngest/function.failed`, so there is no dead-letter queue), and
-  `reminders`, which sends nothing yet. Both are minimal for now; the approval's logic is in plain functions (`reviewOutcome`, `failureNote`), so it is tested. `@inngest/test` runs a
-  function in tests, but can't mock a typed `waitForEvent` result with this SDK
+  mode, and the SDK refuses every unsigned call to `/api/inngest`; with the keys
+  (Inngest's Vercel integration sets them and syncs the functions on each deploy) it talks
+  to Inngest Cloud. `events.ts` holds the events, each an `eventType` with a Zod schema,
+  each naming a document by `id`, its inbox row: `document/received`, `document/reviewed`
+  (the decision, approved or rejected, and the corrected fields) and
+  `reminders/requested`. `document-approval.ts` is the workflow (`retries: 3`, per step):
+  the steps `classify` and `extract` (on the small model, the bytes read from the inbox
+  row), then, when fields need review, `ask-for-review` (the row awaits review, and
+  `<team>-reviewers` are told which fields to check) and `waitForEvent("review", { event:
+documentReviewed, match: "data.id", timeout: "3d" })`: no answer runs `expire`, a
+  rejection `reject`, and an approval's corrected fields are merged into the record;
+  then `file` (the request `toRequest` makes; it returns the id, title and team, since a
+  step's result is serialized), `attach` (the record as a document on the request, and
+  the row stored) and `notify` (the uploader, with the link). Every step writes its
+  outcome to the row. `onFailure`, served as its own function, marks the row failed with
+  the error once a step's retries are spent. `functions.ts` lists what `/api/inngest`
+  serves: document-approval, its failure handler and `reminders`, which sends nothing
+  yet. Tests run a function with `InngestTestEngine` from `@inngest/test`, the model's
+  steps mocked by id and the rest real on the in-memory database; a mocked
+  `waitForEvent` step fails inngest 4's event validation in `@inngest/test` 1.0.0, so a
+  test replaces the step tool itself through `transformCtx` (with `mockCtx`)
+- `src/lib/inbox.ts`: the `inbox` table, documents the workflow reads: the file's bytes
+  (bytea), its name, type and uploader, its status (received, extracted,
+  awaiting_review, stored, rejected, expired or failed), the kind, record, confidence and
+  review fields, the request it became and the error. `receive`, `fileOf` (the bytes as
+  a file source), `getItem`, `updateItem` (jsonb bound as values), `listInbox` (newest
+  first, or one status) and `waitingSince(before)` (rows awaiting review since then)
+- `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
+  integration would send: `notify(recipient, message, link)` and `listNotifications`.
+  Nothing sends them yet
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
