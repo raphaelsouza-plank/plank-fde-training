@@ -251,12 +251,47 @@ describe("evaluate", () => {
   });
 });
 
+describe("a document that fails", () => {
+  it("records why, scores its fields wrong, and doesn't stop the run", async () => {
+    const empty = new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [],
+        finishReason: { unified: "content-filter", raw: "refusal" },
+        usage,
+        warnings: [],
+      }),
+    });
+
+    const result = await evaluate(
+      EMAIL,
+      { kind: "text", text: "From: Dana Reyes" },
+      empty,
+    );
+
+    expect(result.classified).toBeNull();
+    expect(result.attempts).toBe(0);
+    expect(result.fields.every((field) => !field.right)).toBe(true);
+    expect(result.error).toMatch(/^classify: .*finish reason: content-filter/);
+    expect(result.error).toMatch(
+      /extract: No record matched the schema after 3 attempts/,
+    );
+    const line = row(2, result);
+    expect(line).toMatch(
+      /^\| 2 \| email-1\.txt \| email \| \*\*none\*\* \| 0\/4 \| \*\*"classify: /,
+    );
+    expect(summary([result]).text).toMatch(
+      /^Kinds right: 0 of 1\. Fields right: 0 of 4 \(0%\)/,
+    );
+  });
+});
+
 describe("score and row", () => {
   const result: DocumentResult = {
     file: "email-1.txt",
     kind: "email",
     classified: "letter",
     attempts: 1,
+    error: null,
     fields: score(EMAIL, {
       ...recordFor(EMAIL),
       intent: "request",
@@ -314,6 +349,7 @@ describe("summary", () => {
     kind: "email",
     classified: kindRight ? "email" : "letter",
     attempts: 1,
+    error: null,
     fields: Array.from({ length: of }, (_, index) => ({
       field: `f${index}`,
       expected: 1,

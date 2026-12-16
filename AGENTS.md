@@ -374,7 +374,9 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   it appends the raw answer as an assistant message (left out when the answer is empty,
   which Anthropic rejects) and "That did not match the schema:
   <reason>. Return the corrected record only." (`missReason`: Zod's issues, or the
-  parser's message), then tries again, 3 attempts by default, and throws `ExtractError`
+  parser's message), then tries again; a reply with no text and no stop (a refusal, a
+  cut-off) is a miss too, named by its finish reason. 3 attempts by default, then it
+  throws `ExtractError`
   after the last. It returns `data`, `confidence` keyed by field (kept within 0 to 1),
   `review` (fields under the threshold, 0.8 by default, or without a score) and
   `attempts`. `classify(input, model)` picks the kind in one call (an answer that isn't
@@ -385,7 +387,8 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   expected words, so a name inside a longer line counts but a shortened title doesn't;
   every expected list item among the extracted ones; every expected key of an object;
   null as null, "" or []), `evaluate` (classify, then extract with the expected kind's
-  schema from the same parts), `row`, `summary` (`EVAL_THRESHOLD`, 0.9), `renderAs` and
+  schema from the same parts; a step that throws `ExtractError` is recorded in the row,
+  its fields scored wrong, and the run goes on), `row`, `summary` (`EVAL_THRESHOLD`, 0.9), `renderAs` and
   `pageOf` (a text document as an escaped monospace page)
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10

@@ -9,7 +9,13 @@ import {
   documentSchemas,
   type DocumentKind,
 } from "./document-model.ts";
-import { classify, content, extract, type Source } from "./extract.ts";
+import {
+  classify,
+  content,
+  extract,
+  ExtractError,
+  type Source,
+} from "./extract.ts";
 
 /**
  * The extraction eval: fixed documents in `content/eval/documents`, each with its kind
@@ -116,10 +122,13 @@ export type FieldResult = {
 export type DocumentResult = {
   file: string;
   kind: DocumentKind;
-  classified: DocumentKind;
+  /** The kind classify gave, or null when it failed. */
+  classified: DocumentKind | null;
   fields: FieldResult[];
-  /** Model calls for the extraction, corrections included. */
+  /** Model calls for the extraction, corrections included (0 when it failed). */
   attempts: number;
+  /** Why classify or extract gave up, or null. */
+  error: string | null;
 };
 
 /** Compares each expected field with the extracted record. */
@@ -137,7 +146,9 @@ export function score(
 
 /**
  * One document through the eval: classify it, then extract it with its expected kind's
- * schema, from the same parts, and score the expected fields.
+ * schema, from the same parts, and score the expected fields. A step that gives up (an
+ * ExtractError) is recorded on the document, its fields scored wrong, so one document
+ * can't stop the run; any other error is thrown.
  */
 export async function evaluate(
   expected: Expected,
@@ -145,14 +156,31 @@ export async function evaluate(
   model: LanguageModel,
 ): Promise<DocumentResult> {
   const parts = await content(source);
-  const classified = await classify(parts, model);
-  const result = await extract(parts, documentSchemas[expected.kind], model);
+  const errors: string[] = [];
+  let classified: DocumentKind | null = null;
+  try {
+    classified = await classify(parts, model);
+  } catch (error) {
+    if (!(error instanceof ExtractError)) throw error;
+    errors.push(`classify: ${error.message}`);
+  }
+  let data: Record<string, unknown> = {};
+  let attempts = 0;
+  try {
+    const result = await extract(parts, documentSchemas[expected.kind], model);
+    data = result.data;
+    attempts = result.attempts;
+  } catch (error) {
+    if (!(error instanceof ExtractError)) throw error;
+    errors.push(`extract: ${error.message}`);
+  }
   return {
     file: expected.file,
     kind: expected.kind,
     classified,
-    fields: score(expected, result.data),
-    attempts: result.attempts,
+    fields: score(expected, data),
+    attempts,
+    error: errors.length > 0 ? errors.join(" ") : null,
   };
 }
 
@@ -173,9 +201,9 @@ export function pageOf(file: string, text: string): string {
 }
 
 /** A value as it reads in a table cell: JSON, one line, at most 80 characters. */
-function cell(value: unknown): string {
+function cell(value: unknown, max = 80): string {
   const text = JSON.stringify(value ?? null) ?? "null";
-  const short = text.length > 80 ? `${text.slice(0, 77)}...` : text;
+  const short = text.length > max ? `${text.slice(0, max - 3)}...` : text;
   return short.replace(/\|/g, "\\|").replace(/\s+/g, " ");
 }
 
@@ -196,7 +224,8 @@ export function row(index: number, result: DocumentResult): string {
   const classified =
     result.classified === result.kind
       ? result.classified
-      : `**${result.classified}**`;
+      : `**${result.classified ?? "none"}**`;
+  if (result.error) misses.unshift(`**${cell(result.error, 200)}**`);
   return `| ${index} | ${result.file} | ${result.kind} | ${classified} | ${right}/${result.fields.length} | ${misses.join("; ") || "—"} |`;
 }
 
