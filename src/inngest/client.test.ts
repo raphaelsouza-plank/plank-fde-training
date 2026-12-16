@@ -32,3 +32,40 @@ describe("the Inngest client", () => {
     expect(inngest.mode).toBe("cloud");
   });
 });
+
+describe("a deployment without the signing key", () => {
+  it("stays in cloud mode, so the serve route refuses unsigned calls instead of running them", async () => {
+    vi.stubEnv("INNGEST_SIGNING_KEY", "");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.resetModules();
+    const { inngest } = await import("./client");
+    const { POST } = await import("@/app/api/inngest/route");
+    const { NextRequest } = await import("next/server");
+
+    expect(inngest.mode).toBe("cloud");
+    const response = await POST(
+      new NextRequest(
+        "https://workbot.example/api/inngest?fnId=workbot-reminders&stepId=step",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            event: {
+              name: "reminders/requested",
+              data: {
+                documentId: "5b1f0f7e-0000-4000-8000-000000000001",
+                requestId: "5b1f0f7e-0000-4000-8000-000000000002",
+              },
+            },
+            events: [],
+            steps: {},
+            ctx: { run_id: "run", attempt: 0 },
+          }),
+        },
+      ),
+      { params: Promise.resolve({}) },
+    );
+    expect(response.status).toBeGreaterThanOrEqual(400);
+  });
+});

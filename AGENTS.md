@@ -418,8 +418,10 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   120 seconds
 - `src/inngest/`: durable workflows on Inngest. `client.ts` is the client (`id:
 "workbot"`), with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` from `config`: with no
-  signing key it is in dev mode, against `pnpm inngest`'s dev server (INNGEST_DEV is never
-  read); with the keys (Inngest's Vercel integration sets them and syncs the functions on
+  signing key it is in dev mode, against `pnpm inngest`'s dev server, but only where
+  `config.inngestDevAllowed` (a local dev server or the tests; INNGEST_DEV is never read),
+  since dev mode skips request signatures: a deployment without the key stays in cloud
+  mode, and the SDK refuses every unsigned call to `/api/inngest`; with the keys (Inngest's Vercel integration sets them and syncs the functions on
   each deploy) it talks to Inngest Cloud. `events.ts` holds the events, each an
   `eventType` with a Zod schema: `document/received` (documentId, requestId),
   `document/reviewed` (the decision, approved or rejected, and the corrected fields) and
@@ -427,7 +429,7 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   the engine's count): `document-approval`, which waits up to 7 days for the document's
   review and returns the decision, with an `onFailure` handler (a run that uses up its
   retries raises `inngest/function.failed`, so there is no dead-letter queue), and
-  `reminders`, which sends nothing yet. Both are minimal for now. `@inngest/test` runs a
+  `reminders`, which sends nothing yet. Both are minimal for now; the approval's logic is in plain functions (`reviewOutcome`, `failureNote`), so it is tested. `@inngest/test` runs a
   function in tests, but can't mock a typed `waitForEvent` result with this SDK
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10

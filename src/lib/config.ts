@@ -209,6 +209,19 @@ export const config = {
   get inngestSigningKey(): string | null {
     return optional(process.env.INNGEST_SIGNING_KEY);
   },
+  /**
+   * Whether Inngest may run in dev mode, which skips request signatures: only off
+   * Vercel (or on Vercel's development environment) and outside a production build, so a
+   * local `pnpm dev` and the tests use the dev server, and a deployment never does.
+   */
+  get inngestDevAllowed(): boolean {
+    const vercel = optional(process.env.VERCEL_ENV);
+    const node = optional(process.env.NODE_ENV);
+    return (
+      (node === "development" || node === "test") &&
+      (!vercel || vercel === "development")
+    );
+  },
   /** The Anthropic API key, or null: without it, the web chat answers 503. */
   get anthropicApiKey(): string | null {
     return optional(process.env.ANTHROPIC_API_KEY);
