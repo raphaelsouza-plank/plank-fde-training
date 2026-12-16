@@ -556,3 +556,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Document Extraction (filling in the blank forms).** WorkBot will read an invoice, an
+email, a letter or a job posting, from a PDF, a picture, a web page or plain text, and fill
+in the matching blank form, saying how sure it is of each answer and which ones a person
+should check. When its first try doesn't fit the form, it is told why and tries again, up
+to 3 times.
