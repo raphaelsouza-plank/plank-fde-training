@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 
 import { DOCUMENT_KINDS, documentSchemas } from "./document-model";
 import {
+  amountOf,
   EVAL_DIR,
+  failed,
   EVAL_THRESHOLD,
   evaluate,
   loadExpected,
@@ -177,6 +179,26 @@ describe("same", () => {
     expect(same("2026-12-03", "2026-03-12")).toBe(false);
   });
 
+  it("compares amounts written as text by value, however each is written", () => {
+    expect(same("$1,080.00", "1080.00")).toBe(true);
+    expect(same("$245.80", 245.8)).toBe(true);
+    expect(same("R$ 7.850", "R$ 7.85")).toBe(true);
+    expect(same("$245.80", "$245.81")).toBe(false);
+    expect(
+      same("Order 5521 arrived damaged", "Order 5,521 arrived damaged"),
+    ).toBe(true);
+  });
+
+  it("reads an amount, never a date or a word, as a number", () => {
+    expect(amountOf("$1,080.00")).toBe(1080);
+    expect(amountOf("£45,000")).toBe(45000);
+    expect(amountOf("R$ 245.80")).toBe(245.8);
+    expect(amountOf("1080")).toBe(1080);
+    expect(amountOf("2026-12-03")).toBeNull();
+    expect(amountOf("INV-1045")).toBeNull();
+    expect(amountOf("Reno")).toBeNull();
+  });
+
   it("compares numbers within half a cent, and never a number with a string", () => {
     expect(same(486.5, 486.5)).toBe(true);
     expect(same(486.5, 486.504)).toBe(true);
@@ -281,6 +303,21 @@ describe("a document that fails", () => {
     );
     expect(summary([result]).text).toMatch(
       /^Kinds right: 0 of 1\. Fields right: 0 of 4 \(0%\)/,
+    );
+  });
+});
+
+describe("a document Chrome couldn't draw", () => {
+  it("gets a row with the error and every field wrong", () => {
+    const result = failed(
+      EMAIL,
+      "render: Target page, context or browser has been closed",
+    );
+
+    expect(result.classified).toBeNull();
+    expect(result.fields.every((field) => !field.right)).toBe(true);
+    expect(row(3, result)).toMatch(
+      /^\| 3 \| email-1\.txt \| email \| \*\*none\*\* \| 0\/4 \| \*\*"render: Target page/,
     );
   });
 });

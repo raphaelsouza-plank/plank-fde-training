@@ -21,6 +21,7 @@ import { config } from "../src/lib/config.ts";
 import {
   EVAL_DIR,
   evaluate,
+  failed,
   loadExpected,
   pageOf,
   renderAs,
@@ -44,6 +45,11 @@ const model = createAnthropic({ apiKey: config.anthropicApiKey })(EVAL_MODEL);
 // Rows hold the model's words: cleaned like a chat reply before they reach the terminal.
 const clean = (text: string) => terminalText()(text);
 
+/** Chrome couldn't draw a document. */
+class RenderError extends Error {
+  override name = "RenderError";
+}
+
 /** A document drawn by Chrome: a PDF for an invoice, a full-page PNG otherwise. */
 async function render(browser: Browser, document: Expected): Promise<Source> {
   const text = await readFile(join(EVAL_DIR, document.file), "utf8");
@@ -58,6 +64,10 @@ async function render(browser: Browser, document: Expected): Promise<Source> {
       await page.screenshot({ type: "png", fullPage: true }),
     );
     return { kind: "file", data, mediaType: "image/png" };
+  } catch (error) {
+    throw new RenderError(
+      `render: ${error instanceof Error ? error.message : String(error)}`,
+    );
   } finally {
     await page.close();
   }
@@ -77,11 +87,14 @@ try {
     `Extraction eval: ${documents.length} documents on ${EVAL_MODEL}.\n\n${TABLE_HEADER}\n`,
   );
   for (const [index, document] of documents.entries()) {
-    const result = await evaluate(
-      document,
-      await render(browser, document),
-      model,
-    );
+    // A document Chrome can't draw is recorded in its row; the rest still run.
+    let result: DocumentResult;
+    try {
+      result = await evaluate(document, await render(browser, document), model);
+    } catch (error) {
+      if (!(error instanceof RenderError)) throw error;
+      result = failed(document, error.message);
+    }
     results.push(result);
     stdout.write(`${clean(row(index + 1, result))}\n`);
   }

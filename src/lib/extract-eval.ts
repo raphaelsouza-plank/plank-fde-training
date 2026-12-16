@@ -48,9 +48,24 @@ export async function loadExpected(dir = EVAL_DIR): Promise<Expected[]> {
   );
 }
 
-/** Lowercase words and digits only: "$1,080.00" and "1080.00" read alike. */
+/**
+ * An amount written as text ("$1,080.00", "R$ 245.80", "1080", "45,000 GBP"), as a
+ * number, or null for anything else: a date, an id such as "INV-1045", a word. Commas are
+ * taken as thousands separators.
+ */
+export function amountOf(text: string): number | null {
+  // An optional currency code ("USD 1,080") or symbol, the number, an optional code after.
+  const match =
+    /^\s*(?:[A-Z]{3}\s+)?(?:R\$|[$€£¥])?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(?:[A-Z]{3})?\s*$/.exec(
+      text,
+    );
+  return match ? Number(match[1]!.replace(/,/g, "")) : null;
+}
+
+/** Lowercase words and digits only, thousands separators dropped: "Café, Inc." reads "cafe inc". */
 function words(text: string): string {
   return text
+    .replace(/(\d),(?=\d{3}\b)/g, "$1")
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -84,9 +99,13 @@ export function same(expected: unknown, actual: unknown): boolean {
   }
   if (typeof expected === "string") {
     if (typeof actual !== "string" && typeof actual !== "number") return false;
-    const want = words(expected);
-    const got = ` ${words(String(actual))} `;
-    return want === "" ? got.trim() === "" : got.includes(` ${want} `);
+    // An amount matches an amount by value, however each is written.
+    const want = amountOf(expected);
+    const got = typeof actual === "number" ? actual : amountOf(actual);
+    if (want !== null && got !== null) return Math.abs(want - got) < 0.005;
+    const wanted = words(expected);
+    const text = ` ${words(String(actual))} `;
+    return wanted === "" ? text.trim() === "" : text.includes(` ${wanted} `);
   }
   if (typeof expected === "boolean") return actual === expected;
   if (Array.isArray(expected)) {
@@ -130,6 +149,18 @@ export type DocumentResult = {
   /** Why classify or extract gave up, or null. */
   error: string | null;
 };
+
+/** A document that couldn't go through the eval at all (Chrome failed to draw it). */
+export function failed(expected: Expected, error: string): DocumentResult {
+  return {
+    file: expected.file,
+    kind: expected.kind,
+    classified: null,
+    fields: score(expected, {}),
+    attempts: 0,
+    error,
+  };
+}
 
 /** Compares each expected field with the extracted record. */
 export function score(
