@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Implements a WorkBotSquad Linear issue on its branch, from its acceptance criteria and the task description, using /api-route and /component where they fit; writes the tests, runs the full gate, commits with the ticket id, and ends by grading every acceptance criterion with evidence. Use after /issue and /setup, or when the user runs /implement <WB-N> [task description].
+description: Implements a WorkBotSquad Linear issue on its branch, from its acceptance criteria, invariants and the task description, using /api-route and /component where they fit; writes the tests, runs the full gate, runs /simplify to cut the change to its fewest concepts, commits with the ticket id, and ends by grading every acceptance criterion and invariant with evidence. Use after /issue and /setup, or when the user runs /implement <WB-N> [task description].
 argument-hint: <WB-N> [task description]
 ---
 
@@ -19,7 +19,7 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
 **Live API calls: as few as possible, ideally one.** A call that uses a real API key
 (`pnpm try:anthropic`, or any request to Anthropic or another paid API) spends the key
 owner's credit. Tests never make one (step 7). Make one only for a criterion that can't be
-checked otherwise, in step 11, at most once per task, with the smallest prompt. Never call
+checked otherwise, in step 12, at most once per task, with the smallest prompt. Never call
 live to debug, explore or retry; if the call fails, report the error as the evidence and
 stop calling. If a `Fix:` section carries the output of an earlier live call and the code
 on that call's path hasn't changed, reuse that output instead of calling again; if it has
@@ -34,6 +34,24 @@ Claude CLI (`claude -p`, the `claude` provider) runs on the user's own subscript
 the same way, giving "subscription usage" in place of a dollar estimate. Make the call
 only after a yes; on a no, mark the criterion PENDING with the reason.
 
+## Principles
+
+They apply to the code this ticket adds or changes; existing behaviour stays unless the
+ticket changes it.
+
+- **Minimal.** KISS and DRY: the fewest concepts, abstractions and lines that meet the
+  criteria. No speculative scaffolding: no option, flag, layer or file for a case the
+  ticket doesn't have.
+- **Typed at the edges.** Where input has structure, parse it into a strict type (a Zod
+  schema, a discriminated union, an enum) so an invalid state fails at parse or compile
+  time instead of deep inside the code.
+- **Guardrails at every boundary.** Each invariant is enforced where data enters: a
+  route, a form, a Server Action, a model's reply, a database row.
+- **Fail loudly.** Reject malformed input with a clear error; never guess, patch it up
+  or quietly drop it.
+- **Bottom line up front.** Code comments and the report open with the point (what and
+  why), then the detail.
+
 ## Steps
 
 1. **Find the issue and its branch.**
@@ -42,7 +60,8 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
      and ask.
    - If the current branch is `main`, stop: run /setup first, which creates the branch.
    - If the working tree has uncommitted changes, stop and ask.
-   - Read the issue with `get_issue`: its title and numbered acceptance criteria. The rest
+   - Read the issue with `get_issue`: its title, numbered acceptance criteria and
+     invariants (an older issue may have none). The rest
      of the arguments is the task description; if it is missing, work from the criteria
      and say so in the report.
    - If the arguments include a `Fix:` section (a failure report from /deliver, passed by
@@ -56,8 +75,9 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
    `node_modules/next/dist/docs/` for any Next.js API you use (this Next.js version
    differs from older ones); and the nearest existing code of the same kind.
 
-4. **Map the criteria.** For each criterion, write the change that meets it: the file,
-   function, route or page. Print the mapping. Ask only if a criterion is ambiguous or
+4. **Map the criteria and invariants.** For each criterion, write the change that meets
+   it: the file, function, route or page. For each invariant, write the boundary that
+   enforces it. Print the mapping. Ask only if a criterion or an invariant is ambiguous or
    contradicts the description; otherwise go on without waiting, so the skill can chain.
 
 5. **Use the specialised skills where they fit,** with the Skill tool:
@@ -79,7 +99,9 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
    - an end-to-end test in `e2e/` when a criterion is about a page, a route or a flow on
      the production build (`e2e/submit-request.ts` submits the intake form)
 
-   Every criterion a test can check gets at least one test that checks it. Tests never
+   Every criterion a test can check gets at least one test that checks it, and every
+   invariant a test that tries to break it (the malformed input, the missing key, the
+   value one past the limit) and sees it rejected. Tests never
    reach a real API or need a real key: pass a fake `fetch`, as
    `src/lib/providers.test.ts` does.
 
@@ -88,17 +110,26 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
    On a failure, fix the code (or a test whose old behaviour the task changes on purpose)
    and run the gate again. Never commit while a step fails.
 
-9. **Explain it like I'm five.** Run `/explainlikeiam5 WB-N` with the Skill tool, after
-   the gate passes. It writes the ticket's full entry in `docs/explain-like-five.md`
-   (moving it out of "Not built yet"), in its own style and from the criteria and the
-   code. Don't write the entry yourself. On a `Fix:` round, run it only if the fix
-   changes what the feature does.
+9. **Simplify.** Run `/simplify` with the Skill tool on the branch's changes
+   (`git diff origin/main...HEAD` plus the working tree), so the change keeps only the
+   types, modules, fields, flags and abstractions it needs: merged, inlined or deleted
+   until nothing more can go. It must not change behaviour or break a criterion or an
+   invariant. Run the gate (step 8) again; if it fails, revert the cut that broke it.
+   Keep what it cut, in a few lines, for the report: /deliver posts it on the PR. On a
+   `Fix:` round, skip this step.
 
-10. **Commit** in small, clear commits, each subject ending with `(WB-N)`. This skill
+10. **Explain it like I'm five.** Run `/explainlikeiam5 WB-N` with the Skill tool, after
+    the gate passes. It writes the ticket's full entry in `docs/explain-like-five.md`
+    (moving it out of "Not built yet"), in its own style and from the criteria and the
+    code. Don't write the entry yourself. On a `Fix:` round, run it only if the fix
+    changes what the feature does.
+
+11. **Commit** in small, clear commits, each subject ending with `(WB-N)`. This skill
     stops at local commits: do not run `git push`, `gh pr create` or anything else that
     publishes the branch.
 
-11. **Evaluate the acceptance criteria.** Report a table with one row per criterion:
+12. **Evaluate the acceptance criteria and invariants.** Report a table with one row per
+    criterion:
 
     | Criterion | Evidence | Result |
     | --------- | -------- | ------ |
@@ -110,10 +141,11 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
     evidence. A criterion nothing checks is FAIL, never assumed to pass. A criterion
     the issue marks "(Tested manually.)" is MANUAL: the user's to check, neither
     passed nor failed. Give the closest evidence you have (a test or live run of the
-    same path) and leave it out of the count. Then
-    list the gate results and the commits, and end with exactly one line in this form, for
-    skills that chain after this one:
+    same path) and leave it out of the count. Then a second table, one row per
+    invariant, with the test that tries to break it (an invariant with no such test is
+    FAIL). Then list the gate results, what /simplify cut and the commits, and end with
+    exactly one line in this form, for skills that chain after this one:
 
     `IMPLEMENT: WB-N | <branch> | <passed>/<total> criteria passed, <m> manual`
 
-    `<total>` counts every criterion except the manual ones.
+    `<total>` counts every criterion except the manual ones, plus every invariant.

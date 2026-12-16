@@ -644,23 +644,35 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
 - `/development-loop <task description>`: runs a task end to end with the four below:
   `/issue`, `/setup`, `/implement`, then `/deliver`, going back to `/implement` when
   `/deliver` reports a failure (at most 3 rounds; manual criteria never count as one),
-  until the PR is open with CI passing after the review. Every skill stops and asks
-  before a major or critical decision
+  until the PR is open with CI passing after the review rounds and the final checks. It
+  stops and reports when the review escalates. Every skill stops and asks before a major
+  or critical decision
 - `/issue <task description>`: drafts a WorkBotSquad Linear issue with 2 to 5 acceptance
   criteria: plain-language user stories, plus technical, live-call and manual
   ("(Tested manually.)") criteria only when the description gives them, with examples
-  from earlier tickets. Asks for its size label and due date, waits for approval, then
+  from earlier tickets, and 1 to 4 invariants (rules that hold for every input). It
+  questions anything unclear: the approved draft locks the outcome before any code. Asks for its size label and due date, waits for approval, then
   creates it in Todo. It touches no branch or file
 - `/setup <WB-N>`: for an existing issue, a `<type>/<kebab-title>` branch from the latest
   main and a commit adding the ticket to `docs/backlog.md` and its "Not built yet" entry
   to `docs/explain-like-five.md`
 - `/implement <WB-N> [description]`: implements that issue on its branch (using the
-  skills below where they fit), writes its tests, runs the full gate and grades every
-  acceptance criterion with evidence (a manual one as MANUAL, for the user to check)
-- `/deliver <WB-N>`: runs the full gate and checks every acceptance criterion; only if
-  all pass, opens the PR with the Linear link, watches CI, runs `/pr-review`, fixes
-  critical and high findings that keep the design and asks about the rest. On a failure
-  it reports and stops; it never implements or merges
+  skills below where they fit) under its principles (minimal, typed at the edges,
+  guardrails at every boundary, fail loudly), writes its tests (one per criterion, and
+  one per invariant that tries to break it), runs the full gate, runs `/simplify` and
+  the gate again, and grades every acceptance criterion and invariant with evidence (a
+  manual criterion as MANUAL, for the user to check)
+- `/deliver <WB-N>`: runs the full gate and checks every acceptance criterion and
+  invariant; only if all pass, opens the PR with the Linear link and watches CI. Then up
+  to 3 review rounds of `/pr-review`: it fixes defensible critical and high findings and
+  clear medium wins, asks before any fix that changes the design, runs `/simplify` after
+  round 2, and escalates to the user if critical or high findings remain after round 3.
+  Then, in parallel, a security and pen test and a live usage test (two Sonnet
+  subagents against a local `pnpm start` on the in-memory database, with no paid keys;
+  their scripts stay out of git, and each real problem fixed gets a committed test).
+  Screenshots of changed pages go on the Linear issue. Each step is logged as a PR
+  comment, and the PR description is written bottom line first. On a failure before
+  the review it reports and stops; it never implements or merges
 - `/explainlikeiam5 [topic | WB-N]`: explains a feature in plain words, or writes a
   ticket's entry in `docs/explain-like-five.md`, the plain-words guide to every ticket.
   `/setup`, `/implement` and `/deliver` run it with the Skill tool: `/setup` adds each new
@@ -670,9 +682,10 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
 - `/api-route <name> [methods]`: an API route with Zod schemas, a 400 on bad input, and tests
 - `/pre-deploy`: typecheck, unit tests, stray `console.log` under `src/` and missing env
   variables, answered as a pass/fail table and a verdict
-- `/pr-review [pr-number]`: reviews a PR (`gh pr diff <n>`), or the current branch
-  (`git diff main...HEAD`), with the three reviewers below, then writes one review grouped
-  by severity, with duplicates merged and a verdict. It only reports.
+- `/pr-review [pr-number] [invariants]`: reviews a PR (`gh pr diff <n>`), or the current
+  branch (`git diff main...HEAD`), with the three reviewers below, briefed with the
+  issue's invariants when given and the principles new code keeps, then writes one review
+  grouped by severity, with duplicates merged and a verdict. It only reports.
 
 **Reviewers** (`.claude/agents/`): read-only subagents on Sonnet that each answer with
 findings only, by severity, as `[severity] file:line: problem. Fix: one-line fix.`

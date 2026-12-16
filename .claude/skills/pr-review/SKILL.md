@@ -6,7 +6,8 @@ argument-hint: "[pr-number]"
 
 # Review a pull request
 
-Arguments: `$ARGUMENTS`
+Arguments: `$ARGUMENTS`: a PR number, optionally followed by the issue's invariants (as
+/deliver passes them).
 
 **Major decisions: ask first.** Before any major or critical decision, stop, report it to
 the user and ask, before development continues. For example: changing the data model, an
@@ -22,7 +23,7 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
      `git show FETCH_HEAD:<path>`; line numbers refer to that version.
    - Without one, the diff command is `git diff main...HEAD`: the current branch's changes
      since it left main. Files can be read from the working tree.
-   - If the argument is not a number, stop and ask. If the diff is empty, say so and stop.
+   - If the first argument is not a number, stop and ask. If the diff is empty, say so and stop.
 
 2. **Run all three reviewers in parallel.** In a single message, launch the `bug-hunter`,
    `performance-reviewer` and `security-reviewer` subagents. Give each the same brief, which
@@ -32,6 +33,11 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    - The PR title, if there is one, so it knows what the change is meant to do.
    - To review only the changed lines and the code they affect, from its own angle, and to
      answer in its usual one-line format, or `No findings.`
+   - The issue's invariants, when given: a change that lets one break is at least high.
+   - The principles new code must keep: no speculative scaffolding or needless
+     abstraction, structured input parsed into strict types at the boundary, and
+     malformed input rejected loudly, never patched up or quietly dropped. Breaking one
+     is a finding from the reviewer's own angle.
    - To review by reading only: never run scripts, tests or anything that calls a real API
      (`pnpm try:anthropic`), since those calls spend the key owner's credit.
 

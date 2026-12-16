@@ -1,6 +1,6 @@
 ---
 name: development-loop
-description: Runs a WorkBot task end to end from a description. Chains /issue (Linear issue), /setup (branch and backlog), /implement (feature and tests) and /deliver (gate, acceptance criteria, PR, CI, /pr-review), going back to /implement whenever /deliver reports a failure, until the PR is open with CI passing after the review. Use when the user runs /development-loop <task description> or asks to take a task from description to reviewed PR.
+description: Runs a WorkBot task end to end from a description. Chains /issue (Linear issue with criteria and invariants, locked with the user), /setup (branch and backlog), /implement (feature, tests, /simplify) and /deliver (gate, criteria, PR, CI, up to 3 review rounds, security and pen test, live usage test, PR description), going back to /implement whenever /deliver reports a failure, until the PR is open with CI passing after the review and the final checks. Use when the user runs /development-loop <task description> or asks to take a task from description to reviewed PR.
 argument-hint: <task description>
 ---
 
@@ -45,12 +45,16 @@ Claude CLI call on the user's own subscription); wait for that answer before goi
    step 1. Read its line:
    `IMPLEMENT: WB-N | <branch> | <passed>/<total> criteria passed, <m> manual`.
 
-4. **Deliver.** Run `/deliver WB-N`. Read its `DELIVER:` line.
+4. **Deliver.** Run `/deliver WB-N`. Read its `DELIVER:` line. If it reports the review
+   ESCALATED (critical or high findings still standing after 3 review rounds), stop and
+   report them to the user; don't loop back.
 
 5. **Loop back on a failure.** If the `DELIVER:` line reports tests FAIL, fewer criteria
-   passed than the total (manual criteria aren't counted, and never loop), or CI FAIL:
+   passed than the total (manual criteria aren't counted, and never loop), CI FAIL or
+   final checks FAIL:
    - run `/implement WB-N <description>` again, adding deliver's failure report (the
-     failing step and its output, the criteria table, the failed CI check and its log)
+     failing step and its output, the criteria and invariants tables, the failed CI
+     check and its log, the final-check findings still standing)
      under `Fix:`, so it fixes those first, plus the output of the live call, if one was
      made, so it is reused instead of made again
    - then run `/deliver WB-N` again; it reuses the same PR
@@ -58,12 +62,12 @@ Claude CLI call on the user's own subscription); wait for that answer before goi
    That is one round. Allow at most **3** rounds of implement and deliver. If it still
    fails after the third, stop and report the last failure to the user.
 
-6. **Finish** when the `DELIVER:` line shows tests PASS, all counted criteria passed and
-   CI PASS, and the review has been handled: critical and high findings fixed, and every
-   question /deliver asked answered by the user (with any approved changes delivered).
-   Report the issue link, the branch, the PR link, how many rounds it took, the criteria
-   table (with the manual criteria the user still has to check) and what the review found
-   and what was done about it. End with exactly one line:
+6. **Finish** when the `DELIVER:` line shows tests PASS, all counted criteria passed, CI
+   PASS, the review CLEAN and the final checks PASS, and every question /deliver asked
+   has been answered by the user (with any approved changes delivered). Report the issue
+   link, the branch, the PR link, how many rounds it took, the criteria and invariants
+   tables (with the manual criteria the user still has to check), and what the review
+   rounds and the final checks found and what was done about it, bottom line first. End with exactly one line:
 
    `DEVELOPMENT-LOOP: WB-N | PR #<n> <URL> | <rounds> round(s) | DONE`
 
