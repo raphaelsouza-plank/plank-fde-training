@@ -1,5 +1,5 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "./db";
 import { type Email, type Invoice, type Letter } from "./document-model";
@@ -211,6 +211,29 @@ describe("saveDocument and listDocuments", () => {
       "SELECT jsonb_typeof(data) AS data, jsonb_typeof(review) AS review FROM documents LIMIT 1",
     );
     expect(raw).toEqual({ data: "object", review: "array" });
+  });
+
+  it("leaves out a row that doesn't read as a document, instead of failing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const request = await createRequest({ title: "Pay Acme", team: "finance" });
+    await saveDocument({
+      requestId: request.id,
+      type: "invoice",
+      name: "good.pdf",
+      data: INVOICE,
+      confidence: {},
+      review: [],
+    });
+    await query(
+      `INSERT INTO documents (id, request_id, type, name, data, confidence, review)
+       VALUES ($1, $2, 'recipe', 'bad.txt', '{}', '{}', '[]')`,
+      [crypto.randomUUID(), request.id],
+    );
+
+    const documents = await listDocuments(request.id);
+
+    expect(documents.map((document) => document.name)).toEqual(["good.pdf"]);
+    expect(console.error).toHaveBeenCalledOnce();
   });
 
   it("finds none for an id that isn't a uuid", async () => {

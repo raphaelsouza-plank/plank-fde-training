@@ -569,9 +569,9 @@ files the request for you. An invoice goes to the new Finance team, titled like 
 Supplies Co. invoice INV-4471, USD 1,551.35"; a complaint or a question goes to the new
 Support team, with the email's urgency as its priority; everything else goes to
 Operations. The request's page then shows what WorkBot read under Documents, field by
-field, with a Check badge on each one it isn't sure of. Each document costs 2 of your 10
-hourly turns with WorkBot, and other programs can send one to `/api/documents` with the
-chat's access key.
+field, with a Check badge on each one it isn't sure of. Like the chat, it asks for the
+chat's access key the first time, since each document costs 2 of your 10 hourly turns
+with WorkBot; other programs can send one to `/api/documents` with the same key.
 
 ## Not built yet
 

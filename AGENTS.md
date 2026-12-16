@@ -399,14 +399,17 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   reads the source once, classifies it, extracts it, files the request and keeps the
   record with `saveDocument` in the `documents` table (request, type, name, time, and
   data, confidence and review as jsonb, bound as the values themselves); `listDocuments`
-  reads them back. Two model calls (`INGEST_CALLS`), so each filing costs 2 of the IP's
+  reads them back, leaving out a row that doesn't parse. Two model calls (`INGEST_CALLS`), so each filing costs 2 of the IP's
   hourly turns. `POST /api/documents` takes JSON `{ text }` or `{ url }` (public http(s),
   checked with `checkUrl`), or a multipart file under `document` (one check tells them
   apart), behind the chat key, and answers 201 with `{ request, document }`. On the
   new-request page, "File it from a document" (a `FileUpload` from
-  `src/components/file-upload.tsx`, which "Attach a recording" uses too) calls
-  `submitDocument`, which checks the file's type and size before reading it, ingests it
-  and redirects to the request; the request's page shows the record under Documents with
+  `src/components/file-upload.tsx`, which "Attach a recording" uses too, wrapped in
+  `DocumentUpload`) calls `submitDocument`. It needs the chat's access key, which the page
+  sends from the tab's sessionStorage (`src/lib/access-key.ts`) and asks for when it is
+  missing or wrong (a wrong key costs a turn); then it checks the file's type and size
+  before reading it, ingests it and redirects to the request. A failure to record
+  analytics never fails a filed request; the request's page shows the record under Documents with
   `DocumentFields`, a Check badge on each field to review. The page and the route allow
   120 seconds
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the

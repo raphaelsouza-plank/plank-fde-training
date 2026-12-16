@@ -10,6 +10,7 @@ import { ChatModelError, chatModel } from "@/lib/chat";
 import {
   CHAT_REQUESTS_PER_HOUR,
   chatRequestsLeft,
+  checkChatAccess,
   clientIp,
   takeChatRequest,
 } from "@/lib/chat-access";
@@ -20,7 +21,7 @@ import {
   MEDIA_TYPES,
   type MediaType,
 } from "@/lib/extract";
-import { NewRequestSchema } from "@/lib/request-model";
+import { NewRequestSchema, type WorkRequest } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
 
 const FIELDS = ["title", "details", "team", "priority"] as const;
@@ -66,11 +67,15 @@ export async function submitRequest(
   redirect("/requests");
 }
 
+/** What "File it from a document" shows: an error, and whether the key is needed. */
+export type DocumentUploadState = UploadState & { needsKey?: boolean };
+
 const LIMIT_MESSAGE = `Filing a document takes ${INGEST_CALLS} of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with WorkBot, shared with the chat. Try again later.`;
 
 /**
- * Server Action behind "File it from a document" (a FileUpload, through
- * useActionState). It reads the file under `document`, checks its type (a PDF, PNG, JPEG
+ * Server Action behind "File it from a document" (DocumentUpload, through
+ * useActionState). It needs the chat's access key, sent by the page under `key`: without
+ * it (a wrong key costs a turn) it answers needsKey, and the page asks for it. It reads the file under `document`, checks its type (a PDF, PNG, JPEG
  * or WebP) and size before reading a byte, takes the 2 hourly turns the 2 model calls
  * cost, and ingests it on the small model: classified, extracted, filed as the request
  * toRequest makes, with the record kept under Documents. Then it records
@@ -78,9 +83,36 @@ const LIMIT_MESSAGE = `Filing a document takes ${INGEST_CALLS} of your ${CHAT_RE
  * failure answers with an error to show instead, and stores nothing.
  */
 export async function submitDocument(
-  _state: UploadState,
+  _state: DocumentUploadState,
   formData: FormData,
-): Promise<UploadState> {
+): Promise<DocumentUploadState> {
+  // The chat's access key, as POST /api/documents takes it: the page sends the one
+  // kept in the tab, under `key`. Open only on a local dev server without a secret.
+  const key = formData.get("key");
+  const access = checkChatAccess(
+    typeof key === "string" && key ? `Bearer ${key}` : null,
+  );
+  if (access === "unconfigured") {
+    console.error(
+      "submitDocument: CHAT_API_SECRET is not set; refusing outside development.",
+    );
+    return { error: "Filing from a document isn't available here." };
+  }
+  if (access === "unauthorized") {
+    try {
+      // A wrong key counts, so keys can't be guessed without limit.
+      await takeChatRequest(clientIp(await headers()));
+    } catch (error) {
+      console.error(
+        `submitDocument: the request limit can't be checked: ${error}`,
+      );
+    }
+    return {
+      error: "Enter the chat's access key below, then choose the file again.",
+      needsKey: true,
+    };
+  }
+
   const file = formData.get("document");
   if (!(file instanceof File) || file.size === 0) {
     return { error: "Choose a PDF or an image of the document." };
@@ -99,7 +131,7 @@ export async function submitDocument(
     };
   }
 
-  let requestId: string;
+  let filed: WorkRequest;
   try {
     const ip = clientIp(await headers());
     if ((await chatRequestsLeft(ip)) < INGEST_CALLS) {
@@ -117,13 +149,7 @@ export async function submitDocument(
       file.name,
       chatModel("small"),
     );
-    await track("request_submitted", {
-      requestId: request.id,
-      team: request.team,
-      priority: request.priority,
-      channel: "document",
-    });
-    requestId = request.id;
+    filed = request;
   } catch (error) {
     if (error instanceof ExtractError) {
       console.error(`submitDocument: ${error.message}`);
@@ -139,6 +165,17 @@ export async function submitDocument(
     console.error(`submitDocument: ${error}`);
     return { error: "WorkBot couldn't file the document. Try again." };
   }
+  // The request is filed: a failure to record it in analytics mustn't say otherwise.
+  try {
+    await track("request_submitted", {
+      requestId: filed.id,
+      team: filed.team,
+      priority: filed.priority,
+      channel: "document",
+    });
+  } catch (error) {
+    console.error(`submitDocument: request_submitted not recorded: ${error}`);
+  }
   // redirect() throws to end the action, so it must stay outside any try/catch.
-  redirect(`/requests/${requestId}`);
+  redirect(`/requests/${filed.id}`);
 }

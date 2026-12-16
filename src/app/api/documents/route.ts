@@ -126,12 +126,17 @@ export async function POST(request: Request) {
     return unavailable();
   }
 
-  await track("request_submitted", {
-    requestId: filed.request.id,
-    team: filed.request.team,
-    priority: filed.request.priority,
-    channel: "document",
-  });
+  // The request is filed: a failure to record it in analytics mustn't say otherwise.
+  try {
+    await track("request_submitted", {
+      requestId: filed.request.id,
+      team: filed.request.team,
+      priority: filed.request.priority,
+      channel: "document",
+    });
+  } catch (error) {
+    console.error(`/api/documents: request_submitted not recorded: ${error}`);
+  }
   return Response.json(
     {
       request: {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
 import { query } from "@/lib/db";
@@ -193,9 +193,13 @@ const INVOICE = {
   terms: "Net 30",
 };
 
-function documentForm(file: File | null) {
+const SECRET = "document-secret-for-tests";
+
+/** The form the page sends: the file, and the key kept in the tab ("" for none). */
+function documentForm(file: File | null, key = SECRET) {
   const data = new FormData();
   if (file) data.set("document", file);
+  data.set("key", key);
   return data;
 }
 
@@ -204,6 +208,56 @@ const PDF = new File(["%PDF-1.7 fake"], "invoice-6.pdf", {
 });
 
 describe("submitDocument", () => {
+  beforeEach(() => {
+    vi.stubEnv("CHAT_API_SECRET", SECRET);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("asks for the chat's key when the page sends none or a wrong one, counts the try, and calls no model", async () => {
+    for (const key of ["", "wrong-key"]) {
+      const state = await submitDocument(
+        { error: null },
+        documentForm(PDF, key),
+      );
+
+      expect(state).toEqual({
+        error: "Enter the chat's access key below, then choose the file again.",
+        needsKey: true,
+      });
+    }
+    expect(model.calls).toBe(0);
+    expect(await listRequests()).toEqual([]);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests WHERE ip = $1",
+      ["203.0.113.7"],
+    );
+    expect(turns).toEqual({ count: 2 });
+  });
+
+  it("still lands on the filed request when analytics fails", async () => {
+    vi.mocked(track).mockRejectedValueOnce(new Error("PostHog is down"));
+    model.replies = [
+      { kind: "invoice" },
+      {
+        data: INVOICE,
+        confidence: Object.keys(INVOICE).map((field) => ({
+          field,
+          score: 0.9,
+        })),
+      },
+    ];
+
+    const redirected = await submitDocument(
+      { error: null },
+      documentForm(PDF),
+    ).catch((error: Error) => error.message);
+
+    const [request] = await listRequests();
+    expect(redirected).toBe(`redirect:/requests/${request!.id}`);
+  });
+
   it("files the PDF as a finance request, keeps its record, takes 2 turns and redirects to it", async () => {
     model.replies = [
       { kind: "invoice" },

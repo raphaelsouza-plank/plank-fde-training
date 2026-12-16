@@ -1,4 +1,3 @@
-import { FileUpload } from "@/components/file-upload";
 import { Track } from "@/lib/analytics";
 import { pageMetadata } from "@/lib/metadata";
 import {
@@ -8,14 +7,11 @@ import {
   TEAMS,
 } from "@/lib/request-model";
 
-import { submitDocument } from "./actions";
+import { DocumentUpload } from "./document-upload";
 import { RequestForm } from "./request-form";
 
 /** Filing from a document waits for 2 model calls: classify, then extract. */
 export const maxDuration = 120;
-
-/** The files WorkBot reads whole: the media types in src/lib/extract.ts. */
-const DOCUMENT_TYPES = ".pdf,image/png,image/jpeg,image/webp";
 
 export const metadata = pageMetadata({
   title: "New request",
@@ -44,14 +40,7 @@ export default function NewRequestPage() {
           Give WorkBot a PDF or a picture of it, and it files the request for
           you, with what it read under Documents.
         </p>
-        <FileUpload
-          action={submitDocument}
-          name="document"
-          accept={DOCUMENT_TYPES}
-          label="File it from a document"
-          busyLabel="Reading the document…"
-          inputLabel="Document"
-        />
+        <DocumentUpload />
       </section>
 
       <div className="mt-10">

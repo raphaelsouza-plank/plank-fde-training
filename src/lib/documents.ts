@@ -237,7 +237,10 @@ export async function saveDocument(
   return StoredDocumentSchema.parse(rows[0]);
 }
 
-/** A request's documents, oldest first. An id that isn't a uuid has none. */
+/**
+ * A request's documents, oldest first. An id that isn't a uuid has none, and a row that
+ * doesn't read as a document is left out (and logged), so it can't break the page.
+ */
 export async function listDocuments(
   requestId: string,
 ): Promise<StoredDocument[]> {
@@ -248,7 +251,14 @@ export async function listDocuments(
      ORDER BY created_at, seq`,
     [requestId],
   );
-  return rows.map((row) => StoredDocumentSchema.parse(row));
+  return rows.flatMap((row) => {
+    const parsed = StoredDocumentSchema.safeParse(row);
+    if (parsed.success) return [parsed.data];
+    console.error(
+      `listDocuments: skipped a row that isn't a document: ${parsed.error.message}`,
+    );
+    return [];
+  });
 }
 
 /** Model calls one ingest makes: classify, then extract (more if it needs corrections). */

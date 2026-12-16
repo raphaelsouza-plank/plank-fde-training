@@ -274,6 +274,15 @@ describe("POST /api/documents", () => {
     expect(await listRequests()).toEqual([]);
   });
 
+  it("still answers 201 when analytics fails after the request is filed", async () => {
+    vi.mocked(track).mockRejectedValueOnce(new Error("PostHog is down"));
+
+    const response = await postJson({ text: "Invoice INV-4471" });
+
+    expect(response.status).toBe(201);
+    expect(await listRequests()).toHaveLength(1);
+  });
+
   it("gives itself 120 seconds", () => {
     expect(maxDuration).toBe(120);
   });
