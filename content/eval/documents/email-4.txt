@@ -1,0 +1,16 @@
+From: Accounts Receivable <ar@fenwickhale.example>
+To: Accounts Payable <ap@acme.example>
+Date: Mon, 14 Dec 2026 08:30:00 +0000
+Subject: Reminder: invoice FH-3391 is 15 days past due
+
+Dear Accounts Payable team,
+
+Our records show that invoice FH-3391 for £1,260.00, due on 29 November 2026, has not
+yet been paid. Please arrange payment within 5 business days, by 21 December 2026, to
+avoid a late fee of 2%.
+
+If you have already paid, please send us the remittance details so we can match it.
+
+Kind regards,
+Accounts Receivable
+Fenwick & Hale Ltd

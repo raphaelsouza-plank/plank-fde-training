@@ -1,0 +1,243 @@
+[
+  {
+    "file": "invoice-1.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Harbor Light Printing",
+      "number": "INV-1045",
+      "dueDate": "2026-12-03",
+      "currency": "USD",
+      "total": 2592
+    }
+  },
+  {
+    "file": "invoice-2.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Atelier Lumen GmbH",
+      "number": "AL-2026-88",
+      "dueDate": "2026-11-26",
+      "currency": "EUR",
+      "total": 3570
+    }
+  },
+  {
+    "file": "invoice-3.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Fenwick & Hale Ltd",
+      "number": "FH-3391",
+      "issueDate": "2026-10-30",
+      "dueDate": "2026-11-29",
+      "total": 1260
+    }
+  },
+  {
+    "file": "invoice-4.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Cedar Street Café Supply",
+      "number": "R-7781",
+      "issueDate": "2026-12-02",
+      "currency": "USD",
+      "total": 486.5
+    }
+  },
+  {
+    "file": "invoice-5.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Lumiar Tecnologia Ltda.",
+      "number": "FT-2026-0310",
+      "dueDate": "2026-12-20",
+      "currency": "BRL",
+      "total": 7850
+    }
+  },
+  {
+    "file": "email-1.txt",
+    "kind": "email",
+    "fields": {
+      "from": "Dana Reyes",
+      "to": ["orders@northwind.example"],
+      "subject": "Order 5521 arrived damaged",
+      "intent": "complaint",
+      "urgency": "high"
+    }
+  },
+  {
+    "file": "email-2.txt",
+    "kind": "email",
+    "fields": {
+      "from": "Priya Nair",
+      "to": ["all-staff@acme.example"],
+      "subject": "Office closed Friday for floor cleaning",
+      "intent": "update",
+      "urgency": "low"
+    }
+  },
+  {
+    "file": "email-3.txt",
+    "kind": "email",
+    "fields": {
+      "from": "Tom Becker",
+      "to": ["hr@acme.example"],
+      "subject": "Question about parental leave policy",
+      "intent": "question",
+      "urgency": "low"
+    }
+  },
+  {
+    "file": "email-4.txt",
+    "kind": "email",
+    "fields": {
+      "from": "ar@fenwickhale.example",
+      "to": ["ap@acme.example"],
+      "subject": "Reminder: invoice FH-3391 is 15 days past due",
+      "intent": "complaint",
+      "urgency": "medium"
+    }
+  },
+  {
+    "file": "email-5.txt",
+    "kind": "email",
+    "fields": {
+      "from": "Lena Ortiz",
+      "to": ["marcus.webb@acme.example"],
+      "subject": "Leave request: January 4-8",
+      "intent": "request",
+      "urgency": "low"
+    }
+  },
+  {
+    "file": "job-1.html",
+    "kind": "job_posting",
+    "fields": {
+      "title": "Senior Backend Engineer",
+      "company": "Acme Cloud",
+      "location": "United States",
+      "workplace": "remote",
+      "salary": {
+        "min": 150000,
+        "max": 180000,
+        "currency": "USD",
+        "period": "year"
+      }
+    }
+  },
+  {
+    "file": "job-2.html",
+    "kind": "job_posting",
+    "fields": {
+      "title": "Barista",
+      "company": "Bean & Leaf Coffee",
+      "location": "Portland",
+      "workplace": "onsite",
+      "salary": {
+        "min": 18,
+        "max": 21,
+        "currency": "USD",
+        "period": "hour"
+      }
+    }
+  },
+  {
+    "file": "job-3.html",
+    "kind": "job_posting",
+    "fields": {
+      "title": "Product Designer",
+      "company": "Lumiar Tecnologia",
+      "location": "São Paulo",
+      "workplace": "hybrid",
+      "salary": {
+        "min": 12000,
+        "max": 15000,
+        "currency": "BRL",
+        "period": "month"
+      }
+    }
+  },
+  {
+    "file": "job-4.html",
+    "kind": "job_posting",
+    "fields": {
+      "title": "Warehouse Associate",
+      "company": "Northwind Logistics",
+      "location": "Reno",
+      "workplace": "onsite",
+      "salary": {
+        "min": 22.5,
+        "max": 22.5,
+        "currency": "USD",
+        "period": "hour"
+      }
+    }
+  },
+  {
+    "file": "job-5.html",
+    "kind": "job_posting",
+    "fields": {
+      "title": "Data Analyst",
+      "company": "Fenwick & Hale Ltd",
+      "location": "London",
+      "workplace": "hybrid",
+      "salary": {
+        "min": 45000,
+        "max": 55000,
+        "currency": "GBP",
+        "period": "year"
+      }
+    }
+  },
+  {
+    "file": "letter-1.html",
+    "kind": "letter",
+    "fields": {
+      "from": "Jordan Blake",
+      "to": "Riverside Property Management",
+      "date": "2026-11-20",
+      "subject": "Heating not working in unit 4B",
+      "requested": ["repair the heating"]
+    }
+  },
+  {
+    "file": "letter-2.html",
+    "kind": "letter",
+    "fields": {
+      "from": "Maria Gonzalez",
+      "date": "2026-12-14",
+      "subject": "Visitor Sign-In Form",
+      "fields": [
+        {
+          "label": "Visitor name",
+          "value": "Maria Gonzalez"
+        },
+        {
+          "label": "Company",
+          "value": "Bluefin Logistics"
+        }
+      ],
+      "requested": ["return your badge"]
+    }
+  },
+  {
+    "file": "letter-3.html",
+    "kind": "letter",
+    "fields": {
+      "from": "Ana Silva",
+      "to": "Finance Department",
+      "date": "2026-12-01",
+      "subject": "Expense Reimbursement Form",
+      "fields": [
+        {
+          "label": "Amount",
+          "value": "$245.80"
+        },
+        {
+          "label": "Purpose",
+          "value": "Client lunch"
+        }
+      ]
+    }
+  }
+]

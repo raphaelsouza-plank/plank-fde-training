@@ -104,6 +104,17 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   each field and the fields to check (under 0.8). It spends ANTHROPIC_API_KEY credit, a
   PDF or an image by the token: ask before running it. Try it on
   `content/eval/documents/email-1.txt`, the damaged-delivery email
+- `pnpm extract:eval`: the extraction eval (`cli/extract-eval.ts`): the 18 documents in
+  `content/eval/documents` (5 invoices, 5 emails, 5 job postings, 3 letters and forms),
+  each drawn by Chrome (an invoice printed to PDF, anything else a PNG screenshot),
+  classified and then extracted on claude-haiku-5-5 with its expected kind's schema
+  (`expected.json` holds each document's kind and 5 fields to check). Prints a Markdown
+  row per document, with each wrong field as expected → extracted, then the kinds right
+  and the fields right with the percentage, and exits 1 under 90%. 36 calls, one after
+  another, about $0.01, on ANTHROPIC_API_KEY: ask before running it. CI doesn't run it.
+  A wrong field is a question, not a verdict: the expected value may be the one to fix.
+  Add every corrected document, with its expected fields, so the number shows when a
+  prompt or model change made extraction worse
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -363,12 +374,22 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   it appends the raw answer as an assistant message (left out when the answer is empty,
   which Anthropic rejects) and "That did not match the schema:
   <reason>. Return the corrected record only." (`missReason`: Zod's issues, or the
-  parser's message), then tries again, 3 attempts by default, and throws `ExtractError`
+  parser's message), then tries again; a reply with no text and no stop (a refusal, a
+  cut-off) is a miss too, named by its finish reason. 3 attempts by default, then it
+  throws `ExtractError`
   after the last. It returns `data`, `confidence` keyed by field (kept within 0 to 1),
   `review` (fields under the threshold, 0.8 by default, or without a score) and
   `attempts`. `classify(input, model)` picks the kind in one call (an answer that isn't
   a kind throws `ExtractError`, asking for --as): the simplest progressive extraction,
   the kind first, then the kind's schema
+- `src/lib/extract-eval.ts`: the eval's logic, so it is unit tested: `loadExpected`,
+  `same(expected, actual)` (numbers within half a cent; a string whose words contain the
+  expected words, so a name inside a longer line counts but a shortened title doesn't;
+  every expected list item among the extracted ones; every expected key of an object;
+  null as null, "" or []), `evaluate` (classify, then extract with the expected kind's
+  schema from the same parts; a step that throws `ExtractError` is recorded in the row,
+  its fields scored wrong, and the run goes on), `row`, `summary` (`EVAL_THRESHOLD`, 0.9), `renderAs` and
+  `pageOf` (a text document as an escaped monospace page)
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

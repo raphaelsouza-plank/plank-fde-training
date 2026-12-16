@@ -1,0 +1,15 @@
+From: Priya Nair <priya.nair@acme.example>
+To: All Staff <all-staff@acme.example>
+Date: Wed, 9 Dec 2026 16:40:00 -0500
+Subject: Office closed Friday for floor cleaning
+
+Hi everyone,
+
+Just a heads-up: the Springfield office will be closed this Friday, December 11, while
+the floors are deep-cleaned. The building will reopen as usual on Monday morning.
+
+Nothing to do on your side; remote work is fine that day as always.
+
+Thanks,
+Priya Nair
+Facilities

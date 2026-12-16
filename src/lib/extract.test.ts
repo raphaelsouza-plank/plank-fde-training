@@ -165,6 +165,37 @@ describe("extract", () => {
     expect(textOf(second[1]!)).toMatch(/^That did not match the schema: /);
   });
 
+  it("treats a reply with no text and no stop as a miss, named by its finish reason, and tries again", async () => {
+    const prompts: LanguageModelV4Prompt[] = [];
+    const replies = [
+      { text: "", finish: "length" as const },
+      { text: JSON.stringify(RECORD), finish: "stop" as const },
+    ];
+    const model = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) => {
+        prompts.push(prompt);
+        const reply = replies.shift()!;
+        return {
+          content: reply.text ? [{ type: "text", text: reply.text }] : [],
+          finishReason: { unified: reply.finish, raw: undefined },
+          usage,
+          warnings: [],
+        };
+      },
+    });
+
+    const result = await extract(
+      { kind: "text", text: "x" },
+      TotalSchema,
+      model,
+    );
+
+    expect(result.attempts).toBe(2);
+    expect(textOf(prompts[1]!.at(-1)!)).toBe(
+      "That did not match the schema: the model stopped without an answer (finish reason: length). Return the corrected record only.",
+    );
+  });
+
   it("stops after the attempts it is given", async () => {
     const miss = { data: { vendor: 7, total: 1 }, confidence: [] };
     const { model, prompts } = scripted(miss, RECORD);
@@ -437,6 +468,21 @@ describe("classify", () => {
 
     await expect(classify({ kind: "text", text: "x" }, model)).rejects.toThrow(
       /Couldn't tell what kind of document it is [^]*--as/,
+    );
+  });
+
+  it("turns a reply with no answer into an ExtractError naming the finish reason", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [],
+        finishReason: { unified: "content-filter", raw: "refusal" },
+        usage,
+        warnings: [],
+      }),
+    });
+
+    await expect(classify({ kind: "text", text: "x" }, model)).rejects.toThrow(
+      "Couldn't tell what kind of document it is (the model stopped without an answer (finish reason: content-filter)). Give it with --as.",
     );
   });
 
