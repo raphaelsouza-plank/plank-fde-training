@@ -94,8 +94,8 @@
       "from": "ar@fenwickhale.example",
       "to": ["ap@acme.example"],
       "subject": "Reminder: invoice FH-3391 is 15 days past due",
-      "intent": "request",
-      "urgency": "high"
+      "intent": "complaint",
+      "urgency": "medium"
     }
   },
   {
@@ -106,7 +106,7 @@
       "to": ["marcus.webb@acme.example"],
       "subject": "Leave request: January 4-8",
       "intent": "request",
-      "urgency": "medium"
+      "urgency": "low"
     }
   },
   {
@@ -133,7 +133,12 @@
       "company": "Bean & Leaf Coffee",
       "location": "Portland",
       "workplace": "onsite",
-      "salary": { "min": 18, "max": 21, "currency": "USD", "period": "hour" }
+      "salary": {
+        "min": 18,
+        "max": 21,
+        "currency": "USD",
+        "period": "hour"
+      }
     }
   },
   {
@@ -203,8 +208,14 @@
       "date": "2026-12-14",
       "subject": "Visitor Sign-In Form",
       "fields": [
-        { "label": "Visitor name", "value": "Maria Gonzalez" },
-        { "label": "Company", "value": "Bluefin Logistics" }
+        {
+          "label": "Visitor name",
+          "value": "Maria Gonzalez"
+        },
+        {
+          "label": "Company",
+          "value": "Bluefin Logistics"
+        }
       ],
       "requested": ["return your badge"]
     }
@@ -218,8 +229,14 @@
       "date": "2026-12-01",
       "subject": "Expense Reimbursement Form",
       "fields": [
-        { "label": "Amount", "value": "$245.80" },
-        { "label": "Purpose", "value": "Client lunch" }
+        {
+          "label": "Amount",
+          "value": "$245.80"
+        },
+        {
+          "label": "Purpose",
+          "value": "Client lunch"
+        }
       ]
     }
   }

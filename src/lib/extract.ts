@@ -312,8 +312,11 @@ const KindSchema = z.object({
     ),
 });
 
-/** Output tokens a classification may use: one word in JSON. */
-export const CLASSIFY_MAX_OUTPUT_TOKENS = 100;
+/**
+ * Output tokens a classification may use. The answer is one word in JSON, but the model
+ * may spend tokens before it on a PDF: at 100, two eval invoices stopped with no answer.
+ */
+export const CLASSIFY_MAX_OUTPUT_TOKENS = 1_000;
 
 /**
  * Which kind of document it is, in one model call: the simplest progressive

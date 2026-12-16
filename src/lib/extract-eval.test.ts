@@ -133,7 +133,7 @@ describe("expected.json", () => {
       "complaint",
       "update",
       "question",
-      "request",
+      "complaint",
       "request",
     ]);
     expect(new Set(field("job", "workplace"))).toEqual(
