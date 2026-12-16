@@ -545,6 +545,15 @@ paper says "October 1, 2026", and an email about a broken delivery is a complain
 it asks for a replacement. The same forms work with Claude and with OpenAI's models.
 Nothing fills them in yet: reading a real document is left for the next tickets.
 
+**Document Extraction (filling in the blank forms).** `pnpm extract` takes a PDF, a
+picture, a web page or a text file and fills in the right blank form: an invoice, an
+email, a letter or filled form, or a job posting. Without `--as`, it first works out which
+kind it is. It prints the filled-in form, how sure it is of each answer from 0 to 1, and
+the answers under 0.8 for a person to check. When an answer doesn't fit the form, for
+example "$1,080" where a plain number belongs, it is told why and corrects it, up to 3
+tries in all. Long text is cut at 20,000 characters, and a long PDF isn't split into
+parts yet.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -556,9 +565,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Document Extraction (filling in the blank forms).** WorkBot will read an invoice, an
-email, a letter or a job posting, from a PDF, a picture, a web page or plain text, and fill
-in the matching blank form, saying how sure it is of each answer and which ones a person
-should check. When its first try doesn't fit the form, it is told why and tries again, up
-to 3 times.
