@@ -35,6 +35,20 @@ export async function notify(
   return NotificationSchema.parse(rows[0]);
 }
 
+/** Whether a message about `link` was queued in the last `hours`: not to repeat it. */
+export async function notifiedSince(
+  link: string,
+  hours: number,
+): Promise<boolean> {
+  const rows = await query(
+    `SELECT 1 FROM notifications
+     WHERE link = $1 AND created_at > now() - make_interval(hours => $2)
+     LIMIT 1`,
+    [link, hours],
+  );
+  return rows.length > 0;
+}
+
 /** The queued messages, oldest first, or only `recipient`'s. */
 export async function listNotifications(
   recipient?: string,

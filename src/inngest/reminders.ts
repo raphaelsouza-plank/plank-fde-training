@@ -1,7 +1,8 @@
 import { cron } from "inngest";
 
 import { waitingSince } from "@/lib/inbox";
-import { notify } from "@/lib/notify";
+import { notifiedSince, notify } from "@/lib/notify";
+import { type Team } from "@/lib/request-model";
 import { openRequestsOlderThan } from "@/lib/requests";
 
 import { inngest } from "./client";
@@ -12,6 +13,36 @@ import { remindersRequested } from "./events";
 export const REVIEW_REMINDER_HOURS = 24;
 /** A request open this many days or more gets a check-in. */
 export const STALE_REQUEST_DAYS = 7;
+/**
+ * An item with a message in the last this many hours is skipped, so the daily run and
+ * a "Run the reminders now" don't nudge it twice.
+ */
+export const QUIET_HOURS = 20;
+
+/** The team a waiting document's reviewers belong to; operations when unknown. */
+function reviewTeam(item: {
+  kind: Parameters<typeof teamOf>[0] | null;
+  record: Record<string, unknown> | null;
+}): Team {
+  if (!item.kind || !item.record) return "operations";
+  try {
+    return teamOf(item.kind, item.record);
+  } catch {
+    // A record that can't make a request still gets its reminder.
+    return "operations";
+  }
+}
+
+/** Keeps the items with no message about their link in the last QUIET_HOURS. */
+async function notRecentlyNotified<T>(
+  items: T[],
+  link: (item: T) => string,
+): Promise<T[]> {
+  const quiet = await Promise.all(
+    items.map(async (item) => !(await notifiedSince(link(item), QUIET_HOURS))),
+  );
+  return items.filter((_, index) => quiet[index]);
+}
 
 /**
  * reminders: every morning at 9 (UTC), and whenever reminders/requested is sent (the
@@ -29,14 +60,16 @@ export const reminders = inngest.createFunction(
   },
   async ({ step }) => {
     const waiting = await step.run("find-waiting", async () =>
-      (await waitingSince(REVIEW_REMINDER_HOURS)).map((item) => ({
+      (
+        await notRecentlyNotified(
+          await waitingSince(REVIEW_REMINDER_HOURS),
+          (item) => inboxLink(item.id),
+        )
+      ).map((item) => ({
         id: item.id,
         name: item.name,
         review: item.review ?? [],
-        reviewers:
-          item.kind && item.record
-            ? reviewersOf(teamOf(item.kind, item.record))
-            : reviewersOf("operations"),
+        reviewers: reviewersOf(reviewTeam(item)),
       })),
     );
     for (const item of waiting) {
@@ -53,7 +86,12 @@ export const reminders = inngest.createFunction(
     }
 
     const stale = await step.run("find-stale", async () =>
-      (await openRequestsOlderThan(STALE_REQUEST_DAYS)).map((request) => ({
+      (
+        await notRecentlyNotified(
+          await openRequestsOlderThan(STALE_REQUEST_DAYS),
+          (request) => `/requests/${request.id}`,
+        )
+      ).map((request) => ({
         id: request.id,
         title: request.title,
         team: request.team,

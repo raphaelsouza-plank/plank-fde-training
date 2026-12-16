@@ -44,6 +44,8 @@ describe("InboxTable", () => {
     );
 
     expect(html).toContain("invoice.pdf");
+    // The row is the target of a notification's link, /admin/inbox#<id>.
+    expect(html).toContain('id="5b1f0f7e-0000-4000-8000-000000000001"');
     expect(html).toContain(">Invoice<");
     expect(html).toContain(">Needs review<");
     expect(html).toContain("total, dueDate");
@@ -102,7 +104,7 @@ describe("Outbox", () => {
             id: "5b1f0f7e-0000-4000-8000-0000000000b1",
             recipient: "finance-reviewers",
             message: "Check total.",
-            link: "/inbox/x",
+            link: "/admin/inbox#x",
             createdAt: AT,
           },
           {
@@ -120,7 +122,7 @@ describe("Outbox", () => {
       html.indexOf("Check total."),
     );
     expect(html).toContain("finance-reviewers");
-    expect(html).toMatch(/href="\/inbox\/x"/);
+    expect(html).toMatch(/href="\/admin\/inbox#x"/);
   });
 
   it("says when there is nothing to send", () => {

@@ -29,7 +29,11 @@ const INVOICE = {
 };
 
 /** An invoice awaiting review, its wait backdated by `hours`. */
-async function awaitingReview(name: string, hours: number) {
+async function awaitingReview(
+  name: string,
+  hours: number,
+  record: Record<string, unknown> = INVOICE,
+) {
   const item = await receive({
     name,
     mediaType: "application/pdf",
@@ -39,7 +43,7 @@ async function awaitingReview(name: string, hours: number) {
   await updateItem(item.id, {
     status: "awaiting_review",
     kind: "invoice",
-    record: INVOICE,
+    record,
     review: ["total"],
   });
   await query(
@@ -87,7 +91,7 @@ describe("reminders", () => {
       {
         message:
           'Reminder: "old.pdf" has waited over a day for review (check total).',
-        link: `/inbox/${old.id}`,
+        link: `/admin/inbox#${old.id}`,
       },
     ]);
     expect(await listNotifications("operations")).toMatchObject([
@@ -111,6 +115,38 @@ describe("reminders", () => {
 
     expect(result).toEqual({ reminded: 0, checkedIn: 0 });
     expect(await listNotifications()).toEqual([]);
+  });
+
+  it("doesn't nudge an item twice within 20 hours, so a manual run after the daily one adds nothing", async () => {
+    await awaitingReview("old.pdf", 30);
+    await openRequest("Fix the printer", 9);
+    // A fresh engine per run: one engine replays its earlier steps' results.
+    const run = () =>
+      new InngestTestEngine({ function: reminders }).execute({
+        events: [{ name: "reminders/requested", data: {} }],
+      });
+
+    expect((await run()).result).toEqual({ reminded: 1, checkedIn: 1 });
+    expect((await run()).result).toEqual({ reminded: 0, checkedIn: 0 });
+    expect(await listNotifications()).toHaveLength(2);
+  });
+
+  it("still reminds about a document whose record can't make a request, sending it to operations", async () => {
+    const odd = await awaitingReview("odd.pdf", 30, { vendor: 7 });
+    const fine = await awaitingReview("fine.pdf", 30);
+    const t = new InngestTestEngine({ function: reminders });
+
+    const { result } = await t.execute({
+      events: [{ name: "reminders/requested", data: {} }],
+    });
+
+    expect(result).toEqual({ reminded: 2, checkedIn: 0 });
+    expect(
+      (await listNotifications("operations-reviewers")).map((n) => n.link),
+    ).toEqual([`/admin/inbox#${odd.id}`]);
+    expect(
+      (await listNotifications("finance-reviewers")).map((n) => n.link),
+    ).toEqual([`/admin/inbox#${fine.id}`]);
   });
 
   it("runs every morning at 9 and on reminders/requested", () => {

@@ -1,10 +1,18 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId, useState, type FormEvent } from "react";
 
 import { PendingButton } from "@/components/pending-button";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { readAccessKey, saveAccessKey } from "@/lib/access-key";
 
-import { review, runReminders, type ReviewState } from "./actions";
+import {
+  review,
+  runReminders,
+  type RemindersState,
+  type ReviewState,
+} from "./actions";
 
 const INITIAL: ReviewState = { error: null };
 
@@ -43,20 +51,62 @@ export function ReviewButtons({ id }: { id: string }) {
   );
 }
 
-/** "Run the reminders now", as they run every morning. */
+/**
+ * "Run the reminders now", as they run every morning. It sends the chat's access key
+ * kept for the tab, and asks for it, as the upload does, when the action needs it.
+ */
 export function RemindersButton() {
-  const [state, run] = useActionState(() => runReminders(), INITIAL);
+  const [state, run] = useActionState(
+    (): Promise<RemindersState> => runReminders(readAccessKey()),
+    INITIAL as RemindersState,
+  );
+  const [draft, setDraft] = useState("");
+  const [saved, setSaved] = useState(0);
+  const keyId = useId();
 
+  function onSaveKey(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const key = draft.trim();
+    if (!key) return;
+    saveAccessKey(key);
+    setDraft("");
+    setSaved((count) => count + 1);
+  }
+
+  const needsKey = state.needsKey && saved === 0;
   return (
-    <form action={run} className="flex flex-col gap-1">
-      <PendingButton variant="outline" className="w-fit" busyLabel="Starting…">
-        Run the reminders now
-      </PendingButton>
-      {state.error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {state.error}
-        </p>
+    <div className="flex flex-col gap-2">
+      <form action={run} className="flex flex-col gap-1">
+        <PendingButton
+          variant="outline"
+          className="w-fit"
+          busyLabel="Starting…"
+        >
+          Run the reminders now
+        </PendingButton>
+        {state.error && !(state.needsKey && saved > 0) ? (
+          <p role="alert" className="text-sm text-destructive">
+            {state.error}
+          </p>
+        ) : null}
+      </form>
+      {needsKey ? (
+        <form onSubmit={onSaveKey} className="flex flex-col gap-2">
+          <label htmlFor={keyId} className="text-sm font-medium">
+            Running the reminders needs the chat&apos;s access key.
+          </label>
+          <div className="flex gap-2">
+            <Input
+              id={keyId}
+              type="password"
+              autoComplete="off"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+            />
+            <Button type="submit">Save key</Button>
+          </div>
+        </form>
       ) : null}
-    </form>
+    </div>
   );
 }

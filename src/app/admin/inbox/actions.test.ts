@@ -180,8 +180,18 @@ describe("review", () => {
 });
 
 describe("runReminders", () => {
-  it("sends reminders/requested", async () => {
-    expect(await runReminders()).toEqual({ error: null });
+  it("sends reminders/requested with the chat's key", async () => {
+    expect(await runReminders(SECRET)).toEqual({ error: null });
     expect(engine.sent).toEqual([{ name: "reminders/requested", data: {} }]);
+  });
+
+  it("asks for the key without one, counts the try, and sends nothing", async () => {
+    expect(await runReminders("")).toMatchObject({ needsKey: true });
+    expect(await runReminders("wrong")).toMatchObject({ needsKey: true });
+    expect(engine.sent).toEqual([]);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(turns).toEqual({ count: 2 });
   });
 });

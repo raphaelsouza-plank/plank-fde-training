@@ -65,7 +65,11 @@ export function InboxTable({ items }: { items: InboxItem[] }) {
         </thead>
         <tbody>
           {items.map((item) => (
-            <tr key={item.id} className="border-b border-border align-top">
+            <tr
+              key={item.id}
+              id={item.id}
+              className="scroll-mt-20 border-b border-border align-top"
+            >
               <td className="py-2 pr-4 break-words">{item.name}</td>
               <td className="py-2 pr-4">
                 {item.kind ? KIND_LABELS[item.kind] : "—"}

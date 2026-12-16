@@ -160,7 +160,7 @@ describe("document-approval", () => {
       {
         message:
           'Check total, dueDate on "invoice-6.pdf", then approve or reject it.',
-        link: `/inbox/${item.id}`,
+        link: `/admin/inbox#${item.id}`,
       },
     ]);
     expect(await listRequests()).toEqual([]);

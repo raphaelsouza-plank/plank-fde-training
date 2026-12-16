@@ -445,7 +445,10 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   step nudging each one's reviewers, then `find-stale` (requests open 7 days or more,
   `openRequestsOlderThan(7)`) and a `check-in-<id>` step to each one's team (a mail
   integration would map a team to its addresses); one step per message, so a retry never
-  sends one twice. `functions.ts` lists what `/api/inngest` serves: document-approval,
+  sends one twice. An item with a message about it in the last 20 hours is skipped, so
+  the daily run and a manual one don't nudge it twice, and a record that can't make a
+  request still gets its reminder, sent to operations-reviewers. Notifications link to
+  the document's row, `/admin/inbox#<id>`. `functions.ts` lists what `/api/inngest` serves: document-approval,
   its failure handler and reminders. Tests run a function with `InngestTestEngine` from `@inngest/test`, the model's
   steps mocked by id and the rest real on the in-memory database; a mocked
   `waitForEvent` step fails inngest 4's event validation in `@inngest/test` 1.0.0, so a
@@ -467,7 +470,8 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   time) refreshes every 3 seconds while a run is reading, with Approve and Reject
   (`review(id, decision)`, checked with Zod, then `document/reviewed`) on the waiting
   ones and a link to the request on the filed ones; under it, the outbox and "Run the
-  reminders now" (`runReminders`, `reminders/requested`). The inbox takes files only: a
+  reminders now" (`runReminders(key)`, `reminders/requested`, with the chat's access key,
+  asked on the page like the upload's). The inbox takes files only: a
   page by its address goes through `POST /api/documents`
 - `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.

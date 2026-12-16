@@ -39,9 +39,9 @@ import { documentReceived, documentReviewed } from "./events";
 /** How long a doubtful document waits for its review. */
 export const REVIEW_TIMEOUT = "3d";
 
-/** Where a reviewer reads a document's row. */
+/** Where a reviewer finds a document: its row on the inbox page. */
 export function inboxLink(id: string): string {
-  return `/inbox/${id}`;
+  return `/admin/inbox#${id}`;
 }
 
 /** Who reviews a document filed for `team`: until there are users, a team address. */

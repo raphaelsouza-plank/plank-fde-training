@@ -153,11 +153,35 @@ export async function review(
   return { error: null };
 }
 
+/** What "Run the reminders now" shows: an error, and whether the key is needed. */
+export type RemindersState = ReviewState & { needsKey?: boolean };
+
 /**
- * Server Action behind "Run the reminders now": sends reminders/requested, so the
- * reminders run as they do every morning, then refreshes the page.
+ * Server Action behind "Run the reminders now": with the chat's access key (sent by the
+ * page; a wrong one costs a turn), sends reminders/requested, so the reminders run as
+ * they do every morning, then refreshes the page.
  */
-export async function runReminders(): Promise<ReviewState> {
+export async function runReminders(key: string): Promise<RemindersState> {
+  const access = checkChatAccess(key ? `Bearer ${key}` : null);
+  if (access === "unconfigured") {
+    console.error(
+      "runReminders: CHAT_API_SECRET is not set; refusing outside development.",
+    );
+    return { error: "Running the reminders isn't available here." };
+  }
+  if (access === "unauthorized") {
+    try {
+      await takeChatRequest(clientIp(await headers()));
+    } catch (error) {
+      console.error(
+        `runReminders: the request limit can't be checked: ${error}`,
+      );
+    }
+    return {
+      error: "Enter the chat's access key below, then run the reminders again.",
+      needsKey: true,
+    };
+  }
   try {
     await inngest.send({ name: "reminders/requested", data: {} });
   } catch (error) {
