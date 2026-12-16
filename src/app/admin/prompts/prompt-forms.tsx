@@ -31,7 +31,9 @@ function useKeyedAction(action: Action) {
     INITIAL,
   );
   const [draft, setDraft] = useState("");
-  const [saved, setSaved] = useState(0);
+  // The answer the key was saved after: that refusal is answered, so its message and
+  // field go; a later refusal (a wrong key) is a new answer and shows both again.
+  const [savedAfter, setSavedAfter] = useState<PromptFormState | null>(null);
   const keyId = useId();
 
   function onSaveKey(event: FormEvent<HTMLFormElement>) {
@@ -40,12 +42,12 @@ function useKeyedAction(action: Action) {
     if (!key) return;
     saveAccessKey(key);
     setDraft("");
-    setSaved((count) => count + 1);
+    setSavedAfter(state);
   }
 
-  const keyShown = state.needsKey && saved === 0;
+  const keyShown = state.needsKey && savedAfter !== state;
   const message =
-    state.error && !(state.needsKey && saved > 0) ? (
+    state.error && !(state.needsKey && savedAfter === state) ? (
       <p role="alert" className="text-sm text-destructive">
         {state.error}
       </p>
@@ -105,7 +107,7 @@ export function SplitForm({
             </label>
           ))}
         </div>
-        <PendingButton className="w-fit" busyLabel="Saving…">
+        <PendingButton type="submit" className="w-fit" busyLabel="Saving…">
           Save the split
         </PendingButton>
         {message}
@@ -143,7 +145,7 @@ export function AddVersionForm({ current }: { current: string }) {
           defaultValue={current}
           className="font-mono text-xs"
         />
-        <PendingButton className="w-fit" busyLabel="Adding…">
+        <PendingButton type="submit" className="w-fit" busyLabel="Adding…">
           Add a version
         </PendingButton>
         {message}
