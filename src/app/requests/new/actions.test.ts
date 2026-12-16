@@ -1,11 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
 import { query } from "@/lib/db";
 
+import { listDocuments } from "@/lib/documents";
 import { listRequests } from "@/lib/requests";
 
-import { submitRequest, type RequestFormState } from "./actions";
+import {
+  submitDocument,
+  submitRequest,
+  type RequestFormState,
+} from "./actions";
 
 // In Next.js, redirect() throws to end the action. Stand in with an error that
 // carries the target, so the tests can see where the action redirected.
@@ -17,6 +22,42 @@ vi.mock("next/navigation", () => ({
 
 // Analytics is tested on its own; here, only which events the action records.
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-real-ip": "203.0.113.7" }),
+}));
+
+// The real ingest and database; only the model is the SDK's fake, answering in turn.
+const model = vi.hoisted(() => ({ replies: [] as unknown[], calls: 0 }));
+vi.mock("@/lib/chat", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/chat")>();
+  const { MockLanguageModelV4 } = await import("ai/test");
+  return {
+    ...actual,
+    chatModel: () =>
+      new MockLanguageModelV4({
+        doGenerate: async () => {
+          model.calls += 1;
+          return {
+            content: [
+              { type: "text", text: JSON.stringify(model.replies.shift()) },
+            ],
+            finishReason: { unified: "stop", raw: undefined },
+            usage: {
+              inputTokens: {
+                total: 10,
+                noCache: 10,
+                cacheRead: undefined,
+                cacheWrite: undefined,
+              },
+              outputTokens: { total: 20, text: 20, reasoning: undefined },
+            },
+            warnings: [],
+          };
+        },
+      }),
+  };
+});
 
 const INITIAL: RequestFormState = {
   errors: {},
@@ -30,8 +71,13 @@ function form(fields: Record<string, string>) {
 }
 
 beforeEach(async () => {
+  await query("DELETE FROM documents");
   await query("DELETE FROM requests");
+  await query("DELETE FROM chat_requests");
+  model.replies = [];
+  model.calls = 0;
   vi.mocked(track).mockClear();
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("submitRequest", () => {
@@ -131,5 +177,163 @@ describe("submitRequest", () => {
     await submitRequest(INITIAL, form({ title: "", team: "" }));
 
     expect(track).not.toHaveBeenCalled();
+  });
+});
+
+const INVOICE = {
+  vendor: "Acme Supplies Co.",
+  number: "INV-4471",
+  issueDate: "2026-12-01",
+  dueDate: "2026-12-31",
+  currency: "USD",
+  lines: [],
+  subtotal: 1436.44,
+  tax: 114.91,
+  total: 1551.35,
+  terms: "Net 30",
+};
+
+const SECRET = "document-secret-for-tests";
+
+/** The form the page sends: the file, and the key kept in the tab ("" for none). */
+function documentForm(file: File | null, key = SECRET) {
+  const data = new FormData();
+  if (file) data.set("document", file);
+  data.set("key", key);
+  return data;
+}
+
+const PDF = new File(["%PDF-1.7 fake"], "invoice-6.pdf", {
+  type: "application/pdf",
+});
+
+describe("submitDocument", () => {
+  beforeEach(() => {
+    vi.stubEnv("CHAT_API_SECRET", SECRET);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("asks for the chat's key when the page sends none or a wrong one, counts the try, and calls no model", async () => {
+    for (const key of ["", "wrong-key"]) {
+      const state = await submitDocument(
+        { error: null },
+        documentForm(PDF, key),
+      );
+
+      expect(state).toEqual({
+        error: "Enter the chat's access key below, then choose the file again.",
+        needsKey: true,
+      });
+    }
+    expect(model.calls).toBe(0);
+    expect(await listRequests()).toEqual([]);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests WHERE ip = $1",
+      ["203.0.113.7"],
+    );
+    expect(turns).toEqual({ count: 2 });
+  });
+
+  it("still lands on the filed request when analytics fails", async () => {
+    vi.mocked(track).mockRejectedValueOnce(new Error("PostHog is down"));
+    model.replies = [
+      { kind: "invoice" },
+      {
+        data: INVOICE,
+        confidence: Object.keys(INVOICE).map((field) => ({
+          field,
+          score: 0.9,
+        })),
+      },
+    ];
+
+    const redirected = await submitDocument(
+      { error: null },
+      documentForm(PDF),
+    ).catch((error: Error) => error.message);
+
+    const [request] = await listRequests();
+    expect(redirected).toBe(`redirect:/requests/${request!.id}`);
+  });
+
+  it("files the PDF as a finance request, keeps its record, takes 2 turns and redirects to it", async () => {
+    model.replies = [
+      { kind: "invoice" },
+      {
+        data: INVOICE,
+        confidence: Object.keys(INVOICE).map((field) => ({
+          field,
+          score: field === "terms" ? 0.4 : 0.95,
+        })),
+      },
+    ];
+
+    const redirected = await submitDocument(
+      { error: null },
+      documentForm(PDF),
+    ).catch((error: Error) => error.message);
+
+    const [request] = await listRequests();
+    expect(redirected).toBe(`redirect:/requests/${request!.id}`);
+    expect(request).toMatchObject({
+      title: "Pay Acme Supplies Co. invoice INV-4471, USD 1,551.35",
+      team: "finance",
+    });
+    expect(await listDocuments(request!.id)).toMatchObject([
+      { name: "invoice-6.pdf", type: "invoice", review: ["terms"] },
+    ]);
+    expect(model.calls).toBe(2);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests WHERE ip = $1",
+      ["203.0.113.7"],
+    );
+    expect(turns).toEqual({ count: 2 });
+    expect(track).toHaveBeenCalledWith("request_submitted", {
+      requestId: request!.id,
+      team: "finance",
+      priority: "medium",
+      channel: "document",
+    });
+  });
+
+  it("refuses another type of file before reading it or calling the model", async () => {
+    const state = await submitDocument(
+      { error: null },
+      documentForm(new File(["hi"], "notes.txt", { type: "text/plain" })),
+    );
+
+    expect(state.error).toMatch(/PDF or a PNG, JPEG or WebP image/);
+    expect(model.calls).toBe(0);
+    expect(await listRequests()).toEqual([]);
+  });
+
+  it("asks for a file when none was chosen", async () => {
+    const state = await submitDocument({ error: null }, documentForm(null));
+
+    expect(state.error).toBe("Choose a PDF or an image of the document.");
+  });
+
+  it("answers with an error and stores nothing when the model can't read the document", async () => {
+    model.replies = [{ kind: "recipe" }];
+
+    const state = await submitDocument({ error: null }, documentForm(PDF));
+
+    expect(state.error).toMatch(/couldn't read that document/);
+    expect(await listRequests()).toEqual([]);
+  });
+
+  it("answers with the limit when fewer than 2 turns are left this hour", async () => {
+    for (let turn = 0; turn < 9; turn += 1) {
+      await query("INSERT INTO chat_requests (ip) VALUES ($1)", [
+        "203.0.113.7",
+      ]);
+    }
+
+    const state = await submitDocument({ error: null }, documentForm(PDF));
+
+    expect(state.error).toMatch(/takes 2 of your 10 hourly turns/);
+    expect(model.calls).toBe(0);
   });
 });

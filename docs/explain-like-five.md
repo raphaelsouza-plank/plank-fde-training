@@ -555,13 +555,23 @@ tries in all. Long text is cut at 20,000 characters, and a long PDF isn't split 
 parts yet.
 
 **Extraction Eval (a practice test with an answer key).** `pnpm extract:eval` gives WorkBot
-the same 18 documents every time (5 invoices, 5 emails, 5 job postings and 3 letters or
+the same documents every time (now 19: 6 invoices, 5 emails, 5 job postings and 3 letters or
 forms), drawn as a PDF or a picture, and prints a scorecard: one line per document with the
 kind it guessed and the answers that don't match the key. It ends with a total, such as 87
 of 90 answers right (97%), and fails under 9 in 10, so a change that makes reading worse
 shows up. A wrong answer is a question, not a verdict: on the first full run, all three
 misses turned out to be mistakes in the answer key, and the key was fixed. It runs only when you
 start it, not on every change, since each run costs about a cent.
+
+**Document Intake (a mail slot for papers).** On the new-request page, "File it from a
+document" takes a PDF or a picture of an invoice, an email, a letter or a job posting, and
+files the request for you. An invoice goes to the new Finance team, titled like "Pay Acme
+Supplies Co. invoice INV-4471, USD 1,551.35"; a complaint or a question goes to the new
+Support team, with the email's urgency as its priority; everything else goes to
+Operations. The request's page then shows what WorkBot read under Documents, field by
+field, with a Check badge on each one it isn't sure of. Like the chat, it asks for the
+chat's access key the first time, since each document costs 2 of your 10 hourly turns
+with WorkBot; other programs can send one to `/api/documents` with the same key.
 
 ## Not built yet
 

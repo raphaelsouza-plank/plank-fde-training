@@ -11,6 +11,8 @@ export const TEAMS = [
   "design",
   "product",
   "operations",
+  "finance",
+  "support",
 ] as const;
 export const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 /** Where a request is in its life. Every new request starts open. */
@@ -22,6 +24,8 @@ export const TEAM_LABELS: Record<Team, string> = {
   design: "Design",
   product: "Product",
   operations: "Operations",
+  finance: "Finance",
+  support: "Support",
 };
 export const PRIORITY_LABELS: Record<Priority, string> = {
   low: "Low",

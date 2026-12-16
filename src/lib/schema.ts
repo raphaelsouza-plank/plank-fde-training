@@ -78,4 +78,18 @@ export const SCHEMA: readonly string[] = [
     seq bigint GENERATED ALWAYS AS IDENTITY
   )`,
   `CREATE INDEX IF NOT EXISTS recordings_request_id_idx ON recordings (request_id, created_at)`,
+  // Documents a request was filed from (src/lib/documents.ts): the record WorkBot read
+  // from each, its confidence per field and the fields to review, never the file itself.
+  `CREATE TABLE IF NOT EXISTS documents (
+    id uuid PRIMARY KEY,
+    request_id uuid NOT NULL REFERENCES requests (id) ON DELETE CASCADE,
+    type text NOT NULL,
+    name text NOT NULL,
+    data jsonb NOT NULL,
+    confidence jsonb NOT NULL,
+    review jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    seq bigint GENERATED ALWAYS AS IDENTITY
+  )`,
+  `CREATE INDEX IF NOT EXISTS documents_request_id_idx ON documents (request_id, created_at)`,
 ];

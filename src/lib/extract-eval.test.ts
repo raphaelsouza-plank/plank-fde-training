@@ -77,13 +77,13 @@ function answer(data: Record<string, unknown>) {
 }
 
 describe("expected.json", () => {
-  it("holds 18 documents: 5 invoices, 5 emails, 5 job postings and 3 letters or forms", async () => {
+  it("holds 19 documents: 6 invoices, 5 emails, 5 job postings and 3 letters or forms", async () => {
     const documents = await loadExpected();
 
-    expect(documents).toHaveLength(18);
+    expect(documents).toHaveLength(19);
     const count = (kind: string) =>
       documents.filter((document) => document.kind === kind).length;
-    expect(DOCUMENT_KINDS.map(count)).toEqual([5, 5, 3, 5]);
+    expect(DOCUMENT_KINDS.map(count)).toEqual([6, 5, 3, 5]);
   });
 
   it("names files that exist, once each", async () => {
@@ -94,7 +94,7 @@ describe("expected.json", () => {
         true,
       );
     }
-    expect(new Set(documents.map((document) => document.file)).size).toBe(18);
+    expect(new Set(documents.map((document) => document.file)).size).toBe(19);
   });
 
   it("checks only fields the kind has, each with a value its schema accepts", async () => {
@@ -113,7 +113,7 @@ describe("expected.json", () => {
     }
   });
 
-  it("scores 5 fields a document, 90 in all", async () => {
+  it("scores 5 fields a document, 95 in all", async () => {
     const documents = await loadExpected();
 
     for (const document of documents) {
@@ -423,7 +423,7 @@ describe("summary", () => {
 });
 
 describe("the eval over every document, with a scripted model", () => {
-  it("prints 18 rows and ends with 18 of 18 kinds and 90 of 90 fields when every answer is the expected one", async () => {
+  it("prints 19 rows and ends with 19 of 19 kinds and 95 of 95 fields when every answer is the expected one", async () => {
     const documents = await loadExpected();
     const results: DocumentResult[] = [];
     for (const document of documents) {
@@ -437,10 +437,10 @@ describe("the eval over every document, with a scripted model", () => {
     }
 
     const rows = results.map((result, index) => row(index + 1, result));
-    expect(rows).toHaveLength(18);
+    expect(rows).toHaveLength(19);
     expect(rows.every((line) => line.endsWith("| 5/5 | — |"))).toBe(true);
     expect(summary(results).text).toBe(
-      "Kinds right: 18 of 18. Fields right: 90 of 90 (100%). Passed (at least 90%).",
+      "Kinds right: 19 of 19. Fields right: 95 of 95 (100%). Passed (at least 90%).",
     );
   });
 });

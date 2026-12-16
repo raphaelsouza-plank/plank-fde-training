@@ -557,6 +557,16 @@ High · M · Feature
 3. As the developer, the eval exits with an error when the share of fields right falls under a threshold (90%), so a prompt or model change that makes extraction worse is caught.
 4. pnpm extract:eval prints a table of 18 rows that ends with the kinds right and the fields right out of the fields scored, with the percentage.
 
+### Document Intake
+
+High · M · Feature
+
+1. As an employee, on the new-request page I click File it from a document, choose a PDF or an image (PNG, JPEG, WebP), and land on the request WorkBot filed from it: an invoice goes to finance, titled "Pay <vendor> invoice <number>, <currency> <total>"; a complaint or question goes to support; anything else goes to operations; an email's urgency becomes the priority.
+2. As an employee, a request filed from a document shows the document's fields under Documents, one by one, with a Check badge on each field WorkBot is unsure of.
+3. As a developer, I can POST /api/documents with JSON { text } or { url } (a public http or https address), or a file under document as form data, and get 201 with the request and the document, or 400 with the validation error.
+4. pnpm test shows toRequest for 3 kinds, ingest with a scripted model from classification to the saved row, the route with text and with bad input, and FileUpload and DocumentFields rendered.
+5. You print content/eval/documents/invoice-6.html (Acme Supplies Co., INV-4471) to PDF from Chrome, click File it from a document on the new-request page and choose it, and land on a finance request titled "Pay Acme Supplies Co. invoice INV-4471, USD 1,551.35", with the invoice's fields under Documents and any doubtful field marked Check. (Tested manually.)
+
 ## Backlog
 
 ### Detail Page

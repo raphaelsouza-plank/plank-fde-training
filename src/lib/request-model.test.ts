@@ -29,13 +29,25 @@ describe("the request schema", () => {
     expectTypeOf<NewRequest>().toEqualTypeOf<{
       title: string;
       details: string;
-      team: "engineering" | "design" | "product" | "operations";
+      team:
+        | "engineering"
+        | "design"
+        | "product"
+        | "operations"
+        | "finance"
+        | "support";
       priority: "low" | "medium" | "high" | "urgent";
     }>();
     expectTypeOf<WorkRequest>().toEqualTypeOf<{
       title: string;
       details: string;
-      team: "engineering" | "design" | "product" | "operations";
+      team:
+        | "engineering"
+        | "design"
+        | "product"
+        | "operations"
+        | "finance"
+        | "support";
       priority: "low" | "medium" | "high" | "urgent";
       id: string;
       status: "open" | "in_progress" | "done";

@@ -57,7 +57,9 @@ export const TriageSchema = z.object({
         "design: how screens, pages, emails or the brand look, mockups, icons and wording on screen.",
         "product: new features and changes to how a product should work, roadmap and priorities.",
         "operations: the office and facilities, printers, laptops and other hardware, supplies, shipping, travel and logistics.",
-        "operations: vendor and supplier questions, contracts, invoices, renewals and purchases.",
+        "operations: vendor and supplier questions, contracts, renewals and purchases.",
+        "finance: invoices to pay, payments, expenses and reimbursements, budgets and billing.",
+        "support: a customer's complaint or question about an order, a delivery, a bill or a service.",
       ].join("\n"),
     ),
   priority: z
