@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "./db";
 import {
@@ -146,6 +146,31 @@ describe("promptOf", () => {
     await setShares(NAME, { 1: 100 });
     expect((await promptOf(NAME, "ana", SEED, "chat-3")).version).toBe(1);
     expect((await promptOf(NAME, "ana", SEED, "chat-2")).version).toBe(2);
+  });
+
+  it("keeps a chat in use on its version past 30 days, and prunes only pins left unused", async () => {
+    await versions(NAME, SEED);
+    await addVersion(NAME, "Version two.", "");
+    expect((await promptOf(NAME, "ana", SEED, "long-chat")).version).toBe(1);
+    expect((await promptOf(NAME, "ana", SEED, "left-chat")).version).toBe(1);
+    // Both began 40 days ago; the long chat was last used 2 days ago, the other 31.
+    await query(
+      `UPDATE chat_prompts SET created_at = now() - interval '40 days',
+         used_at = now() - interval '2 days'`,
+    );
+    await setShares(NAME, { 2: 100 });
+    expect((await promptOf(NAME, "ana", SEED, "long-chat")).version).toBe(1);
+    await query(
+      `UPDATE chat_prompts SET used_at = now() - interval '31 days'
+       WHERE used_at < now() - interval '1 day'`,
+    );
+
+    // A new chat that purges: only the pin unused for 30 days goes.
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    expect((await promptOf(NAME, "ana", SEED, "new-chat")).version).toBe(2);
+    vi.restoreAllMocks();
+    expect((await promptOf(NAME, "ana", SEED, "long-chat")).version).toBe(1);
+    expect((await promptOf(NAME, "ana", SEED, "left-chat")).version).toBe(2);
   });
 
   it("pins once when 2 first requests of a chat come at once", async () => {

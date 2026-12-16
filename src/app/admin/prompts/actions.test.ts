@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
 import { SYSTEM_PROMPT_NAME, versions } from "@/lib/prompts";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
@@ -127,6 +128,30 @@ describe("saveSplit", () => {
       expect(await shares()).toEqual({ 1: 100, 2: 0 });
     },
   );
+
+  it("refuses a version's share given twice and keeps the old split", async () => {
+    const form = new FormData();
+    form.append(`${SHARE_FIELD}1`, "0");
+    form.append(`${SHARE_FIELD}2`, "100");
+    form.append(`${SHARE_FIELD}1`, "0");
+    form.set("key", SECRET);
+    const state = await saveSplit({ error: null }, form);
+    expect(state.error).toMatch(/given once/);
+    expect(await shares()).toEqual({ 1: 100, 2: 0 });
+  });
+
+  it("takes no more key guesses once the hour's turns are spent", async () => {
+    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR; i++) {
+      await query("INSERT INTO chat_requests (ip) VALUES ($1)", [
+        "203.0.113.9",
+      ]);
+    }
+    const state = await split({ 1: "0", 2: "100" }, "guess");
+    expect(state).toEqual({
+      error: "Too many tries this hour; try again later.",
+    });
+    expect(await shares()).toEqual({ 1: 100, 2: 0 });
+  });
 
   it("refuses a split without the key and keeps the old one", async () => {
     const state = await split({ 1: "0", 2: "100" }, "not-the-key");

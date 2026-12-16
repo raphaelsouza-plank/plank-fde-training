@@ -503,8 +503,8 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   throws a `PromptError` and changes nothing). `promptOf(name, tenant, seed, chat?)`
   seeds version 1 from the code on first use and picks the version by the tenant's
   bucket, the FNV-1a hash of the tenant modulo 100, the shares laid end to end in
-  version order; with a chat id it pins the version in `chat_prompts` (the chat hashed,
-  kept 30 days), so a chat keeps the version it started with and a new split reaches
+  version order; with a chat id it pins the version in `chat_prompts` (the chat hashed, kept
+  30 days after its last use), so a chat keeps the version it started with and a new split reaches
   only new chats. It returns `{ version, text, label }`, the label being
   `workbot/system@2`; one indexed query per request (at scale, cache it for a minute;
   Langfuse's prompt API would plug in here). `/api/chat` calls

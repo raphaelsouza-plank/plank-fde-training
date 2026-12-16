@@ -61,12 +61,17 @@ export async function saveSplit(
       const shares: Record<number, number> = {};
       for (const [field, value] of formData) {
         if (!field.startsWith(SHARE_FIELD)) continue;
+        const version = field.slice(SHARE_FIELD.length);
+        // A version named twice, or not as a plain number: a forged form, refused.
+        if (!/^\d+$/.test(version) || Number(version) in shares) {
+          throw new PromptError("Each version's share can be given once.");
+        }
         const text = String(value).trim();
         // "" or "4.5" is not a whole percent: refused, never read as 0 or rounded.
         if (!/^\d{1,3}$/.test(text)) {
           throw new PromptError("Each share is a whole percent from 0 to 100.");
         }
-        shares[Number(field.slice(SHARE_FIELD.length))] = Number(text);
+        shares[Number(version)] = Number(text);
       }
       await setShares(SYSTEM_PROMPT_NAME, shares);
       return "Saved the split. New chats follow it.";
@@ -95,8 +100,12 @@ async function guarded(
   }
   if (access === "unauthorized") {
     try {
-      // A wrong key counts, so keys can't be guessed without limit.
-      await takeChatRequest(clientIp(await headers()));
+      // A wrong key counts as a turn, and once the hour's turns are spent no more
+      // guesses are taken, so keys can't be guessed without limit.
+      const quota = await takeChatRequest(clientIp(await headers()));
+      if (!quota.allowed) {
+        return { error: "Too many tries this hour; try again later." };
+      }
     } catch (error) {
       console.error(
         `/admin/prompts: the request limit can't be checked: ${error}`,

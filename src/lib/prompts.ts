@@ -31,10 +31,10 @@ export type PromptVersion = {
 /** The version a caller gets: its number, its text, and its label for traces (`name@version`). */
 export type Prompt = { version: number; text: string; label: string };
 
-/** Days a chat keeps the version it started with; a chat resumed later picks again. */
+/** Days a chat's pin is kept after its last use; a chat resumed later picks again. */
 export const CHAT_PROMPT_DAYS = 30;
 
-/** About one new chat in this many also deletes pins older than CHAT_PROMPT_DAYS. */
+/** About one new chat in this many also deletes pins unused for CHAT_PROMPT_DAYS. */
 const PURGE_EVERY = 50;
 
 /** The note version 1 gets when it is seeded from the code. */
@@ -224,11 +224,13 @@ export async function promptOf(
       text: string;
       share: number;
       pinned: number | null;
+      stale: boolean | null;
     }>(
-      `SELECT version, text, share,
-         (SELECT version FROM chat_prompts
-          WHERE tenant = $2 AND chat = $3 AND name = $1) AS pinned
-       FROM prompts WHERE name = $1 ORDER BY version`,
+      `SELECT p.version, p.text, p.share, c.version AS pinned,
+         c.used_at < now() - interval '1 day' AS stale
+       FROM prompts p LEFT JOIN chat_prompts c
+         ON c.tenant = $2 AND c.chat = $3 AND c.name = p.name
+       WHERE p.name = $1 ORDER BY p.version`,
       [name, tenant, chatHash ?? ""],
     );
 
@@ -244,16 +246,29 @@ export async function promptOf(
   });
 
   // A pinned version always exists: versions are never deleted.
-  const pinned = rows[0]!.pinned;
-  if (pinned != null) return toPrompt(pinned);
+  const { pinned, stale } = rows[0]!;
+  if (pinned != null) {
+    // A use refreshes the pin's date at most once a day, so a chat in use keeps it.
+    if (stale) {
+      await query(
+        `UPDATE chat_prompts SET used_at = now()
+         WHERE tenant = $1 AND chat = $2 AND name = $3`,
+        [tenant, chatHash, name],
+      );
+    }
+    return toPrompt(pinned);
+  }
 
   const chosen = pick(rows, bucketOf(tenant)).version;
   if (!chatHash) return toPrompt(chosen);
 
   if (Math.random() < 1 / PURGE_EVERY) {
+    // Housekeeping: a failure is logged, never the chat's failure.
     await query(
-      `DELETE FROM chat_prompts WHERE created_at <= now() - make_interval(days => $1)`,
+      `DELETE FROM chat_prompts WHERE used_at <= now() - make_interval(days => $1)`,
       [CHAT_PROMPT_DAYS],
+    ).catch((error) =>
+      console.error(`promptOf: old chat pins can't be deleted: ${error}`),
     );
   }
   // Two first requests of a chat at once: the first pin wins, and both get its version.

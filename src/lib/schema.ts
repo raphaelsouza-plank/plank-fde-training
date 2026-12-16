@@ -166,4 +166,8 @@ export const SCHEMA: readonly string[] = [
     PRIMARY KEY (tenant, chat, name)
   )`,
   `CREATE INDEX IF NOT EXISTS chat_prompts_created_at_idx ON chat_prompts (created_at)`,
+  // When a chat's pin was last used: a chat in use keeps its version past 30 days, and
+  // only pins of chats left untouched are pruned, as chat_notes are.
+  `ALTER TABLE chat_prompts ADD COLUMN IF NOT EXISTS used_at timestamptz NOT NULL DEFAULT now()`,
+  `CREATE INDEX IF NOT EXISTS chat_prompts_used_at_idx ON chat_prompts (used_at)`,
 ];
