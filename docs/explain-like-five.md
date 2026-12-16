@@ -574,3 +574,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Document Intake (a mail slot for papers).** You'll be able to drop an invoice, an email,
+a letter or a job posting into WorkBot, as a PDF or a picture, and it will file the request
+for you: an invoice goes to the new finance team, a complaint or a question to the new
+support team, and the rest to operations. The request page will show what WorkBot read,
+field by field, with a Check badge where it isn't sure.
