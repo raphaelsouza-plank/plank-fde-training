@@ -170,4 +170,6 @@ export const SCHEMA: readonly string[] = [
   // only pins of chats left untouched are pruned, as chat_notes are.
   `ALTER TABLE chat_prompts ADD COLUMN IF NOT EXISTS used_at timestamptz NOT NULL DEFAULT now()`,
   `CREATE INDEX IF NOT EXISTS chat_prompts_used_at_idx ON chat_prompts (used_at)`,
+  // Pins are pruned by used_at now: the created_at index only slowed every new pin.
+  `DROP INDEX IF EXISTS chat_prompts_created_at_idx`,
 ];
