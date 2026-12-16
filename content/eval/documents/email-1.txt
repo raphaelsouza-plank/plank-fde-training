@@ -1,0 +1,18 @@
+From: Dana Reyes <dana.reyes@acme.example>
+To: Northwind Office Supply <orders@northwind.example>
+Date: Mon, 14 Dec 2026 09:12:00 -0500
+Subject: Order 5521 arrived damaged
+
+Hello,
+
+Our order 5521 was delivered this morning, and 4 of the 10 ergonomic chairs arrived
+broken: two have cracked bases and two are missing their armrests. The boxes were
+crushed on one side when the driver handed them over, and we took photos.
+
+We are opening our new office on Thursday, December 17, and the team needs those chairs
+by then. Please send 4 replacements by Wednesday, and let me know how you want the
+broken ones returned.
+
+Thank you,
+Dana Reyes
+Office Manager, Acme

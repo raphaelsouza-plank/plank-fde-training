@@ -1,0 +1,123 @@
+/**
+ * A document's record in the terminal: `pnpm extract <file or url> [--as invoice|email|letter|job]`.
+ *
+ * Reads a file (a PDF or an image whole, HTML as its text, anything else as text) or a
+ * public web page, and has claude-haiku-5-5 fill in the document model's schema for its
+ * kind. Without --as it first classifies the document (one more call). Prints the kind,
+ * the record as JSON, the confidence in each field and the fields to check, those under
+ * 0.8. Each call spends ANTHROPIC_API_KEY credit, and a PDF or an image is billed whole,
+ * by the token.
+ */
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
+import { stderr, stdout } from "node:process";
+
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { z } from "zod";
+
+import { terminalText } from "../src/lib/chat-commands.ts";
+import { config } from "../src/lib/config.ts";
+import {
+  documentSchemas,
+  type DocumentKind,
+} from "../src/lib/document-model.ts";
+import {
+  classify,
+  content,
+  extract,
+  ExtractError,
+  fromPath,
+  KIND_NAMES,
+  type Source,
+} from "../src/lib/extract.ts";
+import { ReadPageError } from "../src/lib/web.ts";
+
+/** The model that reads: the small one, since a PDF or an image is billed by the token. */
+const EXTRACT_MODEL = "claude-haiku-5-5";
+
+const USAGE =
+  "Usage: pnpm extract <file or url> [--as invoice|email|letter|job]\n";
+
+const ArgsSchema = z.object({
+  target: z
+    .string()
+    .min(1, "Give a file or a URL.")
+    .refine(
+      (target) => /^https?:\/\//i.test(target) || existsSync(target),
+      "There is no file there, and it isn't an http(s) URL.",
+    ),
+  as: z
+    .enum(Object.keys(KIND_NAMES) as [string, ...string[]], {
+      error: "Use --as invoice, email, letter or job.",
+    })
+    .optional(),
+});
+
+const args = process.argv.slice(2);
+const asAt = args.indexOf("--as");
+const parsed = ArgsSchema.safeParse({
+  target:
+    args.find((arg, index) => !arg.startsWith("--") && index !== asAt + 1) ??
+    "",
+  as: asAt === -1 ? undefined : (args[asAt + 1] ?? ""),
+});
+if (!parsed.success) {
+  stderr.write(
+    `${USAGE}${parsed.error.issues.map((issue) => `  ${issue.path.join(".")}: ${issue.message}`).join("\n")}\n`,
+  );
+  process.exit(1);
+}
+if (!config.anthropicApiKey) {
+  stderr.write("pnpm extract needs ANTHROPIC_API_KEY in .env.local.\n");
+  process.exit(1);
+}
+
+const { target, as } = parsed.data;
+const isUrl = /^https?:\/\//i.test(target);
+// The model's words reach the terminal: cleaned like a chat reply.
+const clean = (text: string) => terminalText()(text);
+const model = createAnthropic({ apiKey: config.anthropicApiKey })(
+  EXTRACT_MODEL,
+);
+
+try {
+  const source: Source = isUrl
+    ? { kind: "url", url: target }
+    : await fromPath(target);
+  // Read once: a page is fetched here, and both calls get the same parts.
+  const parts = await content(source);
+  let kind: DocumentKind;
+  let how: string;
+  if (as) {
+    kind = KIND_NAMES[as]!;
+    how = "given";
+  } else {
+    kind = await classify(parts, model);
+    how = "classified";
+  }
+  const result = await extract(parts, documentSchemas[kind], model);
+
+  stdout.write(
+    `${isUrl ? target : basename(target)}: ${kind} (${how}), on ${EXTRACT_MODEL}, ${result.attempts} attempt${result.attempts === 1 ? "" : "s"}.\n\n`,
+  );
+  stdout.write(`${clean(JSON.stringify(result.data, null, 2))}\n\n`);
+  stdout.write("Confidence:\n");
+  const width = Math.max(
+    ...Object.keys(documentSchemas[kind].shape).map((field) => field.length),
+  );
+  for (const field of Object.keys(documentSchemas[kind].shape)) {
+    const score = result.confidence[field];
+    stdout.write(
+      `  ${field.padEnd(width)}  ${score === undefined ? "none" : score.toFixed(2)}\n`,
+    );
+  }
+  stdout.write(
+    `\nTo check: ${result.review.length === 0 ? "nothing" : result.review.join(", ")}\n`,
+  );
+} catch (error) {
+  if (!(error instanceof ExtractError || error instanceof ReadPageError)) {
+    throw error;
+  }
+  stderr.write(`${error.message}\n`);
+  process.exit(1);
+}
