@@ -473,6 +473,27 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   reminders now" (`runReminders(key)`, `reminders/requested`, with the chat's access key,
   asked on the page like the upload's). The inbox takes files only: a
   page by its address goes through `POST /api/documents`
+- `src/lib/tracing.ts`: a row per model call in the `traces` table (time, tenant,
+  name, prompt version, model, input, output and cached tokens, dollars, ms, ok and
+  error). `withTrace({ tenant, name, prompt }, fn)` sets the context on
+  AsyncLocalStorage (checked with Zod); `traced(model)` wraps a model with a middleware
+  that takes the context when a call starts (a stream can finish after the request's
+  store is gone) and records the call once: at its end, as it throws, at a stream's
+  flush (failed when the stream carried an error part or never reported its usage),
+  when the source stream breaks, or when the reader cancels. A call outside `withTrace`
+  goes under the tenant `unknown`. Dollars come from `costOf` (a cache read at the
+  model's `cacheReadRate` in `ANTHROPIC_MODELS`: a tenth of input on Haiku 5.5, a
+  twentieth on Sonnet 5.5 and Opus 5.5; a write at 1.25 times). `recordTrace` never
+  throws: it logs a failure and the call goes on. `chatModel` returns traced models.
+  Routes trace as `requestTenant(request)` (the visitor cookie, else `api`; the chat,
+  voice and generate routes) or `api` (intake, documents), request-page actions as
+  `visitorTenant()`, admin actions as `admin` and the document workflow's model steps
+  as `workflow`; `pnpm chat`'s `Session.record` stores each turn under `terminal`
+  (untimed calls from outside `send`, such as an investigation's, with a null ms).
+  `traceSummary(hours)` returns calls, errors, dollars, cached tokens, p50 and p95
+  latency (`percentile_cont`), spend by tenant, spend and latency by prompt version and
+  the latest 20 calls; `/admin/traces` shows the last 24 hours, each tenant cut to its
+  first 8 characters, since a visitor's id also unlocks their chat memories
 - `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
@@ -651,8 +672,11 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   criteria: plain-language user stories, plus technical, live-call and manual
   ("(Tested manually.)") criteria only when the description gives them, with examples
   from earlier tickets, and 1 to 4 invariants (rules that hold for every input). It
-  questions anything unclear: the approved draft locks the outcome before any code. Asks for its size label and due date, waits for approval, then
-  creates it in Todo. It touches no branch or file
+  questions anything unclear: the approved draft locks the outcome before any code. It
+  writes the whole draft as text, then asks for approval, the size label, the due date
+  and any open question as choices (the approval question repeats the whole
+  description, so it is always in view), then creates it in Todo. It touches no branch
+  or file
 - `/setup <WB-N>`: for an existing issue, a `<type>/<kebab-title>` branch from the latest
   main and a commit adding the ticket to `docs/backlog.md` and its "Not built yet" entry
   to `docs/explain-like-five.md`
@@ -686,6 +710,9 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   branch (`git diff main...HEAD`), with the three reviewers below, briefed with the
   issue's invariants when given and the principles new code keeps, then writes one review
   grouped by severity, with duplicates merged and a verdict. It only reports.
+
+In a skill's text, never write a dollar sign before a digit (`$200`): Claude Code
+replaces `$0`, `$1`, … with the skill's arguments. Write "200 dollars" instead.
 
 **Reviewers** (`.claude/agents/`): read-only subagents on Sonnet that each answer with
 findings only, by severity, as `[severity] file:line: problem. Fix: one-line fix.`
