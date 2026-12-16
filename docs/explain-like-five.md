@@ -614,3 +614,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Model Call Tracing (a receipt for every question).** Every time WorkBot asks its brain
+something, it will keep a receipt: who asked, which model answered, how many words went in
+and out, what it cost and how long it took. A new page, `/admin/traces`, will add up the
+last 24 hours, with the spending per visitor and the slowest answers.
