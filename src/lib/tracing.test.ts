@@ -42,7 +42,12 @@ function dollarsOn(model: string) {
 function mock({
   id = "claude-haiku-5-5",
   fail,
-}: { id?: string; fail?: "generate" | "doStream" | "part" } = {}) {
+  usage = FINISH.usage,
+}: {
+  id?: string;
+  fail?: "generate" | "doStream" | "part" | "empty part";
+  usage?: typeof FINISH.usage;
+} = {}) {
   return new MockLanguageModelV4({
     modelId: id,
     doGenerate: async () => {
@@ -50,6 +55,7 @@ function mock({
       return {
         content: [{ type: "text", text: "Hi." }],
         ...FINISH,
+        usage,
         warnings: [],
       };
     },
@@ -62,10 +68,10 @@ function mock({
             controller.enqueue({ type: "text-start", id: "1" });
             controller.enqueue({ type: "text-delta", id: "1", delta: "Hi." });
             controller.enqueue({ type: "text-end", id: "1" });
-            if (fail === "part") {
+            if (fail === "part" || fail === "empty part") {
               controller.enqueue({
                 type: "error",
-                error: new Error("cut off"),
+                error: fail === "part" ? new Error("cut off") : undefined,
               });
             }
             controller.enqueue({ type: "finish", ...FINISH });
@@ -96,6 +102,16 @@ const PARAMS = {
 async function drain(stream: ReadableStream<unknown>) {
   const reader = stream.getReader();
   while (!(await reader.read()).done);
+}
+
+/** Reads `stream` through its finish part, then cancels it, as a client that leaves. */
+async function cancelAfterFinish(stream: ReadableStream<{ type: string }>) {
+  const reader = stream.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done || value.type === "finish") break;
+  }
+  await reader.cancel();
 }
 
 beforeEach(async () => {
@@ -235,64 +251,32 @@ describe("traced", () => {
     ]);
   });
 
-  it("records a stream its reader cancels after the finish part as complete, with its tokens", async () => {
-    const { stream } = await withTrace(CHAT, () =>
-      traced(mock()).doStream(PARAMS),
-    );
-    const reader = stream.getReader();
-    for (
-      let next = await reader.read();
-      !next.done;
-      next = await reader.read()
-    ) {
-      if ((next.value as { type: string }).type === "finish") break;
-    }
-    await reader.cancel();
+  it.each([
+    [
+      "as complete, with its tokens",
+      undefined,
+      { ok: true, input: 1_000, cached: 800, error: null },
+    ],
+    [
+      "as failed when it carried an error part",
+      "part" as const,
+      { ok: false, input: 1_000, error: "cut off" },
+    ],
+  ])(
+    "records a stream its reader cancels after the finish part %s",
+    async (_, fail, row) => {
+      const { stream } = await withTrace(CHAT, () =>
+        traced(mock({ fail })).doStream(PARAMS),
+      );
+      await cancelAfterFinish(stream);
 
-    expect(await traces()).toEqual([
-      expect.objectContaining({
-        ok: true,
-        input: 1_000,
-        cached: 800,
-        error: null,
-      }),
-    ]);
-  });
-
-  it("records a stream with an error part as failed even when its reader cancels after the finish part", async () => {
-    const { stream } = await withTrace(CHAT, () =>
-      traced(mock({ fail: "part" })).doStream(PARAMS),
-    );
-    const reader = stream.getReader();
-    for (
-      let next = await reader.read();
-      !next.done;
-      next = await reader.read()
-    ) {
-      if ((next.value as { type: string }).type === "finish") break;
-    }
-    await reader.cancel();
-
-    expect(await traces()).toEqual([
-      expect.objectContaining({ ok: false, error: "cut off", input: 1_000 }),
-    ]);
-  });
+      expect(await traces()).toEqual([expect.objectContaining(row)]);
+    },
+  );
 
   it("records a stream whose error part carries no error as failed", async () => {
-    const model = new MockLanguageModelV4({
-      modelId: "claude-haiku-5-5",
-      doStream: async () => ({
-        stream: new ReadableStream({
-          start(controller) {
-            controller.enqueue({ type: "error", error: undefined });
-            controller.enqueue({ type: "finish", ...FINISH });
-            controller.close();
-          },
-        }),
-      }),
-    });
     const { stream } = await withTrace(CHAT, () =>
-      traced(model).doStream(PARAMS),
+      traced(mock({ fail: "empty part" })).doStream(PARAMS),
     );
     await drain(stream);
 
@@ -306,19 +290,8 @@ describe("traced", () => {
 
   it("returns a successful call even when its usage can't be priced, logging the failure", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const model = new MockLanguageModelV4({
-      modelId: "claude-haiku-5-5",
-      doGenerate: async () => ({
-        content: [{ type: "text", text: "Hi." }],
-        finishReason: { unified: "stop", raw: undefined },
-        // A malformed usage: no input or output details at all.
-        usage: {} as never,
-        warnings: [],
-      }),
-    });
-
     const result = await withTrace(CHAT, () =>
-      traced(model).doGenerate(PARAMS),
+      traced(mock({ usage: {} as never })).doGenerate(PARAMS),
     );
 
     expect(result.content).toEqual([{ type: "text", text: "Hi." }]);

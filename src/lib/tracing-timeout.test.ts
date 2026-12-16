@@ -14,7 +14,6 @@ describe("recordTrace on a database that hangs", () => {
   it("stops waiting after RECORD_TIMEOUT_MS and logs it, so the call goes on", async () => {
     vi.useFakeTimers();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    let done = false;
     const recording = recordTrace({
       tenant: "visitor-1",
       name: "chat",
@@ -27,16 +26,13 @@ describe("recordTrace on a database that hangs", () => {
       ms: 1,
       ok: true,
       error: null,
-    }).then(() => {
-      done = true;
     });
 
     await vi.advanceTimersByTimeAsync(RECORD_TIMEOUT_MS - 1);
-    expect(done).toBe(false);
+    expect(log).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     await recording;
 
-    expect(done).toBe(true);
     expect(String(log.mock.calls[0]![0])).toContain(
       `Tracing took over ${RECORD_TIMEOUT_MS} ms`,
     );

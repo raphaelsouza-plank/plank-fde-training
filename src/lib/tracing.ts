@@ -62,11 +62,18 @@ export const RECORD_TIMEOUT_MS = 2_000;
  * failure or a slow database is logged, and the call it describes goes on as if nothing
  * happened (a slow insert still finishes in the background).
  */
-export async function recordTrace(trace: Trace): Promise<void> {
-  // The insert logs its own failure, so it never rejects, even after the wait gave up.
-  const stored = insert(trace).catch((error: unknown) => {
-    console.error("Tracing failed; the call went on untraced:", error);
-  });
+export function recordTrace(trace: Trace): Promise<void> {
+  return record(() => trace);
+}
+
+/** recordTrace for a row still to be built, so a row that can't be built is logged too. */
+async function record(row: () => Trace): Promise<void> {
+  // The one guard: it never rejects, even once the wait below has given up.
+  const stored = Promise.resolve()
+    .then(() => insert(row()))
+    .catch((error: unknown) => {
+      console.error("Tracing failed; the call went on untraced:", error);
+    });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<"late">((resolve) => {
     timer = setTimeout(() => resolve("late"), RECORD_TIMEOUT_MS);
@@ -149,24 +156,23 @@ function start(model: string) {
   return async (usage: ProviderUsage | undefined, error?: unknown) => {
     if (done) return;
     done = true;
-    // Building the row can throw too (a malformed usage): never into the call.
-    try {
-      const failed = error !== undefined || usage === undefined;
-      await recordTrace({
+    const ms = Math.round(performance.now() - began);
+    await record(() => {
+      const reason =
+        error !== undefined
+          ? messageOf(error)
+          : usage
+            ? null
+            : "The stream ended without reporting its usage.";
+      return {
         ...context,
         model,
         ...measure(model, usage ? callUsage(usage) : {}),
-        ms: Math.round(performance.now() - began),
-        ok: !failed,
-        error: failed
-          ? error === undefined
-            ? "The stream ended without reporting its usage."
-            : messageOf(error)
-          : null,
-      });
-    } catch (traceError) {
-      console.error("Tracing failed; the call went on untraced:", traceError);
-    }
+        ms,
+        ok: reason === null,
+        error: reason,
+      };
+    });
   };
 }
 
@@ -223,19 +229,14 @@ const tracing: LanguageModelMiddleware = {
         }
         controller.enqueue(part);
       },
-      // The reader gave up (a client that went away). A call whose finish part already
-      // came is complete; one cut off before it is recorded as failed.
-      // The source is cancelled first, so it stops spending tokens while the trace is
-      // written. An error part seen before the cancel still fails the call.
+      // The reader gave up (a client that went away): the source first, so it stops
+      // spending tokens. Only a call cut off before its finish part fails for the cancel.
       async cancel(reason) {
         await reader.cancel(reason);
-        await finish(
-          usage,
-          failure ??
-            (usage
-              ? undefined
-              : (reason ?? new Error("The stream was cancelled."))),
-        );
+        const cutOff = usage
+          ? undefined
+          : (reason ?? new Error("The stream was cancelled."));
+        await finish(usage, failure ?? cutOff);
       },
     });
     return { ...result, stream };
