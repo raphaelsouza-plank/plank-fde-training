@@ -439,9 +439,14 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   step's result is serialized), `attach` (the record as a document on the request), `store`
   (the row, now stored: a separate step, so a retry never saves the record twice) and `notify` (the uploader, with the link). Every step writes its
   outcome to the row. `onFailure`, served as its own function, marks the row failed with
-  the error once a step's retries are spent. `functions.ts` lists what `/api/inngest`
-  serves: document-approval, its failure handler and `reminders`, which sends nothing
-  yet. Tests run a function with `InngestTestEngine` from `@inngest/test`, the model's
+  the error once a step's retries are spent. `reminders.ts` runs every morning at 9 (UTC,
+  `cron("0 9 * * *")`) and on `reminders/requested` (which names nothing): `find-waiting`
+  (rows awaiting review for 24 hours or more, `waitingSince(24)`) and a `remind-<id>`
+  step nudging each one's reviewers, then `find-stale` (requests open 7 days or more,
+  `openRequestsOlderThan(7)`) and a `check-in-<id>` step to each one's team (a mail
+  integration would map a team to its addresses); one step per message, so a retry never
+  sends one twice. `functions.ts` lists what `/api/inngest` serves: document-approval,
+  its failure handler and reminders. Tests run a function with `InngestTestEngine` from `@inngest/test`, the model's
   steps mocked by id and the rest real on the in-memory database; a mocked
   `waitForEvent` step fails inngest 4's event validation in `@inngest/test` 1.0.0, so a
   test replaces the step tool itself through `transformCtx` (with `mockCtx`); a stub that
@@ -450,8 +455,20 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   (bytea), its name, type and uploader, its status (received, extracted,
   awaiting_review, stored, rejected, expired or failed), the kind, record, confidence and
   review fields, the request it became and the error. `receive`, `fileOf` (the bytes as
-  a file source), `getItem`, `updateItem` (jsonb bound as values), `listInbox` (newest
-  first, or one status) and `waitingSince(before)` (rows awaiting review since then)
+  a file source), `getItem`, `updateItem` (jsonb bound as values), `deleteItem`,
+  `listInbox` (newest first, or one status) and `waitingSince(hours)` (rows awaiting
+  review for that long). `/admin/inbox` (`src/app/admin/inbox/`) is its page: an upload
+  of up to 10 PDFs or images at once (`KeyedFileUpload` from
+  `src/components/keyed-file-upload.tsx`, the chat's access key asked on the page and,
+  with it, no hourly turns counted), whose action `uploadDocuments` keeps each file
+  (uploaded by "admin") and sends one `document/received` per file in one
+  `inngest.send`, returning before any model call; if the send fails, the rows are
+  deleted and the error shown. A table of the documents (kind, status, fields to check,
+  time) refreshes every 3 seconds while a run is reading, with Approve and Reject
+  (`review(id, decision)`, checked with Zod, then `document/reviewed`) on the waiting
+  ones and a link to the request on the filed ones; under it, the outbox and "Run the
+  reminders now" (`runReminders`, `reminders/requested`). The inbox takes files only: a
+  page by its address goes through `POST /api/documents`
 - `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
