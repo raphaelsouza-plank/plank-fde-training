@@ -17,6 +17,8 @@ import {
 import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
 import { chatMemoryNote, rememberExchange } from "@/lib/memory";
+import { promptOf, SYSTEM_PROMPT_NAME } from "@/lib/prompts";
+import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { visitorId, visitorTenant } from "@/lib/visitor";
 import { withTrace } from "@/lib/tracing";
 
@@ -41,6 +43,10 @@ export const maxDuration = 60;
  * configured (provider, CHAT_MODEL or API key); the detail goes to the server log only.
  * A client that disconnects stops the model and the tools.
  *
+ * The system prompt is the version of `workbot/system` the caller's tenant gets
+ * (`promptOf`, split at /admin/prompts), pinned for the chat's id, and the reply's calls
+ * are traced under its label, as workbot/system@2; a 503 when it can't be read.
+ *
  * With a visitor id (the browser's cookie), the reply knows what earlier conversations
  * taught WorkBot about the person, as it stood when this chat began (the note never
  * changes mid-chat), and once the reply has gone out, the provider's small model picks
@@ -48,13 +54,13 @@ export const maxDuration = 60;
  * curl, nothing is read or kept.
  */
 export async function POST(request: Request) {
-  return withTrace(
-    { tenant: await visitorTenant(), name: "chat", prompt: "chat-v1" },
-    () => post(request),
+  const tenant = await visitorTenant();
+  return withTrace({ tenant, name: "chat", prompt: "chat-v1" }, () =>
+    post(request, tenant),
   );
 }
 
-async function post(request: Request) {
+async function post(request: Request, tenant: string) {
   const access = checkChatAccess(request.headers.get("Authorization"));
   if (access === "unauthorized") {
     return Response.json(
@@ -159,6 +165,21 @@ async function post(request: Request) {
     );
   }
 
+  // The system prompt's version for this tenant, kept for the whole chat (an A/B split
+  // set at /admin/prompts), so its prompt never changes mid-conversation.
+  let prompt;
+  try {
+    prompt = await promptOf(
+      SYSTEM_PROMPT_NAME,
+      tenant,
+      SYSTEM_PROMPT,
+      input.data.id,
+    );
+  } catch (error) {
+    console.error(`/api/chat: the system prompt can't be read: ${error}`);
+    return unavailable();
+  }
+
   // The visitor's memory: read before the reply, added to after it. No visitor id (an
   // API call without the cookie): no memory read or kept.
   const visitor = await visitorId();
@@ -209,16 +230,20 @@ async function post(request: Request) {
       ),
   });
 
-  return streamChat({
-    model,
-    messages: history.messages,
-    summary: history.summary,
-    tools,
-    memoryNote: note,
-    onEnd: (message, aborted) => finished(aborted ? null : message),
-    headers,
-    signal: request.signal,
-  });
+  // The reply's calls are traced under the prompt's version, as workbot/system@2.
+  return withTrace({ tenant, name: "chat", prompt: prompt.label }, () =>
+    streamChat({
+      model,
+      system: prompt.text,
+      messages: history.messages,
+      summary: history.summary,
+      tools,
+      memoryNote: note,
+      onEnd: (message, aborted) => finished(aborted ? null : message),
+      headers,
+      signal: request.signal,
+    }),
+  );
 }
 
 /** A message's text, its text parts joined. */

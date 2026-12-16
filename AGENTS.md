@@ -494,7 +494,33 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   latency (`percentile_cont`), spend by tenant, spend and latency by prompt version and
   the latest 20 calls; `/admin/traces` shows the last 24 hours, each tenant cut to its
   first 8 characters, since a visitor's id also unlocks their chat memories
-- `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
+- `src/lib/prompts.ts`: versioned prompts for A/B tests, in the `prompts` table (name,
+  version, text, note, share, time). `versions(name)`, `seed(name, text)` (version 1,
+  100% of the traffic, only when the prompt has none; two seeds at once insert one row),
+  `addVersion(name, text, note)` (the next version at share 0; empty text throws a
+  `PromptError`) and `setShares(name, { version: share })` (whole percents adding up to
+  100, only versions that exist, a version left out at 0, in one UPDATE; any other split
+  throws a `PromptError` and changes nothing). `promptOf(name, tenant, seed, chat?)`
+  seeds version 1 from the code on first use and picks the version by the tenant's
+  bucket, the FNV-1a hash of the tenant modulo 100, the shares laid end to end in
+  version order; with a chat id it pins the version in `chat_prompts` (the chat hashed,
+  kept 30 days), so a chat keeps the version it started with and a new split reaches
+  only new chats. It returns `{ version, text, label }`, the label being
+  `workbot/system@2`; one indexed query per request (at scale, cache it for a minute;
+  Langfuse's prompt API would plug in here). `/api/chat` calls
+  `promptOf("workbot/system", tenant, SYSTEM_PROMPT, chat id)`, answers 503 when it
+  can't be read, and traces the reply's calls under the label (its side calls, the
+  summary and the memory extraction, stay `chat-v1`). `systemMessages` in
+  `src/lib/chat.ts` sends the prompt as the first system message with
+  `providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } }`, so the tools
+  and the prompt are read from the prompt cache once they clear the model's minimum
+  prefix (the cached column on /admin/traces shows it), and the memory note and the
+  summary as a second system message only when one has something to say, since the API
+  rejects an empty text block. `/admin/prompts` lists the versions (note, date, share,
+  text folded) with a form to save the split and one to add a version, both Server
+  Actions (`src/app/admin/prompts/actions.ts`) that need the chat's access key, asked
+  on the page like the inbox's (a wrong one costs a turn)
+  the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the

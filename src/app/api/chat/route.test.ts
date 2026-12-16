@@ -5,10 +5,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
 import { listMemories, remember } from "@/lib/memory";
+import {
+  addVersion,
+  seed,
+  setShares,
+  SYSTEM_PROMPT_NAME,
+  versions,
+} from "@/lib/prompts";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
+import { traced } from "@/lib/tracing";
 
 import { POST } from "./route";
 import { ErrorResponseSchema, MAX_BODY_BYTES, MAX_MESSAGES } from "./types";
+
+/** The system prompt as the route sends it: the first message, a cache breakpoint. */
+const SYSTEM = {
+  role: "system",
+  content: SYSTEM_PROMPT,
+  providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+};
 
 // The real chatTools and streamChat; only the models are replaced by the SDK's fakes:
 // the reply's, and the small one that picks facts to remember.
@@ -146,6 +161,8 @@ beforeEach(async () => {
   model.small = null;
   await query("DELETE FROM memories");
   await query("DELETE FROM chat_notes");
+  await query("DELETE FROM prompts");
+  await query("DELETE FROM chat_prompts");
   vi.stubEnv("CHAT_API_SECRET", SECRET);
   // The unit project runs against an in-memory database; every test starts uncounted.
   await query("DELETE FROM chat_requests");
@@ -197,7 +214,8 @@ describe("POST /api/chat", () => {
     await (await post({ id: "chat-1", messages: [userMessage] })).text();
 
     const [call] = fake.doStreamCalls;
-    expect(call!.prompt[0]).toEqual({ role: "system", content: SYSTEM_PROMPT });
+    // No memory and no summary: no second system message, which would be empty.
+    expect(call!.prompt[0]).toEqual(SYSTEM);
     expect(call!.prompt[1]).toMatchObject({
       role: "user",
       content: [{ type: "text", text: "Hi" }],
@@ -603,9 +621,13 @@ describe("POST /api/chat memory", () => {
     await response.text();
 
     // The reply was written with the memory in its instructions.
-    const system = String(reply.doStreamCalls[0]!.prompt[0]!.content);
-    expect(system.startsWith(SYSTEM_PROMPT)).toBe(true);
-    expect(system).toContain("- The person works on the design team.");
+    // The prompt first, cached; the memory in a second system message.
+    expect(reply.doStreamCalls[0]!.prompt[0]).toEqual(SYSTEM);
+    const note = reply.doStreamCalls[0]!.prompt[1]!;
+    expect(note.role).toBe("system");
+    expect(String(note.content)).toContain(
+      "- The person works on the design team.",
+    );
     // Remembering waits until the response has gone out.
     expect(small.doGenerateCalls).toHaveLength(0);
     expect(await listMemories(ANA)).toHaveLength(1);
@@ -622,7 +644,7 @@ describe("POST /api/chat memory", () => {
     const next = fakeModel("text");
     model.current = next;
     await (await post({ id: "chat-2", messages: [said("Hi")] })).text();
-    expect(String(next.doStreamCalls[0]!.prompt[0]!.content)).toContain(
+    expect(String(next.doStreamCalls[0]!.prompt[1]!.content)).toContain(
       "- The person prefers short answers.",
     );
   });
@@ -664,7 +686,7 @@ describe("POST /api/chat memory", () => {
     ).text();
 
     const system = (model: typeof first) =>
-      model.doStreamCalls[0]!.prompt[0]!.content;
+      JSON.stringify(model.doStreamCalls[0]!.prompt.slice(0, 2));
     expect(system(second)).toBe(system(first));
     expect(String(system(second))).not.toContain("short answers");
   });
@@ -683,10 +705,8 @@ describe("POST /api/chat memory", () => {
     await response.text();
     await finishResponse();
 
-    expect(reply.doStreamCalls[0]!.prompt[0]).toEqual({
-      role: "system",
-      content: SYSTEM_PROMPT,
-    });
+    expect(reply.doStreamCalls[0]!.prompt[0]).toEqual(SYSTEM);
+    expect(reply.doStreamCalls[0]!.prompt[1]!.role).toBe("user");
     expect(pending.callbacks).toHaveLength(0);
     expect(small.doGenerateCalls).toHaveLength(0);
     const [row] = await query("SELECT count(*)::int AS count FROM memories");
@@ -798,11 +818,12 @@ describe("POST /api/chat long conversations", () => {
 
     expect(small.doGenerateCalls).toHaveLength(1);
     const [call] = reply.doStreamCalls;
-    const system = String(call!.prompt[0]!.content);
-    expect(system.startsWith(SYSTEM_PROMPT)).toBe(true);
+    expect(call!.prompt[0]).toEqual(SYSTEM);
+    const system = String(call!.prompt[1]!.content);
+    expect(call!.prompt[1]!.role).toBe("system");
     expect(system).toContain("Earlier in this conversation");
     expect(system).toContain("The person read a long venue page.");
-    const rest = JSON.stringify(call!.prompt.slice(1));
+    const rest = JSON.stringify(call!.prompt.slice(2));
     expect(rest).toContain("My project is BLUEFIN.");
     expect(rest).toContain("What is my project?");
     expect(rest).not.toContain("vvvvvvvvvv");
@@ -820,9 +841,86 @@ describe("POST /api/chat long conversations", () => {
     await (await post({ id: "short", messages: [userMessage] })).text();
 
     expect(small.doGenerateCalls).toHaveLength(0);
-    expect(reply.doStreamCalls[0]!.prompt[0]).toEqual({
-      role: "system",
-      content: SYSTEM_PROMPT,
-    });
+    expect(reply.doStreamCalls[0]!.prompt[0]).toEqual(SYSTEM);
+    expect(reply.doStreamCalls[0]!.prompt[1]!.role).toBe("user");
+  });
+});
+
+describe("POST /api/chat prompt versions", () => {
+  const ANA = "0b6b4b8e-3c1f-4d2a-9e5f-7a8b9c0d1e2f";
+  const V2 = "You are WorkBot, version two.";
+
+  /** The prompt labels of the traced calls, in order. */
+  async function tracedPrompts() {
+    const rows = await query<{ prompt: string }>(
+      "SELECT prompt FROM traces ORDER BY seq",
+    );
+    return rows.map((row) => row.prompt);
+  }
+
+  /** Runs one reply through a traced fake model and returns its system messages. */
+  async function reply(id: string) {
+    const fake = fakeModel("text");
+    model.current = traced(fake);
+    const response = await post({ id, messages: [userMessage] });
+    expect(response.status).toBe(200);
+    await response.text();
+    return fake.doStreamCalls[0]!.prompt.filter((m) => m.role === "system");
+  }
+
+  beforeEach(async () => {
+    await query("DELETE FROM traces");
+  });
+
+  it("seeds version 1 from the code and traces the reply as workbot/system@1", async () => {
+    visitor.id = ANA;
+    // A visitor with no memories: the prompt alone, no empty second message.
+    expect(await reply("chat-1")).toEqual([SYSTEM]);
+    expect((await versions(SYSTEM_PROMPT_NAME)).map((v) => v.version)).toEqual([
+      1,
+    ]);
+    expect(await tracedPrompts()).toEqual(["workbot/system@1"]);
+  });
+
+  it("sends the version the split gives the tenant, and traces it as workbot/system@2", async () => {
+    visitor.id = ANA;
+    await seed(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
+    await addVersion(SYSTEM_PROMPT_NAME, V2, "Shorter");
+    await setShares(SYSTEM_PROMPT_NAME, { 2: 100 });
+
+    const [system] = await reply("chat-1");
+    expect(system).toEqual({ ...SYSTEM, content: V2 });
+    expect(await tracedPrompts()).toEqual(["workbot/system@2"]);
+  });
+
+  it("keeps a chat on its version when the split changes, while new chats follow it", async () => {
+    await seed(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
+    await addVersion(SYSTEM_PROMPT_NAME, V2, "");
+    expect((await reply("chat-1"))[0]!.content).toBe(SYSTEM_PROMPT);
+
+    await setShares(SYSTEM_PROMPT_NAME, { 1: 0, 2: 100 });
+    expect((await reply("chat-1"))[0]!.content).toBe(SYSTEM_PROMPT);
+    expect((await reply("chat-2"))[0]!.content).toBe(V2);
+    expect(await tracedPrompts()).toEqual([
+      "workbot/system@1",
+      "workbot/system@1",
+      "workbot/system@2",
+    ]);
+  });
+
+  it("answers 503 when the prompt can't be read, rather than send another", async () => {
+    model.current = fakeModel("text");
+    await query("DROP TABLE prompts");
+    try {
+      const response = await post({ id: "chat-1", messages: [userMessage] });
+      expect(response.status).toBe(503);
+      ErrorResponseSchema.parse(await response.json());
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("system prompt can't be read"),
+      );
+    } finally {
+      const { SCHEMA } = await import("@/lib/schema");
+      for (const statement of SCHEMA) await query(statement);
+    }
   });
 });

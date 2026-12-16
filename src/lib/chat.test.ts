@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ChatModelError, chatModel, chatTools, unknownTools } from "@/lib/chat";
+import {
+  ChatModelError,
+  chatModel,
+  chatTools,
+  systemMessages,
+  unknownTools,
+} from "@/lib/chat";
 import { query } from "@/lib/db";
 import { withTrace } from "@/lib/tracing";
 import { calculator, createTools } from "@/lib/tools";
@@ -211,5 +217,52 @@ describe("chatModel tracing", () => {
         ok: true,
       },
     ]);
+  });
+});
+
+describe("systemMessages", () => {
+  const prompt = {
+    role: "system",
+    content: "You are WorkBot.",
+    providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+  };
+
+  it.each([
+    ["no note and no summary", undefined, null],
+    ["an empty note and an empty summary", "", ""],
+  ])(
+    "sends the prompt alone with %s, never an empty block",
+    (_, note, summary) => {
+      expect(systemMessages("You are WorkBot.", note, summary)).toEqual([
+        prompt,
+      ]);
+    },
+  );
+
+  it("sends the note and the summary together as a second, uncached message", () => {
+    const [first, second, ...rest] = systemMessages(
+      "You are WorkBot.",
+      "- The person works on the design team.",
+      "The person asked about refunds.",
+    );
+    expect(first).toEqual(prompt);
+    expect(second).toEqual({
+      role: "system",
+      content: expect.stringContaining(
+        "- The person works on the design team.",
+      ),
+    });
+    expect(second!.content).toContain("The person asked about refunds.");
+    expect(rest).toEqual([]);
+  });
+
+  it("sends a summary alone when there is no note", () => {
+    const messages = systemMessages(
+      "You are WorkBot.",
+      "",
+      "Earlier, a refund.",
+    );
+    expect(messages).toHaveLength(2);
+    expect(messages[1]!.content).toContain("Earlier, a refund.");
   });
 });
