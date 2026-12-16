@@ -689,8 +689,8 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
 - `/deliver <WB-N>`: runs the full gate and checks every acceptance criterion and
   invariant; only if all pass, opens the PR with the Linear link and watches CI. Then one
   round of `/pr-review`: it fixes defensible critical and high findings and clear medium
-  wins, asks before any fix that changes the design, and stops and reports when a
-  critical or high finding is left standing.
+  wins, asks before any fix that changes the design, runs `/simplify` after the fixes,
+  and stops and reports when a critical or high finding is left standing.
   Then, in parallel, a security and pen test and a live usage test (two Sonnet
   subagents against a local `pnpm start` on the in-memory database, with no paid keys;
   their scripts stay out of git, and each real problem fixed gets a committed test).

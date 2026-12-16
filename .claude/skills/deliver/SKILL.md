@@ -1,6 +1,6 @@
 ---
 name: deliver
-description: Delivers a WorkBotSquad issue's finished branch as a reviewed PR. Runs the full test gate and checks every acceptance criterion and invariant; only if all pass, opens the PR with the Linear link, watches CI, then runs one round of /pr-review, fixing defensible critical and high findings and clear medium wins (asking before any design change), then a security and pen test and a live usage test in parallel against the production build, and ends with a bottom-line-first PR description. Logs each step as a PR comment. Never implements or merges. Use after /implement, or when the user runs /deliver <WB-N>.
+description: Delivers a WorkBotSquad issue's finished branch as a reviewed PR. Runs the full test gate and checks every acceptance criterion and invariant; only if all pass, opens the PR with the Linear link, watches CI, then runs one round of /pr-review, fixing defensible critical and high findings and clear medium wins (asking before any design change) and running /simplify after the fixes, then a security and pen test and a live usage test in parallel against the production build, and ends with a bottom-line-first PR description. Logs each step as a PR comment. Never implements or merges. Use after /implement, or when the user runs /deliver <WB-N>.
 argument-hint: <WB-N>
 ---
 
@@ -113,8 +113,11 @@ entry with the fix.
    issue's invariants so the reviewers check them. Give every finding its disposition
    and fix what "Fixing a finding" above allows; when a fix needs the user's answer, ask
    and wait. Don't run the review again after the fixes: the final checks (step 7) test
-   the fixed code. Post the round's PR comment: the verdict, then each finding with its
-   severity, `file:line` and disposition. The review is CLEAN when every critical and
+   the fixed code. After the fixes, run `/simplify` with the Skill tool on the branch's
+   changes to fold the round's patches back into the fewest concepts, run the gate,
+   commit as `Simplify <what> (WB-N)` and push (skip it when nothing was fixed). Post the
+   round's PR comment: the verdict, then each finding with its severity, `file:line` and
+   disposition, and the simplify cuts. The review is CLEAN when every critical and
    high finding that holds up is fixed, and ESCALATED when one is left standing (the user
    declined its fix, or it can't be fixed within the design): then report it and stop.
    Then watch CI (step 5).
