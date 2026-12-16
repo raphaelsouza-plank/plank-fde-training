@@ -605,3 +605,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Document Inbox (an in-tray on the desk).** An admin page, `/admin/inbox`, will take up
+to 10 documents at once and show each one moving from Received to Filed or Needs review,
+with Approve and Reject buttons on the ones that wait. Underneath, it will show the
+messages WorkBot would send, and every morning at 9 WorkBot will nudge reviews waiting
+over a day and check in on requests open over a week.

@@ -584,6 +584,16 @@ High · M · Feature
 3. As a reviewer, a document I reject, or one nobody reviews within 3 days, ends without a request and its inbox entry says rejected or expired; a run that fails after 3 retries marks the entry failed with the error, so no document stays at received.
 4. pnpm test src/inngest passes the 4 workflow tests (a confident filing, a review that pauses with waitForEvent called with match `data.id` and timeout "3d" and then files the corrections, a rejection and a timeout, and the real classify and extract steps on a scripted model).
 
+### Document Inbox
+
+High · M · Feature
+
+1. As an admin, on /admin/inbox I upload 4 documents at once and they appear as 4 rows (kind, status, fields to check, time), each moving from Received to Filed or Needs review as its run finishes, the runs in parallel. (Tested manually.)
+2. As a reviewer, Approve on a waiting row files its request, and the row then links to it. (Tested manually.)
+3. As an admin, Run the reminders now adds a line to the outbox under the table for each review waiting over a day. (Tested manually.)
+4. pnpm test shows the reminders function, against rows backdated with SQL, running find-waiting with a remind-<id> step per review over a day old and find-stale with a check-in-<id> step per open request over a week old (to the request's team), with their outbox lines; and an upload whose event send fails keeps no rows.
+5. You stop pnpm dev while a batch is running and start it again, and the runs finish from the step that was interrupted. (Tested manually.)
+
 ## Backlog
 
 ### Detail Page
