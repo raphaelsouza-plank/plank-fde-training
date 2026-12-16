@@ -26,9 +26,9 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
      the user added), or leave them.
    - Update main: `git switch main && git fetch origin && git pull --ff-only`.
 
-2. **Read the issue** with `get_issue`: its title, URL, labels (type and size), priority
-   and numbered acceptance criteria. If it isn't in Todo or Backlog, say so and ask
-   whether to go on.
+2. **Read the issue** with `get_issue`: its title, URL, labels (type and size), priority,
+   numbered acceptance criteria and invariants. If it isn't in Todo or Backlog, say so
+   and ask whether to go on.
 
 3. **Name the branch:** a prefix from the type label, then the title in kebab-case, at
    most 5 words: `feature/` (Feature), `update/` (Improvement), `fix/` (Bug), `docs/`
@@ -42,7 +42,8 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
 
 5. **Add it to the backlog.** In `docs/backlog.md`, add the ticket at the end of the
    `## Todo` section (just before `## Backlog`), in the same format as the others and
-   without the ticket id, with the criteria exactly as in the issue:
+   without the ticket id, with the criteria and invariants exactly as in the issue (leave
+   out the `Invariants:` part for an older issue without any):
 
    ```md
    ### <Title>
@@ -51,6 +52,10 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
 
    1. <criterion>
    2. <criterion>
+
+   Invariants:
+
+   - <invariant>
    ```
 
    Then run `/explainlikeiam5 WB-N` with the Skill tool: it adds the ticket to the

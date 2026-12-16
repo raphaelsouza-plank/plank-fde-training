@@ -1,6 +1,6 @@
 ---
 name: issue
-description: Drafts a WorkBotSquad Linear issue from a task description, with 2 to 5 acceptance criteria (user stories, plus technical, live-call or manual criteria when the description gives them), asks for its size label and due date, shows the draft and waits for approval, then creates the issue in Todo. Touches no git branch or file. Use when the user wants to file or draft a ticket, or runs /issue <task description>; /development-loop runs it first.
+description: Drafts a WorkBotSquad Linear issue from a task description, with 2 to 5 acceptance criteria (user stories, plus technical, live-call or manual criteria when the description gives them) and the invariants that must always hold, questions anything unclear, asks for its size label and due date, shows the draft and waits for approval, then creates the issue in Todo. Touches no git branch or file. Use when the user wants to file or draft a ticket, or runs /issue <task description>; /development-loop runs it first.
 argument-hint: <task description>
 ---
 
@@ -38,6 +38,8 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
      "Requests Filters", "PostHog MCP Server", "API Intake", "Explain Command").
    - **Acceptance criteria:** 2 to 5, numbered, user stories first, then the technical,
      live-call and manual criteria the description gives.
+   - **Invariants:** 1 to 4 rules that must hold in every case, whatever the input (see
+     "Writing the invariants" below).
    - **Type label:** `Feature` for new behaviour, `Improvement` for a change to something
      that exists, `Bug` for a fix.
    - **Size label:** ask the user. List the labels in the team's `Size` group
@@ -46,27 +48,57 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    - **Due date:** ask the user for one, as `YYYY-MM-DD`, or none. Don't make one up.
    - **Priority:** High, unless the description says otherwise.
 
-   Where the description leaves out something a criterion needs, or clashes with what
-   exists, ask instead of inventing it, in the same message as the approval (step 5).
+   Where the description leaves out something a criterion or an invariant needs, is
+   unclear or incomplete, or clashes with what exists, ask instead of inventing it, in
+   the same message as the approval (step 5).
    Past examples: who may call a paid endpoint (the same key as `/api/requests`, or
    open), a value the model doesn't have ("normal" priority, when priorities are low,
    medium, high and urgent), and which account a live call bills (the API key, or the
    Claude Code sign-in).
 
-5. **Show the draft and wait.** In one question: the title, the numbered criteria, the
-   labels, the priority, the due date (or none) and the status (Todo); say which
-   criteria need a live call and which are manual; ask for approval, the size label and
-   the due date, and any open question from step 4. Apply any edits and show the result
-   again. On no, stop. **Create nothing before the user says yes.**
+5. **Show the whole draft and wait.** This is the lock: no code is written until the
+   outcome, the invariants and the criteria are unambiguous, so the user must see every
+   word that will be saved.
+   - Write the draft in your reply as plain text, in this form, with every criterion and
+     invariant written out in full, exactly as `save_issue` will store them. Never
+     summarize, shorten, merge or leave one out ("criteria 3–5 as before" is not
+     allowed):
+
+     ```
+     Title: <title>
+     Labels: <type>, <size or "size?">  ·  Priority: <priority>  ·  Status: Todo
+     Due date: <YYYY-MM-DD, none, or "?">
+
+     Description (as it will be saved):
+     1. <criterion, in full>
+     2. <criterion, in full>
+
+     Invariants:
+     - <invariant, in full>
+
+     Live call: <which criteria, and which account pays> (or none)
+     Manual: <which criteria> (or none)
+     ```
+
+   - Under the draft, list what you need from the user: approval, the size label (with
+     your suggestion), the due date, and each open question from step 4, numbered.
+   - Ask in that same plain-text reply and end your turn there. Don't put the draft or
+     the approval in an `AskUserQuestion` dialog: it can hide the text above it, so the
+     user would approve a draft they can't see.
+   - If the user asks for changes, apply them and show the **whole** draft again in the
+     same form, not only the parts that changed, and wait again. On no, stop. **Create
+     nothing before the user says yes to the draft as last shown.**
 
 6. **Create the issue** with `save_issue`: `team` WorkBotSquad, the title, the
-   description as the numbered criteria (`1. …` on separate lines, nothing else),
+   description exactly as last shown under "Description (as it will be saved)": the
+   numbered criteria (`1. …` on separate lines), then a line `Invariants:` and one
+   `- …` line per invariant, nothing else,
    `labels` [type, size], the priority (High = 2, Medium = 3, Low = 4), `state` Todo,
    and `dueDate` (`YYYY-MM-DD`) when the user gave one. Note the new issue's id (`WB-N`)
    and URL.
 
-7. **Report** the issue id, URL and criteria, and any decision the user made in step 5
-   (so the skills after this one know it). End with exactly one line in this form, for
+7. **Report** the issue id, URL, criteria and invariants, and any decision the user made
+   in step 5 (so the skills after this one know it). End with exactly one line in this form, for
    skills that chain after this one:
 
    `ISSUE: WB-N | <issue URL> | <title>`
@@ -159,3 +191,21 @@ Good, from an earlier ticket:
 User stories first, then technical, live-call and manual criteria, 2 to 5 in all. If the
 description gives more than 5, merge the closest ones and say so in step 5 rather than
 dropping any.
+
+## Writing the invariants
+
+An invariant is a rule that holds for every input and every path, not one scenario: what
+must never happen, or must always be true, at a boundary (a route, a form, a model's
+reply, the database). A test or a reviewer can try to break it. Write it plainly, with
+the real limits; take it from the description and from rules the touched code already
+keeps (for example the access key and hourly budget on a paid route), and ask about any
+you are unsure of rather than inventing one.
+
+Good:
+
+- "A title over 120 characters is rejected before it reaches the database."
+- "A page's text never reaches the model without the caller's access key."
+- "A malformed model reply fails the request with a message; it is never patched up and
+  stored."
+
+Too vague: "The data stays valid." (Which data? Valid how?)
