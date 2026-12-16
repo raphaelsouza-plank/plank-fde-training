@@ -1,6 +1,6 @@
 ---
 name: deliver
-description: Delivers a WorkBotSquad issue's finished branch as a reviewed PR. Runs the full test gate and checks every acceptance criterion and invariant; only if all pass, opens the PR with the Linear link, watches CI, then runs up to 3 review rounds of /pr-review, fixing defensible critical and high findings and clear medium wins (asking before any design change), then a security and pen test and a live usage test in parallel against the production build, and ends with a bottom-line-first PR description. Logs each step as a PR comment. Never implements or merges. Use after /implement, or when the user runs /deliver <WB-N>.
+description: Delivers a WorkBotSquad issue's finished branch as a reviewed PR. Runs the full test gate and checks every acceptance criterion and invariant; only if all pass, opens the PR with the Linear link, watches CI, then runs one round of /pr-review, fixing defensible critical and high findings and clear medium wins (asking before any design change), then a security and pen test and a live usage test in parallel against the production build, and ends with a bottom-line-first PR description. Logs each step as a PR comment. Never implements or merges. Use after /implement, or when the user runs /deliver <WB-N>.
 argument-hint: <WB-N>
 ---
 
@@ -41,7 +41,7 @@ only after a yes; on a no, mark the criterion PENDING with the reason.
 in one or two sentences (what changed, or what the step found and did), then the
 detail. No preamble.
 
-**Log each step on the PR.** The simplify cuts, every review round and the final checks
+**Log each step on the PR.** The simplify cuts, the review and the final checks
 each get one PR comment (`gh pr comment <n> --body-file <file>`, the file in the
 session's scratchpad), written bottom line first. The chat gets a one-line summary of
 each.
@@ -109,21 +109,15 @@ entry with the fix.
    `gh run view <run id> --log-failed`, then stop. If the PR has no checks, say so and go
    on. Watch CI again the same way after every later push.
 
-6. **Review loop: at most 3 rounds.** Each round:
-   1. Run `/pr-review <n>` with the Skill tool, passing the issue's invariants so the
-      reviewers check them.
-   2. Give every finding its disposition and fix what "Fixing a finding" above allows.
-      When a fix needs the user's answer, ask and wait before the next round.
-   3. After round 2's fixes, run `/simplify` with the Skill tool on the branch's changes
-      to fold the round's patches back into the fewest concepts, run the gate, commit
-      as `Simplify <what> (WB-N)` and push.
-   4. Post the round's PR comment: the verdict, then each finding with its severity,
-      `file:line` and disposition, and the simplify cuts after round 2.
-
-   Stop when a round has no critical or high finding that holds up and nothing clear left
-   to fix. If critical or high findings still hold up after round 3, stop and escalate:
-   report them to the user and ask how to go on; don't start a fourth round. Then watch
-   CI (step 5).
+6. **Review: one round.** Run `/pr-review <n>` once, with the Skill tool, passing the
+   issue's invariants so the reviewers check them. Give every finding its disposition
+   and fix what "Fixing a finding" above allows; when a fix needs the user's answer, ask
+   and wait. Don't run the review again after the fixes: the final checks (step 7) test
+   the fixed code. Post the round's PR comment: the verdict, then each finding with its
+   severity, `file:line` and disposition. The review is CLEAN when every critical and
+   high finding that holds up is fixed, and ESCALATED when one is left standing (the user
+   declined its fix, or it can't be fixed within the design): then report it and stop.
+   Then watch CI (step 5).
 
 7. **Final checks, in parallel on the final commit.** Start the production build once for
    both: `pnpm start --port <free port>` with `DATABASE_URL=memory://`, a throwaway
@@ -161,16 +155,16 @@ entry with the fix.
    - **Invariants:** each one and the test that enforces it.
    - **How it was tested:** the gate, the criteria as a ticked checklist with their
      evidence (a manual criterion stays unticked, marked "Tested manually by the
-     user"), the review rounds and the final checks, with links to their PR comments.
+     user"), the review and the final checks, with links to their PR comments.
    - **Screenshots:** "On the Linear issue" when step 8 attached any.
    - the closing line `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 
 10. **Report** the test results, the criteria and invariants tables, the PR link, the CI
-    result, the review rounds, the final checks, and the findings fixed, waiting for an
+    result, the review, the final checks, and the findings fixed, waiting for an
     answer, and left. End with exactly one line in this form, for skills that chain
     after this one:
 
-    `DELIVER: WB-N | PR #<n> <URL, or none> | tests PASS/FAIL | criteria <passed>/<total>, <m> manual | CI PASS/FAIL/none | review <r> round(s) CLEAN/ESCALATED/none | final checks PASS/FAIL/none | findings fixed <f>, pending <p>`
+    `DELIVER: WB-N | PR #<n> <URL, or none> | tests PASS/FAIL | criteria <passed>/<total>, <m> manual | CI PASS/FAIL/none | review CLEAN/ESCALATED/none | final checks PASS/FAIL/none | findings fixed <f>, pending <p>`
 
     `<total>` counts every criterion except the manual ones, plus every invariant.
     Review is `none`, and final checks `none`, when the skill stopped before them.

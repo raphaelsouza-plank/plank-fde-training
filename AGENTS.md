@@ -665,7 +665,7 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
 - `/development-loop <task description>`: runs a task end to end with the four below:
   `/issue`, `/setup`, `/implement`, then `/deliver`, going back to `/implement` when
   `/deliver` reports a failure (at most 3 rounds; manual criteria never count as one),
-  until the PR is open with CI passing after the review rounds and the final checks. It
+  until the PR is open with CI passing after the review and the final checks. It
   stops and reports when the review escalates. Every skill stops and asks before a major
   or critical decision
 - `/issue <task description>`: drafts a WorkBotSquad Linear issue with 2 to 5 acceptance
@@ -687,10 +687,10 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   the gate again, and grades every acceptance criterion and invariant with evidence (a
   manual criterion as MANUAL, for the user to check)
 - `/deliver <WB-N>`: runs the full gate and checks every acceptance criterion and
-  invariant; only if all pass, opens the PR with the Linear link and watches CI. Then up
-  to 3 review rounds of `/pr-review`: it fixes defensible critical and high findings and
-  clear medium wins, asks before any fix that changes the design, runs `/simplify` after
-  round 2, and escalates to the user if critical or high findings remain after round 3.
+  invariant; only if all pass, opens the PR with the Linear link and watches CI. Then one
+  round of `/pr-review`: it fixes defensible critical and high findings and clear medium
+  wins, asks before any fix that changes the design, and stops and reports when a
+  critical or high finding is left standing.
   Then, in parallel, a security and pen test and a live usage test (two Sonnet
   subagents against a local `pnpm start` on the in-memory database, with no paid keys;
   their scripts stay out of git, and each real problem fixed gets a committed test).
