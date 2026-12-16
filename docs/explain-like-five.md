@@ -584,6 +584,16 @@ are three, and they barely do anything yet: the document approval, which waits u
 for someone to approve or reject a document, what happens when that job fails, and
 reminders, which send nothing yet.
 
+**Document Approval (a second pair of eyes).** A document dropped into WorkBot's inbox now
+goes through the steps a careful clerk would: read it, and if WorkBot is sure of every
+field, file the request and tell the person who sent it. If some fields look doubtful,
+WorkBot tells that team's reviewers which ones to check and waits up to 3 days: an
+approval, with any corrections, files the request with them, while a rejection or no
+answer at all ends without one. Each step writes where the document is to the inbox, and
+a job that keeps failing after 3 more tries is marked failed, so nothing stays stuck at
+"received". The messages wait in an outbox for now: nothing sends them by mail or chat
+yet, and nothing in the app puts documents in the inbox yet.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -595,8 +605,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Document Approval (a second pair of eyes).** When WorkBot is sure of everything it read
-from a document, it will file the request on its own and tell the person who sent it. When
-it isn't, it will ask a reviewer and wait up to 3 days: an approval, with any corrections,
-files the request, while a rejection or no answer ends without one.
