@@ -1,0 +1,282 @@
+import "server-only";
+
+import { type LanguageModel } from "ai";
+import { z } from "zod";
+
+import { query } from "@/lib/db";
+import {
+  DOCUMENT_KINDS,
+  documentSchemas,
+  type DocumentKind,
+  type Email,
+  type Invoice,
+  type JobPosting,
+  type Letter,
+} from "@/lib/document-model";
+import { classify, content, extract, type Source } from "@/lib/extract";
+import {
+  DETAILS_MAX_LENGTH,
+  NewRequestSchema,
+  TITLE_MAX_LENGTH,
+  type NewRequest,
+  type Priority,
+  type WorkRequest,
+} from "@/lib/request-model";
+import { createRequest } from "@/lib/requests";
+
+/**
+ * Documents as requests: a document is classified, extracted with its kind's schema
+ * (src/lib/extract.ts), turned into a request by `toRequest`, and its record kept in the
+ * `documents` table (see `src/lib/schema.ts`) next to the request, never the file itself.
+ */
+
+export { classify };
+
+/** A record with its kind, so each branch of toRequest sees its own record's type. */
+export type DocumentRecord =
+  | { type: "invoice"; data: Invoice }
+  | { type: "email"; data: Email }
+  | { type: "letter"; data: Letter }
+  | { type: "job_posting"; data: JobPosting };
+
+/** An amount as an invoice writes it: 1551.35 becomes "1,551.35". */
+function money(amount: number): string {
+  return amount.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/** Lines of details, blank ones dropped. */
+function lines(...parts: (string | null | undefined | false)[]): string {
+  return parts.filter((part) => part).join("\n");
+}
+
+/** A list as "- item" lines, or nothing when it is empty. */
+function bullets(heading: string, items: string[]): string | null {
+  return items.length === 0
+    ? null
+    : `${heading}\n${items.map((item) => `- ${item}`).join("\n")}`;
+}
+
+/** Text cut to `max` characters, with an ellipsis when it was longer. */
+function fit(text: string, max: number): string {
+  const trimmed = text.trim().replace(/\s+/g, " ");
+  return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
+}
+
+function invoiceRequest(invoice: Invoice): NewRequest {
+  const amount =
+    invoice.total === null
+      ? null
+      : `${invoice.currency ? `${invoice.currency} ` : ""}${money(invoice.total)}`;
+  const title = [
+    `Pay ${invoice.vendor} invoice`,
+    invoice.number ? ` ${invoice.number}` : "",
+    amount ? `, ${amount}` : "",
+  ].join("");
+  return {
+    title,
+    details: lines(
+      invoice.dueDate && `Due ${invoice.dueDate}.`,
+      invoice.issueDate && `Issued ${invoice.issueDate}.`,
+      invoice.terms && `Terms: ${invoice.terms}`,
+      bullets(
+        "Lines:",
+        invoice.lines.map(
+          (line) =>
+            `${line.description}${line.amount === null ? "" : `: ${money(line.amount)}`}`,
+        ),
+      ),
+    ),
+    team: "finance",
+    priority: "medium",
+  };
+}
+
+function emailRequest(email: Email): NewRequest {
+  const subject =
+    email.subject ?? email.actions[0] ?? `Email from ${email.from}`;
+  const support = email.intent === "complaint" || email.intent === "question";
+  const kind = {
+    complaint: "Complaint",
+    question: "Question",
+    request: "Request",
+    update: "Update",
+  }[email.intent];
+  return {
+    title: `${kind}: ${subject}`,
+    details: lines(`From ${email.from}.`, bullets("Asked for:", email.actions)),
+    team: support ? "support" : "operations",
+    priority: email.urgency satisfies Priority,
+  };
+}
+
+function letterRequest(letter: Letter): NewRequest {
+  return {
+    title:
+      letter.subject ?? `Letter from ${letter.from ?? "an unknown sender"}`,
+    details: lines(
+      letter.from &&
+        `From ${letter.from}${letter.date ? `, ${letter.date}` : ""}.`,
+      letter.summary,
+      bullets("Asked for:", letter.requested),
+      bullets(
+        "Fields:",
+        letter.fields.map(
+          (field) => `${field.label}: ${field.value ?? "(blank)"}`,
+        ),
+      ),
+    ),
+    team: "operations",
+    priority: "medium",
+  };
+}
+
+function postingRequest(posting: JobPosting): NewRequest {
+  const where = [posting.company, posting.location].filter(Boolean).join(", ");
+  const pay = posting.salary
+    ? [
+        posting.salary.currency,
+        posting.salary.min === null ? null : money(posting.salary.min),
+        posting.salary.max !== null && posting.salary.max !== posting.salary.min
+          ? `to ${money(posting.salary.max)}`
+          : null,
+        posting.salary.period && `a ${posting.salary.period}`,
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : null;
+  return {
+    title: `Job posting: ${posting.title}${where ? ` (${where})` : ""}`,
+    details: lines(
+      posting.workplace && `Workplace: ${posting.workplace}.`,
+      pay && `Pay: ${pay}.`,
+      bullets("Responsibilities:", posting.responsibilities),
+      bullets("Requirements:", posting.requirements),
+    ),
+    team: "operations",
+    priority: "medium",
+  };
+}
+
+/**
+ * The request a document becomes: an invoice goes to finance, titled "Pay <vendor>
+ * invoice <number>, <currency> <total>"; an email that is a complaint or a question goes
+ * to support, any other email to operations, with its urgency as the priority; a letter,
+ * a form or a job posting goes to operations. The title is cut to 120 characters and the
+ * details to 2,000, and NewRequestSchema checks the rest.
+ */
+export function toRequest(document: DocumentRecord): NewRequest {
+  let request: NewRequest;
+  switch (document.type) {
+    case "invoice":
+      request = invoiceRequest(document.data);
+      break;
+    case "email":
+      request = emailRequest(document.data);
+      break;
+    case "letter":
+      request = letterRequest(document.data);
+      break;
+    case "job_posting":
+      request = postingRequest(document.data);
+      break;
+  }
+  return NewRequestSchema.parse({
+    ...request,
+    title: fit(request.title, TITLE_MAX_LENGTH),
+    details:
+      request.details.length > DETAILS_MAX_LENGTH
+        ? `${request.details.slice(0, DETAILS_MAX_LENGTH - 1)}…`
+        : request.details,
+  });
+}
+
+export const StoredDocumentSchema = z.object({
+  id: z.uuid(),
+  requestId: z.uuid(),
+  type: z.enum(DOCUMENT_KINDS),
+  name: z.string(),
+  data: z.record(z.string(), z.unknown()),
+  confidence: z.record(z.string(), z.number()),
+  review: z.array(z.string()),
+  createdAt: z.coerce.date(),
+});
+export type StoredDocument = z.infer<typeof StoredDocumentSchema>;
+
+export type NewDocument = Omit<StoredDocument, "id" | "createdAt">;
+
+const COLUMNS = `id, request_id AS "requestId", type, name, data, confidence, review, created_at AS "createdAt"`;
+
+/** The longest name kept for a document. */
+export const NAME_MAX_LENGTH = 200;
+
+/**
+ * Stores a document's record for a request and returns it. The record, the confidence
+ * and the review list are bound as the values themselves: postgres.js and PGlite both
+ * serialize a value bound to a jsonb column, so a JSON string would be encoded twice.
+ */
+export async function saveDocument(
+  document: NewDocument,
+): Promise<StoredDocument> {
+  const rows = await query(
+    `INSERT INTO documents (id, request_id, type, name, data, confidence, review)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING ${COLUMNS}`,
+    [
+      crypto.randomUUID(),
+      document.requestId,
+      document.type,
+      fit(document.name, NAME_MAX_LENGTH) || "Document",
+      document.data,
+      document.confidence,
+      document.review,
+    ],
+  );
+  return StoredDocumentSchema.parse(rows[0]);
+}
+
+/** A request's documents, oldest first. An id that isn't a uuid has none. */
+export async function listDocuments(
+  requestId: string,
+): Promise<StoredDocument[]> {
+  if (!z.uuid().safeParse(requestId).success) return [];
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM documents
+     WHERE request_id = $1
+     ORDER BY created_at, seq`,
+    [requestId],
+  );
+  return rows.map((row) => StoredDocumentSchema.parse(row));
+}
+
+/** Model calls one ingest makes: classify, then extract (more if it needs corrections). */
+export const INGEST_CALLS = 2;
+
+/**
+ * A document in, a request out: reads the source once, classifies it, extracts it with
+ * its kind's schema, files the request toRequest makes and saves the record under
+ * `name`. Throws ExtractError when the model can't give a kind or a record, and
+ * ReadPageError for a page that can't be read; nothing is stored then.
+ */
+export async function ingest(
+  source: Source,
+  name: string,
+  model: LanguageModel,
+): Promise<{ request: WorkRequest; document: StoredDocument }> {
+  const parts = await content(source);
+  const type: DocumentKind = await classify(parts, model);
+  const result = await extract(parts, documentSchemas[type], model);
+  const record = { type, data: result.data } as DocumentRecord;
+  const request = await createRequest(toRequest(record));
+  const document = await saveDocument({
+    requestId: request.id,
+    type,
+    name,
+    data: result.data as Record<string, unknown>,
+    confidence: result.confidence,
+    review: result.review,
+  });
+  return { request, document };
+}

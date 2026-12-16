@@ -1,0 +1,265 @@
+import { MockLanguageModelV4 } from "ai/test";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { query } from "./db";
+import { type Email, type Invoice, type Letter } from "./document-model";
+import { ingest, listDocuments, saveDocument, toRequest } from "./documents";
+import { ExtractError } from "./extract";
+import { createRequest, getRequest, listRequests } from "./requests";
+
+// The unit project runs against an in-memory database; every test starts empty.
+beforeEach(async () => {
+  await query("DELETE FROM documents");
+  await query("DELETE FROM requests");
+});
+
+const usage = {
+  inputTokens: {
+    total: 10,
+    noCache: 10,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
+  outputTokens: { total: 20, text: 20, reasoning: undefined },
+};
+
+/** A test model that answers each call with the next reply, as JSON, and counts the calls. */
+function scripted(...replies: unknown[]) {
+  let calls = 0;
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => {
+      calls += 1;
+      return {
+        content: [{ type: "text", text: JSON.stringify(replies.shift()) }],
+        finishReason: { unified: "stop", raw: undefined },
+        usage,
+        warnings: [],
+      };
+    },
+  });
+  return { model, calls: () => calls };
+}
+
+const INVOICE: Invoice = {
+  vendor: "Acme Supplies Co.",
+  number: "INV-4471",
+  issueDate: "2026-12-01",
+  dueDate: "2026-12-31",
+  currency: "USD",
+  lines: [
+    {
+      description: "Copier paper, 40 cases",
+      quantity: 40,
+      unitPrice: 32.5,
+      amount: 1300,
+    },
+  ],
+  subtotal: 1436.44,
+  tax: 114.91,
+  total: 1551.35,
+  terms: "Net 30",
+};
+
+const EMAIL: Email = {
+  from: "Dana Reyes <dana.reyes@acme.example>",
+  to: ["orders@northwind.example"],
+  subject: "Order 5521 arrived damaged",
+  intent: "complaint",
+  actions: ["Send 4 replacement chairs by Wednesday"],
+  urgency: "high",
+};
+
+const LETTER: Letter = {
+  from: "Jordan Blake",
+  to: "Riverside Property Management",
+  date: "2026-11-20",
+  subject: "Heating not working in unit 4B",
+  summary: "The heating in unit 4B has not worked since November 14.",
+  fields: [],
+  requested: ["Repair the heating within 7 days"],
+};
+
+describe("toRequest", () => {
+  it("sends an invoice to finance, titled with its vendor, number, currency and total", () => {
+    const request = toRequest({ type: "invoice", data: INVOICE });
+
+    expect(request).toMatchObject({
+      title: "Pay Acme Supplies Co. invoice INV-4471, USD 1,551.35",
+      team: "finance",
+      priority: "medium",
+    });
+    expect(request.details).toContain("Due 2026-12-31.");
+    expect(request.details).toContain("- Copier paper, 40 cases: 1,300.00");
+  });
+
+  it("leaves out what an invoice doesn't state", () => {
+    const request = toRequest({
+      type: "invoice",
+      data: { ...INVOICE, number: null, currency: null },
+    });
+
+    expect(request.title).toBe("Pay Acme Supplies Co. invoice, 1,551.35");
+  });
+
+  it("sends a complaint to support, with the email's urgency as the priority", () => {
+    const request = toRequest({ type: "email", data: EMAIL });
+
+    expect(request).toMatchObject({
+      title: "Complaint: Order 5521 arrived damaged",
+      team: "support",
+      priority: "high",
+    });
+    expect(request.details).toContain(
+      "- Send 4 replacement chairs by Wednesday",
+    );
+  });
+
+  it("sends a question to support, and a request or an update to operations", () => {
+    const team = (intent: Email["intent"]) =>
+      toRequest({ type: "email", data: { ...EMAIL, intent, urgency: "low" } });
+
+    expect(team("question")).toMatchObject({
+      team: "support",
+      priority: "low",
+    });
+    expect(team("request").team).toBe("operations");
+    expect(team("update").team).toBe("operations");
+  });
+
+  it("sends a letter or a form to operations, titled with its subject", () => {
+    const request = toRequest({ type: "letter", data: LETTER });
+
+    expect(request).toMatchObject({
+      title: "Heating not working in unit 4B",
+      team: "operations",
+      priority: "medium",
+    });
+    expect(request.details).toContain("- Repair the heating within 7 days");
+  });
+
+  it("sends a job posting to operations", () => {
+    const request = toRequest({
+      type: "job_posting",
+      data: {
+        title: "Data Analyst",
+        company: "Fenwick & Hale Ltd",
+        location: "London",
+        salary: { min: 45000, max: 55000, currency: "GBP", period: "year" },
+        requirements: ["SQL"],
+        responsibilities: ["Monthly reports"],
+        workplace: "hybrid",
+      },
+    });
+
+    expect(request).toMatchObject({
+      title: "Job posting: Data Analyst (Fenwick & Hale Ltd, London)",
+      team: "operations",
+    });
+    expect(request.details).toContain(
+      "Pay: GBP 45,000.00 to 55,000.00 a year.",
+    );
+  });
+
+  it("keeps the title within 120 characters and the details within 2,000", () => {
+    const request = toRequest({
+      type: "letter",
+      data: { ...LETTER, subject: "x".repeat(300), summary: "y".repeat(5_000) },
+    });
+
+    expect(request.title).toHaveLength(120);
+    expect(request.title.endsWith("…")).toBe(true);
+    expect(request.details.length).toBeLessThanOrEqual(2_000);
+  });
+});
+
+describe("saveDocument and listDocuments", () => {
+  it("keeps the record, the confidence and the review as objects, oldest first", async () => {
+    const request = await createRequest({
+      title: "Pay Acme",
+      team: "finance",
+    });
+    await saveDocument({
+      requestId: request.id,
+      type: "invoice",
+      name: "acme.pdf",
+      data: INVOICE,
+      confidence: { vendor: 1, total: 0.6 },
+      review: ["total"],
+    });
+    await saveDocument({
+      requestId: request.id,
+      type: "email",
+      name: "second.txt",
+      data: EMAIL,
+      confidence: {},
+      review: [],
+    });
+
+    const documents = await listDocuments(request.id);
+
+    expect(documents.map((document) => document.name)).toEqual([
+      "acme.pdf",
+      "second.txt",
+    ]);
+    expect(documents[0]).toMatchObject({
+      type: "invoice",
+      data: INVOICE,
+      confidence: { vendor: 1, total: 0.6 },
+      review: ["total"],
+    });
+    const [raw] = await query(
+      "SELECT jsonb_typeof(data) AS data, jsonb_typeof(review) AS review FROM documents LIMIT 1",
+    );
+    expect(raw).toEqual({ data: "object", review: "array" });
+  });
+
+  it("finds none for an id that isn't a uuid", async () => {
+    expect(await listDocuments("not-an-id")).toEqual([]);
+  });
+});
+
+describe("ingest", () => {
+  it("classifies, extracts, files the request and saves the record: 2 calls, 1 request, 1 row", async () => {
+    const { model, calls } = scripted(
+      { kind: "invoice" },
+      {
+        data: INVOICE,
+        confidence: Object.keys(INVOICE).map((field) => ({
+          field,
+          score: field === "tax" ? 0.5 : 0.95,
+        })),
+      },
+    );
+
+    const { request, document } = await ingest(
+      { kind: "text", text: "INVOICE INV-4471 from Acme Supplies Co." },
+      "invoice-6.pdf",
+      model,
+    );
+
+    expect(calls()).toBe(2);
+    expect(request).toMatchObject({
+      title: "Pay Acme Supplies Co. invoice INV-4471, USD 1,551.35",
+      team: "finance",
+      status: "open",
+    });
+    expect(await getRequest(request.id)).toEqual(request);
+    expect(document).toMatchObject({
+      requestId: request.id,
+      type: "invoice",
+      name: "invoice-6.pdf",
+      data: INVOICE,
+      review: ["tax"],
+    });
+    expect(await listDocuments(request.id)).toEqual([document]);
+  });
+
+  it("stores nothing when the model can't say what the document is", async () => {
+    const { model } = scripted({ kind: "recipe" });
+
+    await expect(
+      ingest({ kind: "text", text: "x" }, "x.txt", model),
+    ).rejects.toThrow(ExtractError);
+    expect(await listRequests()).toEqual([]);
+  });
+});
