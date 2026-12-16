@@ -575,6 +575,15 @@ High · M · Feature
 2. pnpm test src/app/api/inngest passes: a GET on the serve route answers 200 with function_count: 3.
 3. With pnpm dev and pnpm inngest running, localhost:8288/functions lists document-approval, its failure handler and reminders. (Tested manually.)
 
+### Document Approval
+
+High · M · Feature
+
+1. As an employee, a document WorkBot reads with confidence in every field is filed as a request without waiting for anyone, and I, who sent it, get a notification linking to the request.
+2. As a reviewer, a document with doubtful fields waits up to 3 days for my review; I get a notification listing the fields to check, and when I approve with corrections, WorkBot files the request with my corrections.
+3. As a reviewer, a document I reject, or one nobody reviews within 3 days, ends without a request and its inbox entry says rejected or expired; a run that fails after 3 retries marks the entry failed with the error, so no document stays at received.
+4. pnpm test src/inngest passes the 4 workflow tests (a confident filing, a review that pauses with waitForEvent called with match `data.id` and timeout "3d" and then files the corrections, a rejection and a timeout, and the real classify and extract steps on a scripted model).
+
 ## Backlog
 
 ### Detail Page

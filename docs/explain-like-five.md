@@ -595,3 +595,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Document Approval (a second pair of eyes).** When WorkBot is sure of everything it read
+from a document, it will file the request on its own and tell the person who sent it. When
+it isn't, it will ask a reviewer and wait up to 3 days: an approval, with any corrections,
+files the request, while a rejection or no answer ends without one.
