@@ -350,20 +350,25 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   `{ kind: "url", url }` or `{ kind: "file", data, mediaType }` (`MEDIA_TYPES`: PDF, PNG,
   JPEG, WebP). `content(source)` makes the message parts: text cut at 20,000 characters
   (`MAX_TEXT_CHARACTERS`), a page read with `fetchPage` (public addresses only, redirects
-  checked, at most 512 KB) and `htmlToText` under its address, a file as a file part,
-  whole, billed by the token (a PDF past the model's page limit fails; it isn't split).
+  checked, at most 512 KB, `EXTRACT_PAGE_BYTES`) and `htmlToText` under its address, a
+  file as a file part, whole, billed by the token (a PDF past the model's page limit
+  fails; it isn't split). A file over `MAX_FILE_BYTES` (5 MB for an image, 32 MB for a
+  PDF, Anthropic's limits) throws `ExtractError`, and `fromPath` checks the size before
+  reading.
   `fromPath(path)` reads .pdf, .png, .jpg, .jpeg and .webp as files, .html as its text,
   anything else as text. `extract(input, schema, model, { attempts, threshold })` (a
   source, or parts already made, so a page is read once) wraps the schema as `{ data,
 confidence: [{ field, score }] }`, an array, since a record with open keys needs
   `additionalProperties`, which OpenAI's strict mode forbids. On `NoObjectGeneratedError`
-  it appends the raw answer as an assistant message and "That did not match the schema:
+  it appends the raw answer as an assistant message (left out when the answer is empty,
+  which Anthropic rejects) and "That did not match the schema:
   <reason>. Return the corrected record only." (`missReason`: Zod's issues, or the
   parser's message), then tries again, 3 attempts by default, and throws `ExtractError`
   after the last. It returns `data`, `confidence` keyed by field (kept within 0 to 1),
   `review` (fields under the threshold, 0.8 by default, or without a score) and
-  `attempts`. `classify(input, model)` picks the kind in one call: the simplest
-  progressive extraction, the kind first, then the kind's schema
+  `attempts`. `classify(input, model)` picks the kind in one call (an answer that isn't
+  a kind throws `ExtractError`, asking for --as): the simplest progressive extraction,
+  the kind first, then the kind's schema
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

@@ -150,6 +150,21 @@ describe("extract", () => {
     ).toHaveLength(5);
   });
 
+  it("sends only the reason after an empty answer, since an empty assistant message is rejected", async () => {
+    const { model, prompts } = scripted("", RECORD);
+
+    const result = await extract(
+      { kind: "text", text: "x" },
+      TotalSchema,
+      model,
+    );
+
+    expect(result.attempts).toBe(2);
+    const second = prompts[1]!.filter((message) => message.role !== "system");
+    expect(second.map((message) => message.role)).toEqual(["user", "user"]);
+    expect(textOf(second[1]!)).toMatch(/^That did not match the schema: /);
+  });
+
   it("stops after the attempts it is given", async () => {
     const miss = { data: { vendor: 7, total: 1 }, confidence: [] };
     const { model, prompts } = scripted(miss, RECORD);
@@ -316,6 +331,16 @@ describe("content", () => {
     ]);
   });
 
+  it("refuses an image over 5 MB before it reaches the model", async () => {
+    await expect(
+      content({
+        kind: "file",
+        data: new Uint8Array(5 * 1024 * 1024 + 1),
+        mediaType: "image/png",
+      }),
+    ).rejects.toThrow(/image\/png file can be 5 MB at most/);
+  });
+
   it("cuts text at 20,000 characters", async () => {
     const [part] = await content({ kind: "text", text: "a".repeat(25_000) });
 
@@ -368,6 +393,12 @@ describe("fromPath", () => {
     });
   });
 
+  it("refuses a file over its limit before reading it", async () => {
+    const path = file("huge.webp", new Uint8Array(5 * 1024 * 1024 + 1));
+
+    await expect(fromPath(path)).rejects.toThrow(ExtractError);
+  });
+
   it("reads HTML as its text", async () => {
     const source = await fromPath(
       file("posting.html", "<h1>Backend Engineer</h1><p>Remote, EU</p>"),
@@ -399,6 +430,14 @@ describe("classify", () => {
 
     expect(kind).toBe("email");
     expect(prompts).toHaveLength(1);
+  });
+
+  it("turns an answer that isn't a kind into an ExtractError that says to give it with --as", async () => {
+    const { model } = scripted('{"kind": "recipe"}');
+
+    await expect(classify({ kind: "text", text: "x" }, model)).rejects.toThrow(
+      /Couldn't tell what kind of document it is [^]*--as/,
+    );
   });
 
   it("is then followed by an extract with that kind's schema", async () => {
