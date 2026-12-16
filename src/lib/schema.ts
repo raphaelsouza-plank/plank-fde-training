@@ -92,4 +92,36 @@ export const SCHEMA: readonly string[] = [
     seq bigint GENERATED ALWAYS AS IDENTITY
   )`,
   `CREATE INDEX IF NOT EXISTS documents_request_id_idx ON documents (request_id, created_at)`,
+  // Documents waiting to be read, reviewed and filed by the document-approval workflow
+  // (src/lib/inbox.ts, src/inngest/document-approval.ts): the file's bytes, where the
+  // workflow is (status), what it read, and the request the document became. Each step
+  // writes its outcome here, so a dashboard reads this table, not the engine.
+  `CREATE TABLE IF NOT EXISTS inbox (
+    id uuid PRIMARY KEY,
+    name text NOT NULL,
+    media_type text NOT NULL,
+    bytes bytea NOT NULL,
+    uploaded_by text NOT NULL,
+    status text NOT NULL DEFAULT 'received',
+    kind text,
+    record jsonb,
+    confidence jsonb,
+    review jsonb,
+    request_id uuid REFERENCES requests (id) ON DELETE SET NULL,
+    error text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    seq bigint GENERATED ALWAYS AS IDENTITY
+  )`,
+  `CREATE INDEX IF NOT EXISTS inbox_status_idx ON inbox (status, updated_at)`,
+  // The outbox (src/lib/notify.ts): the messages a mail or chat integration would send.
+  `CREATE TABLE IF NOT EXISTS notifications (
+    id uuid PRIMARY KEY,
+    recipient text NOT NULL,
+    message text NOT NULL,
+    link text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    seq bigint GENERATED ALWAYS AS IDENTITY
+  )`,
+  `CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications (recipient, created_at)`,
 ];
