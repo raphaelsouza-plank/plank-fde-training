@@ -34,6 +34,7 @@ describe("AdminNav", () => {
     expect(links).toEqual([
       "/admin",
       "/requests",
+      "/admin/inbox",
       "/admin/assistant",
       "/admin/settings",
     ]);
@@ -45,6 +46,7 @@ describe("AdminNav", () => {
     ["/requests/new", "Requests"],
     ["/admin/settings", "Settings"],
     ["/admin/assistant", "Assistant"],
+    ["/admin/inbox", "Inbox"],
   ])("marks the current section on %s", (pathname, label) => {
     navigation.pathname = pathname;
 
