@@ -30,16 +30,24 @@ import type OpenAI from "openai";
 import type { Tool } from "./tools.ts";
 
 /**
- * A model a provider offers, with its published price in US dollars per million tokens.
- * A model without a published price (a local Ollama model) leaves both prices out.
+ * A model's published price: US dollars per million input and output tokens, and what a
+ * prompt-cache read costs as a fraction of the input price.
+ */
+export type Price = {
+  inputPrice: number;
+  outputPrice: number;
+  cacheReadRate: number;
+};
+
+/**
+ * A model a provider offers, with its price. A model without a published price (a local
+ * Ollama model) leaves all three out.
  */
 export type Model = {
   id: string;
-  inputPrice?: number;
-  outputPrice?: number;
   /** Set for models used through a subscription (the Claude CLI): no per-token price. */
   billing?: "subscription";
-};
+} & Partial<Price>;
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
@@ -137,7 +145,7 @@ function parametersOf(tool: Tool): Record<string, unknown> {
 export type Usage = {
   inputTokens: number;
   outputTokens: number;
-  /** Of `inputTokens`, those read from Anthropic's prompt cache, priced at CACHE_READ_RATE. */
+  /** Of `inputTokens`, those read from Anthropic's prompt cache, priced at the model's cacheReadRate. */
   cacheReadTokens?: number;
   /** Of `inputTokens`, those written to the prompt cache, priced at CACHE_WRITE_RATE. */
   cacheWriteTokens?: number;
@@ -145,23 +153,39 @@ export type Usage = {
   unreported?: true;
 };
 
-/** Anthropic prompt caching: cache reads cost a tenth of input, writes a quarter more. */
-export const CACHE_READ_RATE = 0.1;
+/** Anthropic prompt caching: a cache write costs a quarter more than input on every model. */
 export const CACHE_WRITE_RATE = 1.25;
 
 /**
- * Input tokens weighted by their price: fresh ones at the full input price, cached ones
- * at their own rates, so `weightedInput(usage) * inputPrice` is the input's cost.
+ * What one call cost in dollars at `price`: fresh input at the input price, cache reads
+ * at its `cacheReadRate`, cache writes at CACHE_WRITE_RATE, and output at the output
+ * price. Every dollar figure (`costOf`, the agent loop's limit, `/cost`) comes from here.
  */
-export function weightedInput(usage: {
-  inputTokens: number;
-  cacheReadTokens?: number;
-  cacheWriteTokens?: number;
-}): number {
+export function dollarsOf(
+  price: Price,
+  usage: Pick<
+    Usage,
+    "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens"
+  >,
+): number {
   const read = usage.cacheReadTokens ?? 0;
   const written = usage.cacheWriteTokens ?? 0;
   const fresh = Math.max(0, usage.inputTokens - read - written);
-  return fresh + read * CACHE_READ_RATE + written * CACHE_WRITE_RATE;
+  const input = fresh + read * price.cacheReadRate + written * CACHE_WRITE_RATE;
+  return (
+    (input * price.inputPrice + usage.outputTokens * price.outputPrice) /
+    1_000_000
+  );
+}
+
+/** A call's tokens as the AI SDK reports them, in the shape `dollarsOf` takes. */
+export function flatUsage(usage: CallUsage): Usage {
+  return {
+    inputTokens: usage.inputTokens ?? 0,
+    outputTokens: usage.outputTokens ?? 0,
+    cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
+    cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
+  };
 }
 
 /** The optional Completion settings a provider may or may not accept. */
@@ -186,22 +210,38 @@ export const MAX_RETRIES = 3;
 /** Output cap when a completion sets none. Streaming keeps long replies clear of timeouts. */
 export const DEFAULT_MAX_TOKENS = 64_000;
 
+// Anthropic's published rates on 2026-10-25: a cache read costs a tenth of the input
+// price on Haiku 5.5 and a twentieth on Sonnet 5.5 and Opus 5.5.
 export const ANTHROPIC_MODELS = [
-  { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
-  { id: "claude-sonnet-5-5", inputPrice: 2, outputPrice: 10 },
-  { id: "claude-opus-5-5", inputPrice: 4, outputPrice: 20 },
+  {
+    id: "claude-haiku-5-5",
+    inputPrice: 0.1,
+    outputPrice: 0.5,
+    cacheReadRate: 0.1,
+  },
+  {
+    id: "claude-sonnet-5-5",
+    inputPrice: 2,
+    outputPrice: 10,
+    cacheReadRate: 0.05,
+  },
+  {
+    id: "claude-opus-5-5",
+    inputPrice: 4,
+    outputPrice: 20,
+    cacheReadRate: 0.05,
+  },
 ] as const satisfies readonly [Model, ...Model[]];
 
-/**
- * A model's price in dollars per million tokens, from ANTHROPIC_MODELS, or undefined for
- * a model the list doesn't have.
- */
-export function priceOf(
-  modelId: string,
-): { inputPrice: number; outputPrice: number } | undefined {
+/** A model's price from ANTHROPIC_MODELS, or undefined for a model the list doesn't have. */
+export function priceOf(modelId: string): Price | undefined {
   const model = ANTHROPIC_MODELS.find((entry) => entry.id === modelId);
   return (
-    model && { inputPrice: model.inputPrice, outputPrice: model.outputPrice }
+    model && {
+      inputPrice: model.inputPrice,
+      outputPrice: model.outputPrice,
+      cacheReadRate: model.cacheReadRate,
+    }
   );
 }
 
@@ -218,16 +258,7 @@ export type CallUsage = {
  */
 export function costOf(modelId: string, usage: CallUsage): number {
   const price = priceOf(modelId);
-  if (!price) return 0;
-  const input = weightedInput({
-    inputTokens: usage.inputTokens ?? 0,
-    cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
-    cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
-  });
-  return (
-    (input * price.inputPrice + (usage.outputTokens ?? 0) * price.outputPrice) /
-    1_000_000
-  );
+  return price ? dollarsOf(price, flatUsage(usage)) : 0;
 }
 
 /** Throws when `model` is not one of the provider's models. */

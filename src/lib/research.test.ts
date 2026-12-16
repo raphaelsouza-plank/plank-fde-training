@@ -3,8 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { Completion, Model, Provider, Usage } from "@/lib/providers";
 import { parsePlan, research, type ResearchEvents } from "@/lib/research";
 
-const SMALL: Model = { id: "small", inputPrice: 0.1, outputPrice: 0.5 };
-const LARGE: Model = { id: "large", inputPrice: 2, outputPrice: 10 };
+const SMALL: Model = {
+  id: "small",
+  inputPrice: 0.1,
+  outputPrice: 0.5,
+  cacheReadRate: 0.1,
+};
+const LARGE: Model = {
+  id: "large",
+  inputPrice: 2,
+  outputPrice: 10,
+  cacheReadRate: 0.1,
+};
 
 type Call = { model: string; system: string; user: string; maxTokens?: number };
 
