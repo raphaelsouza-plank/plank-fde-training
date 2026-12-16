@@ -546,3 +546,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Document Model (blank forms to fill in).** WorkBot will have 4 blank forms for the
+papers people send it: an invoice, an email, a letter or filled form, and a job posting.
+Each blank says in plain words what goes in it, so an email about a broken delivery counts
+as a complaint even when it asks for a replacement.
