@@ -115,6 +115,10 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   A wrong field is a question, not a verdict: the expected value may be the one to fix.
   Add every corrected document, with its expected fields, so the number shows when a
   prompt or model change made extraction worse
+- `pnpm inngest`: Inngest's dev server (`inngest-cli`, its binary fetched by its install
+  script, allowed under `allowBuilds` in `pnpm-workspace.yaml`), pointed at
+  `http://localhost:3000/api/inngest`: run it beside `pnpm dev`, and its dashboard at
+  localhost:8288 lists the functions (`/functions`) and their runs
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
@@ -412,6 +416,21 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   analytics never fails a filed request; the request's page shows the record under Documents with
   `DocumentFields`, a Check badge on each field to review. The page and the route allow
   120 seconds
+- `src/inngest/`: durable workflows on Inngest. `client.ts` is the client (`id:
+"workbot"`), with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` from `config`: with no
+  signing key it is in dev mode, against `pnpm inngest`'s dev server, but only where
+  `config.inngestDevAllowed` (a local dev server or the tests; INNGEST_DEV is never read),
+  since dev mode skips request signatures: a deployment without the key stays in cloud
+  mode, and the SDK refuses every unsigned call to `/api/inngest`; with the keys (Inngest's Vercel integration sets them and syncs the functions on
+  each deploy) it talks to Inngest Cloud. `events.ts` holds the events, each an
+  `eventType` with a Zod schema: `document/received` (documentId, requestId),
+  `document/reviewed` (the decision, approved or rejected, and the corrected fields) and
+  `reminders/requested`. `functions.ts` holds the functions `/api/inngest` serves (3 in
+  the engine's count): `document-approval`, which waits up to 7 days for the document's
+  review and returns the decision, with an `onFailure` handler (a run that uses up its
+  retries raises `inngest/function.failed`, so there is no dead-letter queue), and
+  `reminders`, which sends nothing yet. Both are minimal for now; the approval's logic is in plain functions (`reviewOutcome`, `failureNote`), so it is tested. `@inngest/test` runs a
+  function in tests, but can't mock a typed `waitForEvent` result with this SDK
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

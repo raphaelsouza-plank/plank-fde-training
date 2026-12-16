@@ -573,6 +573,17 @@ field, with a Check badge on each one it isn't sure of. Like the chat, it asks f
 chat's access key the first time, since each document costs 2 of your 10 hourly turns
 with WorkBot; other programs can send one to `/api/documents` with the same key.
 
+## Jobs that wait
+
+**Inngest Setup (a to-do list that remembers).** WorkBot now has Inngest, a service that
+runs long jobs step by step and remembers where each one is, so a job can wait days for a
+person and still pick up after a crash or a restart. `pnpm inngest` starts a practice
+Inngest server beside `pnpm dev`, whose dashboard at localhost:8288 lists WorkBot's jobs;
+with Inngest's keys set, as on Vercel, the same jobs run on Inngest's cloud instead. There
+are three, and they barely do anything yet: the document approval, which waits up to 7 days
+for someone to approve or reject a document, what happens when that job fails, and
+reminders, which send nothing yet.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8

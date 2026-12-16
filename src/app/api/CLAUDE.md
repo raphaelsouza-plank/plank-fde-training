@@ -12,6 +12,12 @@ Each route is a folder under `src/app/api/`, served at `/api/<folder>`, holding 
 `/api-route <name> [methods]` scaffolds all three. (`health` has no `types.ts`: it reads no
 input and predates this layout.)
 
+**The exception: `inngest/`.** `src/app/api/inngest/route.ts` is Inngest's own serve
+handler, `export const { GET, POST, PUT } = serve({ client, functions })`, the one route
+this repository doesn't write itself: no `types.ts`, and its requests and answers are
+Inngest's protocol (GET lists the functions, PUT registers them, POST runs a step). Its
+test checks only that GET answers 200 with the right `function_count`.
+
 ## The schemas are the contract
 
 `types.ts` is what callers can rely on. Validate every input with its request schema
