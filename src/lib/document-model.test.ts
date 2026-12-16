@@ -158,7 +158,11 @@ describe("documentSchemas", () => {
           const description =
             field.description ??
             field.anyOf?.find((o) => o.description)?.description;
-          expect(description, `${path}.${key}`).toMatch(/\w{3,}/);
+          // A rule in words, not a label: a few words, and more than the field's name.
+          expect(description, `${path}.${key}`).toMatch(/(\w+\W+){3,}\w/);
+          expect(description!.toLowerCase(), `${path}.${key}`).not.toBe(
+            key.toLowerCase(),
+          );
         }
       }
     },

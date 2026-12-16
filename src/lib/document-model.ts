@@ -25,14 +25,14 @@ export const DOCUMENT_KINDS = [
 ] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
-/** A date the document states, as YYYY-MM-DD, or null. */
-function date(what: string) {
+/** A date the document states, as YYYY-MM-DD, or null when `unstated`. */
+function date(what: string, unstated = "the document doesn't state it") {
   return z
     .string()
     .nullable()
     .describe(
       `${what}, written as YYYY-MM-DD (e.g. "October 1, 2026" becomes 2026-10-01), ` +
-        "or null when the document doesn't state it.",
+        `or null when ${unstated}.`,
     );
 }
 
@@ -82,7 +82,8 @@ export const InvoiceSchema = z.object({
     ),
   issueDate: date("The date the invoice was issued"),
   dueDate: date(
-    "The date payment is due; when only terms are given (e.g. Net 30), null",
+    "The date payment is due",
+    "the invoice gives only terms (e.g. Net 30) or no due date",
   ),
   currency,
   lines: z
@@ -159,7 +160,7 @@ export const LetterFieldSchema = z.object({
     .string()
     .nullable()
     .describe(
-      "What was filled in, as written (dates as YYYY-MM-DD), or null when left blank.",
+      "What was filled in, copied as written, except a date, which becomes YYYY-MM-DD; null when left blank.",
     ),
 });
 
