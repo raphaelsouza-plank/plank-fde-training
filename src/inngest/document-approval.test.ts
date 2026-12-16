@@ -1,0 +1,286 @@
+import { InngestTestEngine, mockCtx } from "@inngest/test";
+import { MockLanguageModelV4 } from "ai/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { query } from "@/lib/db";
+import { listDocuments } from "@/lib/documents";
+import { getItem, receive } from "@/lib/inbox";
+import { listNotifications } from "@/lib/notify";
+import { getRequest, listRequests } from "@/lib/requests";
+
+import { documentApproval, REVIEW_TIMEOUT } from "./document-approval";
+import { documentReviewed } from "./events";
+
+// The small model, for the run that calls the real classify and extract steps.
+const model = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("@/lib/chat", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chat")>()),
+  chatModel: () => model.current,
+}));
+
+beforeEach(async () => {
+  await query("DELETE FROM documents");
+  await query("DELETE FROM inbox");
+  await query("DELETE FROM notifications");
+  await query("DELETE FROM requests");
+  model.current = null;
+});
+
+const INVOICE = {
+  vendor: "Acme Supplies Co.",
+  number: "INV-4471",
+  issueDate: "2026-12-01",
+  dueDate: "2026-12-31",
+  currency: "USD",
+  lines: [],
+  subtotal: 1436.44,
+  tax: 114.91,
+  total: 1551.35,
+  terms: "Net 30",
+};
+
+const sure = Object.fromEntries(
+  Object.keys(INVOICE).map((field) => [field, 0.95]),
+);
+
+/** A PDF in the inbox, sent by Dana. */
+async function received() {
+  return receive({
+    name: "invoice-6.pdf",
+    mediaType: "application/pdf",
+    bytes: new TextEncoder().encode("%PDF-1.7 fake invoice"),
+    uploadedBy: "dana@acme.example",
+  });
+}
+
+/** The model's steps mocked by id: classify says invoice, extract gives the record. */
+function modelSteps(review: string[], record = INVOICE) {
+  const confidence = {
+    ...sure,
+    ...Object.fromEntries(review.map((f) => [f, 0.4])),
+  };
+  return [
+    { id: "classify", handler: () => "invoice" },
+    { id: "extract", handler: () => ({ record, confidence, review }) },
+  ];
+}
+
+/** The run's engine, with step.waitForEvent replaced by a stub answering `answer`. */
+function answering(answer: unknown) {
+  return new InngestTestEngine({
+    function: documentApproval,
+    transformCtx: (raw) => {
+      const ctx = mockCtx(raw);
+      // A mocked waitForEvent step fails inngest 4's event validation in
+      // @inngest/test 1.0.0, so the step tool itself is replaced.
+      ctx.step.waitForEvent = vi.fn(async () => answer) as never;
+      return ctx;
+    },
+  });
+}
+
+/** The run's trigger: the document/received event for inbox item `id`. */
+function receivedEvent(id: string): [{ name: string; data: { id: string } }] {
+  return [{ name: "document/received", data: { id } }];
+}
+
+describe("document-approval", () => {
+  it("files a confident extraction without a review and tells the uploader", async () => {
+    const item = await received();
+    const t = new InngestTestEngine({ function: documentApproval });
+
+    const { result } = await t.execute({
+      events: receivedEvent(item.id),
+      steps: modelSteps([]),
+    });
+
+    const [request] = await listRequests();
+    expect(result).toEqual({
+      id: item.id,
+      status: "stored",
+      requestId: request!.id,
+    });
+    expect(request).toMatchObject({
+      title: "Pay Acme Supplies Co. invoice INV-4471, USD 1,551.35",
+      team: "finance",
+    });
+    expect(await getItem(item.id)).toMatchObject({
+      status: "stored",
+      requestId: request!.id,
+      record: INVOICE,
+    });
+    expect(await listDocuments(request!.id)).toMatchObject([
+      { name: "invoice-6.pdf", type: "invoice", data: INVOICE },
+    ]);
+    expect(await listNotifications("dana@acme.example")).toMatchObject([
+      {
+        message:
+          'Filed "Pay Acme Supplies Co. invoice INV-4471, USD 1,551.35" for Finance.',
+        link: `/requests/${request!.id}`,
+      },
+    ]);
+    expect(await listNotifications("finance-reviewers")).toEqual([]);
+  });
+
+  it("pauses a doubtful extraction for review, tells the reviewers, then files the approval's corrections", async () => {
+    const item = await received();
+    const t = new InngestTestEngine({ function: documentApproval });
+
+    const paused = await t.executeStep("review", {
+      events: receivedEvent(item.id),
+      steps: modelSteps(["total", "dueDate"]),
+    });
+
+    expect(paused.ctx.step.waitForEvent).toHaveBeenCalledWith("review", {
+      event: documentReviewed,
+      match: "data.id",
+      timeout: "3d",
+    });
+    expect(REVIEW_TIMEOUT).toBe("3d");
+    expect((await getItem(item.id))?.status).toBe("awaiting_review");
+    expect(await listNotifications("finance-reviewers")).toMatchObject([
+      {
+        message:
+          'Check total, dueDate on "invoice-6.pdf", then approve or reject it.',
+        link: `/inbox/${item.id}`,
+      },
+    ]);
+    expect(await listRequests()).toEqual([]);
+
+    const { result } = await answering({
+      name: "document/reviewed",
+      data: {
+        id: item.id,
+        decision: "approved",
+        corrected: { total: 1651.35, dueDate: "2027-01-05" },
+      },
+    }).execute({
+      events: receivedEvent(item.id),
+      steps: modelSteps(["total", "dueDate"]),
+    });
+
+    const [request] = await listRequests();
+    expect(result).toEqual({
+      id: item.id,
+      status: "stored",
+      requestId: request!.id,
+    });
+    expect(request!.title).toBe(
+      "Pay Acme Supplies Co. invoice INV-4471, USD 1,651.35",
+    );
+    expect(request!.details).toContain("Due 2027-01-05.");
+    expect((await getItem(item.id))?.record).toMatchObject({
+      total: 1651.35,
+      dueDate: "2027-01-05",
+    });
+  });
+
+  it("ends a rejection and a review that never came without a request", async () => {
+    const rejected = await received();
+    const { result: rejection } = await answering({
+      name: "document/reviewed",
+      data: { id: rejected.id, decision: "rejected", corrected: {} },
+    }).execute({
+      events: receivedEvent(rejected.id),
+      steps: modelSteps(["total"]),
+    });
+
+    const expired = await received();
+    const { result: timeout } = await answering(null).execute({
+      events: receivedEvent(expired.id),
+      steps: modelSteps(["total"]),
+    });
+
+    expect(rejection).toEqual({ id: rejected.id, status: "rejected" });
+    expect(timeout).toEqual({ id: expired.id, status: "expired" });
+    expect(await listRequests()).toEqual([]);
+    expect((await getItem(rejected.id))?.status).toBe("rejected");
+    expect((await getItem(expired.id))?.status).toBe("expired");
+    expect(
+      (await listNotifications("dana@acme.example")).map((n) => n.message),
+    ).toEqual([
+      'A reviewer rejected "invoice-6.pdf", so no request was filed.',
+      'Nobody reviewed "invoice-6.pdf" within 3 days, so no request was filed.',
+    ]);
+  });
+
+  it("runs the real classify and extract on a scripted model, writing what they found to the row", async () => {
+    const replies = [
+      { kind: "invoice" },
+      {
+        data: INVOICE,
+        confidence: Object.keys(INVOICE).map((field) => ({
+          field,
+          score: 0.95,
+        })),
+      },
+    ];
+    const prompts: unknown[] = [];
+    model.current = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) => {
+        prompts.push(prompt);
+        return {
+          content: [{ type: "text", text: JSON.stringify(replies.shift()) }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage: {
+            inputTokens: {
+              total: 10,
+              noCache: 10,
+              cacheRead: undefined,
+              cacheWrite: undefined,
+            },
+            outputTokens: { total: 20, text: 20, reasoning: undefined },
+          },
+          warnings: [],
+        };
+      },
+    });
+    const item = await received();
+    const t = new InngestTestEngine({ function: documentApproval });
+
+    const { result } = await t.execute({ events: receivedEvent(item.id) });
+
+    expect(prompts).toHaveLength(2);
+    // The file's bytes reached the model as a PDF, read from the inbox row.
+    expect(JSON.stringify(prompts[0])).toContain(
+      '"mediaType":"application/pdf"',
+    );
+    const row = await getItem(item.id);
+    expect(row).toMatchObject({
+      status: "stored",
+      kind: "invoice",
+      record: INVOICE,
+      review: [],
+    });
+    expect(row!.confidence).toMatchObject({ vendor: 0.95, total: 0.95 });
+    expect(result).toEqual({
+      id: item.id,
+      status: "stored",
+      requestId: row!.requestId,
+    });
+    expect(await getRequest(row!.requestId!)).toMatchObject({
+      team: "finance",
+    });
+  });
+});
+
+describe("its failure handler", () => {
+  it("marks the row failed with the error once the retries are spent", async () => {
+    const item = await received();
+    const onFailure = documentApproval.opts.onFailure as unknown as (ctx: {
+      event: { data: { event: { data: { id: string } } } };
+      error: Error;
+    }) => Promise<unknown>;
+
+    await onFailure({
+      event: { data: { event: { data: { id: item.id } } } },
+      error: new Error("The model is overloaded."),
+    });
+
+    expect(documentApproval.opts.retries).toBe(3);
+    expect(await getItem(item.id)).toMatchObject({
+      status: "failed",
+      error: "The model is overloaded.",
+    });
+  });
+});
