@@ -554,6 +554,15 @@ example "$1,080" where a plain number belongs, it is told why and corrects it, u
 tries in all. Long text is cut at 20,000 characters, and a long PDF isn't split into
 parts yet.
 
+**Extraction Eval (a practice test with an answer key).** `pnpm extract:eval` gives WorkBot
+the same 18 documents every time (5 invoices, 5 emails, 5 job postings and 3 letters or
+forms), drawn as a PDF or a picture, and prints a scorecard: one line per document with the
+kind it guessed and the answers that don't match the key. It ends with a total, such as 87
+of 90 answers right (97%), and fails under 9 in 10, so a change that makes reading worse
+shows up. A wrong answer is a question, not a verdict: on the first full run, all three
+misses turned out to be mistakes in the answer key, and the key was fixed. It runs only when you
+start it, not on every change, since each run costs about a cent.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -565,9 +574,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Extraction Eval (a practice test with an answer key).** WorkBot will take a test of 18
-documents it always sees the same way (5 invoices, 5 emails, 5 job postings and 3 letters
-or forms), and print a scorecard: which kind it guessed and which answers match the key.
-If fewer than 9 answers in 10 are right, the test fails, so a change that makes reading
-worse shows up.
