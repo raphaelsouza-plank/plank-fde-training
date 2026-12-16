@@ -54,33 +54,50 @@ export type Trace = TraceContext & {
 /** Longest error message kept, in characters. */
 const MAX_ERROR = 1_000;
 
+/** Longest a call waits for its trace to be stored, in ms: a slow database never stalls a reply. */
+export const RECORD_TIMEOUT_MS = 2_000;
+
 /**
- * Stores one call. Never throws: a tracing failure is logged, and the call it describes
- * goes on as if nothing happened.
+ * Stores one call. Never throws, and never waits past RECORD_TIMEOUT_MS: a tracing
+ * failure or a slow database is logged, and the call it describes goes on as if nothing
+ * happened (a slow insert still finishes in the background).
  */
 export async function recordTrace(trace: Trace): Promise<void> {
-  try {
-    await query(
-      `INSERT INTO traces
-         (tenant, name, prompt, model, input, output, cached, dollars, ms, ok, error)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [
-        trace.tenant,
-        trace.name,
-        trace.prompt,
-        trace.model,
-        trace.input,
-        trace.output,
-        trace.cached,
-        trace.dollars,
-        trace.ms,
-        trace.ok,
-        trace.error?.slice(0, MAX_ERROR) ?? null,
-      ],
-    );
-  } catch (error) {
+  // The insert logs its own failure, so it never rejects, even after the wait gave up.
+  const stored = insert(trace).catch((error: unknown) => {
     console.error("Tracing failed; the call went on untraced:", error);
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), RECORD_TIMEOUT_MS);
+  });
+  if ((await Promise.race([stored, late])) === "late") {
+    console.error(
+      `Tracing took over ${RECORD_TIMEOUT_MS} ms; the call went on without waiting.`,
+    );
   }
+  clearTimeout(timer);
+}
+
+async function insert(trace: Trace): Promise<void> {
+  await query(
+    `INSERT INTO traces
+       (tenant, name, prompt, model, input, output, cached, dollars, ms, ok, error)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    [
+      trace.tenant,
+      trace.name,
+      trace.prompt,
+      trace.model,
+      trace.input,
+      trace.output,
+      trace.cached,
+      trace.dollars,
+      trace.ms,
+      trace.ok,
+      trace.error?.slice(0, MAX_ERROR) ?? null,
+    ],
+  );
 }
 
 /** A trace's token counts and dollars, from a call's usage as the AI SDK reports it. */
@@ -199,9 +216,15 @@ const tracing: LanguageModelMiddleware = {
           failure = part.error;
         controller.enqueue(part);
       },
-      // The reader gave up (a client that went away): the call still spent its tokens.
+      // The reader gave up (a client that went away). A call whose finish part already
+      // came is complete; one cut off before it is recorded as failed.
       async cancel(reason) {
-        await finish(usage, reason ?? new Error("The stream was cancelled."));
+        await finish(
+          usage,
+          usage
+            ? undefined
+            : (reason ?? new Error("The stream was cancelled.")),
+        );
         await reader.cancel(reason);
       },
     });

@@ -235,6 +235,30 @@ describe("traced", () => {
     ]);
   });
 
+  it("records a stream its reader cancels after the finish part as complete, with its tokens", async () => {
+    const { stream } = await withTrace(CHAT, () =>
+      traced(mock()).doStream(PARAMS),
+    );
+    const reader = stream.getReader();
+    for (
+      let next = await reader.read();
+      !next.done;
+      next = await reader.read()
+    ) {
+      if ((next.value as { type: string }).type === "finish") break;
+    }
+    await reader.cancel();
+
+    expect(await traces()).toEqual([
+      expect.objectContaining({
+        ok: true,
+        input: 1_000,
+        cached: 800,
+        error: null,
+      }),
+    ]);
+  });
+
   it("never fails the call when tracing fails: it logs, and the reply still goes out", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await query("ALTER TABLE traces RENAME TO traces_away");
