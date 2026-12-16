@@ -548,6 +548,15 @@ High · M · Feature
 4. pnpm test:live src/lib/extract.live.test.ts passes on Haiku: an invoice PDF gives its vendor, number, due date and total; a form image lists the visitor's name among its fields; the damaged-delivery email is a complaint with high urgency.
 5. pnpm extract content/eval/documents/email-1.txt prints email (classified), an Email record and a confidence per field.
 
+### Extraction Eval
+
+High · M · Feature
+
+1. As the developer, I can run pnpm extract:eval over 18 fixed documents (5 invoices, 5 emails, 5 job postings, 3 letters and forms), each drawn by Chrome (an invoice as a PDF, the rest as images), and see one Markdown row per document with the kind it was classified as and each checked field right or wrong.
+2. As the developer, a wrong field in the table shows the expected and the extracted value, so I can decide whether the extraction or the expected value is the one to fix.
+3. As the developer, the eval exits with an error when the share of fields right falls under a threshold (90%), so a prompt or model change that makes extraction worse is caught.
+4. pnpm extract:eval prints a table of 18 rows that ends with the kinds right and the fields right out of the fields scored, with the percentage.
+
 ## Backlog
 
 ### Detail Page

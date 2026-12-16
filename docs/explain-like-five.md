@@ -565,3 +565,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Extraction Eval (a practice test with an answer key).** WorkBot will take a test of 18
+documents it always sees the same way (5 invoices, 5 emails, 5 job postings and 3 letters
+or forms), and print a scorecard: which kind it guessed and which answers match the key.
+If fewer than 9 answers in 10 are right, the test fails, so a change that makes reading
+worse shows up.
