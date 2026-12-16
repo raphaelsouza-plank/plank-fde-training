@@ -3,6 +3,7 @@ import {
   documentReceived,
   documentReviewed,
   remindersRequested,
+  type ReviewDecision,
 } from "./events";
 
 /**
@@ -13,6 +14,22 @@ import {
 
 /** How long a document's record waits for its review. */
 export const REVIEW_TIMEOUT = "7d";
+
+/** Only the review of this run's document ends its wait. */
+export const REVIEW_MATCH = "async.data.documentId == event.data.documentId";
+
+/** What document-approval returns: the review's decision, or "expired" without one. */
+export function reviewOutcome(
+  documentId: string,
+  review: { data: { decision: ReviewDecision } } | null,
+): { documentId: string; decision: ReviewDecision | "expired" } {
+  return { documentId, decision: review?.data.decision ?? "expired" };
+}
+
+/** What document-approval's failure handler logs, with the event the run failed on. */
+export function failureNote(data: unknown, error: { message: string }): string {
+  return `document-approval failed for ${JSON.stringify(data)}: ${error.message}`;
+}
 
 /**
  * document-approval: on document/received, waits for that document's
@@ -25,9 +42,7 @@ export const documentApproval = inngest.createFunction(
     id: "document-approval",
     triggers: [documentReceived],
     onFailure: async ({ error, event }) => {
-      console.error(
-        `document-approval failed for ${JSON.stringify(event.data.event.data)}: ${error.message}`,
-      );
+      console.error(failureNote(event.data.event.data, error));
       return { failed: true };
     },
   },
@@ -35,12 +50,9 @@ export const documentApproval = inngest.createFunction(
     const review = await step.waitForEvent("wait-for-review", {
       event: documentReviewed,
       timeout: REVIEW_TIMEOUT,
-      if: "async.data.documentId == event.data.documentId",
+      if: REVIEW_MATCH,
     });
-    return {
-      documentId: event.data.documentId,
-      decision: review?.data.decision ?? "expired",
-    };
+    return reviewOutcome(event.data.documentId, review);
   },
 );
 

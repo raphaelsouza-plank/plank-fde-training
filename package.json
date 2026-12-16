@@ -73,7 +73,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "eslint-config-prettier": "^10.1.9",
-    "inngest-cli": "^1.56.0",
+    "inngest-cli": "1.56.0",
     "jsdom": "^31.0.1",
     "prettier": "^3.10.2",
     "shadcn": "^4.24.1",
