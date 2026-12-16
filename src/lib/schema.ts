@@ -124,4 +124,23 @@ export const SCHEMA: readonly string[] = [
     seq bigint GENERATED ALWAYS AS IDENTITY
   )`,
   `CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications (recipient, created_at)`,
+  // One row per model call (src/lib/tracing.ts): who it was for (tenant), what made it
+  // (name), the prompt's version, its tokens (cached: input read from the prompt cache),
+  // dollars and milliseconds (null when untimed), and whether it failed, with the error.
+  `CREATE TABLE IF NOT EXISTS traces (
+    time timestamptz NOT NULL DEFAULT now(),
+    tenant text NOT NULL,
+    name text NOT NULL,
+    prompt text NOT NULL,
+    model text NOT NULL,
+    input integer NOT NULL,
+    output integer NOT NULL,
+    cached integer NOT NULL,
+    dollars double precision NOT NULL,
+    ms integer,
+    ok boolean NOT NULL,
+    error text,
+    seq bigint GENERATED ALWAYS AS IDENTITY
+  )`,
+  `CREATE INDEX IF NOT EXISTS traces_time_idx ON traces (time DESC)`,
 ];

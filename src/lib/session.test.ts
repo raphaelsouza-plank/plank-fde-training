@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+import { query } from "@/lib/db";
 
 import type {
   Completion,
@@ -38,8 +40,13 @@ function fakeProvider(
   return { provider, completions };
 }
 
-const HAIKU = { id: "haiku", inputPrice: 0.1, outputPrice: 0.5 };
-const OPUS = { id: "opus", inputPrice: 4, outputPrice: 20 };
+const HAIKU = {
+  id: "haiku",
+  inputPrice: 0.1,
+  outputPrice: 0.5,
+  cacheReadRate: 0.1,
+};
+const OPUS = { id: "opus", inputPrice: 4, outputPrice: 20, cacheReadRate: 0.1 };
 const LOCAL = { id: "llama" };
 const CLI_HAIKU = { id: "haiku", billing: "subscription" as const };
 
@@ -393,5 +400,52 @@ describe("record", () => {
       ((100 + 600 * 0.1 + 300 * 1.25) * 0.1 + 100 * 0.5) / 1_000_000,
       12,
     );
+  });
+});
+
+describe("traces", () => {
+  it("stores each turn in the traces table under the tenant terminal, with its tokens, dollars and time", async () => {
+    await query("DELETE FROM traces");
+    const { provider } = fakeProvider(
+      "anthropic",
+      [HAIKU],
+      [
+        {
+          text: ["Hi."],
+          usage: {
+            inputTokens: 1_000,
+            outputTokens: 100,
+            cacheReadTokens: 800,
+          },
+        },
+      ],
+    );
+    const session = new Session({ provider });
+    await session.send("Hello", () => {});
+    // An untimed call recorded from outside send, such as a research step.
+    session.record(HAIKU, { inputTokens: 10, outputTokens: 5 });
+
+    const rows = await vi.waitFor(async () => {
+      const found = await query(
+        `SELECT tenant, model, input, output, cached, dollars, ms, ok
+         FROM traces ORDER BY seq`,
+      );
+      expect(found).toHaveLength(2);
+      return found;
+    });
+    expect(rows[0]).toMatchObject({
+      tenant: "terminal",
+      model: "haiku",
+      input: 1_000,
+      output: 100,
+      cached: 800,
+      ok: true,
+    });
+    expect(rows[0]!.dollars).toBeCloseTo(
+      ((200 + 800 * 0.1) * 0.1 + 100 * 0.5) / 1_000_000,
+      12,
+    );
+    expect(rows[0]!.ms).toBeGreaterThanOrEqual(0);
+    expect(rows[1]).toMatchObject({ tenant: "terminal", input: 10, ms: null });
   });
 });

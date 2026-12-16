@@ -594,6 +594,23 @@ High · M · Feature
 4. pnpm test shows the reminders function, against rows backdated with SQL, running find-waiting with a remind-<id> step per review over a day old and find-stale with a check-in-<id> step per open request over a week old (to the request's team), with their outbox lines; and an upload whose event send fails keeps no rows.
 5. You stop pnpm dev while a batch is running and start it again, and the runs finish from the step that was interrupted. (Tested manually.)
 
+### Model Call Tracing
+
+High · M · Feature
+
+1. As an admin, after I send a chat message, I can open /admin/traces and see that call under the visitor's id, with its input, output and cached tokens, its dollars and its milliseconds.
+2. As the developer, the turns I send from pnpm chat appear on /admin/traces under the tenant terminal.
+3. As an admin, /admin/traces shows the last 24 hours: the calls, errors, dollars and cached tokens, the p50 and p95 latency, the spend by tenant, the spend and latency by prompt version, and the latest calls.
+4. Every route and action that calls a model runs inside withTrace: the chat as its visitor, the intake and documents routes as api, the admin actions as admin, and the workflow's model steps as workflow. Each call is priced from the price table, with a cache read at a tenth of the input price on Haiku 5.5 and a twentieth on Sonnet 5.5 and Opus 5.5, and a cache write at 1.25 times the input price (Anthropic's published rates on 2026-10-25).
+5. pnpm test shows a call and a stream through a mock model landing in the traces table with tenant, tokens, cached tokens and dollars; a failing call recorded as failed that still throws; and traceSummary's totals adding up.
+
+Invariants:
+
+- A tracing failure never fails or changes a model call: recordTrace logs it, and the reply still goes out.
+- A failed call is recorded with ok false and its error, and the error still reaches the caller, whether the call rejects, doStream rejects, or the stream carries an error part (recorded at flush).
+- A call is traced under the tenant, name and prompt in effect when it started, even when its stream finishes after the request's context is gone.
+- Every model call through chatModel lands in the traces table exactly once.
+
 ## Backlog
 
 ### Detail Page

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatModelError, chatModel, chatTools, unknownTools } from "@/lib/chat";
+import { query } from "@/lib/db";
+import { withTrace } from "@/lib/tracing";
 import { calculator, createTools } from "@/lib/tools";
 
 const registry = createTools({ braveSearchApiKey: null, noteOwner: "web" });
@@ -153,6 +155,61 @@ describe("unknownTools", () => {
     expect(unknownTools(messages as never, tools)).toEqual([
       "save_note",
       "delete_everything",
+    ]);
+  });
+});
+
+describe("chatModel tracing", () => {
+  it("records each call it makes in the traces table, once, under the caller's context", async () => {
+    await query("DELETE FROM traces");
+    // Anthropic's API, faked: one message with its usage.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          id: "msg_1",
+          type: "message",
+          role: "assistant",
+          model: "claude-haiku-5-5",
+          content: [{ type: "text", text: "Hi." }],
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          usage: {
+            input_tokens: 20,
+            output_tokens: 5,
+            cache_read_input_tokens: 0,
+            cache_creation_input_tokens: 0,
+          },
+        }),
+      ),
+    );
+    try {
+      const model = chatModel("small");
+      if (typeof model === "string") throw new Error("Expected a model object");
+      await withTrace(
+        { tenant: "visitor-1", name: "chat", prompt: "chat-v1" },
+        () =>
+          model.doGenerate({
+            prompt: [
+              { role: "user", content: [{ type: "text", text: "Hello" }] },
+            ],
+          }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const rows = await query(
+      "SELECT tenant, model, input, output, ok FROM traces",
+    );
+    expect(rows).toEqual([
+      {
+        tenant: "visitor-1",
+        model: "claude-haiku-5-5",
+        input: 20,
+        output: 5,
+        ok: true,
+      },
     ]);
   });
 });

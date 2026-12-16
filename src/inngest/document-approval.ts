@@ -9,9 +9,17 @@ import { fileOf, getItem, updateItem } from "@/lib/inbox";
 import { notify } from "@/lib/notify";
 import { TEAM_LABELS, type Team } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
 
 import { inngest } from "./client";
 import { documentReceived, documentReviewed } from "./events";
+
+/** The trace context of the workflow's model steps, by the prompt each one sends. */
+const WORKFLOW = (prompt: string) => ({
+  tenant: "workflow",
+  name: "document-approval",
+  prompt,
+});
 
 /**
  * document-approval: a document in the inbox becomes a request, with a person's review
@@ -110,7 +118,9 @@ export const documentApproval = inngest.createFunction(
     const kind = await step.run("classify", async () => {
       const file = await fileOf(id);
       if (!file) throw missing(id);
-      const found = await classify(await content(file), chatModel("small"));
+      const found = await withTrace(WORKFLOW("classify-v1"), async () =>
+        classify(await content(file), chatModel("small")),
+      );
       await updateItem(id, { kind: found });
       return found;
     });
@@ -118,10 +128,8 @@ export const documentApproval = inngest.createFunction(
     const extracted = await step.run("extract", async () => {
       const file = await fileOf(id);
       if (!file) throw missing(id);
-      const result = await extract(
-        await content(file),
-        documentSchemas[kind],
-        chatModel("small"),
+      const result = await withTrace(WORKFLOW("extract-v1"), async () =>
+        extract(await content(file), documentSchemas[kind], chatModel("small")),
       );
       const record = result.data as Record<string, unknown>;
       await updateItem(id, {

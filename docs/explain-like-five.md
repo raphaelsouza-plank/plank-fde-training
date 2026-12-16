@@ -165,6 +165,15 @@ Programs that call WorkBot directly, such as a `curl` to the chat, still get ans
 never get a tag, and they are never lumped together under a shared "anonymous" one.
 Nothing uses the tag to remember things yet; that is for later.
 
+**Model Call Tracing (a receipt for every question).** Every time WorkBot asks its brain
+something, it now keeps a receipt: who it was for (a visitor, the API, the admin pages,
+the document workflow, or `pnpm chat` in the terminal), which model answered, the words in
+and out, the words it reused from memory at a tenth or a twentieth of the price, what it
+cost and how many milliseconds it took. `/admin/traces` adds up the last 24 hours: calls,
+failures, dollars, the typical and the slowest answer times, the spending per visitor and
+per prompt version, and the latest 20 calls. A visitor shows as only the first 8
+characters of their id, and a broken receipt never stops the answer from going out.
+
 ## The brain
 
 **LLM Providers (a phone to call the brain).** The smart part of WorkBot is an AI model

@@ -17,6 +17,7 @@ import { config, type LlmProvider } from "@/lib/config";
 import { summaryNote } from "@/lib/context";
 import { ANTHROPIC_MODELS, MAX_TOOL_ROUNDS, runTool } from "@/lib/providers";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
+import { traced } from "@/lib/tracing";
 import { customerTools, type Tool } from "@/lib/tools";
 
 /**
@@ -50,6 +51,7 @@ export class ChatModelError extends Error {
  * a ChatModelError for an id that isn't in the provider's list, for a missing key, and
  * for `claude-cli`, which has no AI SDK adapter. `chatModel("small")` is the provider's
  * small model, for side jobs such as remembering facts, while replies keep theirs.
+ * Every call it makes is recorded in the traces table (`traced`).
  */
 export function chatModel(
   options:
@@ -86,7 +88,7 @@ export function chatModel(
   if (!apiKey) {
     throw new ChatModelError("The web chat needs ANTHROPIC_API_KEY.");
   }
-  return createAnthropic({ apiKey })(id);
+  return traced(createAnthropic({ apiKey })(id));
 }
 
 /**

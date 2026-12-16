@@ -56,13 +56,13 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    medium, high and urgent), and which account a live call bills (the API key, or the
    Claude Code sign-in).
 
-5. **Show the whole draft and wait.** This is the lock: no code is written until the
-   outcome, the invariants and the criteria are unambiguous, so the user must see every
-   word that will be saved.
-   - Write the draft in your reply as plain text, in this form, with every criterion and
-     invariant written out in full, exactly as `save_issue` will store them. Never
-     summarize, shorten, merge or leave one out ("criteria 3–5 as before" is not
-     allowed):
+5. **Show the whole draft, then ask with choices.** This is the lock: no code is written
+   until the outcome, the invariants and the criteria are unambiguous. The one rule that
+   must hold: **the user sees the entire issue description, every criterion and
+   invariant in full, before approving.** Never summarize, shorten, merge or leave one
+   out ("criteria 3–5 as before" is not allowed).
+   - First write the draft in your reply as plain text, in this form, exactly as
+     `save_issue` will store it:
 
      ```
      Title: <title>
@@ -80,14 +80,25 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
      Manual: <which criteria> (or none)
      ```
 
-   - Under the draft, list what you need from the user: approval, the size label (with
-     your suggestion), the due date, and each open question from step 4, numbered.
-   - Ask in that same plain-text reply and end your turn there. Don't put the draft or
-     the approval in an `AskUserQuestion` dialog: it can hide the text above it, so the
-     user would approve a draft they can't see.
-   - If the user asks for changes, apply them and show the **whole** draft again in the
-     same form, not only the parts that changed, and wait again. On no, stop. **Create
-     nothing before the user says yes to the draft as last shown.**
+   - Then ask with `AskUserQuestion`, so the user answers by selecting. The dialog can
+     hide the text above it, so the approval question's own text repeats the whole
+     description (the numbered criteria and the invariants, word for word), and its
+     options are "Approve" and "Change something" (the user types the change in Other).
+     In the same call, one question each, up to 4 in all:
+     - **Size:** the labels in the team's `Size` group as options, the suggested one
+       first and marked "(Recommended)".
+     - **Due date:** "None", plus 2 or 3 likely dates as `YYYY-MM-DD` (today, the end
+       of this week, a week from today); the user types another in Other.
+     - **Each open question from step 4,** with 2 to 4 concrete options, your
+       recommendation first.
+
+     When there are more than 4 questions, ask the rest in a second call, after the
+     first is answered.
+
+   - If the user asks for changes, apply them, write the **whole** draft again in the
+     same form (not only the parts that changed) and ask for approval again the same
+     way. On no, stop. **Create nothing before the user approves the draft as last
+     shown.**
 
 6. **Create the issue** with `save_issue`: `team` WorkBotSquad, the title, the
    description exactly as last shown under "Description (as it will be saved)": the
@@ -116,7 +127,7 @@ support agent, an admin, or the developer for tooling, tests and deployment work
 
 - Say what that person sees or can do, not how it is built: no file names, functions,
   routes, status codes, libraries or tests.
-- Name the outcome, so it can be checked: "sees the $200 limit and the policy it came
+- Name the outcome, so it can be checked: "sees the 200-dollar limit and the policy it came
   from", "gets a clear message instead of an error", "shows on /requests". Never "works
   well" or "is fast".
 - Use real numbers from the description: limits, counts, lengths.
@@ -182,9 +193,9 @@ check, neither passed nor failed, and never a reason to loop back.
 
 Good, from an earlier ticket:
 
-- "pnpm explain "Why was my refund only $200 when I paid $250?" traces the researcher, the
+- "pnpm explain "Why was my refund only 200 dollars when I paid 250?" traces the researcher, the
   writer and the editor as it happens, and prints an approved reply that contains the
-  $200 limit. (Tested manually.)"
+  200-dollar limit. (Tested manually.)"
 
 ### Order and count
 

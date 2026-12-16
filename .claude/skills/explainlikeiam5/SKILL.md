@@ -34,7 +34,7 @@ homework).**`. The picture is a short noun phrase a child would get: a phone, a
   Use everyday words; when a real name matters (a command, a page address, a model name),
   give it in backticks and say what it is in the same sentence.
 - **Concrete over abstract.** Prefer real numbers and examples ("up to 8 rounds", "at
-  most 20 notes a day", "answered $200") to words like "robust", "seamless" or
+  most 20 notes a day", "answered 200 dollars") to words like "robust", "seamless" or
   "efficient".
 - **Steps as a numbered list** only when the feature really works in steps, each step a
   bold word and one sentence.

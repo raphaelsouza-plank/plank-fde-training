@@ -17,6 +17,10 @@ import {
   receive,
   type InboxItem,
 } from "@/lib/inbox";
+import { withTrace } from "@/lib/tracing";
+
+/** Admin actions are traced as admin; none of them calls a model today. */
+const TRACE = { tenant: "admin", name: "inbox", prompt: "none" };
 
 /**
  * Server Action behind the inbox's upload (a KeyedFileUpload with `multiple`). It needs
@@ -29,6 +33,13 @@ import {
  * upload is left that the engine never heard of.
  */
 export async function uploadDocuments(
+  state: KeyedUploadState,
+  formData: FormData,
+): Promise<KeyedUploadState> {
+  return withTrace(TRACE, () => upload(state, formData));
+}
+
+async function upload(
   _state: KeyedUploadState,
   formData: FormData,
 ): Promise<KeyedUploadState> {
@@ -134,6 +145,10 @@ export async function review(
   id: string,
   decision: string,
 ): Promise<ReviewState> {
+  return withTrace(TRACE, () => decide(id, decision));
+}
+
+async function decide(id: string, decision: string): Promise<ReviewState> {
   const input = ReviewSchema.safeParse({ id, decision });
   if (!input.success) return { error: "That isn't a review WorkBot knows." };
   const item = await getItem(input.data.id);
@@ -162,6 +177,10 @@ export type RemindersState = ReviewState & { needsKey?: boolean };
  * they do every morning, then refreshes the page.
  */
 export async function runReminders(key: string): Promise<RemindersState> {
+  return withTrace(TRACE, () => remind(key));
+}
+
+async function remind(key: string): Promise<RemindersState> {
   const access = checkChatAccess(key ? `Bearer ${key}` : null);
   if (access === "unconfigured") {
     console.error(

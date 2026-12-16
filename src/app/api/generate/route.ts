@@ -11,6 +11,8 @@ import {
 import { streamView } from "@/lib/generate";
 import { readBody } from "@/lib/http";
 import { requestSummary } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
+import { visitorTenant } from "@/lib/visitor";
 
 import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
 
@@ -33,6 +35,13 @@ export const maxDuration = 60;
  * page that renders it says so when no root came back.
  */
 export async function POST(request: Request) {
+  return withTrace(
+    { tenant: await visitorTenant(), name: "generate", prompt: "generate-v1" },
+    () => post(request),
+  );
+}
+
+async function post(request: Request) {
   const access = checkChatAccess(request.headers.get("Authorization"));
   if (access === "unauthorized") {
     return Response.json(

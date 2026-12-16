@@ -25,8 +25,18 @@ function fakeProvider(
 const anthropic = fakeProvider(
   "anthropic",
   [
-    { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
-    { id: "claude-opus-5-5", inputPrice: 4, outputPrice: 20 },
+    {
+      id: "claude-haiku-5-5",
+      inputPrice: 0.1,
+      outputPrice: 0.5,
+      cacheReadRate: 0.1,
+    },
+    {
+      id: "claude-opus-5-5",
+      inputPrice: 4,
+      outputPrice: 20,
+      cacheReadRate: 0.1,
+    },
   ],
   ["effort"],
 );
@@ -285,8 +295,18 @@ describe("/research", () => {
     return {
       name: "anthropic",
       models: [
-        { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
-        { id: "claude-opus-5-5", inputPrice: 2, outputPrice: 10 },
+        {
+          id: "claude-haiku-5-5",
+          inputPrice: 0.1,
+          outputPrice: 0.5,
+          cacheReadRate: 0.1,
+        },
+        {
+          id: "claude-opus-5-5",
+          inputPrice: 2,
+          outputPrice: 10,
+          cacheReadRate: 0.1,
+        },
       ],
       accepts: ["effort"],
       async stream(completion, events) {
@@ -376,8 +396,8 @@ describe("terminalText", () => {
     const provider: Provider = {
       name: "anthropic",
       models: [
-        { id: "small", inputPrice: 0.1, outputPrice: 0.5 },
-        { id: "large", inputPrice: 2, outputPrice: 10 },
+        { id: "small", inputPrice: 0.1, outputPrice: 0.5, cacheReadRate: 0.1 },
+        { id: "large", inputPrice: 2, outputPrice: 10, cacheReadRate: 0.1 },
       ],
       accepts: [],
       async stream(completion, events) {

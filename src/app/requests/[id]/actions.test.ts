@@ -27,6 +27,8 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 // The caller's IP, for the hourly budget.
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-real-ip": "203.0.113.7" }),
+  // No visitor cookie: the calls are traced as api.
+  cookies: async () => ({ get: () => undefined }),
 }));
 
 // ffmpeg is faked here (src/lib/video.test.ts runs the real one); the frame notes, the

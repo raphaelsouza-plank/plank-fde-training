@@ -10,7 +10,13 @@ import {
 } from "ai";
 
 // Relative `.ts` imports, so plain Node can load it for `pnpm chat`'s /investigate.
-import { ANTHROPIC_MODELS, priceOf, weightedInput } from "./providers.ts";
+import {
+  ANTHROPIC_MODELS,
+  dollarsOf,
+  flatUsage,
+  priceOf,
+  type Price,
+} from "./providers.ts";
 
 /**
  * An agent loop over the AI SDK: the model works on `task` with `tools`, one model call
@@ -80,10 +86,7 @@ const MAX_OUTPUT_TOKENS = 4_000;
  * Dollars per million tokens for `model`. A model WorkBot doesn't list is priced as the
  * most expensive one it does, so the dollar limit still holds.
  */
-function pricesOf(model: LanguageModel): {
-  inputPrice: number;
-  outputPrice: number;
-} {
+function pricesOf(model: LanguageModel): Price {
   const id = typeof model === "string" ? model : model.modelId;
   return (
     priceOf(id) ??
@@ -93,29 +96,8 @@ function pricesOf(model: LanguageModel): {
   );
 }
 
-/** Anthropic prompt caching, priced by `weightedInput` in `providers.ts`. */
+/** Anthropic prompt caching, priced by `dollarsOf` in `providers.ts`. */
 const CACHE = { anthropic: { cacheControl: { type: "ephemeral" } } } as const;
-
-/**
- * A model call's cost in dollars for the loop's dollar limit, cached input at its own
- * price: unlike `costOf` in `providers.ts`, an unpriced model is charged at the most
- * expensive price (`pricesOf`), so the limit still holds.
- */
-function dollarsOf(
-  usage: LanguageModelUsage,
-  prices: { inputPrice: number; outputPrice: number },
-): number {
-  const input = weightedInput({
-    inputTokens: usage.inputTokens ?? 0,
-    cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
-    cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
-  });
-  return (
-    (input * prices.inputPrice +
-      (usage.outputTokens ?? 0) * prices.outputPrice) /
-    1_000_000
-  );
-}
 
 /** The messages to send, the last one marked for caching, so each step reuses the last. */
 function withCacheMark(messages: ModelMessage[]): ModelMessage[] {
@@ -227,7 +209,7 @@ export async function runAgent({
       throw error;
     }
     steps += 1;
-    dollars += dollarsOf(response.usage, prices);
+    dollars += dollarsOf(prices, flatUsage(response.usage));
     on.usage?.(response.usage);
 
     // The model's own messages; the tool results are this loop's, below.

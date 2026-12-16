@@ -24,6 +24,10 @@ vi.mock("@/lib/requests", async (importOriginal) => {
     },
   };
 });
+// No visitor cookie: the calls are traced as api.
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+}));
 vi.mock("@/lib/chat", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/chat")>();
   return {

@@ -115,6 +115,7 @@ describe("anthropic", () => {
       id: "claude-haiku-5-5",
       inputPrice: 0.1,
       outputPrice: 0.5,
+      cacheReadRate: 0.1,
     });
     expect(provider.models.map((model) => model.id)).toEqual([
       "claude-haiku-5-5",
@@ -489,6 +490,25 @@ describe("costOf", () => {
     ).toBeCloseTo(((200 + 800 * 0.1) * 0.1) / 1_000_000, 12);
   });
 
+  it("reads the cache at a twentieth of input on Sonnet and Opus, and writes at 1.25 times", () => {
+    // Sonnet: $2 in. 600 read at a twentieth, 200 written at 1.25 times, 200 fresh.
+    expect(
+      costOf("claude-sonnet-5-5", {
+        inputTokens: 1_000,
+        outputTokens: 0,
+        inputTokenDetails: { cacheReadTokens: 600, cacheWriteTokens: 200 },
+      }),
+    ).toBeCloseTo(((200 + 600 * 0.05 + 200 * 1.25) * 2) / 1_000_000, 12);
+    // Opus: $4 in, 1,000 read at a twentieth.
+    expect(
+      costOf("claude-opus-5-5", {
+        inputTokens: 1_000,
+        outputTokens: 0,
+        inputTokenDetails: { cacheReadTokens: 1_000 },
+      }),
+    ).toBeCloseTo((1_000 * 0.05 * 4) / 1_000_000, 12);
+  });
+
   it("costs 0 for a model with no published price, as /cost shows it", () => {
     expect(costOf("llama3.2", { inputTokens: 1_000, outputTokens: 100 })).toBe(
       0,
@@ -497,14 +517,21 @@ describe("costOf", () => {
 });
 
 describe("priceOf", () => {
-  it("gives a listed model's prices per million tokens", () => {
+  it("gives a listed model's prices per million tokens and its cache-read rate", () => {
     expect(priceOf("claude-haiku-5-5")).toEqual({
       inputPrice: 0.1,
       outputPrice: 0.5,
+      cacheReadRate: 0.1,
+    });
+    expect(priceOf("claude-sonnet-5-5")).toEqual({
+      inputPrice: 2,
+      outputPrice: 10,
+      cacheReadRate: 0.05,
     });
     expect(priceOf("claude-opus-5-5")).toEqual({
       inputPrice: 4,
       outputPrice: 20,
+      cacheReadRate: 0.05,
     });
   });
 
