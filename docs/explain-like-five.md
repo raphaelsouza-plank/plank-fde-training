@@ -584,3 +584,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Inngest Setup (a to-do list that remembers).** WorkBot will get Inngest, a service that
+runs long jobs step by step and picks up where it left off after a crash or a restart. This
+first part only connects it: a local practice server on your machine, or Inngest's cloud
+when its keys are set, with three jobs that do almost nothing yet, the document approval,
+what happens when it fails, and reminders.

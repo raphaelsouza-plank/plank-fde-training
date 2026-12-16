@@ -567,6 +567,14 @@ High · M · Feature
 4. pnpm test shows toRequest for 3 kinds, ingest with a scripted model from classification to the saved row, the route with text and with bad input, and FileUpload and DocumentFields rendered.
 5. You print content/eval/documents/invoice-6.html (Acme Supplies Co., INV-4471) to PDF from Chrome, click File it from a document on the new-request page and choose it, and land on a finance request titled "Pay Acme Supplies Co. invoice INV-4471, USD 1,551.35", with the invoice's fields under Documents and any doubtful field marked Check. (Tested manually.)
 
+### Inngest Setup
+
+High · M · Feature
+
+1. As the developer, the app runs against the local Inngest dev server when no signing key is set, and against Inngest Cloud when INNGEST_EVENT_KEY and INNGEST_SIGNING_KEY are set (both listed in .env.example).
+2. pnpm test src/app/api/inngest passes: a GET on the serve route answers 200 with function_count: 3.
+3. With pnpm dev and pnpm inngest running, localhost:8288/functions lists document-approval, its failure handler and reminders. (Tested manually.)
+
 ## Backlog
 
 ### Detail Page
