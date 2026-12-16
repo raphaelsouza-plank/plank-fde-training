@@ -1,0 +1,81 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        font:
+          14px/1.45 Helvetica,
+          Arial,
+          sans-serif;
+        margin: 40px;
+        color: #111;
+        background: #fff;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      td,
+      th {
+        border: 1px solid #999;
+        padding: 6px;
+        text-align: left;
+      }
+      .r {
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Acme Supplies Co.</h1>
+    <p>1200 Industrial Pkwy, Columbus, OH 43215 · ar@acmesupplies.example</p>
+    <h2>INVOICE INV-4471</h2>
+    <table>
+      <tr>
+        <th>Invoice date</th>
+        <td>December 1, 2026</td>
+        <th>Due date</th>
+        <td>December 31, 2026</td>
+      </tr>
+      <tr>
+        <th>Bill to</th>
+        <td colspan="3">WorkBot HQ, 12 Elm St, Springfield</td>
+      </tr>
+    </table>
+    <br />
+    <table>
+      <tr>
+        <th>Item</th>
+        <th class="r">Qty</th>
+        <th class="r">Unit price</th>
+        <th class="r">Amount</th>
+      </tr>
+      <tr>
+        <td>Copier paper, letter, case of 10 reams</td>
+        <td class="r">40</td>
+        <td class="r">$28.50</td>
+        <td class="r">$1,140.00</td>
+      </tr>
+      <tr>
+        <td>Toner cartridge, black</td>
+        <td class="r">4</td>
+        <td class="r">$74.11</td>
+        <td class="r">$296.44</td>
+      </tr>
+      <tr>
+        <td colspan="3" class="r">Subtotal</td>
+        <td class="r">$1,436.44</td>
+      </tr>
+      <tr>
+        <td colspan="3" class="r">Sales tax</td>
+        <td class="r">$114.91</td>
+      </tr>
+      <tr>
+        <td colspan="3" class="r"><b>Total due (USD)</b></td>
+        <td class="r"><b>$1,551.35</b></td>
+      </tr>
+    </table>
+    <p>Terms: Net 30. Please include the invoice number with your payment.</p>
+  </body>
+</html>

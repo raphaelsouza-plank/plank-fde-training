@@ -4,7 +4,7 @@
  * Draws each document in `content/eval/documents` with Chrome (or Playwright's
  * Chromium), an invoice printed to PDF and anything else as a PNG screenshot, then has
  * claude-haiku-5-5 classify it and extract it with its expected kind's schema: 2 calls a
- * document, one after another, 36 for the 18 documents (more if an extraction needs
+ * document, one after another, 38 for the 19 documents (more if an extraction needs
  * corrections). Prints a Markdown row per document as it finishes, then the kinds right
  * and the fields right with the percentage, and exits 1 when fewer than 90% of the
  * fields are right. It spends ANTHROPIC_API_KEY credit: about $0.01 a run.

@@ -55,6 +55,17 @@
     }
   },
   {
+    "file": "invoice-6.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Acme Supplies Co.",
+      "number": "INV-4471",
+      "dueDate": "2026-12-31",
+      "currency": "USD",
+      "total": 1551.35
+    }
+  },
+  {
     "file": "email-1.txt",
     "kind": "email",
     "fields": {
