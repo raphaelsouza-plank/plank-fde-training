@@ -17,7 +17,8 @@ import {
 import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
 import { chatMemoryNote, rememberExchange } from "@/lib/memory";
-import { visitorId } from "@/lib/visitor";
+import { visitorId, visitorTenant } from "@/lib/visitor";
+import { withTrace } from "@/lib/tracing";
 
 import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
 
@@ -47,6 +48,13 @@ export const maxDuration = 60;
  * curl, nothing is read or kept.
  */
 export async function POST(request: Request) {
+  return withTrace(
+    { tenant: await visitorTenant(), name: "chat", prompt: "chat-v1" },
+    () => post(request),
+  );
+}
+
+async function post(request: Request) {
   const access = checkChatAccess(request.headers.get("Authorization"));
   if (access === "unauthorized") {
     return Response.json(

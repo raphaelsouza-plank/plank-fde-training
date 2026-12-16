@@ -23,6 +23,8 @@ import {
 } from "@/lib/extract";
 import { NewRequestSchema, type WorkRequest } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
+import { visitorTenant } from "@/lib/visitor";
 
 const FIELDS = ["title", "details", "team", "priority"] as const;
 
@@ -83,6 +85,20 @@ const LIMIT_MESSAGE = `Filing a document takes ${INGEST_CALLS} of your ${CHAT_RE
  * failure answers with an error to show instead, and stores nothing.
  */
 export async function submitDocument(
+  state: DocumentUploadState,
+  formData: FormData,
+): Promise<DocumentUploadState> {
+  return withTrace(
+    {
+      tenant: await visitorTenant(),
+      name: "documents",
+      prompt: "documents-v1",
+    },
+    () => fileDocument(state, formData),
+  );
+}
+
+async function fileDocument(
   _state: DocumentUploadState,
   formData: FormData,
 ): Promise<DocumentUploadState> {

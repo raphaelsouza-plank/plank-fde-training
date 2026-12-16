@@ -32,6 +32,8 @@ import {
   summarize,
   VideoError,
 } from "@/lib/video";
+import { withTrace } from "@/lib/tracing";
+import { visitorTenant } from "@/lib/visitor";
 
 // Bound arguments are sent back by the browser, so they are untrusted input.
 const ChangeStatusSchema = z.object({
@@ -111,6 +113,21 @@ async function takeTurn(ip: string): Promise<boolean> {
  * read, or a database or model failure.
  */
 export async function attachRecording(
+  id: string,
+  state: AttachState,
+  formData: FormData,
+): Promise<AttachState> {
+  return withTrace(
+    {
+      tenant: await visitorTenant(),
+      name: "recordings",
+      prompt: "video-notes-v1",
+    },
+    () => attach(id, state, formData),
+  );
+}
+
+async function attach(
   id: string,
   _state: AttachState,
   formData: FormData,
@@ -209,6 +226,21 @@ const QuestionSchema = z
  * against the caller's hourly budget, shared with the chat.
  */
 export async function askAboutRecording(
+  recordingId: string,
+  state: AskState,
+  formData: FormData,
+): Promise<AskState> {
+  return withTrace(
+    {
+      tenant: await visitorTenant(),
+      name: "recordings",
+      prompt: "recording-question-v1",
+    },
+    () => ask(recordingId, state, formData),
+  );
+}
+
+async function ask(
   recordingId: string,
   _state: AskState,
   formData: FormData,

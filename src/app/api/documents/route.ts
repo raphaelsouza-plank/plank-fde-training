@@ -20,6 +20,7 @@ import {
 import { readBody } from "@/lib/http";
 import { type WorkRequest } from "@/lib/request-model";
 import { checkUrl, ReadPageError } from "@/lib/web";
+import { withTrace } from "@/lib/tracing";
 
 import {
   MAX_JSON_BYTES,
@@ -59,6 +60,13 @@ type Issue = { code: string; message: string; path: PropertyKey[] };
  * model, the database or the budget can't be used.
  */
 export async function POST(request: Request) {
+  return withTrace(
+    { tenant: "api", name: "documents", prompt: "documents-v1" },
+    () => post(request),
+  );
+}
+
+async function post(request: Request) {
   const access = checkChatAccess(request.headers.get("Authorization"));
   if (access === "unconfigured") {
     console.error(

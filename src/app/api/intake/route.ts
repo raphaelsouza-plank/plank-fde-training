@@ -13,6 +13,7 @@ import {
 import { readBody } from "@/lib/http";
 import { intake, InvalidTriageError } from "@/lib/intake";
 import { type WorkRequest } from "@/lib/request-model";
+import { withTrace } from "@/lib/tracing";
 
 import {
   MAX_BODY_BYTES,
@@ -43,6 +44,12 @@ const headers = { "Cache-Control": "no-store" };
  * when the model or the database can't be used, or the triage takes over 30 seconds.
  */
 export async function POST(request: Request) {
+  return withTrace({ tenant: "api", name: "intake", prompt: "intake-v1" }, () =>
+    post(request),
+  );
+}
+
+async function post(request: Request) {
   const access = checkChatAccess(request.headers.get("Authorization"));
   if (access === "unconfigured") {
     console.error(

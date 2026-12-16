@@ -5,6 +5,7 @@ import {
   newVisitorId,
   VISITOR_COOKIE,
   visitorId,
+  visitorTenant,
 } from "./visitor";
 
 // The request's cookies, set per test.
@@ -46,5 +47,14 @@ describe("newVisitorId", () => {
     const ids = new Set(Array.from({ length: 50 }, newVisitorId));
     expect(ids.size).toBe(50);
     for (const id of ids) expect(isVisitorId(id)).toBe(true);
+  });
+});
+
+describe("visitorTenant", () => {
+  it("is the visitor's id, or api without one", async () => {
+    expect(await visitorTenant()).toBe("api");
+    const id = newVisitorId();
+    jar.cookies.set(VISITOR_COOKIE, id);
+    expect(await visitorTenant()).toBe(id);
   });
 });

@@ -35,3 +35,8 @@ export async function visitorId(): Promise<string | undefined> {
   const value = (await cookies()).get(VISITOR_COOKIE)?.value;
   return isVisitorId(value) ? value : undefined;
 }
+
+/** Whom this request's model calls are traced for: its visitor, or `api` without one. */
+export async function visitorTenant(): Promise<string> {
+  return (await visitorId()) ?? "api";
+}

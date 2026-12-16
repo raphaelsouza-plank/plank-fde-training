@@ -25,6 +25,8 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-real-ip": "203.0.113.7" }),
+  // No visitor cookie: the calls are traced as api.
+  cookies: async () => ({ get: () => undefined }),
 }));
 
 // The real ingest and database; only the model is the SDK's fake, answering in turn.
