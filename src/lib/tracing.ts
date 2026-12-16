@@ -149,19 +149,24 @@ function start(model: string) {
   return async (usage: ProviderUsage | undefined, error?: unknown) => {
     if (done) return;
     done = true;
-    const failed = error !== undefined || usage === undefined;
-    await recordTrace({
-      ...context,
-      model,
-      ...measure(model, usage ? callUsage(usage) : {}),
-      ms: Math.round(performance.now() - began),
-      ok: !failed,
-      error: failed
-        ? error === undefined
-          ? "The stream ended without reporting its usage."
-          : messageOf(error)
-        : null,
-    });
+    // Building the row can throw too (a malformed usage): never into the call.
+    try {
+      const failed = error !== undefined || usage === undefined;
+      await recordTrace({
+        ...context,
+        model,
+        ...measure(model, usage ? callUsage(usage) : {}),
+        ms: Math.round(performance.now() - began),
+        ok: !failed,
+        error: failed
+          ? error === undefined
+            ? "The stream ended without reporting its usage."
+            : messageOf(error)
+          : null,
+      });
+    } catch (traceError) {
+      console.error("Tracing failed; the call went on untraced:", traceError);
+    }
   };
 }
 
@@ -212,20 +217,25 @@ const tracing: LanguageModelMiddleware = {
         }
         const part = next.value;
         if (part.type === "finish") usage = part.usage;
-        if (part.type === "error" && failure === undefined)
-          failure = part.error;
+        // An error part without a payload still fails the call.
+        if (part.type === "error") {
+          failure ??= part.error ?? new Error("The stream carried an error.");
+        }
         controller.enqueue(part);
       },
       // The reader gave up (a client that went away). A call whose finish part already
       // came is complete; one cut off before it is recorded as failed.
+      // The source is cancelled first, so it stops spending tokens while the trace is
+      // written. An error part seen before the cancel still fails the call.
       async cancel(reason) {
+        await reader.cancel(reason);
         await finish(
           usage,
-          usage
-            ? undefined
-            : (reason ?? new Error("The stream was cancelled.")),
+          failure ??
+            (usage
+              ? undefined
+              : (reason ?? new Error("The stream was cancelled."))),
         );
-        await reader.cancel(reason);
       },
     });
     return { ...result, stream };

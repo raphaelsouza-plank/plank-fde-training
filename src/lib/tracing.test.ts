@@ -259,6 +259,72 @@ describe("traced", () => {
     ]);
   });
 
+  it("records a stream with an error part as failed even when its reader cancels after the finish part", async () => {
+    const { stream } = await withTrace(CHAT, () =>
+      traced(mock({ fail: "part" })).doStream(PARAMS),
+    );
+    const reader = stream.getReader();
+    for (
+      let next = await reader.read();
+      !next.done;
+      next = await reader.read()
+    ) {
+      if ((next.value as { type: string }).type === "finish") break;
+    }
+    await reader.cancel();
+
+    expect(await traces()).toEqual([
+      expect.objectContaining({ ok: false, error: "cut off", input: 1_000 }),
+    ]);
+  });
+
+  it("records a stream whose error part carries no error as failed", async () => {
+    const model = new MockLanguageModelV4({
+      modelId: "claude-haiku-5-5",
+      doStream: async () => ({
+        stream: new ReadableStream({
+          start(controller) {
+            controller.enqueue({ type: "error", error: undefined });
+            controller.enqueue({ type: "finish", ...FINISH });
+            controller.close();
+          },
+        }),
+      }),
+    });
+    const { stream } = await withTrace(CHAT, () =>
+      traced(model).doStream(PARAMS),
+    );
+    await drain(stream);
+
+    expect(await traces()).toEqual([
+      expect.objectContaining({
+        ok: false,
+        error: "The stream carried an error.",
+      }),
+    ]);
+  });
+
+  it("returns a successful call even when its usage can't be priced, logging the failure", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const model = new MockLanguageModelV4({
+      modelId: "claude-haiku-5-5",
+      doGenerate: async () => ({
+        content: [{ type: "text", text: "Hi." }],
+        finishReason: { unified: "stop", raw: undefined },
+        // A malformed usage: no input or output details at all.
+        usage: {} as never,
+        warnings: [],
+      }),
+    });
+
+    const result = await withTrace(CHAT, () =>
+      traced(model).doGenerate(PARAMS),
+    );
+
+    expect(result.content).toEqual([{ type: "text", text: "Hi." }]);
+    expect(String(log.mock.calls[0]![0])).toContain("Tracing failed");
+  });
+
   it("never fails the call when tracing fails: it logs, and the reply still goes out", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await query("ALTER TABLE traces RENAME TO traces_away");
