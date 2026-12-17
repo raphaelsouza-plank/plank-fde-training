@@ -1,14 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import nextConfig from "../../next.config";
-import { documentApproval, REVIEW_TIMEOUT } from "@/inngest/document-approval";
+import { REVIEW_TIMEOUT, STEP_RETRIES } from "@/inngest/document-approval";
 import { DEFAULT_LIMITS } from "@/lib/agent";
 import { BROWSE_MAX_OUTPUT_TOKENS, BROWSE_MAX_STEPS } from "@/lib/browse";
 import { CHAT_MAX_OUTPUT_TOKENS } from "@/lib/chat";
 import { CHAT_BURST, CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
-import { config } from "@/lib/config";
+import { DEFAULT_ALERT_DAILY_DOLLARS } from "@/lib/config";
 import { CONTEXT_BUDGET, SUMMARY_MAX_OUTPUT_TOKENS } from "@/lib/context";
 import { EXPLAINER_LIMITS, MAX_REVISIONS } from "@/lib/explainer";
 import {
@@ -64,6 +64,13 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function mentions(text: string, phrase: string): boolean {
   return new RegExp(`(^|[^\\w])${escape(phrase)}([^\\w]|$)`, "i").test(text);
 }
+
+/** The line of a Markdown table in `text` whose first cell starts with `name`, or "". */
+const row = (text: string, name: string) =>
+  text.split("\n").find((line) => line.startsWith(`| ${name}`)) ?? "";
+
+/** 4000 as "4,000": a count as the document writes it. */
+const num = (count: number) => count.toLocaleString("en-US");
 
 /** 0.1 as "0.10", 2 as "2": dollars as the document writes them. */
 const price = (dollars: number) =>
@@ -131,7 +138,7 @@ describe("docs/architecture.md", () => {
     );
     expect(agents).toContain(`${MAX_TOOL_ROUNDS} tool rounds`);
     expect(agents).toContain(
-      `${CHAT_MAX_OUTPUT_TOKENS.toLocaleString("en-US")} output tokens a step`,
+      `${num(CHAT_MAX_OUTPUT_TOKENS)} output tokens a step`,
     );
   });
 
@@ -161,18 +168,16 @@ describe("docs/architecture.md", () => {
     const haiku = ANTHROPIC_MODELS[0];
     const output = MAX_TOOL_ROUNDS * CHAT_MAX_OUTPUT_TOKENS;
     expect(models).toContain(
-      `${output.toLocaleString("en-US")} × ${price(haiku.outputPrice)} / 1,000,000 = ${((output * haiku.outputPrice) / 1_000_000).toFixed(3)} dollars`,
+      `${num(output)} × ${price(haiku.outputPrice)} / 1,000,000 = ${((output * haiku.outputPrice) / 1_000_000).toFixed(3)} dollars`,
     );
   });
 
   it("lists the tools src/lib/tools.ts gives the web chat and the terminal", () => {
     const agents = section("## Agents");
-    const row = (name: string) =>
-      agents.split("\n").find((line) => line.startsWith(`| ${name}`)) ?? "";
-    const web = row("Web chat");
+    const web = row(agents, "Web chat");
     for (const tool of customerTools())
       expect(mentions(web, tool.name), tool.name).toBe(true);
-    const terminal = row("Terminal chat");
+    const terminal = row(agents, "Terminal chat");
     for (const tool of employeeTools("someone"))
       expect(mentions(terminal, tool.name), tool.name).toBe(true);
     expect(mentions(terminal, "web_search")).toBe(true);
@@ -186,9 +191,7 @@ describe("docs/architecture.md", () => {
       `${CHAT_BURST.limit} messages in ${CHAT_BURST.per / 60_000} minutes per browser`,
     );
     expect(doc).toContain(`${CHAT_REQUESTS_PER_HOUR} requests an hour per IP`);
-    expect(doc).toContain(
-      `${CONTEXT_BUDGET.toLocaleString("en-US")} estimated tokens`,
-    );
+    expect(doc).toContain(`${num(CONTEXT_BUDGET)} estimated tokens`);
     expect(doc).toContain(`the newest ${MAX_MEMORIES_IN_NOTE} are rendered`);
     expect(doc).toContain(`at most ${MAX_NEW_MEMORIES} new facts`);
     expect(doc).toContain(`A field under ${REVIEW_THRESHOLD}`);
@@ -239,16 +242,11 @@ describe("docs/architecture.md", () => {
     ];
     const haiku = ANTHROPIC_MODELS[0];
     for (const [call, cap] of caps) {
-      const cells = models
-        .split("\n")
-        .find((line) => line.startsWith(`| ${call}`))
-        ?.split("|")
+      const cells = row(models, call)
+        .split("|")
         .map((cell) => cell.trim());
-      expect(cells, call).toBeDefined();
-      expect(cells![3], call).toMatch(
-        new RegExp(`^${escape(cap.toLocaleString("en-US"))} tokens`),
-      );
-      expect(Number(/^[\d.]+/.exec(cells![4]!)?.[0]), call).toBeCloseTo(
+      expect(cells[3], call).toMatch(new RegExp(`^${escape(num(cap))} tokens`));
+      expect(Number(/^[\d.]+/.exec(cells[4] ?? "")?.[0]), call).toBeCloseTo(
         (cap * haiku.outputPrice) / 1_000_000,
         10,
       );
@@ -257,15 +255,15 @@ describe("docs/architecture.md", () => {
 
   it("states the other limits as the code sets them", () => {
     const agents = section("## Agents");
-    const row = (name: string) =>
-      agents.split("\n").find((line) => line.startsWith(`| ${name}`)) ?? "";
-    expect(row("Browser agent")).toContain(
+    expect(row(agents, "Browser agent")).toContain(
       `${BROWSE_MAX_STEPS} steps (${BROWSE_SITE_STEPS} inside browse_site)`,
     );
-    expect(row("Explainer")).toContain(`after ${MAX_REVISIONS} revisions`);
-    const days = Number(/^(\d+)d$/.exec(REVIEW_TIMEOUT)?.[1]);
-    expect(row("Document approval")).toContain(
-      `expired after ${days} days, or failed after ${documentApproval.opts.retries} retries a step`,
+    expect(row(agents, "Explainer")).toContain(
+      `after ${MAX_REVISIONS} revisions`,
+    );
+    const days = parseInt(REVIEW_TIMEOUT);
+    expect(row(agents, "Document approval")).toContain(
+      `expired after ${days} days, or failed after ${STEP_RETRIES} retries a step`,
     );
     expect(doc).toContain(`waits up to ${days} days`);
     expect(doc).toContain(`up to ${MAX_UPLOAD_FILES} PDFs or images`);
@@ -274,13 +272,8 @@ describe("docs/architecture.md", () => {
     expect(doc).toContain(
       `an upload at most ${String(bodyLimit).replace("mb", " MB")}`,
     );
-    vi.stubEnv("ALERT_DAILY_DOLLARS", "");
-    try {
-      expect(doc).toContain(
-        `\`ALERT_DAILY_DOLLARS\`, ${config.alertDailyDollars} dollars by default`,
-      );
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    expect(doc).toContain(
+      `\`ALERT_DAILY_DOLLARS\`, ${DEFAULT_ALERT_DAILY_DOLLARS} dollars by default`,
+    );
   });
 });

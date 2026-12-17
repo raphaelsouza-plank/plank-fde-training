@@ -101,10 +101,13 @@ export function corrected(
   return parsed.data as Record<string, unknown>;
 }
 
+/** Retries after the first attempt, for each step. */
+export const STEP_RETRIES = 3;
+
 export const documentApproval = inngest.createFunction(
   {
     id: "document-approval",
-    retries: 3,
+    retries: STEP_RETRIES,
     triggers: [documentReceived],
     onFailure: async ({ event, error }) => {
       const id = (event.data.event.data as { id: string }).id;
