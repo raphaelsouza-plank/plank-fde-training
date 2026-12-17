@@ -13,7 +13,8 @@ import {
   CHAT_REQUESTS_PER_HOUR,
   checkChatAccess,
   clientIp,
-  chatBurst,
+  countChatBurst,
+  peekChatBurst,
   takeChatRequest,
 } from "@/lib/chat-access";
 import { compact } from "@/lib/context";
@@ -150,8 +151,8 @@ export async function POST(request: Request) {
       headers: { ...headers, "Retry-After": String(retryAfterSeconds) },
     });
   const visitor = await visitorId();
-  const burst = chatBurst(visitor, clientIp(request.headers));
-  const room = burst.check();
+  const ip = clientIp(request.headers);
+  const room = peekChatBurst(visitor, ip);
   if (!room.allowed) {
     return tooMany(
       `Too many messages: at most ${CHAT_BURST.limit} in ${CHAT_BURST.per / 60_000} minutes. Try again in ${room.retryAfterSeconds} seconds.`,
@@ -160,7 +161,7 @@ export async function POST(request: Request) {
   }
   let quota;
   try {
-    quota = await takeChatRequest(clientIp(request.headers));
+    quota = await takeChatRequest(ip);
   } catch (error) {
     console.error(`/api/chat: the request limit can't be checked: ${error}`);
     return unavailable();
@@ -171,7 +172,7 @@ export async function POST(request: Request) {
       quota.retryAfterSeconds,
     );
   }
-  burst.count();
+  countChatBurst(visitor, ip);
 
   // Read together before the reply, and kept for the whole chat, so its system prompt
   // never changes mid-conversation: the system prompt's version for this tenant (an A/B
