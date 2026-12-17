@@ -188,13 +188,13 @@ function withoutReasoning(message: UIMessage): UIMessage {
  * summary (no model call). Over it, the first message and the newest that fit, without
  * any reasoning parts (see the module comment), and a summary of the messages between.
  *
- * The summary reuses `previous` when the history continues it, that is when the message
- * it ends at is still among the dropped ones: as is when nothing was dropped since (no
- * call), or with only the messages dropped since folded in. Otherwise (no previous, or a
- * history that no longer holds it, as after an edited message) it is written from every
- * dropped message. At most one call to `model()`. `next` is the summary to keep for the
- * next request, null when nothing new was written. If the call fails, `onError` hears why
- * and the reply goes on with `previous` when it still applies, else with none.
+ * The summary builds on `previous` while the history continues it, that is while the
+ * message it ends at is still among the dropped ones: as is when nothing was dropped
+ * since (no call), or with only the messages dropped since folded in. Otherwise (no
+ * previous, or a history that no longer holds it, as after an edited message) it is
+ * written from every dropped message. At most one call to `model()`. If the call fails
+ * (`onError` hears why) or answers nothing, the reply goes on with `previous` when it
+ * still applies, else with none. The returned summary is the one to keep for the chat.
  */
 export async function compact(
   messages: UIMessage[],
@@ -204,39 +204,30 @@ export async function compact(
     previous?: Summary;
     onError?: (error: unknown) => void;
   } = {},
-): Promise<{
-  messages: UIMessage[];
-  summary: string | null;
-  next: Summary | null;
-}> {
+): Promise<{ messages: UIMessage[]; summary: Summary | null }> {
   const { kept, dropped } = fitContext(messages, options.budget);
-  if (dropped.length === 0) return { messages, summary: null, next: null };
-  const sent = kept.map(withoutReasoning);
+  if (dropped.length === 0) return { messages, summary: null };
 
   const { previous } = options;
-  const covered = previous
+  // An empty id could match another empty one, so it never marks where a summary ends.
+  const covered = previous?.through
     ? dropped.findLastIndex((message) => message.id === previous.through)
     : -1;
-  const earlier = covered >= 0 ? previous!.text : undefined;
+  const earlier = covered >= 0 ? previous : undefined;
   const fresh = dropped.slice(covered + 1);
-  if (fresh.length === 0) {
-    return { messages: sent, summary: earlier ?? null, next: null };
-  }
 
-  try {
-    const text = await summarize(model(), fresh, earlier);
-    // An empty answer covers nothing: keep the earlier summary, and nothing new.
-    if (!text) return { messages: sent, summary: earlier ?? null, next: null };
-    const through = dropped.at(-1)!.id;
-    return {
-      messages: sent,
-      summary: text,
-      next: through ? { text, through } : null,
-    };
-  } catch (error) {
-    options.onError?.(error);
-    return { messages: sent, summary: earlier ?? null, next: null };
+  let text = "";
+  if (fresh.length > 0) {
+    try {
+      text = await summarize(model(), fresh, earlier?.text);
+    } catch (error) {
+      options.onError?.(error);
+    }
   }
+  return {
+    messages: kept.map(withoutReasoning),
+    summary: text ? { text, through: dropped.at(-1)!.id } : (earlier ?? null),
+  };
 }
 
 /**
