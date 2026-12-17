@@ -682,6 +682,16 @@ must provide. Everything runs on the small brain: about 12.80 dollars a day for 
 tickets, with a 30-dollar budget, and a test redoes every sum from the code's prices. It
 is still only a plan.
 
+**Agent CLI Configurations (one house rulebook for three helpers).** Three coding helpers
+can now work on WorkBot, Claude Code, Codex and OpenCode, and each reads the same folder
+guides, connects to the same 2 helpers for the database and the analytics, and knows the
+same 10 skills. `pnpm sync:commands` copies the skills into OpenCode's own format whenever
+one changes. None of them may read the file of secret keys: each has its own rule, and
+Codex's was tried for real, where reading it fails while the example file still reads.
+They run the checks freely and ask before anything else. A test fails as soon as one
+helper falls out of step with the others. Codex and Claude Code only follow the project's
+rules once you have trusted the folder in them.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -693,9 +703,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Agent CLI Configurations (one house rulebook for three helpers).** Three coding helpers
-work on WorkBot: Claude Code, Codex and OpenCode. This will give them the same folder
-guides, the same 2 database and analytics connections and the same 10 skills, and stop
-each one from reading the secret keys file. A test will fail if one of them falls out of
-step with the others.
