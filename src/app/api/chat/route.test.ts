@@ -3,6 +3,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CHAT_BURST, CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
+import { resetChatSummaries } from "@/lib/chat-summary";
 import { resetRateLimits } from "@/lib/rate-limit";
 import { query } from "@/lib/db";
 import { listMemories, remember } from "@/lib/memory";
@@ -167,6 +168,7 @@ beforeEach(async () => {
   // The unit project runs against an in-memory database; every test starts uncounted.
   await query("DELETE FROM chat_requests");
   resetRateLimits();
+  resetChatSummaries();
   model.current = fakeModel("text");
   // The route logs the details it keeps from callers.
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -892,6 +894,134 @@ describe("POST /api/chat long conversations", () => {
     expect(small.doGenerateCalls).toHaveLength(0);
     expect(reply.doStreamCalls[0]!.prompt[0]).toEqual(SYSTEM);
     expect(reply.doStreamCalls[0]!.prompt[1]!.role).toBe("user");
+  });
+
+  describe("reusing the chat's summary", () => {
+    const ANA = "0b6b4b8e-3c1f-4d2a-9e5f-7a8b9c0d1e2f";
+    const BEN = "9a9a9a9a-0000-4000-8000-000000000000";
+    const text = (id: string, role: "user" | "assistant", words: string) => ({
+      id,
+      role,
+      parts: [{ type: "text", text: words }],
+    });
+    /**
+     * A reply that read a long page, about 13,500 estimated tokens: with the opening
+     * message (about 12,000, always kept), more than the 24,000 budget, so it is dropped.
+     * Two such reads and the opening still fit in one request body.
+     */
+    const longRead = (id: string, word: string) => ({
+      id,
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-read_url",
+          toolCallId: `call-${id}`,
+          state: "output-available",
+          input: { url: "https://venue.example" },
+          output: word.repeat(Math.ceil(54_000 / word.length)),
+        },
+        { type: "text", text: `I read the ${word} page.` },
+      ],
+    });
+    // Turn 1: a1 doesn't fit beside the opening, so it is the only message dropped.
+    const turn1 = [
+      text("u1", "user", `My project is BLUEFIN. ${"brief ".repeat(8_000)}`),
+      longRead("a1", "venue "),
+      text("u2", "user", "Thanks."),
+    ];
+    // Turn 2: a short exchange later; still only a1 dropped.
+    const turn2 = [
+      ...turn1,
+      text("a2", "assistant", "You're welcome."),
+      text("u3", "user", "Anything else?"),
+    ];
+    // Turn 3: another long read; everything from a1 to it is dropped.
+    const turn3 = [
+      ...turn2,
+      longRead("a3", "catering "),
+      text("u4", "user", "What is my project?"),
+    ];
+
+    /** Posts the chat's history and returns the summarizer's calls so far. */
+    async function send(messages: unknown[], small: MockLanguageModelV4) {
+      model.current = fakeModel("text");
+      model.small = small;
+      const response = await post({ id: "long-chat", messages });
+      expect(response.status).toBe(200);
+      await response.text();
+      return small.doGenerateCalls;
+    }
+
+    it("summarizes once, then answers the next messages without summarizing the middle again", async () => {
+      visitor.id = ANA;
+      const small = summaryModel("The person read the venue page.");
+      expect(await send(turn1, small)).toHaveLength(1);
+      expect(await send(turn2, small)).toHaveLength(1);
+      // The reply still has the summary in its instructions.
+      const system = JSON.stringify(
+        (model.current as MockLanguageModelV4).doStreamCalls[0]!.prompt[1],
+      );
+      expect(system).toContain("The person read the venue page.");
+    });
+
+    it("adds only what newly dropped out to the chat's summary", async () => {
+      visitor.id = ANA;
+      await send(turn1, summaryModel("The person read the venue page."));
+      const small = summaryModel("Venue and catering pages read.");
+      const calls = await send(turn3, small);
+
+      expect(calls).toHaveLength(1);
+      const prompt = JSON.stringify(calls[0]!.prompt);
+      expect(prompt).toContain("The person read the venue page.");
+      expect(prompt).toContain("catering");
+      // a1, which the summary already covers, isn't sent to the summarizer again.
+      expect(prompt).not.toContain("venue venue");
+      const system = JSON.stringify(
+        (model.current as MockLanguageModelV4).doStreamCalls[0]!.prompt[1],
+      );
+      expect(system).toContain("Venue and catering pages read.");
+    });
+
+    it("keeps nothing for a caller without a visitor id: each message summarizes again", async () => {
+      const small = summaryModel("The person read the venue page.");
+      expect(await send(turn1, small)).toHaveLength(1);
+      expect(await send(turn2, small)).toHaveLength(2);
+    });
+
+    it("never hands one visitor's summary to another visitor's chat with the same id", async () => {
+      visitor.id = ANA;
+      await send(turn1, summaryModel("Ana's secret venue."));
+      visitor.id = BEN;
+      const small = summaryModel("Ben's chat.");
+      expect(await send(turn2, small)).toHaveLength(1);
+      expect(JSON.stringify(small.doGenerateCalls[0]!.prompt)).not.toContain(
+        "Ana's secret venue.",
+      );
+    });
+
+    it("after a failed summary, answers with the summary kept before and keeps it", async () => {
+      visitor.id = ANA;
+      await send(turn1, summaryModel("The person read the venue page."));
+      const failing = new MockLanguageModelV4({
+        doGenerate: async () => {
+          throw new Error("model down");
+        },
+      });
+      await send(turn3, failing);
+      const system = JSON.stringify(
+        (model.current as MockLanguageModelV4).doStreamCalls[0]!.prompt[1],
+      );
+      expect(system).toContain("The person read the venue page.");
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("can't be summarized"),
+      );
+      // The kept summary still ends at a1: the next try folds in from there.
+      const small = summaryModel("Both pages read.");
+      const calls = await send(turn3, small);
+      expect(JSON.stringify(calls[0]!.prompt)).toContain(
+        "The person read the venue page.",
+      );
+    });
   });
 });
 
