@@ -718,6 +718,15 @@ They run the checks freely and ask before anything else. A test fails as soon as
 helper falls out of step with the others. Codex and Claude Code only follow the project's
 rules once you have trusted the folder in them.
 
+**Company Brain (the team's notebook).** The people and coding helpers who build WorkBot now
+have a notebook of 5 short notes: what WorkBot does and doesn't do, 15 numbered decisions
+with what it would take to undo each, the customer Fieldstone Supply, and how we write
+words and code. The first page lists every note with the day it was last checked; a note
+nobody checks for 90 days goes to the archive, but decisions never do. Helpers are told
+to read that list first and say which note they used. WorkBot's own assistant never
+reads the notebook: it answers only from the customer's documents, and a test checks
+every file it opens.
+
 ## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
