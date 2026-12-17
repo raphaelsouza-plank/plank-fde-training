@@ -21,8 +21,7 @@ export default defineConfig({
             "src/**/*.live.test.ts",
             ...(process.env.SKIP_VIDEO_TESTS ? ["src/lib/video.test.ts"] : []),
           ],
-          // Worker threads, not a child process per file: half the CPU, and every
-          // file still gets its own module graph and database.
+          // Worker threads, not a child process per file: half the CPU.
           pool: "threads",
           globalSetup: ["./vitest.global-setup.ts"],
           setupFiles: ["./vitest.setup.ts"],
