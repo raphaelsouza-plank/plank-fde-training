@@ -27,7 +27,7 @@ export const TOOL_TEXT_IN_SUMMARY = 500;
 export const SUMMARY_WORDS = 150;
 
 /** Output tokens the summarizer may spend at most. */
-const SUMMARY_MAX_OUTPUT_TOKENS = 400;
+export const SUMMARY_MAX_OUTPUT_TOKENS = 400;
 
 /** Characters per token, roughly, for English text and JSON. */
 const CHARS_PER_TOKEN = 4;

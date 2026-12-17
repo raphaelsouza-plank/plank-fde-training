@@ -229,7 +229,8 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 **Guards**
 
 - Access and validation:
-  - The access key on every paid route. A wrong key costs a turn of the hourly budget on requests, intake, voice and documents; the chat and generated views answer 401 without counting it.
+  - The access key on the API routes (chat, generated views, requests, intake, voice, documents), the new-request page's document upload, and these admin actions: the inbox upload, "run the reminders now" and prompt changes. A wrong key costs a turn of the hourly budget on requests, intake, voice and documents; the chat and generated views answer 401 without counting it.
+  - Not everything that calls a model takes the key. Recordings on a request's page (attach and ask) are held only by the hourly IP budget, and Approve and Reject on /admin/inbox, /admin/traces and /admin/settings check no key.
   - Zod on every input and every model reply.
   - Signed Inngest calls; a deploy without the signing key refuses unsigned ones.
 - Web content:
@@ -247,7 +248,8 @@ These do not exist yet:
 - **Response cache.** The same question asked twice costs two model calls; only the prompt prefix is cached, by Anthropic.
 - **Shared rate limit.** The burst limit is per instance (see Tradeoffs).
 - **Transcripts.** No server-side record of what was said, for support, audit or replay.
-- **Sign-in.** No user accounts. Identity is a browser cookie, admin actions need the shared access key, and reviewers are team addresses, not people.
+- **Sign-in.** No user accounts. Identity is a browser cookie, and reviewers are team addresses, not people. The shared access key guards only some admin actions: anyone who can open /admin/inbox can approve or reject a document, and /admin/traces and /admin/settings are open.
+- **A limit on wrong keys for the chat.** A wrong key on `/api/chat` or `/api/generate` answers 401 without counting against any budget, so the key can be guessed there without limit.
 
 **No fallback when the service is down.** The model provider, Anthropic, is the component
 with no fallback: every model call goes to it, with no second provider or model behind it,
@@ -269,4 +271,5 @@ so when it is down every model feature is down. The others, service by service:
 3. **Response cache:** cache answers to identical questions about the knowledge base, keyed by the prompt version and the documents' version, for a day.
 4. **Shared rate limit:** move the per-browser burst counts from memory to Postgres or a shared cache, so every instance sees the same counts.
 5. **Transcripts:** store conversations by opt-in, with a retention limit and erasure beside the memories, for support and replay.
-6. **Sign-in:** accounts for employees and admins, so memory follows a person, admin actions need a role, and reviewers are people.
+6. **Sign-in:** accounts for employees and admins, so memory follows a person, every admin page and action needs a role, Approve and Reject included, and reviewers are people.
+7. **Count wrong keys on the chat:** charge a wrong key on `/api/chat` and `/api/generate` a turn of the hourly budget, as the other API routes do.

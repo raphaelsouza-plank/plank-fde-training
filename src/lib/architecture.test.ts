@@ -1,15 +1,36 @@
 import { readdirSync, readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import nextConfig from "../../next.config";
+import { documentApproval, REVIEW_TIMEOUT } from "@/inngest/document-approval";
 import { DEFAULT_LIMITS } from "@/lib/agent";
+import { BROWSE_MAX_OUTPUT_TOKENS, BROWSE_MAX_STEPS } from "@/lib/browse";
 import { CHAT_MAX_OUTPUT_TOKENS } from "@/lib/chat";
 import { CHAT_BURST, CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
-import { CONTEXT_BUDGET } from "@/lib/context";
-import { EXPLAINER_LIMITS } from "@/lib/explainer";
-import { REVIEW_THRESHOLD } from "@/lib/extract";
-import { ANALYST_LIMITS, SPECIALIST_LIMITS } from "@/lib/investigate";
-import { MAX_NEW_MEMORIES, MAX_MEMORIES_IN_NOTE } from "@/lib/memory";
+import { config } from "@/lib/config";
+import { CONTEXT_BUDGET, SUMMARY_MAX_OUTPUT_TOKENS } from "@/lib/context";
+import { EXPLAINER_LIMITS, MAX_REVISIONS } from "@/lib/explainer";
+import {
+  CLASSIFY_MAX_OUTPUT_TOKENS,
+  EXTRACT_MAX_OUTPUT_TOKENS,
+  REVIEW_THRESHOLD,
+} from "@/lib/extract";
+import { GENERATE_MAX_OUTPUT_TOKENS } from "@/lib/generate";
+import { MAX_UPLOAD_FILES } from "@/lib/inbox";
+import { TRIAGE_MAX_OUTPUT_TOKENS } from "@/lib/intake";
+import {
+  ANALYST_LIMITS,
+  BROWSE_SITE_STEPS,
+  SPECIALIST_LIMITS,
+} from "@/lib/investigate";
+import {
+  EXTRACTION_MAX_OUTPUT_TOKENS,
+  MAX_NEW_MEMORIES,
+  MAX_MEMORIES_IN_NOTE,
+} from "@/lib/memory";
+import { DESCRIBE_BATCH, DESCRIBE_MAX_OUTPUT_TOKENS } from "@/lib/video";
+import { LINE_MAX_OUTPUT_TOKENS } from "@/lib/voice";
 import {
   ANTHROPIC_MODELS,
   CACHE_WRITE_RATE,
@@ -133,7 +154,9 @@ describe("docs/architecture.md", () => {
         ),
       );
     }
-    expect(models).toContain(`${CACHE_WRITE_RATE} times the input`);
+    expect(models).toContain(
+      `a cache write costs ${CACHE_WRITE_RATE} times the input`,
+    );
     // The worked bound: steps × output tokens × Haiku's output price.
     const haiku = ANTHROPIC_MODELS[0];
     const output = MAX_TOOL_ROUNDS * CHAT_MAX_OUTPUT_TOKENS;
@@ -195,6 +218,69 @@ describe("docs/architecture.md", () => {
       expect(mentions(missing, capability), capability).toBe(true);
       expect(mentions(backlog, capability), capability).toBe(true);
       expect(mentions(built, capability), capability).toBe(false);
+    }
+  });
+  it("states each call's output cap, and its cost on Haiku, as the code sets them", () => {
+    const models = section("## Models and what they cost");
+    const caps: [string, number][] = [
+      ["Web chat reply, each tool round", CHAT_MAX_OUTPUT_TOKENS],
+      ["Memory extraction after a reply", EXTRACTION_MAX_OUTPUT_TOKENS],
+      ["Chat summary past the context budget", SUMMARY_MAX_OUTPUT_TOKENS],
+      ["Intake triage", TRIAGE_MAX_OUTPUT_TOKENS],
+      ["Voice line", LINE_MAX_OUTPUT_TOKENS],
+      ["Document classify", CLASSIFY_MAX_OUTPUT_TOKENS],
+      ["Document extract", EXTRACT_MAX_OUTPUT_TOKENS],
+      ["Generated view", GENERATE_MAX_OUTPUT_TOKENS],
+      ["Browser agent step", BROWSE_MAX_OUTPUT_TOKENS],
+      [
+        `Recording notes, ${DESCRIBE_BATCH} frames a call`,
+        DESCRIBE_MAX_OUTPUT_TOKENS,
+      ],
+    ];
+    const haiku = ANTHROPIC_MODELS[0];
+    for (const [call, cap] of caps) {
+      const cells = models
+        .split("\n")
+        .find((line) => line.startsWith(`| ${call}`))
+        ?.split("|")
+        .map((cell) => cell.trim());
+      expect(cells, call).toBeDefined();
+      expect(cells![3], call).toMatch(
+        new RegExp(`^${escape(cap.toLocaleString("en-US"))} tokens`),
+      );
+      expect(Number(/^[\d.]+/.exec(cells![4]!)?.[0]), call).toBeCloseTo(
+        (cap * haiku.outputPrice) / 1_000_000,
+        10,
+      );
+    }
+  });
+
+  it("states the other limits as the code sets them", () => {
+    const agents = section("## Agents");
+    const row = (name: string) =>
+      agents.split("\n").find((line) => line.startsWith(`| ${name}`)) ?? "";
+    expect(row("Browser agent")).toContain(
+      `${BROWSE_MAX_STEPS} steps (${BROWSE_SITE_STEPS} inside browse_site)`,
+    );
+    expect(row("Explainer")).toContain(`after ${MAX_REVISIONS} revisions`);
+    const days = Number(/^(\d+)d$/.exec(REVIEW_TIMEOUT)?.[1]);
+    expect(row("Document approval")).toContain(
+      `expired after ${days} days, or failed after ${documentApproval.opts.retries} retries a step`,
+    );
+    expect(doc).toContain(`waits up to ${days} days`);
+    expect(doc).toContain(`up to ${MAX_UPLOAD_FILES} PDFs or images`);
+    const bodyLimit = nextConfig.experimental?.serverActions?.bodySizeLimit;
+    expect(bodyLimit).toMatch(/^\d+mb$/);
+    expect(doc).toContain(
+      `an upload at most ${String(bodyLimit).replace("mb", " MB")}`,
+    );
+    vi.stubEnv("ALERT_DAILY_DOLLARS", "");
+    try {
+      expect(doc).toContain(
+        `\`ALERT_DAILY_DOLLARS\`, ${config.alertDailyDollars} dollars by default`,
+      );
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 });
