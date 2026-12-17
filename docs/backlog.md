@@ -644,6 +644,20 @@ Invariants:
 - A judge answer that isn't a score from 0 to 1 with a reason fails that case loudly; it is never guessed or clamped into a score.
 - A golden file that doesn't fit the schema (an unknown kind, a case without criteria, a repeated id), or a --prompt version that doesn't exist, stops pnpm eval with a message before any model call.
 
+### Prompt Forms Keep Their Input
+
+High · S · Bug
+
+1. As an admin, when "Add a version" at /admin/prompts is refused, for example because the chat's access key isn't saved yet, the note and text I typed stay in the form. Once I save the key and click "Add a version" again, the new version has exactly the note and text I typed, never the previous version's text.
+2. As an admin, when "Save the split" is refused (no key yet, or shares that don't add up to 100), the shares I typed stay in the form so I can correct them, instead of going back to the saved split.
+3. As an admin, pressing Enter in the access key field saves the key and nothing else: it never saves the split or adds a version.
+4. Technical: a jsdom test types a note and text, gets refused for the key, saves the key and submits again, and sees the action receive the typed note and text. Another types shares, gets refused, and sees the typed shares still in the fields.
+
+Invariants:
+
+- A refused add or split never changes what the admin typed in the form; the form goes back to the saved values only after a save succeeds.
+- A version is only ever added with the text and note in the form at the moment the admin clicks "Add a version".
+
 ## Backlog
 
 ### Detail Page

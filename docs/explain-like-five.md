@@ -642,3 +642,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Prompt Forms Keep Their Input (a form that remembers what you wrote).** When
+`/admin/prompts` turns down a new version or a new split, for example because the access
+key is not saved yet, what you typed will stay in the form, so the next click saves your
+words, not the old prompt.
