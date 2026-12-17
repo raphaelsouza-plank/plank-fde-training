@@ -1,7 +1,6 @@
-# Codex's project policy for WorkBot. Codex loads it only once you trust the project,
-# and ignores some keys here (model_provider among them): keep those in
-# ~/.codex/config.toml. scripts/agent-config.test.ts keeps it in step with .mcp.json,
-# opencode.jsonc and the skills in .claude/skills.
+# Codex's project policy for WorkBot: see "Where each CLI reads its policy" in AGENTS.md
+# (trust, ignored keys, the profile's limits). scripts/agent-config.test.ts keeps it in
+# step with .mcp.json, opencode.jsonc and the skills.
 
 # Codex asks before anything its permission profile doesn't allow.
 approval_policy = "on-request"
@@ -9,10 +8,7 @@ approval_policy = "on-request"
 # The root AGENTS.md is over Codex's default 32 KiB; read all of it.
 project_doc_max_bytes = 131072
 
-# The workspace profile, minus the env files. A permission profile needs Codex 0.138 or
-# later (beta), and applies only when no loaded config sets the older sandbox_mode;
-# passing --sandbox on the command line brings the older settings back. Check it with
-# codex sandbox --permission-profile workbot -C . -- cat .env.local
+# The workspace profile, minus the env files.
 default_permissions = "workbot"
 
 [permissions.workbot]
@@ -22,8 +18,7 @@ extends = ":workspace"
 "**/.env" = "deny"
 "**/.env.local" = "deny"
 
-# The MCP servers, as in .mcp.json. They read .env.local themselves
-# (--env-file-if-exists in package.json), so no secret is written here.
+# The MCP servers, as in .mcp.json; they read .env.local themselves.
 [mcp_servers.workbot-database]
 command = "pnpm"
 args = ["-s", "mcp:database"]

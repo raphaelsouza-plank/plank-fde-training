@@ -16,6 +16,8 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parse, stringify } from "yaml";
+
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const SKILLS_DIR = path.join(ROOT, ".claude", "skills");
 export const COMMANDS_DIR = path.join(ROOT, ".opencode", "commands");
@@ -25,18 +27,14 @@ export function commandOf(name, skill) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(skill);
   if (!match) throw new Error(`${name}: SKILL.md has no front matter`);
   const [, frontMatter, body] = match;
-  const field = (key) =>
-    frontMatter
-      .split("\n")
-      .find((line) => line.startsWith(`${key}: `))
-      ?.slice(key.length + 2);
-  if (field("name") !== name) {
+  const { name: declared, description } = parse(frontMatter);
+  if (declared !== name) {
     throw new Error(`${name}: the skill's name must be its folder's, ${name}`);
   }
-  const description = field("description");
-  if (!description) throw new Error(`${name}: SKILL.md has no description`);
-  // The value is copied as the skill writes it, quotes included, so it stays valid YAML.
-  return `---\ndescription: ${description}\n---\n${body}`;
+  if (typeof description !== "string" || !description) {
+    throw new Error(`${name}: SKILL.md has no description`);
+  }
+  return `---\n${stringify({ description }, { lineWidth: 0 })}---\n${body}`;
 }
 
 /** Every skill's command, by skill name, in name order. */

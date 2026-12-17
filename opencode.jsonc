@@ -1,6 +1,6 @@
-// OpenCode's project policy for WorkBot. OpenCode reads the root AGENTS.md itself; the
-// folder guides and the brain are listed here. scripts/agent-config.test.ts keeps this
-// file in step with .mcp.json, .codex/config.toml and the skills in .claude/skills.
+// OpenCode's project policy for WorkBot: see "Where each CLI reads its policy" in
+// AGENTS.md. scripts/agent-config.test.ts keeps it in step with .mcp.json,
+// .codex/config.toml and the skills. OpenCode reads the root AGENTS.md itself.
 {
   "$schema": "https://opencode.ai/config.json",
   "instructions": [
@@ -9,8 +9,7 @@
     "src/app/api/AGENTS.md",
     "brain/README.md",
   ],
-  // The MCP servers, as in .mcp.json. They read .env.local themselves
-  // (--env-file-if-exists in package.json), so no secret is written here.
+  // The MCP servers, as in .mcp.json; they read .env.local themselves.
   "mcp": {
     "workbot-database": {
       "type": "local",
