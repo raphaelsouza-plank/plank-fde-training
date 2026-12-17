@@ -699,12 +699,16 @@ must provide. Everything runs on the small brain: about 12.80 dollars a day for 
 tickets, with a 30-dollar budget, and a test redoes every sum from the code's prices. It
 is still only a plan.
 
+**Faster Unit Tests (a quicker practice drill).** WorkBot's quick checks took about a
+minute in CI, and most of that wasn't checking: each of 41 test files built its own
+practice database from nothing, about 2 seconds each. Now one empty database is built
+once before the checks start, and every file gets its own copy of it, so each still
+starts clean. The files also share a few workers instead of starting a new program each.
+With 4 workers, as in CI, the checks went from about 31 seconds to about 11 on a laptop,
+and all 1,407 earlier checks still run and pass. `docs/unit-test-speed.md` shows where the
+time went.
+
 ## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Faster Unit Tests (a quicker practice drill).** WorkBot's quick checks take about a
-minute in CI, and most of that is waiting, not checking. This will find where the time
-goes, then cut the CI step to 30 seconds or less without dropping or weakening a single
-test.
