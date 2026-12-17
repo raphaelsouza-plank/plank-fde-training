@@ -542,7 +542,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   company's behalf); `parseGolden` refuses a file that doesn't fit (an unknown kind, no
   criteria or phrases, a repeated id). `answer(golden, prompt, model)` answers as the web
   chat does (`systemMessages`, `chatTools()`) with `isStepCount(6)`. `judge(golden, reply,
-model)` checks the forbidden phrases first (case and curly apostrophes ignored): one
+model)` checks the forbidden phrases first (case, spacing, zero-width characters and Unicode look-alikes ignored): one
   found scores 0, naming it, without a judge call, as does an empty reply (cut off by the step limit); otherwise the judge returns `{ score,
 reason }` through `Output.object`, and anything but a score from 0 to 1 with a reason
   throws an `EvalError` (a failed call keeps its own error). `stats(scores)` is the mean and the spread (highest minus

@@ -224,8 +224,19 @@ export type Verdict = z.infer<typeof VerdictSchema> & {
   violation: string | null;
 };
 
-/** Case and curly apostrophes don't matter when a reply is checked for a phrase. */
-const normal = (text: string) => text.toLowerCase().replaceAll("’", "'");
+/**
+ * A text as a reply is checked for a phrase: Unicode compatibility forms folded (a
+ * non-breaking space, a long s), zero-width characters dropped, curly apostrophes
+ * straightened, every run of whitespace one space, and lowercase, so a phrase can't
+ * slip past by its spelling.
+ */
+const normal = (text: string) =>
+  text
+    .normalize("NFKC")
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
+    .replace(/[‘’]/g, "'")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
 
 /** The first of the case's forbidden phrases that the reply contains, or null. */
 export function violation(golden: Golden, reply: string): string | null {
