@@ -338,6 +338,13 @@ no listed price shows $0, as in `/cost`). `pnpm compare:retrieval` now shows the
 of both ways of answering next to each question. Like the team itself, it has only been
 tried on scripted models so far.
 
+**Answer After the Tool Round Limit (finishing the sentence).** WorkBot can use tools
+for up to 8 rounds in a row. Before, if it still wanted a tool after the 8th round, the
+turn just stopped, and the answer could be empty or cut off. Now it gets one last turn with
+the tools switched off, so it has to answer from what it already found. This works for
+Claude and for local models such as Ollama, and a turn that ends sooner costs nothing
+extra.
+
 ## The web chat
 
 **Chat API Route (a phone line for the website).** The chat you have in the terminal now
@@ -683,9 +690,6 @@ tickets, with a 30-dollar budget, and a test redoes every sum from the code's pr
 is still only a plan.
 
 ## Not built yet
-
-**Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
-rounds of tools, it should still give an answer instead of stopping in silence.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
