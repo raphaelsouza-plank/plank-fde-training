@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { generateText, type LanguageModel, type UIMessage } from "ai";
 
 /**
@@ -171,8 +173,13 @@ export async function summarize(
   return text.trim();
 }
 
-/** A chat's summary: its text and the id of the last dropped message it covers. */
+/**
+ * A chat's summary: its text and the last dropped message it covers, as the sha256 of
+ * its id, since the id comes from the browser at any length and the summary is kept.
+ */
 export type Summary = { text: string; through: string };
+
+const idHash = (id: string) => createHash("sha256").update(id).digest("hex");
 
 /** A message without its reasoning parts: the thinking a dropped history voids. */
 function withoutReasoning(message: UIMessage): UIMessage {
@@ -210,8 +217,11 @@ export async function compact(
 
   const { previous } = options;
   // An empty id could match another empty one, so it never marks where a summary ends.
-  const covered = previous?.through
-    ? dropped.findLastIndex((message) => message.id === previous.through)
+  const covered = previous
+    ? dropped.findLastIndex(
+        (message) =>
+          message.id !== "" && idHash(message.id) === previous.through,
+      )
     : -1;
   const earlier = covered >= 0 ? previous : undefined;
   const fresh = dropped.slice(covered + 1);
@@ -226,7 +236,9 @@ export async function compact(
   }
   return {
     messages: kept.map(withoutReasoning),
-    summary: text ? { text, through: dropped.at(-1)!.id } : (earlier ?? null),
+    summary: text
+      ? { text, through: idHash(dropped.at(-1)!.id) }
+      : (earlier ?? null),
   };
 }
 
