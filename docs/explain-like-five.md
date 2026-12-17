@@ -200,6 +200,17 @@ Before, the note emptied and the text went back to the old prompt, so the next c
 quietly added a copy of the old version. Your access key is never sent back to the page.
 Once a save goes through, the form starts again from what was saved.
 
+**Production Watch and Deploy (a smoke alarm and a moving-day checklist).** Every hour,
+and whenever someone asks, WorkBot now reads its own receipts and leaves a note for ops
+in its outbox when more than 1 in 10 of at least 10 answers in the last hour failed, or
+when the last day's answers cost more than 5 dollars (a number you can change). It
+sends each note once per hour for failures and once per day for spending, not every
+hour. A browser can now send at most 20 chat messages in 5 minutes; the 21st is told to
+wait. The older limit of 10 chats an hour per connection still applies, so today a
+browser reaches that one first, at its 11th chat. The README now explains how to put WorkBot online with Vercel, Inngest and a
+Postgres database, with separate keys and data for testing and for real use, and what
+personal data WorkBot keeps. Nothing has been deployed from this change yet.
+
 ## The brain
 
 **LLM Providers (a phone to call the brain).** The smart part of WorkBot is an AI model
@@ -649,8 +660,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Production Watch and Deploy (a smoke alarm and a moving-day checklist).** Every hour
-WorkBot will check its own receipts and leave a note for ops when more than 1 in 10 of
-its answers failed, or the day's spend passed 5 dollars. A browser will be held to 20 chat
-messages in 5 minutes, and the README will explain how to put WorkBot online.
