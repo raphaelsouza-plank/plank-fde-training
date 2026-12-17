@@ -132,6 +132,12 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   localhost:8288 lists the functions (`/functions`) and their runs
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
 - `pnpm check`: the fast gate: lint, format check and typecheck.
+- `pnpm sync:commands`: rewrites `.opencode/commands/` from the skills in `.claude/skills/`
+  (`scripts/sync-commands.mjs`): one command per skill, its description as the only front
+  matter OpenCode documents, then the skill's body. Run it whenever a skill changes
+- `pnpm test scripts`: `scripts/agent-config.test.ts` alone, which keeps the three agent
+  CLIs' configurations in step (see "Where each CLI reads its policy"); `pnpm test` runs
+  it with the rest, and so does CI
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
   `anthropic()` in `src/lib/providers.ts`, with WorkBot's system prompt from
   `src/lib/system-prompt.ts` (needs `ANTHROPIC_API_KEY` in `.env.local`). Put
@@ -158,8 +164,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   while `pnpm dev` has it open
 
 Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
-runs the same four steps in that order, so unit tests fail fast before the slow build, and
-also builds `site/` (`pnpm --filter workbot-site build`) after the app's build; run that
+runs the same four steps in that order, with `pnpm test scripts` after the unit tests, so
+unit tests fail fast before the slow build, and also builds `site/`
+(`pnpm --filter workbot-site build`) after the app's build; run that
 too when you change `site/`. The video tests (`src/lib/video.test.ts`) need ffmpeg: CI
 runs them in a `video` job of its own, which installs it, beside the main job, which sets
 `SKIP_VIDEO_TESTS` to leave them out. Locally, `pnpm test:unit` runs them, so install
@@ -177,7 +184,7 @@ ffmpeg (`brew install ffmpeg`).
   (`title`, `owner`, `updated`, and `summary` for policies) and `##` headings that stand
   on their own, since search returns headings. Only `src/lib/knowledge.ts` reads them;
   `src/lib/policies.ts` is a view of the policies section, which `/policies` shows. The
-  folder's `CLAUDE.md` has the rules
+  folder's `AGENTS.md` has the rules
 - `src/lib/knowledge.ts` also searches them: `listDocuments`, `getDocument(path)`
   (`<section>/<slug>`), `chunksOf(document)` (the opening paragraph and one chunk per
   `##` heading), `indexKnowledge(embedder?)`, `find(query, embedder, sections?)` and
@@ -724,6 +731,40 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   server; `config.llmProvider` refuses it in any other environment. Server code gets its
   provider from `getProvider()` in `src/lib/llm.ts`, never from a factory directly.
 
+## Where each CLI reads its policy
+
+WorkBot is set up for three coding agents. Each reads the same guides, MCP servers and
+skills from its own files, and `pnpm test scripts` fails when they drift apart. No
+secret goes in any of them: the two local MCP servers read `.env.local` themselves
+(`node --env-file-if-exists=.env.local` in their `pnpm mcp:*` scripts), and each CLI has
+its own rule against reading env files.
+
+|             | Claude Code                                            | Codex                                                                        | OpenCode                                                                                           |
+| ----------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Guides      | `CLAUDE.md` in each folder, `@AGENTS.md`               | `AGENTS.md`, root to the working folder                                      | root `AGENTS.md`, and `instructions` in `opencode.jsonc` (the folder guides and `brain/README.md`) |
+| Policy      | `.claude/settings.json`                                | `.codex/config.toml`                                                         | `opencode.jsonc`                                                                                   |
+| MCP servers | `.mcp.json`                                            | `[mcp_servers.<name>]`                                                       | `mcp`                                                                                              |
+| Skills      | `.claude/skills/`                                      | `.agents/skills`, a link to `.claude/skills`, each on in `[[skills.config]]` | `.opencode/commands/`, from `pnpm sync:commands`                                                   |
+| Env files   | `deny`: `Read(**/.env.local)`, and `rm -rf`            | the `workbot` permission profile denies `**/.env` and `**/.env.local`        | `permission.read` denies `*.env` and `*.env.*`, but `.env.example`                                 |
+| Asks before | anything not in `allow` (the checks and read-only git) | anything the profile doesn't allow (`approval_policy = "on-request"`)        | every shell command (`bash: "ask"`); edits are allowed                                             |
+
+- **Claude Code** ignores the project's `permissions.allow` until you have trusted the
+  workspace once in an interactive session, and says so at the start of a `claude -p`
+  run.
+- **Codex** loads `.codex/config.toml` only in a trusted project, and ignores some keys
+  there, such as `model_provider`: keep those in `~/.codex/config.toml`. It reads all of
+  the root `AGENTS.md` because the project sets `project_doc_max_bytes` (its default,
+  32 KiB, cuts this file in half). The permission profile needs Codex 0.138 or later, is
+  in beta, and applies only when no loaded config sets the older `sandbox_mode`, your own
+  included; `--sandbox` on the command line brings the older settings back. Check it on
+  its own with `codex sandbox --permission-profile workbot -C . -- cat .env.local`, which
+  fails with "Operation not permitted" while `.env.example` still reads.
+- **OpenCode**'s glob tool skips dot-folders, so `.opencode/commands` is found with its
+  read tool, which lists a folder. In a non-interactive `opencode run`, a rule that asks
+  is refused and ends the run, while a rule that denies comes back as an error the model
+  can work around: to ask it questions, deny the shell for that run with
+  `OPENCODE_CONFIG_CONTENT='{"permission":{"bash":"deny"}}'`.
+
 ## Claude Code setup
 
 These live in `.claude/` and are shared with every session in this repo.
@@ -794,9 +835,10 @@ findings only, by severity, as `[severity] file:line: problem. Fix: one-line fix
 file (`prettier --write --ignore-unknown`), so edits made by Claude already pass
 `pnpm format:check`.
 
-**Folder guides**: `src/app/api/CLAUDE.md` (API route layout, schemas, status codes) and
-`content/knowledge/CLAUDE.md` (sections, front matter and headings) load when Claude works
-in those folders.
+**Folder guides**: `src/app/api/AGENTS.md` (API route layout, schemas, status codes),
+`content/knowledge/AGENTS.md` (sections, front matter and headings) and `site/AGENTS.md`
+load when an agent works in those folders; the one-line `CLAUDE.md` beside each
+(`@AGENTS.md`) is how Claude Code reads it.
 
 **MCP servers** (`.mcp.json`; approve each once in Claude Code, then `/mcp` shows it
 connected):

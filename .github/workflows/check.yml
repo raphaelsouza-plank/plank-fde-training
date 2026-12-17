@@ -34,6 +34,9 @@ jobs:
         run: pnpm test:unit
         env:
           SKIP_VIDEO_TESTS: "1"
+      # The agent CLIs' configurations, kept in step.
+      - name: Agent configs
+        run: pnpm test scripts
       - name: Build
         run: pnpm build
       # workbot-site deploys as its own Vercel project; build it here so a break fails
