@@ -9,9 +9,12 @@ import {
   unknownTools,
 } from "@/lib/chat";
 import {
+  CHAT_BURST,
   CHAT_REQUESTS_PER_HOUR,
   checkChatAccess,
   clientIp,
+  countChatBurst,
+  peekChatBurst,
   takeChatRequest,
 } from "@/lib/chat-access";
 import { compact } from "@/lib/context";
@@ -35,7 +38,9 @@ export const maxDuration = 60;
  * Takes `{ id, messages }`, the chat's id and its UI messages, as `useChat` sends them,
  * from callers with `Authorization: Bearer <CHAT_API_SECRET>` (401 otherwise; without a
  * secret set, open in local development and 503 elsewhere), at most 10 served requests
- * an hour per client IP (429 with Retry-After; a request turned away isn't counted).
+ * an hour per client IP, and at most 20 in 5 minutes per browser, keyed by the visitor
+ * cookie, else the IP, checked first (each a 429 with Retry-After; a request turned away
+ * isn't counted).
  * Answers a UI message stream: the model's reply, with the system prompt and the
  * registry's tools, for up to 8 steps (the terminal's 8 tool rounds). A bad body gets a
  * 400 that names the failure before any stream starts: a body over 200 KB, more than 50
@@ -137,26 +142,37 @@ export async function POST(request: Request) {
     return unavailable();
   }
 
-  // Counted only now, so a request turned away above doesn't use up the caller's hour.
+  // A burst from one browser is turned away first, in memory; then the hourly budget
+  // per IP, in the database. Both count only a request that passes both, so a request
+  // turned away above, or by either limit, uses up neither.
+  const tooMany = (error: string, retryAfterSeconds: number) =>
+    Response.json({ error, issues: [] } satisfies ErrorResponse, {
+      status: 429,
+      headers: { ...headers, "Retry-After": String(retryAfterSeconds) },
+    });
+  const visitor = await visitorId();
+  const ip = clientIp(request.headers);
+  const room = peekChatBurst(visitor, ip);
+  if (!room.allowed) {
+    return tooMany(
+      `Too many messages: at most ${CHAT_BURST.limit} in ${CHAT_BURST.per / 60_000} minutes. Try again in ${room.retryAfterSeconds} seconds.`,
+      room.retryAfterSeconds,
+    );
+  }
   let quota;
   try {
-    quota = await takeChatRequest(clientIp(request.headers));
+    quota = await takeChatRequest(ip);
   } catch (error) {
     console.error(`/api/chat: the request limit can't be checked: ${error}`);
     return unavailable();
   }
   if (!quota.allowed) {
-    return Response.json(
-      {
-        error: `At most ${CHAT_REQUESTS_PER_HOUR} chats and views an hour; try again later.`,
-        issues: [],
-      } satisfies ErrorResponse,
-      {
-        status: 429,
-        headers: { ...headers, "Retry-After": String(quota.retryAfterSeconds) },
-      },
+    return tooMany(
+      `At most ${CHAT_REQUESTS_PER_HOUR} chats and views an hour; try again later.`,
+      quota.retryAfterSeconds,
     );
   }
+  countChatBurst(visitor, ip);
 
   // Read together before the reply, and kept for the whole chat, so its system prompt
   // never changes mid-conversation: the system prompt's version for this tenant (an A/B
@@ -165,7 +181,6 @@ export async function POST(request: Request) {
   // turn, so a failure is a 503. No visitor id (an API call without the cookie): no
   // memory read or kept.
   const tenant = await visitorTenant();
-  const visitor = await visitorId();
   const unreadable = (what: string) => (error: unknown) => {
     console.error(`/api/chat: ${what} can't be read: ${error}`);
     return null;

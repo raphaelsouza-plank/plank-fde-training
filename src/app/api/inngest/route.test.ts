@@ -14,6 +14,6 @@ describe("GET /api/inngest", () => {
 
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body).toMatchObject({ function_count: 3, mode: "dev" });
+    expect(body).toMatchObject({ function_count: 4, mode: "dev" });
   });
 });

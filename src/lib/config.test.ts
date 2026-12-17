@@ -325,3 +325,26 @@ describe("config.llmProvider", () => {
     expect(() => config.llmProvider).toThrow('Invalid LLM_PROVIDER "openai"');
   });
 });
+
+describe("config.alertDailyDollars", () => {
+  it("is 5 by default", async () => {
+    vi.stubEnv("ALERT_DAILY_DOLLARS", "");
+    expect((await loadConfig()).alertDailyDollars).toBe(5);
+  });
+
+  it("reads a positive number of dollars", async () => {
+    vi.stubEnv("ALERT_DAILY_DOLLARS", "12.5");
+    expect((await loadConfig()).alertDailyDollars).toBe(12.5);
+  });
+
+  it.each(["0", "-3", "abc", "5 dollars", "1e3", "9".repeat(400)])(
+    "refuses %j as a configuration error, never the default",
+    async (value) => {
+      vi.stubEnv("ALERT_DAILY_DOLLARS", value);
+      const config = await loadConfig();
+      expect(() => config.alertDailyDollars).toThrow(
+        "Invalid ALERT_DAILY_DOLLARS",
+      );
+    },
+  );
+});

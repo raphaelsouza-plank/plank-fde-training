@@ -22,6 +22,43 @@ Yours to decide. From Week 6 the course moves WorkBot into a config-first
 monorepo, so a layout with room for several apps and shared packages saves a
 move later.
 
+## Deploy
+
+Vercel hosts the app. `vercel --prod` (`pnpm dlx vercel --prod` without a global
+install) builds and serves it from a linked project; `pnpm check` and `pnpm build` run
+the same checks and build a deploy would, so run them first, and `/pre-deploy` before a
+release.
+
+- **Database:** a Postgres with the pgvector extension, which the knowledge search
+  needs (Neon from the Vercel Marketplace has it and sets `DATABASE_URL`). WorkBot
+  creates its tables on first use.
+- **Workflows:** Inngest Cloud connects through Inngest's Vercel integration, which sets
+  `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` and syncs the functions from
+  `/api/inngest` on every deploy: document approval, the reminders, and the hourly
+  watch that alerts ops on failures and spend. Without the signing key a deployment
+  refuses Inngest's calls.
+- **Keys:** `.env.example` lists every key and what it does. A deployment needs at least
+  `DATABASE_URL`, `ANTHROPIC_API_KEY` and `CHAT_API_SECRET`; the rest are optional.
+  `CLAUDE_CODE_OAUTH_TOKEN` and `LLM_PROVIDER=claude-cli` are for local use only.
+- **Environments:** each one has its own Vercel project or environment, its own keys and
+  its own database, never shared. Preview deployments (every branch and pull request)
+  are staging; the production branch, `main`, is production. Give staging its own
+  `CHAT_API_SECRET`, its own Anthropic key with a low spend limit, and its own Inngest
+  environment, so nothing tried there reaches production's data or bill.
+
+**Rate limits.** The chat allows 10 requests an hour per IP, counted in the database,
+and 20 messages in 5 minutes per browser, counted in memory. The memory count is the
+simplest that works on one instance: behind several instances each counts only its
+own calls, so a product moves those buckets to the database or a cache.
+
+**Personal data.** The traces (`/admin/traces`) hold no message content: counts,
+tokens, dollars and timings, and for a failed call the provider's error text, cut to
+1,000 characters, which could quote part of a request. A visitor shows as the first 8
+characters of their id. The analytics events hold ids, not names or text. The chat's
+memory is kept per visitor, and a visitor can erase it at `/admin/settings`. A hosted
+trace tool would need the same restraint, or a filter in front of it that strips
+content and personal data before anything leaves.
+
 ## Your profile
 
 Every verified day appears on your public profile at

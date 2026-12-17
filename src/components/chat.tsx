@@ -44,6 +44,21 @@ function hasReply(messages: UIMessage[]): boolean {
   );
 }
 
+/** A 429's message, as the server wrote it, or a plain one when it has none. */
+async function limitMessage(response: Response): Promise<string> {
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  return body &&
+    typeof body === "object" &&
+    "error" in body &&
+    typeof body.error === "string" &&
+    body.error
+    ? body.error
+    : "You reached the chat's limit. Try again later.";
+}
+
 /**
  * The web chat with WorkBot, over `useChat` and `/api/chat`. The message list follows
  * the reply while the reader is at the bottom and stops when they scroll up. A pulsing
@@ -69,7 +84,8 @@ export const Chat = memo(function Chat({
   className?: string;
 } = {}) {
   const [needsKey, setNeedsKey] = useState(false);
-  const [limited, setLimited] = useState(false);
+  // A 429's message from the server: which limit was reached, and when to try again.
+  const [limited, setLimited] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [keyDraft, setKeyDraft] = useState("");
 
@@ -79,11 +95,13 @@ export const Chat = memo(function Chat({
         api: "/api/chat",
         headers: accessKeyHeaders,
         // Reads the status before useChat sees the response: a 401 asks for the key, a
-        // 429 says the hourly limit was reached.
+        // 429 shows the server's message, the hourly or the 5-minute limit.
         fetch: async (url, init) => {
           const response = await fetch(url, init);
           if (response.status === 401) setNeedsKey(true);
-          setLimited(response.status === 429);
+          setLimited(
+            response.status === 429 ? await limitMessage(response) : null,
+          );
           return response;
         },
       }),
@@ -224,9 +242,7 @@ export const Chat = memo(function Chat({
         )}
         {status === "error" && !needsKey && (
           <p role="alert" className="text-sm text-destructive">
-            {limited
-              ? "You reached the chat's hourly limit. Try again later."
-              : "Something went wrong. Try again."}
+            {limited ?? "Something went wrong. Try again."}
           </p>
         )}
       </div>

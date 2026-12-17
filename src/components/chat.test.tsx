@@ -225,6 +225,21 @@ describe("Chat access key", () => {
     expect(requests(fetch)[0]!.authorization).toBe("Bearer s3cret");
   });
 
+  it.each([
+    "Too many messages: at most 20 in 5 minutes. Try again in 285 seconds.",
+    "At most 10 chats and views an hour; try again later.",
+  ])("shows a 429's own message: %s", async (error) => {
+    fetch.mockResolvedValueOnce(
+      Response.json({ error, issues: [] }, { status: 429 }),
+    );
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "Hi{Enter}");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(error);
+  });
+
   it("Cancel closes the key form and puts the refused message back in the box", async () => {
     fetch.mockResolvedValueOnce(
       Response.json(
