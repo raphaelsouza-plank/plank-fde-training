@@ -21,15 +21,10 @@ commands and file layout are in [AGENTS.md](../../AGENTS.md).
 
 ## Where things go
 
-- **Routes stay thin;** logic lives in `src/lib/`, which renders nothing.
-- **Server components by default.** `"use client"` only for state, effects, handlers or
-  browser APIs, and that component kept small.
-- **Only [src/lib/config.ts](../../src/lib/config.ts) reads `process.env`,** and nothing
-  imports it into a client component.
-- **Server code gets its model from `getProvider()` or `chatModel()`** ([D2](../architecture/decisions.md#d2-one-model-provider-anthropic)),
-  never a provider's factory directly.
-- **Import with `@/`,** except the modules `pnpm chat` and the other terminal programs
-  load, which use relative `./x.ts` paths plain Node can resolve.
+[AGENTS.md](../../AGENTS.md) has the layout and the conventions: thin routes over
+`src/lib/`, server components by default, `process.env` read only in
+[src/lib/config.ts](../../src/lib/config.ts), and models from `chatModel()` or
+`getProvider()` ([D2](../architecture/decisions.md#d2-one-model-provider-anthropic)).
 
 ## Tests
 
@@ -40,5 +35,5 @@ commands and file layout are in [AGENTS.md](../../AGENTS.md).
   `*.live.test.ts`, run only when asked and after the key owner agrees to the cost.
 - **The database in a unit test is PGlite in memory,** loaded from one empty database the
   run saves first ([vitest.global-setup.ts](../../vitest.global-setup.ts)).
-- **The gate before every commit:** `pnpm check && pnpm test:unit && pnpm build && pnpm
-test:e2e`, the same four steps CI runs ([.github/workflows/check.yml](../../.github/workflows/check.yml)).
+- **The gate before every commit** is the four steps CI runs, listed in
+  [AGENTS.md](../../AGENTS.md) and [.github/workflows/check.yml](../../.github/workflows/check.yml).
