@@ -1,0 +1,272 @@
+# WorkBot architecture
+
+WorkBot is one Next.js app on Vercel with a single Postgres database. It has three ways in:
+the web app, the terminal and the API. One provider, Anthropic, answers every model call
+in production, and Inngest runs the jobs that outlive a request. This page is the source:
+the diagram below is the Mermaid block itself, which GitHub draws in place.
+
+Every number here comes from the code. Read these four files beside the page:
+
+| Claim                                       | Source                 |
+| ------------------------------------------- | ---------------------- |
+| Agent step, dollar and time limits          | `src/lib/agent.ts`     |
+| Tables and what each row holds              | `src/lib/schema.ts`    |
+| Tools and which caller gets which set       | `src/lib/tools.ts`     |
+| Model prices, retries, the tool-round limit | `src/lib/providers.ts` |
+
+## System
+
+```mermaid
+flowchart LR
+  subgraph entry["Entry points"]
+    web["Web app<br/>pages, chat, voice, inbox, admin"]
+    term["Terminal<br/>pnpm chat, explain, eval, scrape, browse"]
+    api["API clients<br/>/api/chat, requests, intake, documents, voice<br/>Bearer CHAT_API_SECRET"]
+  end
+
+  subgraph app["WorkBot app: Next.js on Vercel"]
+    proxy["proxy.ts<br/>visitor cookie"]
+    routes["Pages, Server Actions,<br/>route handlers"]
+    guard["Guards<br/>access key, 20 per 5 min per browser,<br/>10 an hour per IP"]
+    lib["src/lib<br/>chat, agents, tools, extraction,<br/>memory, prompts, tracing"]
+    inn["/api/inngest<br/>document-approval, reminders, watch"]
+  end
+
+  engine["Inngest Cloud<br/>workflow engine: events, cron, retries, waits"]
+  db[("Postgres + pgvector<br/>Neon in production,<br/>PGlite locally and in tests")]
+
+  subgraph models["Models"]
+    anthropic["Anthropic API<br/>Haiku 5.5, Sonnet 5.5, Opus 5.5"]
+    local["Local only<br/>Claude Code sign-in, Ollama"]
+  end
+
+  subgraph outside["Outside services"]
+    voyage["Voyage AI<br/>embeddings"]
+    brave["Brave Search"]
+    posthog["PostHog<br/>analytics"]
+    pages["Public web pages<br/>read_url, scrape, Chrome"]
+  end
+
+  web --> proxy --> routes
+  api --> routes
+  routes --> guard --> lib
+  term --> lib
+  lib --> db
+  lib --> anthropic
+  term --> local
+  lib --> voyage
+  lib --> brave
+  lib --> pages
+  web --> posthog
+  routes -- "send events" --> engine
+  engine -- "signed calls, one per step" --> inn
+  inn --> lib
+```
+
+## Agents
+
+Each row is one kind of model use. "Small" is `chatModel("small")`, always Haiku 5.5;
+"chat model" is `CHAT_MODEL`, Haiku 5.5 when unset.
+
+| Agent                          | Pattern                               | Model                                                                                   | Tools                                                                                                                  | What ends a run                                                                                      |
+| ------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Web chat                       | Tool loop, streamed                   | Chat model                                                                              | `customerTools`: find, ls, cat, grep over faq and policies; calculator; read_url                                       | A text answer, or 8 tool rounds (`MAX_TOOL_ROUNDS`), 4,000 output tokens a step; the visitor leaving |
+| Terminal chat (`pnpm chat`)    | Tool loop                             | Haiku 5.5 unless `--model`                                                              | `employeeTools`: find, ls, cat, grep over all 5 sections; calculator, read_url, save_note, web_search with a Brave key | A text answer, or 8 tool rounds                                                                      |
+| `runAgent` (the agents' loop)  | Agent loop with budgets               | Whichever it is given                                                                   | Whichever it is given, plus `done`                                                                                     | An answer or `done`; else 15 steps, 0.10 dollars or 60 seconds (`DEFAULT_LIMITS`)                    |
+| Investigation analyst          | Orchestrator–workers                  | Chat model                                                                              | ask_knowledge_base, ask_web, write_report                                                                              | `write_report`; else 15 steps, 0.50 dollars or 300 seconds                                           |
+| Knowledge base specialist      | Worker (agent loop)                   | Small                                                                                   | find, ls, cat, grep over every section; save_finding                                                                   | An answer; else 8 steps, 0.20 dollars or 90 seconds                                                  |
+| Web specialist                 | Worker (agent loop)                   | Small                                                                                   | read_url, browse_site (once a run), web_search with a key; save_finding                                                | An answer; else 8 steps, 0.20 dollars or 90 seconds                                                  |
+| Browser agent                  | Computer use, one action a step       | Small (Haiku 5.5)                                                                       | click, type, press, scroll, wait, goto, done, give_up on a screenshot                                                  | done or give_up; else 15 steps (8 inside browse_site)                                                |
+| Research chain (`/research`)   | Prompt chain                          | Plan on Haiku, extract and write on Sonnet                                              | Policies and web search, called by code, not the model                                                                 | The last step; a fixed number of calls                                                               |
+| Explainer (`pnpm explain`)     | Orchestrator plus evaluator–optimizer | Orchestrator and researcher on Haiku, writer and editor on Sonnet (Claude Code sign-in) | Researcher: find, ls, cat, grep; writer and editor: none                                                               | APPROVED, or NOT APPROVED after 2 revisions; else 24 turns, 0.50 dollars or 5 minutes                |
+| Document approval              | Durable workflow, human in the loop   | Small                                                                                   | None: classify, then extract                                                                                           | Stored, rejected, expired after 3 days, or failed after 3 retries a step                             |
+| Intake, voice, generated views | Single call, structured output        | Small (generated views: chat model)                                                     | None                                                                                                                   | One reply, checked by its schema                                                                     |
+| Memory, summary, eval judge    | Single call on the side               | Small                                                                                   | None                                                                                                                   | One reply                                                                                            |
+
+**Why each pattern is the smallest that works.** The single call covers a job that has its
+whole input up front and a schema for its output: triage, a voice turn, a fact to remember, a
+grade. A loop there would only add cost. The tool loop is for a question whose answer depends
+on what the first search finds, so the model picks the next step; 8 rounds is enough for
+search, read, then answer. The prompt chain covers research, where the steps are always the
+same (plan, extract, write), so code orders them and no model decides. Orchestrator and
+workers come in only for an investigation, which mixes two sources the model must not cross:
+the web specialist never sees what the documents say. Each worker keeps its own budget, so
+one can fail without sinking the report. The explainer adds an editor because a reply must
+pass a check before it goes out, and 2 revisions bound the loop. Document approval is the
+only job that waits days for a person and must survive a deploy, so it runs on a
+workflow engine, beside two scheduled jobs (the daily reminders and the hourly watch);
+everything else finishes inside its request.
+
+## Data
+
+1. **Postgres holds every row**, 12 tables in `src/lib/schema.ts`: `requests`, `notes`, `recordings`, `documents`, `inbox`, `notifications` and `prompts` are the work; `memories`, `chat_notes` and `chat_prompts` are per-chat state; `chat_requests` and `traces` are limits and cost.
+2. **The knowledge base lives in Git** as 52 Markdown files; the `chunks` table (made by `src/lib/knowledge.ts`, not the schema, so the app runs without pgvector) is an index of them that can be rebuilt.
+3. **No chat transcript is stored.** The browser keeps the conversation and sends it with each message; the server keeps only facts about the visitor (`memories`, erasable at /admin/settings) and each chat's memory note and prompt version.
+4. **Traces hold no content**, only tenant, model, tokens, dollars, time and errors, so watching cost never copies what people wrote; analytics events go to PostHog under ids.
+5. **Uploaded files stay only in the inbox**: an `inbox` row keeps a document's bytes for the workflow, and nothing clears them after it ends; `documents` and `recordings` keep only what WorkBot read (the record, the frame notes), never the file or the video.
+
+## Flow 1: a chat message
+
+1. **Arrives.** The browser posts the conversation to `/api/chat`. The proxy has given the browser a `workbot_visitor` cookie, and the caller sends the chat's access key.
+2. **Checked.** The route checks the messages (Zod and the AI SDK) and rejects unknown tools. It allows at most 20 messages in 5 minutes per browser (in memory) and 10 requests an hour per IP (`chat_requests`). A refusal is a 429 with Retry-After, before any model call.
+3. **Prepared.** In parallel, it reads the prompt version for this visitor (an A/B split in `prompts`, pinned per chat in `chat_prompts`) and the chat's memory note.
+   - **Memory comes from the `memories` table:** facts about this visitor, kept from earlier chats. On a chat's first message, the newest 50 are rendered into a note and saved in `chat_notes`. Every later turn sends the same note, because a system prompt that changes mid-chat breaks the model's signed thinking.
+   - So new facts reach only new chats. A caller without the cookie gets no memory.
+   - If either read fails, the answer is a 503.
+4. **Fitted.** A conversation over 24,000 estimated tokens keeps its first message and its newest messages. The small model summarizes the rest; if the summary fails, the chat goes on without it.
+5. **Answered.** The chat model streams the reply with the customer tools, for up to 8 tool rounds. The prompt and tools are cached, so later steps read them at the cache price. Every call is traced under the prompt version.
+6. **Remembered.** After the reply has gone out, the small model picks at most 3 new facts from the exchange into `memories`. A failure here is logged and never touches the reply.
+
+## Flow 2: a document
+
+1. **Uploaded.** An admin uploads up to 10 PDFs or images on /admin/inbox, with the access key. Each file becomes an `inbox` row (bytes included), and one `document/received` event per file goes to Inngest. If the send fails, the rows are deleted and the page shows the error.
+2. **Read.** Inngest calls `/api/inngest` once per step:
+   - `classify` picks the kind (invoice, email, letter, job posting);
+   - `extract` fills the kind's schema on the small model, with a confidence from 0 to 1 per field. A reply that doesn't fit the schema is sent back with the reason, 3 attempts at most.
+3. **Doubtful extraction.** A field under 0.8, or one without a score, goes on the review list. When the list isn't empty:
+   - The row turns `awaiting_review`, and `<team>-reviewers` get a message in the outbox naming the fields to check.
+   - The run waits up to 3 days for Approve or Reject on /admin/inbox.
+   - **Approve** merges the reviewer's corrections into the record and checks them against the schema; corrections that don't fit fail the run, never patched.
+   - **Reject** ends the run with no request. **No answer in 3 days** expires it, again with no request. The uploader is told either way.
+4. **Filed.** A certain or approved record becomes a request: `toRequest` picks the team, title and priority. Then the record is attached as a document, the row is marked stored and the uploader is notified with the link. Each of these is its own step, so a retry never files twice.
+5. **Failed.** A step that keeps failing is retried 3 times; after that, `onFailure` marks the row failed with the error.
+6. **The direct path, `POST /api/documents` and the new-request page,** has no review wait. It files the request at once, and the request page shows a Check badge on each field under 0.8.
+
+## Models and what they cost
+
+Prices are in dollars per million tokens, from `ANTHROPIC_MODELS` in `src/lib/providers.ts`.
+A cache read costs the input price times its rate; a cache write costs 1.25 times the input
+price.
+
+| Model             | Input | Output | Cache read | Answers                                                                                                                                                                      |
+| ----------------- | ----- | ------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| claude-haiku-5-5  | 0.10  | 0.50   | 1/10 input | Default chat model; every small-model call: memory, summary, intake, voice, document classify and extract, recordings, browser agent, specialists, eval judge, research plan |
+| claude-sonnet-5-5 | 2     | 10     | 1/20 input | Research extract and write; explainer writer and editor; the chat when `CHAT_MODEL` names it                                                                                 |
+| claude-opus-5-5   | 4     | 20     | 1/20 input | Only when `CHAT_MODEL` or `--model` names it                                                                                                                                 |
+
+What one call costs is its input tokens times the input price plus its output tokens times
+the output price. Each call caps its output, so the output part has a ceiling. On Haiku:
+
+| Call                                 | Model      | Output cap a call  | Output cost at most, on Haiku |
+| ------------------------------------ | ---------- | ------------------ | ----------------------------- |
+| Web chat reply, each tool round      | Chat model | 4,000 tokens       | 0.002 dollars (0.016 for 8)   |
+| Memory extraction after a reply      | Small      | 500 tokens         | 0.00025 dollars               |
+| Chat summary past the context budget | Small      | 400 tokens         | 0.0002 dollars                |
+| Intake triage                        | Small      | 1,500 tokens       | 0.00075 dollars               |
+| Voice line                           | Small      | 400 tokens         | 0.0002 dollars                |
+| Document classify                    | Small      | 1,000 tokens       | 0.0005 dollars                |
+| Document extract, up to 3 attempts   | Small      | 4,000 tokens each  | 0.002 dollars (0.006 for 3)   |
+| Generated view                       | Chat model | 8,000 tokens       | 0.004 dollars                 |
+| Browser agent step                   | Small      | 600 tokens         | 0.0003 dollars                |
+| Recording notes, 8 frames a call     | Small      | 2,000 tokens       | 0.001 dollars                 |
+| Agents (investigation, explainer)    | See Agents | Their dollar limit | 0.10 to 0.50 dollars a run    |
+
+Input comes on top, at 0.10 dollars per million tokens on Haiku. A whole web chat message
+on Haiku, as a bound:
+
+- **Output:** at most 8 steps of 4,000 tokens, so 32,000 × 0.50 / 1,000,000 = 0.016 dollars.
+- **Input:** at most about 24,000 tokens of conversation a step, so 8 × 24,000 × 0.10 / 1,000,000 = about 0.019 dollars, plus tool results, and less once the prompt is cached.
+- **Total:** about 0.035 dollars at most, plus the memory and summary calls above.
+
+The same message costs about 20 times as much on Sonnet. `/admin/traces` shows the real spend
+per call, tenant and prompt version. The hourly watch alerts ops when a day's spend passes
+`ALERT_DAILY_DOLLARS`, 5 dollars by default.
+
+## Technology
+
+| Need                         | Choice                                                                   | Reason                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Web app and API in one place | Next.js App Router, TypeScript, on Vercel                                | Pages, Server Actions and route handlers share one codebase and one deploy       |
+| UI                           | Tailwind CSS and shadcn/ui                                               | Components copied into the repo, so they can be read and changed                 |
+| Model calls in the app       | AI SDK 7 with `@ai-sdk/anthropic`                                        | Streaming, tool loops, structured output and a mock model for tests in one API   |
+| Model calls in the terminal  | `@anthropic-ai/sdk` behind a `Provider` interface                        | The same terminal runs Anthropic, a local Ollama or the Claude CLI               |
+| Multi-agent explainer        | Claude Agent SDK                                                         | Subagents, hooks and a turn budget without writing the orchestration             |
+| Database                     | Postgres with pgvector; Neon in production, PGlite locally and in tests  | One store for rows, word search and vectors; tests run a real Postgres in memory |
+| Durable jobs                 | Inngest                                                                  | Steps that retry alone, waits of days, cron, and a dashboard of every run        |
+| Search by meaning            | Voyage AI voyage-3.5                                                     | Optional: without the key, search falls back to words                            |
+| Web search and pages         | Brave Search, `fetch` with SSRF checks, Chrome through `playwright-core` | Public pages only, checked after DNS and on every redirect                       |
+| Validation                   | Zod                                                                      | One schema checks a request, a model's reply and a database row                  |
+| Product analytics            | PostHog                                                                  | Funnels from ids, with no content                                                |
+| Tests                        | Vitest, Testing Library, Playwright against the production build         | Fast unit tests, and e2e tests on what deploys                                   |
+
+## Tradeoffs
+
+- **One model provider.** The alternative is a gateway with a second provider behind it. The price: when Anthropic is down, every model feature is down.
+- **A burst limit in memory.** The alternative is a shared counter in the database or Redis. The price: each Vercel instance counts its own messages, so 3 instances allow up to 3 times 20.
+- **A cookie instead of sign-in.** The alternative is accounts. The price: a new browser starts with no memory, a cleared cookie starts a fresh 20-message burst, and the hourly IP budget is the only backstop.
+- **No stored transcripts.** The alternative is saving every conversation. The price: a bad answer can't be replayed from the server, only from traces' numbers and the person's own copy; the gain is nothing to leak or erase.
+- **Postgres for everything, vectors included.** The alternative is a dedicated vector store. The price: vector search scales with one Postgres, but it is one fewer service to run and to keep in sync.
+- **Inngest for the document workflow and the scheduled jobs only.** The alternative is a queue and cron of our own, or no engine at all. The price: another vendor and 2 keys per environment, paid for by retries per step and waits of 3 days that survive a deploy.
+- **Haiku as the default chat model.** The alternative is Sonnet. The price: weaker answers on hard questions, for about a twentieth of the cost; `CHAT_MODEL` changes it, and the eval measures the difference.
+- **Summaries instead of full history.** The alternative is a larger context. The price: a long chat's older turns survive only as a small model's summary.
+
+## Reliability
+
+### As built
+
+**Limits**
+
+- Agent loops: 15 steps, 0.10 dollars and 60 seconds by default (`DEFAULT_LIMITS` in `src/lib/agent.ts`). The investigation's analyst gets 15 steps, 0.50 dollars and 300 seconds; each specialist gets 8 steps, 0.20 dollars and 90 seconds. The explainer gets 24 turns, 0.50 dollars and 5 minutes; the browser agent gets 15 steps.
+- Chat: 8 tool rounds, 4,000 output tokens a step, and 24,000 tokens of context.
+- Chat access: 20 messages in 5 minutes per browser, and 10 requests an hour per IP, shared with voice, generated views, documents and recordings.
+- Inputs: an intake message is 10 to 10,000 characters, a title at most 120, an upload at most 50 MB.
+
+**Retries**
+
+- The AI SDK retries a failed call 2 times. The terminal's Anthropic provider retries 429s, 5xx errors and dropped connections 3 times (`MAX_RETRIES`).
+- Inngest retries each workflow step 3 times.
+- Extraction gets 3 attempts, each sending back why the last answer didn't fit.
+- browse_site gets one more attempt in a new browser.
+
+**Fallbacks**
+
+- Search by meaning falls back to words without a Voyage key, or when Voyage fails.
+- A failed summary leaves the chat with its kept messages.
+- A browser that can't finish hands back the page's text.
+- A specialist stopped by a limit says so, and its findings stay.
+- A failed memory update, analytics event or trace write is logged and never fails the reply.
+
+**Guards**
+
+- Access and validation:
+  - The access key on every paid route. A wrong key costs a turn of the hourly budget on requests, intake, voice and documents; the chat and generated views answer 401 without counting it.
+  - Zod on every input and every model reply.
+  - Signed Inngest calls; a deploy without the signing key refuses unsigned ones.
+- Web content:
+  - Public addresses only, checked after DNS and on each redirect.
+  - Web text wrapped as untrusted.
+  - The web specialist never sees what the documents say.
+- Watching: an hourly watch alerts ops when over 10% of at least 10 calls in an hour fail, or when a day's spend passes the limit.
+
+### As missing
+
+These do not exist yet:
+
+- **Fallback chain.** No second model or provider. An Anthropic outage makes the chat, intake, voice, documents and recordings fail. The chat shows "Something went wrong", and a workflow step retries and then fails.
+- **Circuit breaker.** Nothing stops calling a service that keeps failing. Each request waits out its own retries.
+- **Response cache.** The same question asked twice costs two model calls; only the prompt prefix is cached, by Anthropic.
+- **Shared rate limit.** The burst limit is per instance (see Tradeoffs).
+- **Transcripts.** No server-side record of what was said, for support, audit or replay.
+- **Sign-in.** No user accounts. Identity is a browser cookie, admin actions need the shared access key, and reviewers are team addresses, not people.
+
+**No fallback when the service is down.** The model provider, Anthropic, is the component
+with no fallback: every model call goes to it, with no second provider or model behind it,
+so when it is down every model feature is down. The others, service by service:
+
+| Component    | What happens when it is down                                                                |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| Anthropic    | Every model call fails.                                                                     |
+| The database | The chat answers 503 (it can't check the hourly budget), and pages that read rows fail.     |
+| Inngest      | An upload to the inbox is refused and its rows are deleted.                                 |
+| Brave Search | `web_search` returns an error the model reads; without a key the tool isn't offered at all. |
+| PostHog      | Analytics events are lost; the app goes on.                                                 |
+| Voyage AI    | Not this one: a failed embedding falls back to search by words.                             |
+
+## Proposed backlog
+
+1. **Model fallback chain:** on a 5xx error, a 429 or a timeout from Anthropic, retry once on a second provider or another model through a gateway. Trace which model answered.
+2. **Circuit breaker:** after N failures in a minute, stop calling a provider for a cool-down and answer at once with a clear message. The watch reports the breaker opening.
+3. **Response cache:** cache answers to identical questions about the knowledge base, keyed by the prompt version and the documents' version, for a day.
+4. **Shared rate limit:** move the per-browser burst counts from memory to Postgres or a shared cache, so every instance sees the same counts.
+5. **Transcripts:** store conversations by opt-in, with a retention limit and erasure beside the memories, for support and replay.
+6. **Sign-in:** accounts for employees and admins, so memory follows a person, admin actions need a role, and reviewers are people.
