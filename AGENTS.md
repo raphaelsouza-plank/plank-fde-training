@@ -531,8 +531,9 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   rejects an empty text block. `/admin/prompts` lists the versions (note, date, share,
   text folded) with a form to save the split and one to add a version, both Server
   Actions (`src/app/admin/prompts/actions.ts`) that need the chat's access key, asked
-  on the page like the inbox's (a wrong one costs a turn)
-  the `notifications` table, an outbox of what a mail or chat
+  on the page like the inbox's (a wrong one costs a turn). A refused change sends the
+  form's fields back (`values`, the key left out), so the form keeps what was typed
+- `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
 - `src/lib/eval.ts`: the chat eval. `content/eval/golden.json` holds 12 cases

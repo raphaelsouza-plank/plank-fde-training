@@ -193,6 +193,13 @@ marks its own homework. You get a row per question and an average, and running i
 `--prompt workbot/system@2` before giving a new version visitors shows whether it does
 better or worse than the old one. Each run costs a few cents of the API key's credit.
 
+**Prompt Forms Keep Their Input (a form that remembers what you wrote).** When
+`/admin/prompts` turns down a new version or a new split, for example because the access
+key is not saved yet or the shares add up to 99, what you typed now stays in the form.
+Before, the note emptied and the text went back to the old prompt, so the next click
+quietly added a copy of the old version. Your access key is never sent back to the page.
+Once a save goes through, the form starts again from what was saved.
+
 ## The brain
 
 **LLM Providers (a phone to call the brain).** The smart part of WorkBot is an AI model

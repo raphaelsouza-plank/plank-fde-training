@@ -20,7 +20,9 @@ type Action = (
 
 /**
  * A form's action that sends the chat's access key kept for the tab under `key`, and,
- * when the action answers needsKey, a field that asks for it, as the inbox does.
+ * when the action answers needsKey, a field that asks for it, as the inbox does. A
+ * refusal sends the fields back (`values`), so a form starts from what was typed, not
+ * from the saved values, after React resets it.
  */
 function useKeyedAction(action: Action) {
   const [state, run] = useActionState(
@@ -73,7 +75,7 @@ function useKeyedAction(action: Action) {
       </div>
     </form>
   ) : null;
-  return { run, message, keyField };
+  return { run, message, keyField, values: state.values };
 }
 
 /** The split form: a whole percent per version, saved together; they must add up to 100. */
@@ -82,7 +84,7 @@ export function SplitForm({
 }: {
   versions: { version: number; share: number }[];
 }) {
-  const { run, message, keyField } = useKeyedAction(saveSplit);
+  const { run, message, keyField, values } = useKeyedAction(saveSplit);
   return (
     <div className="flex flex-col gap-3">
       <form action={run} className="flex flex-col gap-3">
@@ -100,7 +102,7 @@ export function SplitForm({
                 max={100}
                 step={1}
                 required
-                defaultValue={share}
+                defaultValue={values?.[`${SHARE_FIELD}${version}`] ?? share}
                 className="w-20"
               />
               %
@@ -119,7 +121,7 @@ export function SplitForm({
 
 /** The form that adds a version: its text and a note on what changed; it starts at 0%. */
 export function AddVersionForm({ current }: { current: string }) {
-  const { run, message, keyField } = useKeyedAction(addPromptVersion);
+  const { run, message, keyField, values } = useKeyedAction(addPromptVersion);
   const textId = useId();
   const noteId = useId();
   return (
@@ -133,6 +135,7 @@ export function AddVersionForm({ current }: { current: string }) {
           name="note"
           maxLength={500}
           placeholder="What this version changes"
+          defaultValue={values?.note ?? ""}
         />
         <label htmlFor={textId} className="text-sm font-medium">
           Text
@@ -142,7 +145,7 @@ export function AddVersionForm({ current }: { current: string }) {
           name="text"
           required
           rows={12}
-          defaultValue={current}
+          defaultValue={values?.text ?? current}
           className="font-mono text-xs"
         />
         <PendingButton type="submit" className="w-fit" busyLabel="Adding…">

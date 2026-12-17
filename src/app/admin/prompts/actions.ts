@@ -20,6 +20,12 @@ export type PromptFormState = {
   needsKey?: boolean;
   /** What was saved, for the form to confirm. */
   saved?: string;
+  /**
+   * A refused form's fields as they were sent, the access key left out, so the form
+   * starts from them again: React resets a form's fields after every action, refusals
+   * included.
+   */
+  values?: Record<string, string>;
 };
 
 /** Admin actions are traced as admin; none of them calls a model. */
@@ -88,6 +94,17 @@ async function guarded(
   what: string,
   change: () => Promise<string>,
 ): Promise<PromptFormState> {
+  const refused = (state: Omit<PromptFormState, "values">) => ({
+    ...state,
+    values: Object.fromEntries(
+      [...formData].filter(
+        (entry): entry is [string, string] =>
+          entry[0] !== "key" &&
+          !entry[0].startsWith("$") &&
+          typeof entry[1] === "string",
+      ),
+    ),
+  });
   const key = formData.get("key");
   const access = checkChatAccess(
     typeof key === "string" && key ? `Bearer ${key}` : null,
@@ -96,7 +113,7 @@ async function guarded(
     console.error(
       `/admin/prompts: CHAT_API_SECRET is not set; refusing ${what} outside development.`,
     );
-    return { error: "Changing prompts isn't available here." };
+    return refused({ error: "Changing prompts isn't available here." });
   }
   if (access === "unauthorized") {
     try {
@@ -104,25 +121,25 @@ async function guarded(
       // guesses are taken, so keys can't be guessed without limit.
       const quota = await takeChatRequest(clientIp(await headers()));
       if (!quota.allowed) {
-        return { error: "Too many tries this hour; try again later." };
+        return refused({ error: "Too many tries this hour; try again later." });
       }
     } catch (error) {
       console.error(
         `/admin/prompts: the request limit can't be checked: ${error}`,
       );
     }
-    return {
+    return refused({
       error: `Enter the chat's access key below, then try ${what} again.`,
       needsKey: true,
-    };
+    });
   }
   try {
     const saved = await change();
     refresh();
     return { error: null, saved };
   } catch (error) {
-    if (error instanceof PromptError) return { error: error.message };
+    if (error instanceof PromptError) return refused({ error: error.message });
     console.error(`/admin/prompts: ${what} failed: ${error}`);
-    return { error: `Something went wrong ${what}. Try again.` };
+    return refused({ error: `Something went wrong ${what}. Try again.` });
   }
 }
