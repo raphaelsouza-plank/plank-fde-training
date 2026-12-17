@@ -660,6 +660,17 @@ by step, and lists what breaks when a service is down. It names 7 things still m
 such as a backup brain and a sign-in, as ideas for later. A test checks the page's numbers
 against the code, so the map can't quietly go out of date.
 
+**Brief A System Design (a blueprint before the bricks).** One page, `docs/design/brief-a.md`,
+designs a helper for a support team that gets 10,000 short customer tickets a day. It stays
+inside the help desk the team already uses, where a person can switch it off, to "watch only"
+or on for each kind of ticket. Three jobs run in a queue, at most 50 at once: answer a
+ticket within a minute, hand it to a person, and learn each night from the replies people
+fixed. Four helpers share the work, all on the small brain at about half a cent a ticket: one
+sorts the ticket, one writes the answer, one checks it, and only a fourth can pay a refund.
+The writer can only suggest a refund; plain code checks it against the 200-dollar rule, and
+anything above waits for someone in Finance. It is only a plan: nothing of it is built yet,
+and a test keeps its numbers and names true to the code.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -671,9 +682,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Brief A System Design (a blueprint before the bricks).** A design on paper for a support
-helper that answers short customer tickets in the help desk the support team already uses.
-It will say how tickets get answered, handed to a person or used to learn, which brain does
-each job and with which tools, and why a refund over 200 dollars always waits for a person.
-Nothing gets built from it yet.
