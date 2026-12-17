@@ -133,10 +133,10 @@ const mix = rows(section("### The numbers, and what they assume")).map(
 );
 const TICKETS_A_DAY = 10_000;
 const PER_MINUTE = Math.round(TICKETS_A_DAY / (24 * 60));
-const perTicket = mix.reduce(
-  (total, row) => total + row.share * row.computed,
-  0,
-);
+/** The mix's average of a row's `key`, weighted by each row's share of tickets. */
+const weighted = (key: "computed" | "calls") =>
+  mix.reduce((total, row) => total + row.share * row[key], 0);
+const perTicket = weighted("computed");
 const perDay = perTicket * TICKETS_A_DAY;
 /** Every whole "N dollars a day" not prefixed by "about": the budget, stated the same each time. */
 const budgets = amounts(/(?<!about )(?<![\d.])(\d+) dollars a day/g);
@@ -375,9 +375,12 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
     expect(budget).toBeGreaterThan(perDay);
     expect(flat).toContain(`\`ALERT_DAILY_DOLLARS\` set to ${budget}`);
     expect(flat).toContain(
+      `about ${(budget! / perDay).toFixed(1)} times the estimate`,
+    );
+    expect(flat).toContain(
       `about ${(perDay * 2).toFixed(1)} dollars at ${(TICKETS_A_DAY * 2).toLocaleString("en-US")} a day`,
     );
-    // The learn loop's sample rate is the one every "N% sample" or "slice" names.
+    // The learn loop's sample rate is the one every "N% sample" or "slice" names, and its call count.
     const sample = /a random (\d+)% of the day's automatic replies/.exec(
       flat,
     )?.[1];
@@ -387,17 +390,19 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
     expect(flat).toContain(
       `${((TICKETS_A_DAY * Number(sample)) / 100).toLocaleString("en-US")} calls`,
     );
-    expect(flat).toContain(
-      `about ${(budget! / perDay).toFixed(1)} times the estimate`,
-    );
-    // The prices as written are the small model's, and the large model is 20 times its price.
+  });
+
+  it("states the prices and the mix as the code and the cost table have them", () => {
     expect(flat).toContain(
       `${SMALL.inputPrice.toFixed(2)} dollars per million input tokens, ${SMALL.outputPrice.toFixed(2)} per million output`,
     );
-    const [, next] = [...ANTHROPIC_MODELS].sort(
-      (a, b) => a.inputPrice - b.inputPrice,
+    // The next model up costs 20 times the small one's input price.
+    const nextUp = Math.min(
+      ...ANTHROPIC_MODELS.filter((model) => model !== SMALL).map(
+        (model) => model.inputPrice,
+      ),
     );
-    expect(next!.inputPrice / SMALL.inputPrice).toBe(20);
+    expect(nextUp / SMALL.inputPrice).toBe(20);
     expect(flat).toContain("about a twentieth");
     const complaints = mix.find(
       (row) => row.tickets === "Complaint or multi-issue",
@@ -405,19 +410,9 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
     expect(flat).toContain(
       `triage marks ${Math.round(complaints!.share * 100)}% of tickets`,
     );
-    // At a peak, the model calls a minute the Anthropic account must allow.
-    const callsPerTicket = mix.reduce(
-      (total, row) => total + row.share * row.calls,
-      0,
-    );
-    expect(flat).toContain(
-      `${PER_MINUTE * 5} tickets a minute and ${callsPerTicket.toFixed(1)} calls a ticket on average, that is about ${Math.round(PER_MINUTE * 5 * callsPerTicket)} model calls a minute`,
-    );
-    // Doubled volume doubles the peaks, past the concurrency limit.
-    expect(flat).toContain(
-      `${PER_MINUTE * 2 * 3} to ${PER_MINUTE * 2 * 5} tickets a minute`,
-    );
-    // The volume: the average rate, its peaks, and the concurrency that covers them.
+  });
+
+  it("covers the peaks with the concurrency limit and states the model calls they need", () => {
     expect(flat).toContain(`about ${PER_MINUTE} tickets a minute`);
     expect(flat).toContain(
       `${PER_MINUTE * 3} to ${PER_MINUTE * 5} tickets a minute`,
@@ -425,6 +420,14 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
     expect(
       Number(/at most (\d+) at once/.exec(flat)?.[1]),
     ).toBeGreaterThanOrEqual(PER_MINUTE * 5);
+    const calls = weighted("calls");
+    expect(flat).toContain(
+      `${PER_MINUTE * 5} tickets a minute and ${calls.toFixed(1)} calls a ticket on average, that is about ${Math.round(PER_MINUTE * 5 * calls)} model calls a minute`,
+    );
+    // Doubled volume doubles the peaks, past the concurrency limit.
+    expect(flat).toContain(
+      `${PER_MINUTE * 2 * 3} to ${PER_MINUTE * 2 * 5} tickets a minute`,
+    );
   });
 
   it("runs every agent on the small model and sends nothing before a kind earns its bar", () => {

@@ -273,7 +273,7 @@ targets are set with you once the first weeks' numbers are in.
   kinds earn a bar and how fast. It is reported every morning, not promised.
 - **The model is wrong sometimes.** The judge stops most bad drafts and the nightly sample
   finds some it missed, but a wrong reply can reach a customer. The error rate is reported,
-  and a kind that slips goes back to shadow.
+  and a kind whose error rate passes the line agreed with you goes back to shadow.
 - **Refunds need rules.** The only rule written today is the refund policy's 200-dollar
   limit. The 30-day window that counts a customer's refunds together is this design's
   choice, for Finance to confirm. Resends, discounts and exceptions stay with people.
@@ -333,7 +333,7 @@ system to a number you already watch, and ends with what we need from you.
 
 - **Volume:** 10,000 tickets a day over 24 hours is about 7 tickets a minute on average. Peaks
   run 3 to 5 times that, 21 to 35 tickets a minute. Resolve runs at most 50 at once, so a
-  peak of 35 a minute, each taking up to a minute, fits.
+  peak of 35 a minute, each taking up to a minute, fits, assuming no retries.
 - **Model:** every call is on Haiku, `claude-haiku-5-5`, at the prices in `src/lib/providers.ts`.
   No ticket goes to a larger model; one that needs more goes to a person.
 - **Mix:** triage marks 20% of tickets as complaints or multi-issue. They take more calls and
@@ -351,8 +351,8 @@ tickets. The budget is 30 dollars a day, about 2.3 times the estimate. The margi
 learn loop (1,000 calls, about 0.0004 dollars each), retries (a retried step pays again),
 cache writes (a quarter more than input the first time a prompt is cached) and a day whose
 mix is heavier than 80 to 20. The calls a ticket are an average: a resolver that needs more
-steps costs more, up to its own limit of 0.02 dollars, and that too comes out of the margin. The hourly watch tells ops when a day's spend passes the
-budget (`ALERT_DAILY_DOLLARS` set to 30).
+steps costs more. The agents' limits cap one ticket, not the day, so the guard on the day is
+the hourly watch, which tells ops when a day's spend passes the budget (`ALERT_DAILY_DOLLARS` set to 30).
 
 ### Questions to expect
 
@@ -361,7 +361,7 @@ it. Sending 80% on day one would mean sending replies the judge would fail. The 
 reported every morning, kind by kind.
 
 **What if the model gets it wrong?** The judge checks every draft before it sends, and the
-nightly sample grades a 10% sample of automatic replies afterwards. A kind whose error rate rises goes back to
+nightly sample grades a 10% sample of automatic replies afterwards. A kind whose error rate passes the line agreed with you goes back to
 shadow, and its tickets go back to people.
 
 **Can it give money away?** Alone, only up to 200 dollars, only within the refund policy,
