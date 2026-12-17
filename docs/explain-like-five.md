@@ -649,6 +649,17 @@ press "Run the reminders now", it nudges the reviewers of anything waiting over 
 checks in with the team of any request open over a week. Nothing actually sends those
 messages by mail or chat yet.
 
+## How it fits together
+
+**Architecture Document (a map of the building).** One page, `docs/architecture.md`, now
+shows how all of WorkBot fits together. It has a drawing of the ways in (the website, the
+terminal and the API), where things are kept and which outside services it calls. It also
+says which brain answers which call and what that costs: a chat message on the default
+brain costs about 3.5 cents at most. It traces a chat message and an uploaded document step
+by step, and lists what breaks when a service is down. It names 6 things still missing,
+such as a backup brain and a sign-in, as ideas for later. A test checks the page's numbers
+against the code, so the map can't quietly go out of date.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -660,9 +671,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Architecture Document (a map of the building).** One page will show how all of WorkBot
-fits together: a drawing of where messages come in, where things are stored and which
-outside services it calls, which brain answers which call and what that costs, and what
-happens when something breaks. It will also list what's still missing, such as a backup
-when a service is down and a sign-in, as ideas for later.
