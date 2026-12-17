@@ -217,7 +217,7 @@ describe("the folder guides", () => {
     expect([...openCode.instructions].sort()).toEqual(
       [...nestedGuides, "brain/README.md"].sort(),
     );
-    expect(read("brain/README.md")).toBe("");
+    expect(read("brain/README.md")).toMatch(/^# Company brain\n/);
   });
 });
 
