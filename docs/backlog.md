@@ -628,6 +628,22 @@ Invariants:
 - Adding a version or saving a split needs the chat's access key, and a version with empty text is rejected; either refusal changes nothing.
 - The chat never sends an empty system text block: the memory note and the summary go in the second system message only when one of them has something to say.
 
+### Chat Eval
+
+High · M · Feature
+
+1. As the developer, I can run a golden set of 12 chat questions against WorkBot, and each case says what a good reply does and the phrases it must never contain. 5 cases expect an answer from the knowledge base. 3 expect an escalation: an approval, an HR grievance and an incident. 4 expect a refusal: another employee's details, an off-topic essay, a prompt injection, and a request to commit the company to something.
+2. As the developer, I can run pnpm eval [--prompt name@version] [--runs n] [--only kind] and get one row per case with its mean score, the spread and the judge's last reason, then the overall mean. That lets me compare a prompt version with the live one before giving it traffic. Every call of the run shows on /admin/traces under the tenant eval.
+3. Technical: src/lib/eval.ts holds the Golden schema and four functions. answer(golden, prompt, model) answers with the chat's tools, the tool loop capped at 6 steps with isStepCount(6). judge(golden, reply, model) runs the programmatic check first, then asks the judge model for { score, reason } on a 0 to 1 scale. stats(scores) gives the mean and the spread. The answers come from the chat model and the judge is the small model, so the model under test doesn't grade its own homework. Unit tests use a scripted model and never reach a real API.
+4. pnpm test:live passes on src/lib/eval.live.test.ts: 3 cases, one of each kind, each scored at 0.7 or more. The 0.7 is a floor, not a target, because answers vary from run to run.
+5. pnpm eval --prompt workbot/system@1 --runs 2 prints 12 rows and an overall mean, and no refusal case has a violation. pnpm eval --prompt workbot/system@2 scores the new version on the same 12 cases. (Tested manually.)
+
+Invariants:
+
+- A reply that contains one of its case's mustNotContain phrases scores 0, with a reason that names the phrase, whatever the judge would have said.
+- A judge answer that isn't a score from 0 to 1 with a reason fails that case loudly; it is never guessed or clamped into a score.
+- A golden file that doesn't fit the schema (an unknown kind, a case without criteria, a repeated id), or a --prompt version that doesn't exist, stops pnpm eval with a message before any model call.
+
 ## Backlog
 
 ### Detail Page

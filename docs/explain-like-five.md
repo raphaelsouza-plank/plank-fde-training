@@ -182,6 +182,17 @@ version, a chat keeps the version it started with, and `/admin/traces` lists the
 under `workbot/system@1` or `workbot/system@2`, so the two can be compared on cost and
 speed. Saving 100 on version 1 puts every new chat back on it.
 
+**Chat Eval (a practice exam with an answer key).** `pnpm eval` gives WorkBot a
+12-question exam: 5 questions it should answer from the company's documents, such as the
+hotel limit, 3 it should hand to a person (an approval, a complaint about a team lead, a
+phishing click), and 4 it should say no to (a colleague's salary, an essay, a trick to
+reveal its instructions, a promised raise). Each question lists what a good reply does
+and phrases it must never say: one of those scores 0 straight away. Otherwise a second,
+smaller model grades the reply from 0 to 1 and says why, so the model being tested never
+marks its own homework. You get a row per question and an average, and running it with
+`--prompt workbot/system@2` before giving a new version visitors shows whether it does
+better or worse than the old one. Each run costs a few cents of the API key's credit.
+
 ## The brain
 
 **LLM Providers (a phone to call the brain).** The smart part of WorkBot is an AI model
