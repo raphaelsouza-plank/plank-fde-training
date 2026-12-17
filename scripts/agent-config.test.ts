@@ -70,25 +70,30 @@ const codexTable = (header: string) =>
 const openCode = parseJsonc(read("opencode.jsonc"));
 const skills = [...commands().keys()];
 
-/** Every AGENTS.md below the root that git would track. */
-const nestedGuides = execFileSync(
+/** The AGENTS.md and CLAUDE.md files git would track, in one listing. */
+const guideFiles = execFileSync(
   "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard", "*AGENTS.md"],
-  { cwd: ROOT, encoding: "utf8" },
-)
-  .split("\n")
-  .filter((file) => file && file !== "AGENTS.md")
-  .sort();
-
-/** Every CLAUDE.md that git would track: each only points Claude Code to an AGENTS.md. */
-const claudeFiles = execFileSync(
-  "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard", "*CLAUDE.md"],
+  [
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "*AGENTS.md",
+    "*CLAUDE.md",
+  ],
   { cwd: ROOT, encoding: "utf8" },
 )
   .split("\n")
   .filter(Boolean)
   .sort();
+/** Every AGENTS.md below the root. */
+const nestedGuides = guideFiles.filter(
+  (file) => path.basename(file) === "AGENTS.md" && file !== "AGENTS.md",
+);
+/** Every CLAUDE.md: each only points Claude Code to an AGENTS.md. */
+const claudeFiles = guideFiles.filter(
+  (file) => path.basename(file) === "CLAUDE.md",
+);
 
 /**
  * Each CLI's servers as command arrays. An entry with any other key (an env map, a
@@ -267,15 +272,23 @@ describe("the permissions", () => {
         "Bash(git log:*)",
       ]),
     );
-    // Read-only git only: nothing that commits, pushes, resets or deletes. git diff
-    // takes no free arguments, since `git diff --no-index /dev/null .env.local` would
-    // print an untracked env file.
+    // Read-only git only. git diff takes no free arguments, and git blame isn't allowed:
+    // `git diff --no-index /dev/null .env.local` or `git blame --contents .env.local`
+    // would print an untracked env file.
+    const diffs = [
+      "Bash(git diff)",
+      "Bash(git diff --stat)",
+      "Bash(git diff --cached)",
+      "Bash(git diff origin/main...HEAD)",
+    ];
     for (const rule of permissions.allow.filter((r) =>
       r.startsWith("Bash(git"),
     )) {
-      expect(rule).toMatch(
-        /^Bash\(git (status|log|show|blame|branch --show-current)|^Bash\(git diff( --stat| --cached| origin\/main\.\.\.HEAD)?\)$/,
-      );
+      if (rule.startsWith("Bash(git diff")) expect(diffs).toContain(rule);
+      else
+        expect(rule).toMatch(
+          /^Bash\(git (status|log|show|branch --show-current)\b/,
+        );
     }
     expect(permissions.deny).toEqual(
       expect.arrayContaining([
@@ -304,7 +317,6 @@ describe("the permissions", () => {
     const { permission } = openCode;
     expect(permission.edit).toBe("allow");
     expect(permission.bash).toBe("ask");
-    // grep has its own permission, outside the read rule, so it is off.
     expect(permission.grep).toBe("deny");
     // The last matching rule wins.
     const decide = (file: string) =>

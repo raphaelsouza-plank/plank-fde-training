@@ -16,8 +16,7 @@
       "Bash(git diff origin/main...HEAD)",
       "Bash(git log:*)",
       "Bash(git show:*)",
-      "Bash(git branch --show-current)",
-      "Bash(git blame:*)"
+      "Bash(git branch --show-current)"
     ],
     "deny": [
       "Read(./.env)",
