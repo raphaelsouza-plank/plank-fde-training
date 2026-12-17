@@ -671,3 +671,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Brief A System Design (a blueprint before the bricks).** A design on paper for a support
+helper that answers short customer tickets in the help desk the support team already uses.
+It will say how tickets get answered, handed to a person or used to learn, which brain does
+each job and with which tools, and why a refund over 200 dollars always waits for a person.
+Nothing gets built from it yet.

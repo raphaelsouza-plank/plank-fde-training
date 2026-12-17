@@ -701,6 +701,31 @@ Invariants:
 - The document is the source: the diagram is only the Mermaid block in it, and no rendered image of it is committed to git.
 - No capability that doesn't exist is described as built: each one is marked missing.
 
+### Brief A System Design
+
+High · M · Feature
+
+1. As the developer, I can open docs/design/brief-a.md and read section 1, the architecture of a system for Brief A. It has:
+   - the 3 loops as 3 workflows: resolve, escalate and learn;
+   - a diagram of them, drawn from a Mermaid block;
+   - a table of the 4 agents (triage, resolver, actor and judge), with each one's model, tools and limits.
+2. As the developer, I can read in the same section:
+   - the data, and why each kind lives where it does;
+   - the technology: WorkBot's stack, with the help desk kept as the channel, because the human support agents' history and habits are there and a rollout per kind can be paused there;
+   - the decision framework, with the build-or-buy calls;
+   - the tradeoffs, each with the alternative and its price.
+3. As the developer, I can see in the design that actions belong to a second agent, the actor:
+   - the resolver has no tool that moves money;
+   - the actor's tools sit behind policy rules in code;
+   - the model only proposes a refund, and code checks it against the refund policy;
+   - code asks a person (Finance) before any refund above the 200-dollar limit moves.
+
+Invariants:
+
+- No path in the design lets a prompt or a model's reply move money: every refund passes the policy check in code, and one above the 200-dollar limit waits for a person's approval.
+- Every agent in the table has a model, its tools and its limits (steps, dollars and time), and every workflow says what ends it.
+- Where the design reuses WorkBot, it names only what exists in the code; anything new is marked as to be built.
+
 ## Backlog
 
 ### Detail Page
