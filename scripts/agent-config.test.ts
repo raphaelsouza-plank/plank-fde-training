@@ -264,32 +264,31 @@ describe("the permissions", () => {
       permissions: { allow: string[]; deny: string[] };
     };
     expect(permissions.allow).toEqual(
-      expect.arrayContaining([
-        "Bash(pnpm check)",
-        "Bash(pnpm test scripts)",
-        "Bash(git status:*)",
-        "Bash(git diff)",
-        "Bash(git log:*)",
-      ]),
+      expect.arrayContaining(["Bash(pnpm check)", "Bash(pnpm test scripts)"]),
     );
-    // Read-only git only. git diff takes no free arguments, and git blame isn't allowed:
-    // `git diff --no-index /dev/null .env.local` or `git blame --contents .env.local`
-    // would print an untracked env file.
-    const diffs = [
+    // Read-only git only, in fixed forms: git diff, log and show with free arguments can
+    // print an untracked env file (`git diff --no-index /dev/null .env.local`) or write
+    // any file (`git log --output=<file>`, which git also takes shortened as --out).
+    // git blame isn't allowed: `git blame --contents .env.local` prints the file.
+    expect(
+      permissions.allow.filter((rule) => rule.startsWith("Bash(git")),
+    ).toEqual([
+      "Bash(git status:*)",
       "Bash(git diff)",
       "Bash(git diff --stat)",
       "Bash(git diff --cached)",
       "Bash(git diff origin/main...HEAD)",
-    ];
-    for (const rule of permissions.allow.filter((r) =>
-      r.startsWith("Bash(git"),
-    )) {
-      if (rule.startsWith("Bash(git diff")) expect(diffs).toContain(rule);
-      else
-        expect(rule).toMatch(
-          /^Bash\(git (status|log|show|branch --show-current)\b/,
-        );
-    }
+      "Bash(git log)",
+      "Bash(git log --oneline)",
+      "Bash(git log --oneline -20)",
+      "Bash(git log origin/main..HEAD)",
+      "Bash(git log --oneline origin/main..HEAD)",
+      "Bash(git show)",
+      "Bash(git show --stat)",
+      "Bash(git show HEAD)",
+      "Bash(git show --stat HEAD)",
+      "Bash(git branch --show-current)",
+    ]);
     expect(permissions.deny).toEqual(
       expect.arrayContaining([
         "Read(**/.env)",

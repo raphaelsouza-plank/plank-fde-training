@@ -14,8 +14,15 @@
       "Bash(git diff --stat)",
       "Bash(git diff --cached)",
       "Bash(git diff origin/main...HEAD)",
-      "Bash(git log:*)",
-      "Bash(git show:*)",
+      "Bash(git log)",
+      "Bash(git log --oneline)",
+      "Bash(git log --oneline -20)",
+      "Bash(git log origin/main..HEAD)",
+      "Bash(git log --oneline origin/main..HEAD)",
+      "Bash(git show)",
+      "Bash(git show --stat)",
+      "Bash(git show HEAD)",
+      "Bash(git show --stat HEAD)",
       "Bash(git branch --show-current)"
     ],
     "deny": [
