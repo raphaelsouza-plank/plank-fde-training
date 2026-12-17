@@ -75,6 +75,16 @@ const nestedGuides = execFileSync(
   .filter((file) => file && file !== "AGENTS.md")
   .sort();
 
+/** Every CLAUDE.md that git would track: each only points Claude Code to an AGENTS.md. */
+const claudeFiles = execFileSync(
+  "git",
+  ["ls-files", "--cached", "--others", "--exclude-standard", "*CLAUDE.md"],
+  { cwd: ROOT, encoding: "utf8" },
+)
+  .split("\n")
+  .filter(Boolean)
+  .sort();
+
 /**
  * Each CLI's servers as command arrays. An entry with any other key (an env map, a
  * header, a URL) throws: a server's secrets come from .env.local, never a config.
@@ -183,11 +193,13 @@ describe("the folder guides", () => {
     ]);
   });
 
-  it("each has a one-line CLAUDE.md beside it that points Claude Code to it", () => {
-    for (const guide of nestedGuides) {
-      expect(read(path.join(path.dirname(guide), "CLAUDE.md")), guide).toBe(
-        "@AGENTS.md\n",
-      );
+  it("each has a one-line CLAUDE.md beside it, and no CLAUDE.md is a guide of its own", () => {
+    // A guide written only as CLAUDE.md would reach Claude Code alone.
+    expect(claudeFiles).toEqual(
+      nestedGuides.map((guide) => path.join(path.dirname(guide), "CLAUDE.md")),
+    );
+    for (const file of claudeFiles) {
+      expect(read(file), file).toBe("@AGENTS.md\n");
     }
   });
 
@@ -246,16 +258,18 @@ describe("the permissions", () => {
         "Bash(pnpm check)",
         "Bash(pnpm test scripts)",
         "Bash(git status:*)",
-        "Bash(git diff:*)",
+        "Bash(git diff)",
         "Bash(git log:*)",
       ]),
     );
-    // Read-only git only: nothing that commits, pushes, resets or deletes.
+    // Read-only git only: nothing that commits, pushes, resets or deletes. git diff
+    // takes no free arguments, since `git diff --no-index /dev/null .env.local` would
+    // print an untracked env file.
     for (const rule of permissions.allow.filter((r) =>
       r.startsWith("Bash(git"),
     )) {
       expect(rule).toMatch(
-        /^Bash\(git (status|diff|log|show|blame|branch --show-current)/,
+        /^Bash\(git (status|log|show|blame|branch --show-current)|^Bash\(git diff( --stat| --cached| origin\/main\.\.\.HEAD)?\)$/,
       );
     }
     expect(permissions.deny).toEqual(

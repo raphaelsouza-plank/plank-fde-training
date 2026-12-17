@@ -27,7 +27,11 @@ export function commandOf(name, skill) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(skill);
   if (!match) throw new Error(`${name}: SKILL.md has no front matter`);
   const [, frontMatter, body] = match;
-  const { name: declared, description } = parse(frontMatter);
+  const fields = parse(frontMatter);
+  if (typeof fields !== "object" || fields === null) {
+    throw new Error(`${name}: SKILL.md's front matter must be a mapping`);
+  }
+  const { name: declared, description } = fields;
   if (declared !== name) {
     throw new Error(`${name}: the skill's name must be its folder's, ${name}`);
   }
