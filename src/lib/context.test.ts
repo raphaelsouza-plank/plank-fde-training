@@ -170,37 +170,38 @@ describe("compact", () => {
     assistant("Sure.", [thinking]),
     user("What city again?"),
   ];
+  // With a budget of 1,000, history[1..3] are dropped.
+  const dropped = history.slice(1, 4);
+  const failing = () =>
+    new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new Error("model down");
+      },
+    });
 
   it("within budget: the messages as they came, thinking included, and no model call", async () => {
-    const model = vi.fn(() => summarizer());
-    const result = await compact(history, model, { budget: 1_000_000 });
-    expect(result).toEqual({ messages: history, summary: null, next: null });
-    expect(model).not.toHaveBeenCalled();
-  });
-
-  it("within budget with a previous summary: still no call, no summary and nothing to keep", async () => {
     const model = vi.fn(() => summarizer());
     const result = await compact(history, model, {
       budget: 1_000_000,
       previous: { text: "Old.", through: history[1]!.id },
     });
-    expect(result).toEqual({ messages: history, summary: null, next: null });
+    expect(result).toEqual({ messages: history, summary: null });
     expect(model).not.toHaveBeenCalled();
   });
 
-  it("over budget: summarizes only what was dropped, and strips the kept replies' thinking", async () => {
+  it("over budget: summarizes only what was dropped, strips the kept replies' thinking, and ends the summary at the last dropped message", async () => {
     const model = summarizer();
     const { messages, summary } = await compact(history, () => model, {
       budget: 1_000,
     });
 
-    expect(summary).toBe("The person is planning the Lisbon offsite.");
-    expect(messages.map((m) => m.id)).toEqual([
-      history[0]!.id,
-      history[4]!.id,
-      history[5]!.id,
-      history[6]!.id,
-    ]);
+    expect(summary).toEqual({
+      text: "The person is planning the Lisbon offsite.",
+      through: dropped.at(-1)!.id,
+    });
+    expect(messages.map((m) => m.id)).toEqual(
+      [0, 4, 5, 6].map((i) => history[i]!.id),
+    );
     for (const message of messages) {
       expect(message.parts.some((part) => part.type === "reasoning")).toBe(
         false,
@@ -215,31 +216,13 @@ describe("compact", () => {
 
   it("still sends the kept messages when the summary fails, and reports why", async () => {
     const onError = vi.fn();
-    const failing = new MockLanguageModelV4({
-      doGenerate: async () => {
-        throw new Error("model down");
-      },
-    });
-    const { messages, summary } = await compact(history, () => failing, {
+    const { messages, summary } = await compact(history, failing, {
       budget: 1_000,
       onError,
     });
     expect(summary).toBeNull();
     expect(messages.at(-1)!.id).toBe(history[6]!.id);
     expect(onError).toHaveBeenCalledOnce();
-  });
-
-  // With a budget of 1,000, history[1..3] are dropped (see the test above).
-  const dropped = history.slice(1, 4);
-
-  it("over budget, hands back the summary to keep, ending at the last dropped message", async () => {
-    const { next } = await compact(history, () => summarizer(), {
-      budget: 1_000,
-    });
-    expect(next).toEqual({
-      text: "The person is planning the Lisbon offsite.",
-      through: dropped.at(-1)!.id,
-    });
   });
 
   it("reuses a summary that already covers every dropped message, with no call", async () => {
@@ -250,11 +233,7 @@ describe("compact", () => {
     };
     const result = await compact(history, model, { budget: 1_000, previous });
     expect(model).not.toHaveBeenCalled();
-    expect(result.summary).toBe("Lisbon, venue read.");
-    expect(result.next).toBeNull();
-    expect(result.messages.map((m) => m.id)).toEqual(
-      [0, 4, 5, 6].map((i) => history[i]!.id),
-    );
+    expect(result.summary).toBe(previous);
   });
 
   it("folds only the newly dropped messages into the previous summary, in one call", async () => {
@@ -275,8 +254,7 @@ describe("compact", () => {
     expect(prompt).toContain("Read the venue page.");
     // The message the previous summary already covers isn't sent again.
     expect(prompt).not.toContain("Great.");
-    expect(result.summary).toBe("Lisbon offsite; the venue page was read.");
-    expect(result.next).toEqual({
+    expect(result.summary).toEqual({
       text: "Lisbon offsite; the venue page was read.",
       through: dropped.at(-1)!.id,
     });
@@ -296,50 +274,44 @@ describe("compact", () => {
     expect(prompt).not.toContain("<summary>");
     expect(prompt).toContain("Great.");
     expect(prompt).toContain("Read the venue page.");
-    expect(result.next!.through).toBe(dropped.at(-1)!.id);
+    expect(result.summary!.through).toBe(dropped.at(-1)!.id);
   });
 
-  it("on a failed call, goes on with the previous summary and keeps nothing new", async () => {
-    const onError = vi.fn();
-    const failing = new MockLanguageModelV4({
-      doGenerate: async () => {
-        throw new Error("model down");
-      },
-    });
-    const previous = { text: "Lisbon offsite.", through: dropped[0]!.id };
-    const result = await compact(history, () => failing, {
+  it("never treats an empty message id as the previous summary's end", async () => {
+    const blank = [
+      history[0]!,
+      { ...history[1]!, id: "" },
+      ...history.slice(2),
+    ];
+    const model = summarizer();
+    await compact(blank, () => model, {
       budget: 1_000,
-      previous,
-      onError,
+      previous: { text: "A chat about Porto.", through: "" },
     });
+    expect(sent(model)).not.toContain("A chat about Porto.");
+  });
+
+  it("on a failed call or an empty answer, goes on with the previous summary, unchanged", async () => {
+    const previous = { text: "Lisbon offsite.", through: dropped[0]!.id };
+    const onError = vi.fn();
+    for (const model of [failing, () => summarizer("  ")]) {
+      const result = await compact(history, model, {
+        budget: 1_000,
+        previous,
+        onError,
+      });
+      expect(result.summary).toBe(previous);
+    }
     expect(onError).toHaveBeenCalledOnce();
-    expect(result.summary).toBe("Lisbon offsite.");
-    expect(result.next).toBeNull();
   });
 
   it("on a failed call, uses no summary when the previous one no longer applies", async () => {
-    const failing = new MockLanguageModelV4({
-      doGenerate: async () => {
-        throw new Error("model down");
-      },
-    });
-    const result = await compact(history, () => failing, {
+    const result = await compact(history, failing, {
       budget: 1_000,
       previous: { text: "A chat about Porto.", through: "edited-away" },
       onError: () => {},
     });
     expect(result.summary).toBeNull();
-    expect(result.next).toBeNull();
-  });
-
-  it("keeps nothing new when the model answers with an empty summary", async () => {
-    const previous = { text: "Lisbon offsite.", through: dropped[0]!.id };
-    const result = await compact(history, () => summarizer("  "), {
-      budget: 1_000,
-      previous,
-    });
-    expect(result.summary).toBe("Lisbon offsite.");
-    expect(result.next).toBeNull();
   });
 });
 

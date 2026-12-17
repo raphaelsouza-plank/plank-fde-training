@@ -238,15 +238,15 @@ export async function POST(request: Request) {
           `/api/chat: the conversation can't be summarized: ${error}`,
         ),
     });
-    if (visitor && history.next) {
-      keepChatSummary(visitor, input.data.id, history.next);
+    if (visitor && history.summary) {
+      keepChatSummary(visitor, input.data.id, history.summary);
     }
 
     return streamChat({
       model,
       system: prompt.text,
       messages: history.messages,
-      summary: history.summary,
+      summary: history.summary?.text ?? null,
       tools,
       memoryNote: note,
       onEnd: (message, aborted) => finished(aborted ? null : message),
