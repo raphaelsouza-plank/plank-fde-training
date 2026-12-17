@@ -297,6 +297,31 @@ export type TraceSummary = z.infer<typeof SummarySchema> & {
   latest: StoredTrace[];
 };
 
+/** A window of hours, checked: more than 0, at most a year. */
+const windowOf = (hours: number) =>
+  z
+    .number()
+    .positive()
+    .max(24 * 366)
+    .parse(hours);
+
+const since = `time > now() - make_interval(secs => $1 * 3600)`;
+
+/** The last `hours` of calls in one query: their count, errors and dollars. */
+export async function traceTotals(
+  hours: number,
+): Promise<{ calls: number; errors: number; dollars: number }> {
+  const [totals] = await query(
+    `SELECT count(*) AS calls, count(*) FILTER (WHERE NOT ok) AS errors,
+       coalesce(sum(dollars), 0) AS dollars
+     FROM traces WHERE ${since}`,
+    [windowOf(hours)],
+  );
+  return SummarySchema.pick({ calls: true, errors: true, dollars: true }).parse(
+    totals,
+  );
+}
+
 /** Calls shown under "latest" in a summary. */
 export const LATEST_CALLS = 20;
 
@@ -306,12 +331,7 @@ export const LATEST_CALLS = 20;
  * prompt version, and the latest calls, newest first.
  */
 export async function traceSummary(hours: number): Promise<TraceSummary> {
-  const window = z
-    .number()
-    .positive()
-    .max(24 * 366)
-    .parse(hours);
-  const since = `time > now() - make_interval(secs => $1 * 3600)`;
+  const window = windowOf(hours);
   const latency = `percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) AS p50,
     percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95`;
   const [totals, tenants, prompts, latest] = await Promise.all([

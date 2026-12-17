@@ -4,6 +4,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import { config } from "@/lib/config";
 import { query } from "@/lib/db";
+import { allow, type Limit } from "@/lib/rate-limit";
 
 /**
  * Who may use the web chat, until it has signed-in users: callers who send the shared
@@ -12,6 +13,22 @@ import { query } from "@/lib/db";
 
 /** Chat requests one client IP can make in any hour. */
 export const CHAT_REQUESTS_PER_HOUR = 10;
+
+/** Chat messages one browser can send in any 5 minutes, checked before the hour. */
+export const CHAT_BURST: Limit = { limit: 20, per: 5 * 60_000 };
+
+/**
+ * Counts a chat message against its browser's burst limit, CHAT_BURST, keyed by the
+ * visitor id, else the IP, in memory, so a burst is turned away before anything is
+ * written. A guard against bursts, not abuse: a new cookie is a new bucket, and the
+ * hourly budget per IP, in the database, is the backstop.
+ */
+export function takeChatBurst(
+  visitor: string | undefined,
+  ip: string,
+): ChatQuota {
+  return allow(visitor ?? ip, CHAT_BURST);
+}
 
 export type ChatAccess = "allowed" | "unauthorized" | "unconfigured";
 

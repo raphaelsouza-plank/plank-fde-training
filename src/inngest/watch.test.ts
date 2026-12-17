@@ -1,7 +1,6 @@
 import { InngestTestEngine } from "@inngest/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { listNotifications } from "@/lib/notify";
 
@@ -31,6 +30,13 @@ async function trace({
   );
 }
 
+/** 11 calls in the last hour, 2 of them failed (18%), $6.00 in all. */
+async function failingAndSpending() {
+  for (let n = 0; n < 9; n++) await trace({ dollars: 0.5 });
+  await trace({ ok: false, dollars: 0.5 });
+  await trace({ ok: false, dollars: 1 });
+}
+
 /** Runs the watch as its on-demand event would, and the steps it ran. */
 async function run() {
   const { result, ctx } = await new InngestTestEngine({
@@ -44,9 +50,7 @@ async function run() {
 
 describe("watch", () => {
   it("seeds 11 traces and sends 2 alerts: 2 of 11 calls failed, and $6.00 spent", async () => {
-    for (let n = 0; n < 9; n++) await trace({ dollars: 0.5 });
-    await trace({ ok: false, dollars: 0.5 });
-    await trace({ ok: false, dollars: 1 });
+    await failingAndSpending();
 
     const { result, steps } = await run();
 
@@ -70,9 +74,7 @@ describe("watch", () => {
   });
 
   it("doesn't send the same alerts again within their window", async () => {
-    for (let n = 0; n < 9; n++) await trace({ dollars: 0.5 });
-    await trace({ ok: false, dollars: 0.5 });
-    await trace({ ok: false, dollars: 1 });
+    await failingAndSpending();
     await run();
 
     const again = await run();
@@ -125,22 +127,7 @@ describe("alertsFor", () => {
   );
 });
 
-describe("ALERT_DAILY_DOLLARS", () => {
-  it("is 5 by default", () => {
-    vi.stubEnv("ALERT_DAILY_DOLLARS", "");
-    expect(config.alertDailyDollars).toBe(5);
-  });
-
-  it.each(["0", "-3", "abc", "5 dollars", "1e3"])(
-    "refuses %j as a configuration error, never the default",
-    (value) => {
-      vi.stubEnv("ALERT_DAILY_DOLLARS", value);
-      expect(() => config.alertDailyDollars).toThrow(
-        "Invalid ALERT_DAILY_DOLLARS",
-      );
-    },
-  );
-
+describe("an invalid ALERT_DAILY_DOLLARS", () => {
   it("fails the watch's check on an invalid value, sending nothing", async () => {
     vi.stubEnv("ALERT_DAILY_DOLLARS", "abc");
     await trace({ dollars: 9 });

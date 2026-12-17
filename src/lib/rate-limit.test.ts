@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { allow, CHAT_BURST, resetRateLimits } from "./rate-limit";
+import { CHAT_BURST } from "./chat-access";
+import { allow, resetRateLimits } from "./rate-limit";
 
 const LIMIT = { limit: 3, per: 60_000 };
 

@@ -2,8 +2,8 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
-import { CHAT_BURST, resetRateLimits } from "@/lib/rate-limit";
+import { CHAT_BURST, CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
+import { resetRateLimits } from "@/lib/rate-limit";
 import { query } from "@/lib/db";
 import { listMemories, remember } from "@/lib/memory";
 import {

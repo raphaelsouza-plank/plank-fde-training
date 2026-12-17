@@ -9,16 +9,17 @@ import {
   unknownTools,
 } from "@/lib/chat";
 import {
+  CHAT_BURST,
   CHAT_REQUESTS_PER_HOUR,
   checkChatAccess,
   clientIp,
+  takeChatBurst,
   takeChatRequest,
 } from "@/lib/chat-access";
 import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
 import { chatMemoryNote, rememberExchange } from "@/lib/memory";
 import { promptOf, SYSTEM_PROMPT_NAME } from "@/lib/prompts";
-import { allow, CHAT_BURST } from "@/lib/rate-limit";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { visitorId, visitorTenant } from "@/lib/visitor";
 import { withTrace } from "@/lib/tracing";
@@ -140,21 +141,20 @@ export async function POST(request: Request) {
     return unavailable();
   }
 
-  // A burst from one browser is turned away first, in memory, before anything is
-  // written; then the hourly budget per IP, in the database. Counted only now, so a
-  // request turned away above doesn't use up either.
+  // A burst from one browser is turned away first, in memory; then the hourly budget
+  // per IP, in the database. Counted only now, so a request turned away above uses up
+  // neither.
+  const tooMany = (error: string, retryAfterSeconds: number) =>
+    Response.json({ error, issues: [] } satisfies ErrorResponse, {
+      status: 429,
+      headers: { ...headers, "Retry-After": String(retryAfterSeconds) },
+    });
   const visitor = await visitorId();
-  const burst = allow(visitor ?? clientIp(request.headers), CHAT_BURST);
+  const burst = takeChatBurst(visitor, clientIp(request.headers));
   if (!burst.allowed) {
-    return Response.json(
-      {
-        error: `Too many messages: at most ${CHAT_BURST.limit} in ${CHAT_BURST.per / 60_000} minutes. Try again in ${burst.retryAfterSeconds} seconds.`,
-        issues: [],
-      } satisfies ErrorResponse,
-      {
-        status: 429,
-        headers: { ...headers, "Retry-After": String(burst.retryAfterSeconds) },
-      },
+    return tooMany(
+      `Too many messages: at most ${CHAT_BURST.limit} in ${CHAT_BURST.per / 60_000} minutes. Try again in ${burst.retryAfterSeconds} seconds.`,
+      burst.retryAfterSeconds,
     );
   }
   let quota;
@@ -165,15 +165,9 @@ export async function POST(request: Request) {
     return unavailable();
   }
   if (!quota.allowed) {
-    return Response.json(
-      {
-        error: `At most ${CHAT_REQUESTS_PER_HOUR} chats and views an hour; try again later.`,
-        issues: [],
-      } satisfies ErrorResponse,
-      {
-        status: 429,
-        headers: { ...headers, "Retry-After": String(quota.retryAfterSeconds) },
-      },
+    return tooMany(
+      `At most ${CHAT_REQUESTS_PER_HOUR} chats and views an hour; try again later.`,
+      quota.retryAfterSeconds,
     );
   }
 

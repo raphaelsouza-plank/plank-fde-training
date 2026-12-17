@@ -2,7 +2,7 @@ import { cron } from "inngest";
 
 import { config } from "@/lib/config";
 import { notifiedSince, notify } from "@/lib/notify";
-import { traceSummary } from "@/lib/tracing";
+import { traceTotals } from "@/lib/tracing";
 
 import { inngest } from "./client";
 import { watchRequested } from "./events";
@@ -10,9 +10,9 @@ import { watchRequested } from "./events";
 /** Who the watch's alerts go to. */
 export const OPS = "ops";
 /** A failure rate over this, in the last hour, is an alert. */
-export const FAILURE_RATE = 0.1;
+const FAILURE_RATE = 0.1;
 /** ...but only across at least this many calls, so 1 failure in 3 isn't one. */
-export const MIN_CALLS = 10;
+const MIN_CALLS = 10;
 
 /**
  * The alerts the traces call for, each with its link, which names it in the outbox,
@@ -52,10 +52,7 @@ export const watch = inngest.createFunction(
   { id: "watch", triggers: [cron("0 * * * *"), watchRequested] },
   async ({ step }) => {
     const alerts = await step.run("check", async () => {
-      const [hour, day] = await Promise.all([
-        traceSummary(1),
-        traceSummary(24),
-      ]);
+      const [hour, day] = await Promise.all([traceTotals(1), traceTotals(24)]);
       const due = alertsFor(hour, day, config.alertDailyDollars);
       const quiet = await Promise.all(
         due.map((alert) => notifiedSince(alert.link, alert.quietHours)),
