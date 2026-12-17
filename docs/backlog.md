@@ -658,6 +658,22 @@ Invariants:
 - A refused add or split never changes what the admin typed in the form; the form goes back to the saved values only after a save succeeds.
 - A version is only ever added with the text and note in the form at the moment the admin clicks "Add a version".
 
+### Production Watch and Deploy
+
+High · M · Feature
+
+1. As an admin, I get a message for ops in the outbox when, in the last hour, more than 10% of at least 10 model calls failed, or when the last day's model spend is over ALERT_DAILY_DOLLARS (5 dollars by default). The check runs every hour and can also be run on demand, and the same alert isn't sent again within its window: an hour for failures, a day for spend.
+2. As an employee, my browser can send at most 20 chat messages in 5 minutes: the 21st within those 5 minutes gets a clear "too many messages" answer with when to try again, instead of a reply. This comes on top of the existing budget of 10 chats an hour per IP, which still applies and is checked after it.
+3. As the developer, I can follow the README's Deploy section to ship WorkBot: Vercel hosts the app; Inngest Cloud connects through its Vercel integration, which sets the 2 Inngest keys and syncs the functions on each deploy; the database is a Postgres with pgvector; each environment has its own project, keys and database, with preview deployments as staging and the production branch as production; and .env.example lists every key. The section also says what personal data WorkBot keeps: the traces hold no content, the analytics events hold ids, and the memory store is per visitor and erasable, so a hosted trace tool would need the same restraint or a filter in front of it.
+4. Technical: src/inngest/watch.ts runs on a cron every hour and on an event, with a check step that reads the last hour and the last day, and one alert-<n> step per alert that writes to the notifications table for ops; pnpm test src/inngest/watch passes, with a test that seeds 11 traces and expects 2 alerts. src/lib/rate-limit.ts exports allow(key, { limit: 20, per: 5 minutes }), kept in memory (a product behind several instances moves the buckets to the database or a cache); the chat route calls it keyed by the visitor and answers 429 past the limit, and a test sends 21 messages and gets the 429 on the 21st.
+5. vercel --prod from a project with the keys set serves the app, and the Inngest dashboard shows the functions synced from it, the watch included. (Tested manually.)
+
+Invariants:
+
+- An alert fires only past its threshold: a failure rate over 10% needs at least 10 calls in the hour, and spend must be over ALERT_DAILY_DOLLARS, not equal to it. An ALERT_DAILY_DOLLARS that isn't a positive number is a configuration error, never a silent default.
+- Each alert is its own step, so a retried run never writes the same alert twice.
+- A chat message past the browser's limit is refused before any model call or database write, and a refused message doesn't count toward the limit.
+
 ## Backlog
 
 ### Detail Page
