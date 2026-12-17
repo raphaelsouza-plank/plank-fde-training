@@ -210,6 +210,21 @@ export const config = {
     return optional(process.env.INNGEST_SIGNING_KEY);
   },
   /**
+   * The day's model spend, in dollars, past which the watch (src/inngest/watch.ts)
+   * alerts ops: ALERT_DAILY_DOLLARS, 5 by default. Anything but a positive number throws,
+   * never falling back to the default.
+   */
+  get alertDailyDollars(): number {
+    const value = optional(process.env.ALERT_DAILY_DOLLARS);
+    if (value === null) return 5;
+    if (!/^\d+(\.\d+)?$/.test(value) || !(Number(value) > 0)) {
+      throw new Error(
+        "Invalid ALERT_DAILY_DOLLARS. Expected a positive number of dollars, such as 5 or 12.5.",
+      );
+    }
+    return Number(value);
+  },
+  /**
    * Whether Inngest may run in dev mode, which skips request signatures: only off
    * Vercel (or on Vercel's development environment) and outside a production build, so a
    * local `pnpm dev` and the tests use the dev server, and a deployment never does.

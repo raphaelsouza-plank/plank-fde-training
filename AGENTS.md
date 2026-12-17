@@ -205,7 +205,11 @@ ffmpeg (`brew install ffmpeg`).
   knowledge tools scoped to `customerSections` (faq and policies), the calculator and
   `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` guards the route: callers send
   `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
-  dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`. `/api/requests` (GET and POST) needs the same key, and each
+  dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`.
+  Before that, each browser gets 20 messages in 5 minutes (`allow(visitor or IP,
+CHAT_BURST)` from `src/lib/rate-limit.ts`, a sliding window in memory, so each
+  instance counts only its own calls; a 429 with Retry-After, and a refused call isn't
+  counted). `/api/requests` (GET and POST) needs the same key, and each
   wrong key counts against that hourly budget (the intake form files through its Server
   Action, and the e2e server runs with a throwaway key)
 - `src/lib/agent.ts`: `runAgent`, an agent loop over the AI SDK: one model call per step
@@ -460,7 +464,14 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the daily run and a manual one don't nudge it twice, and a record that can't make a
   request still gets its reminder, sent to operations-reviewers. Notifications link to
   the document's row, `/admin/inbox#<id>`. `functions.ts` lists what `/api/inngest` serves: document-approval,
-  its failure handler and reminders. Tests run a function with `InngestTestEngine` from `@inngest/test`, the model's
+  its failure handler, reminders and watch. `watch.ts` runs every hour
+  (`cron("0 * * * *")`) and on `watch/requested`: its `check` step reads the traces of
+  the last hour and the last day (`traceSummary`) and keeps the alerts `alertsFor`
+  finds, a failure rate over 10% across at least 10 calls in the hour, and a day's
+  spend over `config.alertDailyDollars` (ALERT_DAILY_DOLLARS, 5 by default; anything but
+  a positive number throws), dropping one already sent within its window (an hour for
+  failures, a day for spend, by its link through `notifiedSince`); an `alert-<n>` step
+  writes each one to the outbox for `ops`. Tests run a function with `InngestTestEngine` from `@inngest/test`, the model's
   steps mocked by id and the rest real on the in-memory database; a mocked
   `waitForEvent` step fails inngest 4's event validation in `@inngest/test` 1.0.0, so a
   test replaces the step tool itself through `transformCtx` (with `mockCtx`); a stub that

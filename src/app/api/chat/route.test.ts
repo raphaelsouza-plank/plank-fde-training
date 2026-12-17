@@ -3,6 +3,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
+import { CHAT_BURST, resetRateLimits } from "@/lib/rate-limit";
 import { query } from "@/lib/db";
 import { listMemories, remember } from "@/lib/memory";
 import {
@@ -165,6 +166,7 @@ beforeEach(async () => {
   vi.stubEnv("CHAT_API_SECRET", SECRET);
   // The unit project runs against an in-memory database; every test starts uncounted.
   await query("DELETE FROM chat_requests");
+  resetRateLimits();
   model.current = fakeModel("text");
   // The route logs the details it keeps from callers.
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -485,6 +487,37 @@ describe("POST /api/chat access", () => {
 
     // Another IP has its own limit.
     expect((await from("198.51.100.2")).status).toBe(200);
+  });
+
+  it(`answers 429 to the ${CHAT_BURST.limit + 1}st message in 5 minutes from one browser, before any model call or write`, async () => {
+    visitor.id = "a1a1a1a1-0000-4000-8000-000000000000";
+    const count = async () =>
+      (await query("SELECT count(*)::int AS n FROM chat_requests"))[0]!.n;
+    for (let n = 0; n < CHAT_BURST.limit; n += 1) {
+      // The hourly budget per IP is out of the way, so only the burst limit counts.
+      await query("DELETE FROM chat_requests");
+      const response = await post(body);
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    const fake = model.current as MockLanguageModelV4;
+    const calls = fake.doStreamCalls.length;
+    const before = await count();
+
+    const limited = await post(body);
+    expect(limited.status).toBe(429);
+    const retryAfter = Number(limited.headers.get("Retry-After"));
+    expect(retryAfter).toBeGreaterThan(290);
+    expect(retryAfter).toBeLessThanOrEqual(300);
+    expect(ErrorResponseSchema.parse(await limited.json()).error).toMatch(
+      /^Too many messages: at most 20 in 5 minutes\. Try again in \d+ seconds\.$/,
+    );
+    expect(fake.doStreamCalls).toHaveLength(calls);
+    expect(await count()).toBe(before);
+
+    // Another browser has its own limit.
+    visitor.id = "b0b0b0b0-0000-4000-8000-000000000000";
+    expect((await post(body)).status).toBe(200);
   });
 
   it("leaves save_note out: a message with a save_note tool part gets 400", async () => {

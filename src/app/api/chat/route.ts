@@ -18,6 +18,7 @@ import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
 import { chatMemoryNote, rememberExchange } from "@/lib/memory";
 import { promptOf, SYSTEM_PROMPT_NAME } from "@/lib/prompts";
+import { allow, CHAT_BURST } from "@/lib/rate-limit";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { visitorId, visitorTenant } from "@/lib/visitor";
 import { withTrace } from "@/lib/tracing";
@@ -35,7 +36,9 @@ export const maxDuration = 60;
  * Takes `{ id, messages }`, the chat's id and its UI messages, as `useChat` sends them,
  * from callers with `Authorization: Bearer <CHAT_API_SECRET>` (401 otherwise; without a
  * secret set, open in local development and 503 elsewhere), at most 10 served requests
- * an hour per client IP (429 with Retry-After; a request turned away isn't counted).
+ * an hour per client IP, and at most 20 in 5 minutes per browser, keyed by the visitor
+ * cookie, else the IP, checked first (each a 429 with Retry-After; a request turned away
+ * isn't counted).
  * Answers a UI message stream: the model's reply, with the system prompt and the
  * registry's tools, for up to 8 steps (the terminal's 8 tool rounds). A bad body gets a
  * 400 that names the failure before any stream starts: a body over 200 KB, more than 50
@@ -137,7 +140,23 @@ export async function POST(request: Request) {
     return unavailable();
   }
 
-  // Counted only now, so a request turned away above doesn't use up the caller's hour.
+  // A burst from one browser is turned away first, in memory, before anything is
+  // written; then the hourly budget per IP, in the database. Counted only now, so a
+  // request turned away above doesn't use up either.
+  const visitor = await visitorId();
+  const burst = allow(visitor ?? clientIp(request.headers), CHAT_BURST);
+  if (!burst.allowed) {
+    return Response.json(
+      {
+        error: `Too many messages: at most ${CHAT_BURST.limit} in ${CHAT_BURST.per / 60_000} minutes. Try again in ${burst.retryAfterSeconds} seconds.`,
+        issues: [],
+      } satisfies ErrorResponse,
+      {
+        status: 429,
+        headers: { ...headers, "Retry-After": String(burst.retryAfterSeconds) },
+      },
+    );
+  }
   let quota;
   try {
     quota = await takeChatRequest(clientIp(request.headers));
@@ -165,7 +184,6 @@ export async function POST(request: Request) {
   // turn, so a failure is a 503. No visitor id (an API call without the cookie): no
   // memory read or kept.
   const tenant = await visitorTenant();
-  const visitor = await visitorId();
   const unreadable = (what: string) => (error: unknown) => {
     console.error(`/api/chat: ${what} can't be read: ${error}`);
     return null;

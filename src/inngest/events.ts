@@ -40,3 +40,9 @@ export const RemindersRequestedSchema = z.object({});
 export const remindersRequested = eventType("reminders/requested", {
   schema: RemindersRequestedSchema,
 });
+
+/** Someone asked the watch to check the traces now, as it does every hour. */
+export const WatchRequestedSchema = z.object({});
+export const watchRequested = eventType("watch/requested", {
+  schema: WatchRequestedSchema,
+});
