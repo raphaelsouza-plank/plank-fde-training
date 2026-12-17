@@ -174,12 +174,23 @@ export async function summarize(
 }
 
 /**
- * A chat's summary: its text and the last dropped message it covers, as the sha256 of
- * its id, since the id comes from the browser at any length and the summary is kept.
+ * A chat's summary: its text and, as `through`, a sha256 of the dropped messages it
+ * covers, whole and in order (`coverHashes`). The hash is of their content, not their
+ * ids, which come from the browser: an edited message, even under the same id, no longer
+ * matches. It is also a fixed size, whatever the messages' length, since summaries are kept.
  */
 export type Summary = { text: string; through: string };
 
-const idHash = (id: string) => createHash("sha256").update(id).digest("hex");
+/**
+ * One hash per dropped message: the sha256 of every dropped message up to and including
+ * it. A summary covering `dropped[0..i]` has `through` equal to the i-th.
+ */
+export function coverHashes(dropped: UIMessage[]): string[] {
+  const hash = createHash("sha256");
+  return dropped.map((message) =>
+    hash.update(JSON.stringify(message)).copy().digest("hex"),
+  );
+}
 
 /** A message without its reasoning parts: the thinking a dropped history voids. */
 function withoutReasoning(message: UIMessage): UIMessage {
@@ -196,7 +207,7 @@ function withoutReasoning(message: UIMessage): UIMessage {
  * any reasoning parts (see the module comment), and a summary of the messages between.
  *
  * The summary builds on `previous` while the history continues it, that is while the
- * message it ends at is still among the dropped ones: as is when nothing was dropped
+ * dropped messages still start with the ones it covers, unchanged: as is when nothing was dropped
  * since (no call), or with only the messages dropped since folded in. Otherwise (no
  * previous, or a history that no longer holds it, as after an edited message) it is
  * written from every dropped message. At most one call to `model()`. If the call fails
@@ -216,13 +227,8 @@ export async function compact(
   if (dropped.length === 0) return { messages, summary: null };
 
   const { previous } = options;
-  // An empty id could match another empty one, so it never marks where a summary ends.
-  const covered = previous
-    ? dropped.findLastIndex(
-        (message) =>
-          message.id !== "" && idHash(message.id) === previous.through,
-      )
-    : -1;
+  const hashes = coverHashes(dropped);
+  const covered = previous ? hashes.lastIndexOf(previous.through) : -1;
   const earlier = covered >= 0 ? previous : undefined;
   const fresh = dropped.slice(covered + 1);
 
@@ -236,9 +242,7 @@ export async function compact(
   }
   return {
     messages: kept.map(withoutReasoning),
-    summary: text
-      ? { text, through: idHash(dropped.at(-1)!.id) }
-      : (earlier ?? null),
+    summary: text ? { text, through: hashes.at(-1)! } : (earlier ?? null),
   };
 }
 
