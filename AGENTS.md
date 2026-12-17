@@ -206,10 +206,12 @@ ffmpeg (`brew install ffmpeg`).
   `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` guards the route: callers send
   `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`.
-  Before that, each browser gets 20 messages in 5 minutes (`takeChatBurst(visitor,
-ip)` and `CHAT_BURST`, through `allow` from `src/lib/rate-limit.ts`, a sliding window
-  in memory, so each instance counts only its own calls; a 429 with Retry-After, and a
-  refused call isn't counted). `/api/requests` (GET and POST) needs the same key, and each
+  Before that, each browser gets 20 messages in 5 minutes (`chatBurst(visitor, ip)` and
+  `CHAT_BURST`, through `check` and `record` from `src/lib/rate-limit.ts`, a sliding
+  window in memory, so each instance counts only its own calls, kept to the 10,000 keys
+  used last). The route checks the burst, then takes the hourly budget, and counts the
+  burst only once both allow the message, so a refused one isn't counted; each refusal
+  is a 429 with Retry-After. `/api/requests` (GET and POST) needs the same key, and each
   wrong key counts against that hourly budget (the intake form files through its Server
   Action, and the e2e server runs with a throwaway key)
 - `src/lib/agent.ts`: `runAgent`, an agent loop over the AI SDK: one model call per step

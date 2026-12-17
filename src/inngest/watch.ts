@@ -13,6 +13,12 @@ export const OPS = "ops";
 const FAILURE_RATE = 0.1;
 /** ...but only across at least this many calls, so 1 failure in 3 isn't one. */
 const MIN_CALLS = 10;
+/**
+ * Taken off each alert's quiet window: an alert is written a few seconds after the hour,
+ * so without it the next hour's run would find it "within the hour" and skip a lasting
+ * outage every other hour.
+ */
+const MARGIN_HOURS = 5 / 60;
 
 /**
  * The alerts the traces call for, each with its link, which names it in the outbox,
@@ -55,7 +61,9 @@ export const watch = inngest.createFunction(
       const [hour, day] = await Promise.all([traceTotals(1), traceTotals(24)]);
       const due = alertsFor(hour, day, config.alertDailyDollars);
       const quiet = await Promise.all(
-        due.map((alert) => notifiedSince(alert.link, alert.quietHours)),
+        due.map((alert) =>
+          notifiedSince(alert.link, alert.quietHours - MARGIN_HOURS),
+        ),
       );
       return due.filter((_, i) => !quiet[i]);
     });

@@ -217,12 +217,17 @@ export const config = {
   get alertDailyDollars(): number {
     const value = optional(process.env.ALERT_DAILY_DOLLARS);
     if (value === null) return 5;
-    if (!/^\d+(\.\d+)?$/.test(value) || !(Number(value) > 0)) {
+    const dollars = Number(value);
+    if (
+      !/^\d+(\.\d+)?$/.test(value) ||
+      !(dollars > 0) ||
+      !Number.isFinite(dollars)
+    ) {
       throw new Error(
         "Invalid ALERT_DAILY_DOLLARS. Expected a positive number of dollars, such as 5 or 12.5.",
       );
     }
-    return Number(value);
+    return dollars;
   },
   /**
    * Whether Inngest may run in dev mode, which skips request signatures: only off

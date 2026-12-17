@@ -42,7 +42,7 @@ export async function notifiedSince(
 ): Promise<boolean> {
   const rows = await query(
     `SELECT 1 FROM notifications
-     WHERE link = $1 AND created_at > now() - make_interval(hours => $2)
+     WHERE link = $1 AND created_at > now() - make_interval(secs => $2::double precision * 3600)
      LIMIT 1`,
     [link, hours],
   );

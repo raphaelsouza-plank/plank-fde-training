@@ -9,43 +9,57 @@ import "server-only";
 
 export type Limit = { limit: number; per: number };
 
-/** The chat's burst limit per browser: 20 messages in 5 minutes. */
-export const CHAT_BURST: Limit = { limit: 20, per: 5 * 60_000 };
+export type Quota =
+  { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
-/** Keys kept before the idle ones are swept, so the map can't grow without bound. */
+/**
+ * Keys kept at most: past it, the tenth least recently used are dropped at once, so made-up
+ * keys can't grow the map without bound, and the cost of dropping is spread over calls.
+ */
 const MAX_KEYS = 10_000;
 
-/** Each key's call times, oldest first, all within its window. */
+/** Each key's call times, oldest first; the map in order of last use, oldest first. */
 const buckets = new Map<string, number[]>();
 
 /**
- * Counts a call for `key` if it is within `limit` calls in the last `per` ms. A refused
- * call isn't counted, and says how many seconds until the oldest call leaves the window.
+ * Whether one more call for `key` fits within `limit` calls in the last `per` ms, and if
+ * not, how many seconds until the oldest call leaves the window. Counts nothing.
  */
-export function allow(
+export function check(
   key: string,
   { limit, per }: Limit,
   now = Date.now(),
-): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+): Quota {
   const calls = (buckets.get(key) ?? []).filter((time) => time > now - per);
-  if (calls.length >= limit) {
-    buckets.set(key, calls);
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((calls[0]! + per - now) / 1000)),
-    };
-  }
-  calls.push(now);
-  buckets.set(key, calls);
-  if (buckets.size > MAX_KEYS) sweep(now - per);
-  return { allowed: true };
+  if (calls.length > 0) buckets.set(key, calls);
+  else buckets.delete(key);
+  if (calls.length < limit) return { allowed: true };
+  return {
+    allowed: false,
+    retryAfterSeconds: Math.max(1, Math.ceil((calls[0]! + per - now) / 1000)),
+  };
 }
 
-/** Drops the keys with no call since `since`. */
-function sweep(since: number) {
-  for (const [key, calls] of buckets) {
-    if (calls.at(-1)! <= since) buckets.delete(key);
+/** Counts a call for `key` now. */
+export function record(key: string, now = Date.now()) {
+  const calls = buckets.get(key) ?? [];
+  // Moved to the end: the map stays in order of last use.
+  buckets.delete(key);
+  buckets.set(key, [...calls, now]);
+  if (buckets.size > MAX_KEYS) {
+    let drop = buckets.size - MAX_KEYS * 0.9;
+    for (const oldest of buckets.keys()) {
+      if (drop-- <= 0) break;
+      buckets.delete(oldest);
+    }
   }
+}
+
+/** Counts a call for `key` if it fits (`check`); a refused call isn't counted. */
+export function allow(key: string, limit: Limit, now = Date.now()): Quota {
+  const quota = check(key, limit, now);
+  if (quota.allowed) record(key, now);
+  return quota;
 }
 
 /** Forgets every key: for tests, which share one process. */

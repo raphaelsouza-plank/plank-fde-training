@@ -13,7 +13,7 @@ import {
   CHAT_REQUESTS_PER_HOUR,
   checkChatAccess,
   clientIp,
-  takeChatBurst,
+  chatBurst,
   takeChatRequest,
 } from "@/lib/chat-access";
 import { compact } from "@/lib/context";
@@ -142,19 +142,20 @@ export async function POST(request: Request) {
   }
 
   // A burst from one browser is turned away first, in memory; then the hourly budget
-  // per IP, in the database. Counted only now, so a request turned away above uses up
-  // neither.
+  // per IP, in the database. Both count only a request that passes both, so a request
+  // turned away above, or by either limit, uses up neither.
   const tooMany = (error: string, retryAfterSeconds: number) =>
     Response.json({ error, issues: [] } satisfies ErrorResponse, {
       status: 429,
       headers: { ...headers, "Retry-After": String(retryAfterSeconds) },
     });
   const visitor = await visitorId();
-  const burst = takeChatBurst(visitor, clientIp(request.headers));
-  if (!burst.allowed) {
+  const burst = chatBurst(visitor, clientIp(request.headers));
+  const room = burst.check();
+  if (!room.allowed) {
     return tooMany(
-      `Too many messages: at most ${CHAT_BURST.limit} in ${CHAT_BURST.per / 60_000} minutes. Try again in ${burst.retryAfterSeconds} seconds.`,
-      burst.retryAfterSeconds,
+      `Too many messages: at most ${CHAT_BURST.limit} in ${CHAT_BURST.per / 60_000} minutes. Try again in ${room.retryAfterSeconds} seconds.`,
+      room.retryAfterSeconds,
     );
   }
   let quota;
@@ -170,6 +171,7 @@ export async function POST(request: Request) {
       quota.retryAfterSeconds,
     );
   }
+  burst.count();
 
   // Read together before the reply, and kept for the whole chat, so its system prompt
   // never changes mid-conversation: the system prompt's version for this tenant (an A/B

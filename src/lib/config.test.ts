@@ -337,7 +337,7 @@ describe("config.alertDailyDollars", () => {
     expect((await loadConfig()).alertDailyDollars).toBe(12.5);
   });
 
-  it.each(["0", "-3", "abc", "5 dollars", "1e3"])(
+  it.each(["0", "-3", "abc", "5 dollars", "1e3", "9".repeat(400)])(
     "refuses %j as a configuration error, never the default",
     async (value) => {
       vi.stubEnv("ALERT_DAILY_DOLLARS", value);

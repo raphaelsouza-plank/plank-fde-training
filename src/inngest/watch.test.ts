@@ -84,6 +84,26 @@ describe("watch", () => {
     expect(await listNotifications()).toHaveLength(2);
   });
 
+  it.each([
+    [58, 1],
+    [30, 0],
+  ])(
+    "sends a failure alert sent %d minutes ago again only past its hour (%d)",
+    async (minutes, alerts) => {
+      for (let n = 0; n < 8; n++) await trace();
+      await trace({ ok: false });
+      await trace({ ok: false });
+      await query(
+        `INSERT INTO notifications (id, recipient, message, link, created_at)
+         VALUES ($1, 'ops', 'Earlier alert', '/admin/traces#failures',
+           now() - make_interval(mins => $2))`,
+        [crypto.randomUUID(), minutes],
+      );
+
+      expect((await run()).result).toEqual({ alerts });
+    },
+  );
+
   it("sends nothing for calls outside their window", async () => {
     // Failures 2 hours ago don't count for the hour; spend 25 hours ago not for the day.
     for (let n = 0; n < 10; n++) await trace({ ok: false, hours: 2 });

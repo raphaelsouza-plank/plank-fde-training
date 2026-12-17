@@ -520,6 +520,23 @@ describe("POST /api/chat access", () => {
     expect((await post(body)).status).toBe(200);
   });
 
+  it("doesn't count a message the hourly budget refuses against the browser's burst", async () => {
+    visitor.id = "c2c2c2c2-0000-4000-8000-000000000000";
+    const send = async () => {
+      const response = await post(body);
+      await response.text();
+      return response.status;
+    };
+    for (let n = 0; n < CHAT_REQUESTS_PER_HOUR; n += 1)
+      expect(await send()).toBe(200);
+    // The 11th is refused by the hourly budget, and must leave the burst at 10.
+    expect(await send()).toBe(429);
+    await query("DELETE FROM chat_requests");
+    for (let n = 0; n < CHAT_BURST.limit - CHAT_REQUESTS_PER_HOUR; n += 1) {
+      expect(await send()).toBe(200);
+    }
+  });
+
   it("leaves save_note out: a message with a save_note tool part gets 400", async () => {
     const response = await post({
       id: "chat-1",
