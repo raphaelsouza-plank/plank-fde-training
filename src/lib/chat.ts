@@ -14,11 +14,11 @@ import {
   type UIMessage,
 } from "ai";
 
-import { config, type LlmProvider } from "@/lib/config";
-import { summaryNote } from "@/lib/context";
-import { ANTHROPIC_MODELS, MAX_TOOL_ROUNDS, runTool } from "@/lib/providers";
-import { traced } from "@/lib/tracing";
-import { customerTools, type Tool } from "@/lib/tools";
+import { config, type LlmProvider } from "./config.ts";
+import { summaryNote } from "./context.ts";
+import { ANTHROPIC_MODELS, MAX_TOOL_ROUNDS, runTool } from "./providers.ts";
+import { traced } from "./tracing.ts";
+import { customerTools, type Tool } from "./tools.ts";
 
 /**
  * The web chat's model and tools, through the AI SDK. The model ids come from the same

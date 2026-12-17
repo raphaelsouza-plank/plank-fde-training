@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-import { query } from "@/lib/db";
+import { query } from "./db.ts";
 
 /**
  * Versioned prompts in the `prompts` table, split between visitors for A/B tests. Each

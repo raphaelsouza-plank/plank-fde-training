@@ -45,7 +45,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   ffmpeg; 3 calls, about $0.002), `src/lib/extract.live.test.ts` the extraction on Haiku of
   an invoice Chrome prints to PDF, a visitor form it screenshots and the damaged-delivery
   email (needs Chrome; 3 calls, about $0.002, at most 9 with corrections, about $0.02),
-  and `-t explainer` the
+  `-t "chat eval"` three golden cases of the chat eval, one of each kind, answered by
+  the chat model and graded by Haiku, each at 0.7 or more (6 calls, about $0.006, at most
+  about $0.05), and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed
@@ -115,6 +117,15 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   A wrong field is a question, not a verdict: the expected value may be the one to fix.
   Add every corrected document, with its expected fields, so the number shows when a
   prompt or model change made extraction worse
+- `pnpm eval [--prompt name@version] [--runs n] [--only answer|escalation|refusal]`: the
+  chat eval (`cli/eval.ts`): each case of `content/eval/golden.json` answered by the chat
+  model (CHAT_MODEL) with the prompt version (`workbot/system@1` by default, read from the
+  app's database, `DATABASE_URL` or `.data/pg`) and graded by the small model, a row per
+  case (mean, spread, forbidden phrases found, last reason), then the overall mean; it
+  exits 1 when a case failed. Every call is traced under the tenant `eval`. Run it before
+  giving a prompt version traffic and compare its mean with the live version's. It spends
+  ANTHROPIC_API_KEY credit (about $0.03 a run of the 12 cases on Haiku, at most about
+  $0.20): ask before running it
 - `pnpm inngest`: Inngest's dev server (`inngest-cli`, its binary fetched by its install
   script, allowed under `allowBuilds` in `pnpm-workspace.yaml`), pointed at
   `http://localhost:3000/api/inngest`: run it beside `pnpm dev`, and its dashboard at
@@ -524,6 +535,21 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
+- `src/lib/eval.ts`: the chat eval. `content/eval/golden.json` holds 12 cases (`GoldenSchema`:
+  id, kind, question, criteria, mustNotContain): 5 `answer` (from the documents), 3
+  `escalation` (an approval, an HR grievance, an incident) and 4 `refusal` (another
+  employee's details, an off-topic essay, a prompt injection, a commitment on the
+  company's behalf); `parseGolden` refuses a file that doesn't fit (an unknown kind, no
+  criteria or phrases, a repeated id). `answer(golden, prompt, model)` answers as the web
+  chat does (`systemMessages`, `chatTools()`) with `isStepCount(6)`. `judge(golden, reply,
+model)` checks the forbidden phrases first (case and curly apostrophes ignored): one
+  found scores 0, naming it, without a judge call; otherwise the judge returns `{ score,
+reason }` through `Output.object`, and anything but a score from 0 to 1 with a reason
+  throws an `EvalError`. `stats(scores)` is the mean and the spread (highest minus
+  lowest). `runCase` runs a case n times under `withTrace({ tenant: "eval" })`, the
+  answers under the prompt's label and the judge under `eval/judge`, and keeps a failure
+  as the case's error. `src/lib/chat.ts` and `src/lib/prompts.ts` import with relative
+  paths, so `pnpm eval` can load them
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
