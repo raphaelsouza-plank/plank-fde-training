@@ -693,3 +693,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Agent CLI Configurations (one house rulebook for three helpers).** Three coding helpers
+work on WorkBot: Claude Code, Codex and OpenCode. This will give them the same folder
+guides, the same 2 database and analytics connections and the same 10 skills, and stop
+each one from reading the secret keys file. A test will fail if one of them falls out of
+step with the others.
