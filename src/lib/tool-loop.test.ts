@@ -342,7 +342,45 @@ describe("anthropic: the tool loop", () => {
     expect(usage).toEqual({ inputTokens: 400, outputTokens: 5 });
   });
 
-  it(`stops after ${MAX_TOOL_ROUNDS} rounds when the model keeps calling tools`, async () => {
+  it(`answers with tool_choice none after ${MAX_TOOL_ROUNDS} rounds of tools`, async () => {
+    const { fetch, bodies } = recordedFetch([
+      ...Array.from(
+        { length: MAX_TOOL_ROUNDS },
+        () => () => anthropicStream(ANTHROPIC_TOOL_USE),
+      ),
+      () => anthropicStream(ANTHROPIC_ANSWER),
+    ]);
+    const { texts, calls, events } = collector();
+    const usage = await anthropic({ apiKey: "test", fetch }).stream(
+      { ...QUESTION, tools: [calculator] },
+      events,
+    );
+
+    expect(bodies).toHaveLength(MAX_TOOL_ROUNDS + 1);
+    expect(calls).toHaveLength(MAX_TOOL_ROUNDS);
+    const final = bodies[MAX_TOOL_ROUNDS]!;
+    expect(final.tool_choice).toEqual({ type: "none" });
+    expect(final.tools).toEqual(bodies[0]!.tools);
+    // Every earlier request lets the model choose.
+    expect(bodies.slice(0, -1).map((body) => body.tool_choice)).toEqual(
+      Array(MAX_TOOL_ROUNDS).fill(undefined),
+    );
+    // The final request carries the 8th round's results, and its answer is the reply.
+    const messages = final.messages as { role: string; content: unknown }[];
+    expect(messages.at(-1)).toEqual({
+      role: "user",
+      content: [
+        { type: "tool_result", tool_use_id: "toolu_01", content: "7006652" },
+      ],
+    });
+    expect(texts.join("")).toBe("1234 × 5678 = 7,006,652.");
+    expect(usage).toEqual({
+      inputTokens: MAX_TOOL_ROUNDS * 400 + 450,
+      outputTokens: MAX_TOOL_ROUNDS * 30 + 12,
+    });
+  });
+
+  it("runs no tool on the final request, even if the model asks for one", async () => {
     const { fetch, bodies } = recordedFetch([
       () => anthropicStream(ANTHROPIC_TOOL_USE),
     ]);
@@ -351,8 +389,23 @@ describe("anthropic: the tool loop", () => {
       { ...QUESTION, tools: [calculator] },
       events,
     );
-    expect(bodies).toHaveLength(MAX_TOOL_ROUNDS);
+    expect(bodies).toHaveLength(MAX_TOOL_ROUNDS + 1);
     expect(calls).toHaveLength(MAX_TOOL_ROUNDS);
+  });
+
+  it("makes no extra request when the turn ends before the limit", async () => {
+    for (const reply of [ANTHROPIC_ANSWER, ANTHROPIC_CUT_OFF]) {
+      const { fetch, bodies } = recordedFetch([
+        () => anthropicStream(ANTHROPIC_TOOL_USE),
+        () => anthropicStream(reply),
+      ]);
+      await anthropic({ apiKey: "test", fetch }).stream(
+        { ...QUESTION, tools: [calculator] },
+        collector().events,
+      );
+      expect(bodies).toHaveLength(2);
+      expect(bodies.every((body) => body.tool_choice === undefined)).toBe(true);
+    }
   });
 
   it("ends the turn on any other stop reason, and sends no tools when there are none", async () => {
@@ -512,13 +565,64 @@ describe("openaiCompatible: the tool loop", () => {
     });
   });
 
-  it(`stops after ${MAX_TOOL_ROUNDS} rounds when the model keeps calling tools`, async () => {
+  it(`answers with tool_choice none after ${MAX_TOOL_ROUNDS} rounds of tools`, async () => {
+    const { fetch, bodies } = recordedFetch([
+      ...Array.from(
+        { length: MAX_TOOL_ROUNDS },
+        () => () => chatStream(OPENAI_TOOL_CALL),
+      ),
+      () => chatStream(OPENAI_ANSWER),
+    ]);
+    const { texts, calls, events } = collector();
+    const usage = await local(fetch).stream(
+      { ...QUESTION, tools: [calculator] },
+      events,
+    );
+
+    expect(bodies).toHaveLength(MAX_TOOL_ROUNDS + 1);
+    expect(calls).toHaveLength(MAX_TOOL_ROUNDS);
+    const final = bodies[MAX_TOOL_ROUNDS]!;
+    expect(final.tool_choice).toBe("none");
+    expect(final.tools).toEqual(bodies[0]!.tools);
+    expect(bodies.slice(0, -1).map((body) => body.tool_choice)).toEqual(
+      Array(MAX_TOOL_ROUNDS).fill(undefined),
+    );
+    const messages = final.messages as { role: string }[];
+    expect(messages.at(-1)).toEqual({
+      role: "tool",
+      tool_call_id: "call_1",
+      content: "7006652",
+    });
+    expect(texts.join("")).toBe("It is 7006652.");
+    expect(usage).toEqual({
+      inputTokens: MAX_TOOL_ROUNDS * 300 + 340,
+      outputTokens: MAX_TOOL_ROUNDS * 20 + 8,
+    });
+  });
+
+  it("runs no tool on the final request, even if the server ignores tool_choice", async () => {
     const { fetch, bodies } = recordedFetch([
       () => chatStream(OPENAI_TOOL_CALL),
     ]);
-    const { events } = collector();
+    const { calls, events } = collector();
     await local(fetch).stream({ ...QUESTION, tools: [calculator] }, events);
-    expect(bodies).toHaveLength(MAX_TOOL_ROUNDS);
+    expect(bodies).toHaveLength(MAX_TOOL_ROUNDS + 1);
+    expect(calls).toHaveLength(MAX_TOOL_ROUNDS);
+  });
+
+  it("makes no extra request when the turn ends before the limit", async () => {
+    for (const reply of [OPENAI_ANSWER, OPENAI_CUT_OFF]) {
+      const { fetch, bodies } = recordedFetch([
+        () => chatStream(OPENAI_TOOL_CALL),
+        () => chatStream(reply),
+      ]);
+      await local(fetch).stream(
+        { ...QUESTION, tools: [calculator] },
+        collector().events,
+      );
+      expect(bodies).toHaveLength(2);
+      expect(bodies.every((body) => body.tool_choice === undefined)).toBe(true);
+    }
   });
 });
 
