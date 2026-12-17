@@ -298,12 +298,7 @@ describe("compact", () => {
 
   it("records a long message id as a fixed-size hash, never the id itself", async () => {
     const longId = "x".repeat(100_000);
-    const long = [
-      history[0]!,
-      ...history.slice(1, 3),
-      { ...history[3]!, id: longId },
-      ...history.slice(4),
-    ];
+    const long = history.with(3, { ...history[3]!, id: longId });
     const { summary } = await compact(long, () => summarizer(), {
       budget: 1_000,
     });
