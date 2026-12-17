@@ -24,9 +24,9 @@ function's concurrency limit caps how many run at once.
 
 **Resolve** (on `ticket/received`, sent by the help desk's webhook; at most 50 at once, which covers a peak of 5 times the average 7 tickets a minute with a minute each). The webhook route reads its secret through `config`, checks the help desk's signature over the raw body in constant time, refuses a body over 64 KB or a delivery older than 5 minutes, and parses the payload with a strict Zod schema, answering 400 to anything else. The event's id is the help desk's ticket and update ids, so a delivery sent twice starts one run.
 
-1. `triage`: the triage call reads the ticket and returns its kind, its language and whether it is sensitive (a complaint, a legal threat, a person's data) or raises more than one issue. Code then reads the kind's switch in the help desk (off, shadow or on) and the ticket's customer: the help desk's authenticated requester, never a name or an email written in the ticket. Unknown or off: hand to escalate. Sensitive or multi-issue: the resolver and the judge still run, but only to draft for a person; the draft and any proposal go to escalate as an internal note, and nothing is sent or refunded on its own.
+1. `triage`: the triage call reads the ticket and returns its kind, its language and whether it is sensitive (a complaint, a legal threat, a person's data) or raises more than one issue. Code then reads the kind's switch (off, shadow or on) and its confidence bar in the help desk and the ticket's customer: the help desk's authenticated requester, never a name or an email written in the ticket. Unknown or off: hand to escalate. Sensitive or multi-issue: the resolver and the judge still run, but only to draft for a person; the draft and any proposal go to escalate as an internal note, and nothing is sent or refunded on its own.
 2. `resolve`: the resolver drafts the reply with its tools. Its `lookup_order` reads only the ticket's customer's orders. It may call `propose_refund` once per ticket, which only stores a proposal; a retried step gets the stored proposal back.
-3. `judge`: the judge grades the draft against the ticket and the sources it cites, and fails a draft that promises anything but the proposed refund (a resend, a discount, an exception). Under the kind's confidence bar (0.8 at the lowest; see section 2): hand to escalate, with the draft as an internal note.
+3. `judge`: the judge grades the draft against the ticket and the sources it cites, and fails a draft that promises anything but the proposed refund (a resend, a discount, an exception). Under the kind's confidence bar (see section 2), or for a sensitive or multi-issue ticket: hand to escalate, with the draft as an internal note.
 4. `check-refund`: when there is a proposal, code checks it against the refund policy (see "Where money is guarded"). There are 3 outcomes:
    - **Within 200 dollars:** go on to `act`.
    - **Above 200 dollars:** hand to escalate for Finance.
@@ -80,8 +80,8 @@ flowchart LR
     end
   end
 
-  triage -- "sensitive or switched off" --> handover
-  judge -- "under the kind's bar" --> handover
+  triage -- "switched off or unknown" --> handover
+  judge -- "under the kind's bar, or sensitive or multi-issue: draft for a person" --> handover
   check -- "above 200 dollars or refused" --> handover
   finance_page["Finance approval page<br/>signed in"] -- "refund/decided" --> finance
   finance -- "approved" --> actor
@@ -134,16 +134,16 @@ Resending an order also costs money. It is left out of this design until it has 
 
 ### Data, and why it lives where
 
-| Data                                                    | Where                                               | Why                                                                                                          |
-| ------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Tickets, conversations, customer history, macros        | The help desk                                       | The system of record the support team works in; the design reads a ticket by id and writes replies and notes |
-| Orders and payments                                     | The order system and the payment provider           | Their owners keep them right; the design reads an order when needed and never copies it                      |
-| Ticket state (step, kind, outcome, judge score)         | Postgres, a new `tickets` table (to build)          | So a dashboard and the learn loop read one table, as `/admin/inbox` reads `inbox`                            |
-| Refund proposals and decisions                          | Postgres, a new `refund_proposals` table (to build) | The ledger that the policy check, Finance's approval and the idempotency key all hang on                     |
-| Policies and FAQ                                        | Git, `content/knowledge`, indexed in `chunks`       | Reviewed like code, already searched by WorkBot's knowledge tools                                            |
-| Model calls (tokens, dollars, time, errors; no content) | Postgres, `traces`                                  | Cost and failure alerts, as WorkBot's watch already does                                                     |
-| Prompt versions and their traffic split                 | Postgres, `prompts`                                 | A/B tests per version, already built                                                                         |
-| Golden cases                                            | Git, `content/eval`                                 | Reviewed by a person before they count, as `content/eval/golden.json` is                                     |
+| Data                                                                                    | Where                                               | Why                                                                                                          |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Tickets, conversations, customer history, macros, each kind's switch and confidence bar | The help desk                                       | The system of record the support team works in; the design reads a ticket by id and writes replies and notes |
+| Orders and payments                                                                     | The order system and the payment provider           | Their owners keep them right; the design reads an order when needed and never copies it                      |
+| Ticket state (step, kind, outcome, judge score)                                         | Postgres, a new `tickets` table (to build)          | So a dashboard and the learn loop read one table, as `/admin/inbox` reads `inbox`                            |
+| Refund proposals and decisions                                                          | Postgres, a new `refund_proposals` table (to build) | The ledger that the policy check, Finance's approval and the idempotency key all hang on                     |
+| Policies and FAQ                                                                        | Git, `content/knowledge`, indexed in `chunks`       | Reviewed like code, already searched by WorkBot's knowledge tools                                            |
+| Model calls (tokens, dollars, time, errors; no content)                                 | Postgres, `traces`                                  | Cost and failure alerts, as WorkBot's watch already does                                                     |
+| Prompt versions and their traffic split                                                 | Postgres, `prompts`                                 | A/B tests per version, already built                                                                         |
+| Golden cases                                                                            | Git, `content/eval`                                 | Reviewed by a person before they count, as `content/eval/golden.json` is                                     |
 
 ### Technology
 
@@ -172,12 +172,12 @@ The questions come from Google Cloud's guide to choosing a design pattern for an
 system: the task, the latency, the cost and the human involvement. As the guide advises, the
 design starts from a single agent and adds a part only where one of those answers demands it.
 
-| Question          | Brief A's answer                                                              | What it decides                                                                                                      |
-| ----------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Task              | Short tickets in a handful of kinds, each answered from a policy and an order | One agent with tools, the resolver. Not a multi-agent system: no ticket needs two specialists                        |
-| Latency           | A reply within a minute                                                       | The small model first, a step limit that fits the minute, and a person instead of a bigger model when it doesn't fit |
-| Cost              | 10,000 tickets a day                                                          | Haiku throughout, a dollar limit per agent, and the triage call keeps out the tickets that shouldn't be tried at all |
-| Human involvement | Refunds above 200 dollars, sensitive tickets, and a reply the judge doubts    | Escalate is a workflow of its own that waits days for a person; the help desk's per-kind switch stays a person's     |
+| Question          | Brief A's answer                                                                          | What it decides                                                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Task              | Short tickets in a handful of kinds, each answered from a policy and an order             | One agent with tools, the resolver. Not a multi-agent system: no ticket needs two specialists                        |
+| Latency           | A reply within a minute                                                                   | The small model first, a step limit that fits the minute, and a person instead of a bigger model when it doesn't fit |
+| Cost              | 10,000 tickets a day                                                                      | Haiku throughout, a dollar limit per agent, and the triage call keeps out the tickets that shouldn't be tried at all |
+| Human involvement | Refunds above 200 dollars, sensitive or multi-issue tickets, and a reply the judge doubts | Escalate is a workflow of its own that waits days for a person; the help desk's per-kind switch stays a person's     |
 
 Each added part answers one of those rows:
 

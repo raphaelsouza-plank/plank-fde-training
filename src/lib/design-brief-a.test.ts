@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { ANTHROPIC_MODELS } from "@/lib/providers";
+import { ANTHROPIC_MODELS, costOf, priceOf } from "@/lib/providers";
 import { SCHEMA } from "@/lib/schema";
 
 /**
@@ -13,6 +13,8 @@ import { SCHEMA } from "@/lib/schema";
  */
 const DOC_PATH = "docs/design/brief-a.md";
 const doc = readFileSync(DOC_PATH, "utf8");
+/** The document with every run of whitespace as one space, so a sentence can wrap. */
+const flat = doc.replace(/\s+/g, " ");
 
 /** The refund limit, from the knowledge base's refund policy. */
 const REFUND_LIMIT = Number(
@@ -99,6 +101,45 @@ const exported = (name: string, source: string) =>
     `export\\s+(async\\s+)?(function|const|let|class)\\s+${name}\\b|export\\s*\\{[^}]*\\b${name}\\b`,
   ).test(source);
 
+/** The model every agent runs on: the cheapest in the price table, Haiku. */
+const SMALL = ANTHROPIC_MODELS.reduce((cheapest, model) =>
+  model.inputPrice < cheapest.inputPrice ? model : cheapest,
+);
+const number = (text: string) => Number(text.replaceAll(",", ""));
+/** Every amount `pattern` captures in the document, as numbers. */
+const amounts = (pattern: RegExp) =>
+  [...flat.matchAll(pattern)].map((match) => number(match[1]!));
+
+const proposal = section("## 2. Feature proposal");
+const pitch = section("## 3. The pitch");
+
+/** The cost table's assumptions, each row priced from the price table. */
+const mix = rows(section("### The numbers, and what they assume")).map(
+  ([tickets, share, model, calls, input, output, cost]) => {
+    if (!priceOf(model!)) throw new Error(`${tickets}: unknown model ${model}`);
+    const perCall = costOf(model!, {
+      inputTokens: number(input!),
+      outputTokens: number(output!),
+    });
+    return {
+      model,
+      share: number(share!.replace("%", "")) / 100,
+      computed: Number(calls) * perCall,
+      stated: number(/^([\d.]+) dollars$/.exec(cost!)?.[1] ?? "NaN"),
+    };
+  },
+);
+const TICKETS_A_DAY = 10_000;
+const PER_MINUTE = Math.round(TICKETS_A_DAY / (24 * 60));
+const perTicket = mix.reduce(
+  (total, row) => total + row.share * row.computed,
+  0,
+);
+const perDay = perTicket * TICKETS_A_DAY;
+/** Every whole "N dollars a day" not prefixed by "about": the budget, stated the same each time. */
+const budgets = amounts(/(?<!about )(?<![\d.])(\d+) dollars a day/g);
+const [budget] = budgets;
+
 describe("docs/design/brief-a.md", () => {
   it("draws the 3 workflows and 4 agents as one Mermaid block", () => {
     const blocks = [...doc.matchAll(/```mermaid\n([\s\S]*?)```/g)];
@@ -161,8 +202,7 @@ describe("docs/design/brief-a.md", () => {
   it("holds refunds to the refund policy's limit, with a person above it", () => {
     expect(REFUND_LIMIT).toBeGreaterThan(0);
     const guarded = section("### Where money is guarded");
-    // Every whole amount, in dollars or with a dollar sign, but the daily cost estimate is the refund limit.
-    const flat = doc.replace(/\s+/g, " ");
+    // Every whole amount, in dollars or with a dollar sign, is the refund limit; daily costs and the budget ("a day") are checked below.
     const stated = [
       ...flat.matchAll(
         /\$\s?(\d[\d,]*)|(?<![\d.,])(\d[\d,]*) (?:dollars|USD)(?! a day)/g,
@@ -222,44 +262,6 @@ describe("docs/design/brief-a.md", () => {
     }
   });
 });
-
-/** The model every agent runs on: the cheapest in the price table, Haiku. */
-const SMALL = ANTHROPIC_MODELS.reduce((cheapest, model) =>
-  model.inputPrice < cheapest.inputPrice ? model : cheapest,
-);
-const flat = doc.replace(/\s+/g, " ");
-const number = (text: string) => Number(text.replaceAll(",", ""));
-/** Every amount `pattern` captures in the document, as numbers. */
-const amounts = (pattern: RegExp) =>
-  [...flat.matchAll(pattern)].map((match) => number(match[1]!));
-
-const proposal = section("## 2. Feature proposal");
-const pitch = section("## 3. The pitch");
-
-/** The cost table's assumptions, each row priced from the price table. */
-const mix = rows(section("### The numbers, and what they assume")).map(
-  ([tickets, share, model, calls, input, output, cost]) => {
-    const price = ANTHROPIC_MODELS.find((entry) => entry.id === model);
-    if (!price) throw new Error(`${tickets}: unknown model ${model}`);
-    const perCall =
-      (number(input!) * price.inputPrice +
-        number(output!) * price.outputPrice) /
-      1e6;
-    return {
-      model,
-      share: number(share!.replace("%", "")) / 100,
-      computed: Number(calls) * perCall,
-      stated: number(/^([\d.]+) dollars$/.exec(cost!)?.[1] ?? "NaN"),
-    };
-  },
-);
-const TICKETS_A_DAY = 10_000;
-const perTicket = mix.reduce(
-  (total, row) => total + row.share * row.computed,
-  0,
-);
-const perDay = perTicket * TICKETS_A_DAY;
-const [budget] = amounts(/(?<!about )(?<![\d.])(\d+) dollars a day/g);
 
 describe("docs/design/brief-a.md, sections 2 and 3", () => {
   it("lists 5 features by impact and effort, the first 3 the MVP by week 3", () => {
@@ -321,14 +323,11 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
     expect(pitch).toContain(
       `6 parts, ${seconds.reduce((a, b) => a + b)} seconds`,
     );
-    const [problem] = script[0]!.slice(1);
-    expect(problem).toBe("The problem");
+    expect(script[0]![1]).toBe("The problem");
     expect(script[0]![3]).toContain(
       `${TICKETS_A_DAY.toLocaleString("en-US")} tickets a day`,
     );
-    expect(script[0]![3]).toContain(
-      `about ${Math.round(TICKETS_A_DAY / 1440)} a minute`,
-    );
+    expect(script[0]![3]).toContain(`about ${PER_MINUTE} a minute`);
     expect(script[5]![1]).toBe("The ask");
     const outcomes = new Map(
       rows(section("### Capabilities and outcomes")).map(
@@ -369,17 +368,25 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
     const daily = amounts(/about ([\d.]+) dollars a day/g);
     expect(daily.length).toBeGreaterThan(0);
     for (const amount of daily) expect(amount).toBe(Number(perDay.toFixed(1)));
-    for (const amount of amounts(/(?<!about )(?<![\d.])(\d+) dollars a day/g))
-      expect(amount).toBe(budget);
+    for (const amount of budgets) expect(amount).toBe(budget);
     expect(budget).toBeGreaterThan(perDay);
     expect(flat).toContain(`\`ALERT_DAILY_DOLLARS\` set to ${budget}`);
+    expect(flat).toContain(
+      `about ${(perDay * 2).toFixed(1)} dollars at ${(TICKETS_A_DAY * 2).toLocaleString("en-US")} a day`,
+    );
+    // The learn loop's sample rate is the one every "N% sample" or "slice" names.
+    const sample = /a random (\d+)% of the rest/.exec(flat)?.[1];
+    expect(sample).toBeDefined();
+    for (const [, rate] of flat.matchAll(/(\d+)% (?:sample|slice)/g))
+      expect(rate).toBe(sample);
     // The volume: the average rate, its peaks, and the concurrency that covers them.
-    const average = Math.round(TICKETS_A_DAY / 1440);
-    expect(flat).toContain(`about ${average} tickets a minute`);
-    expect(flat).toContain(`${average * 3} to ${average * 5} tickets a minute`);
+    expect(flat).toContain(`about ${PER_MINUTE} tickets a minute`);
+    expect(flat).toContain(
+      `${PER_MINUTE * 3} to ${PER_MINUTE * 5} tickets a minute`,
+    );
     expect(
       Number(/at most (\d+) at once/.exec(flat)?.[1]),
-    ).toBeGreaterThanOrEqual(average * 5);
+    ).toBeGreaterThanOrEqual(PER_MINUTE * 5);
   });
 
   it("runs every agent on the small model and sends nothing before a kind earns its bar", () => {
@@ -389,12 +396,13 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
     for (const model of ANTHROPIC_MODELS)
       if (model.id !== SMALL.id) expect(doc).not.toContain(model.id);
     expect(proposal).toContain("**Week 1: nothing sends.**");
-    expect(proposal.replace(/\s+/g, " ")).toContain(
+    expect(flat).toContain(
       "Promising 80% automated on day one would mean sending replies the judge would fail.",
     );
-    // The bar's floor in section 2 is the one section 1's judge step uses.
-    const floor = /never below (\d+(?:\.\d+)?)/.exec(proposal)?.[1];
-    expect(floor).toBeDefined();
-    expect(section("### Workflows")).toContain(`${floor} at the lowest`);
+    // The bar and its floor live in section 2 only; section 1's judge step defers to it.
+    expect(proposal).toMatch(/never below \d/);
+    const workflows = section("### Workflows");
+    expect(workflows).toContain("the kind's confidence bar");
+    expect(workflows).not.toMatch(/under \d/i);
   });
 });
