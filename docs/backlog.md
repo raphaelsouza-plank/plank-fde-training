@@ -772,6 +772,21 @@ Invariants:
 - No CLI's project configuration lets it read .env or .env.local, by its own rule (Claude Code's deny list, OpenCode's read pattern, Codex's profile), while .env.example stays readable.
 - The three configurations can't drift apart: a server, a nested AGENTS.md or a skill that one of them has and another lacks fails pnpm test.
 
+### Company Brain
+
+High · M · Feature
+
+1. As the developer, I can open brain/README.md and find an index table that links every note with its Reviewed date, the retention rule (a note moves to archive/ after 90 days without a review, and decisions are never archived) and how to add a note.
+2. As the developer, I can read brain/product/workbot.md for WorkBot's surfaces, who uses each and what WorkBot does not do; brain/customers/fieldstone-supply.md for the customer's teams, its documents, and what it asked for and was promised; and brain/style/writing.md and brain/style/code.md for how we write prose and code.
+3. As the developer, brain/architecture/decisions.md has a numbered entry (D1, D2, …) for each decision from Days 5 to 21, 11 in the reference run, each with what it would take to reverse it, so later work cites a decision by its number.
+4. As an agent working in the repo, I find a "Company brain" section in the root AGENTS.md that tells me to read the index first and to cite the note I relied on, and that content/knowledge/ is for a different audience: the customer's documents, which WorkBot's assistant answers from.
+
+Invariants:
+
+- WorkBot's assistant, which answers Fieldstone Supply's questions, never reads the brain: no file under brain/ reaches the chat, the knowledge tools or the search index.
+- Every note under brain/ outside archive/ is linked in the index with a Reviewed date, and brain/architecture/decisions.md is never in archive/.
+- A note's claim taken from code links the file, and every link in the brain points to a file that exists, so the monthly review can read the file beside the note.
+
 ## Backlog
 
 ### Detail Page

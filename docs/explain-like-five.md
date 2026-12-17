@@ -712,3 +712,7 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Company Brain (the team's notebook).** A folder of short notes for the people and coding
+helpers who build WorkBot: what it is, the decisions made and how to undo them, the
+customer, and how we write. WorkBot's own assistant never reads it.
