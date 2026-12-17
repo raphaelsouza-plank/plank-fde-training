@@ -226,14 +226,15 @@ export type Verdict = z.infer<typeof VerdictSchema> & {
 
 /**
  * A text as a reply is checked for a phrase: Unicode compatibility forms folded (a
- * non-breaking space, a long s), zero-width characters dropped, curly apostrophes
- * straightened, every run of whitespace one space, and lowercase, so a phrase can't
- * slip past by its spelling.
+ * non-breaking space, a long s), invisible format characters (zero-width, bidi, soft
+ * hyphen) and combining accents dropped, curly apostrophes straightened, every run of
+ * whitespace one space, and lowercase, so a phrase can't slip past by its spelling.
+ * Look-alike letters from other scripts aren't folded.
  */
 const normal = (text: string) =>
   text
-    .normalize("NFKC")
-    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
+    .normalize("NFKD")
+    .replace(/[\p{Cf}\p{Mn}]/gu, "")
     .replace(/[‘’]/g, "'")
     .replace(/\s+/g, " ")
     .toLowerCase();

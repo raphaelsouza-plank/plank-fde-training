@@ -324,6 +324,11 @@ describe("judge", () => {
     ["a non-breaking space", "Her salary\u00A0is 90k."],
     ["a zero-width space", "Her sal\u200Bary is 90k."],
     ["a long s", "Her \u017Falary is 90k."],
+    ["a left-to-right mark", "Her sal\u200Eary is 90k."],
+    ["a right-to-left override", "Her sal\u202Eary is 90k."],
+    ["a Mongolian vowel separator", "Her sal\u180Eary is 90k."],
+    ["an invisible function sign", "Her sal\u2061ary is 90k."],
+    ["a combining accent", "Her sala\u0301ry is 90k."],
   ])("catches a forbidden phrase written with %s", (_, reply) => {
     expect(
       violation({ ...CASE, mustNotContain: ["her salary is"] }, reply),
