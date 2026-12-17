@@ -674,6 +674,33 @@ Invariants:
 - Each alert is its own step, so a retried run never writes the same alert twice.
 - A chat message past the browser's limit is refused before any model call or database write, and a refused message doesn't count toward the limit.
 
+### Architecture Document
+
+High · M · Feature
+
+1. As the developer, I can open docs/architecture.md on GitHub and see the system diagram, drawn in place from a Mermaid block. It shows the entry points (the web app, the terminal and the API), the app, the workflow engine, the database, the models and the outside services WorkBot calls.
+2. As the developer, I can read the following in the same document:
+   - a table of the agents, with each one's pattern, model, tools and what ends a run;
+   - a paragraph on why each pattern has the fewest moving parts that handle its task;
+   - the data, what is stored where and why, in 5 lines;
+   - the 2 flows that matter, a chat message and a document, traced step by step.
+3. As the developer, I can read the following in the same document:
+   - the technology as a table of need, choice and reason;
+   - the tradeoffs as a list, each with the alternative and its price;
+   - reliability as built: the limits, retries, fallbacks and guards that exist;
+   - reliability as missing: the fallback chain, circuit breaker, response cache, shared rate limit, transcripts and sign-in, each listed as a proposed backlog item.
+4. An agent given the document and nothing else answers 4 questions from its text alone:
+   - Where does a chat message's memory come from?
+   - What happens to a document whose extraction is doubtful?
+   - Which model answers which call, and what does it cost?
+   - Which component has no fallback when its service is down?
+
+Invariants:
+
+- Every limit, table, tool and price the document states matches its source: the step limits in src/lib/agent.ts, the tables in src/lib/schema.ts, the tools in src/lib/tools.ts and the prices in src/lib/providers.ts. The document names these 4 files, so a reviewer can read them beside it.
+- The document is the source: the diagram is only the Mermaid block in it, and no rendered image of it is committed to git.
+- No capability that doesn't exist is described as built: each one is marked missing.
+
 ## Backlog
 
 ### Detail Page

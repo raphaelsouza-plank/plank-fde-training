@@ -660,3 +660,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Architecture Document (a map of the building).** One page will show how all of WorkBot
+fits together: a drawing of where messages come in, where things are stored and which
+outside services it calls, which brain answers which call and what that costs, and what
+happens when something breaks. It will also list what's still missing, such as a backup
+when a service is down and a sign-in, as ideas for later.
