@@ -161,7 +161,6 @@ describe("docs/design/brief-a.md", () => {
   it("holds refunds to the refund policy's limit, with a person above it", () => {
     expect(REFUND_LIMIT).toBeGreaterThan(0);
     const guarded = section("### Where money is guarded");
-    // Every whole-dollar amount but the daily cost estimate is the refund limit.
     // Every whole amount, in dollars or with a dollar sign, but the daily cost estimate is the refund limit.
     const flat = doc.replace(/\s+/g, " ");
     const stated = [
@@ -197,12 +196,13 @@ describe("docs/design/brief-a.md", () => {
       const identifiers = names.filter((name) => /^\w+$/.test(name));
       if (status === "Reuse" || status === "Adapt") {
         for (const path of paths) expect(existsSync(path), path).toBe(true);
-        const source = paths
-          .map((path) => readFileSync(path, "utf8"))
-          .join("\n");
-        if (paths.length)
+        if (paths.length) {
+          const source = paths
+            .map((path) => readFileSync(path, "utf8"))
+            .join("\n");
           for (const name of identifiers)
             expect(exported(name, source), name).toBe(true);
+        }
       } else if (status === "To build") {
         for (const path of paths) expect(existsSync(path), path).toBe(false);
         for (const name of identifiers) {
