@@ -682,3 +682,9 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Brief A Proposal And Pitch (the sales pitch after the blueprint).** The support-ticket
+plan will get two more parts: a list of 5 features with the week each one arrives, and a
+spoken pitch for the founder in 6 timed parts. It will say what it costs a day, about 13
+dollars for 10,000 tickets on the small brain, what the system won't do alone and what
+the founder must provide.

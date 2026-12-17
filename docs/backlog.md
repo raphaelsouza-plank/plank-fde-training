@@ -726,6 +726,22 @@ Invariants:
 - Every agent in the table has a model, its tools and its limits (steps, dollars and time), and every workflow says what ends it.
 - Where the design reuses WorkBot, it names only what exists in the code; anything new is marked as to be built.
 
+### Brief A Proposal And Pitch
+
+High · M · Feature
+
+1. As a founder, I can read section 2 of the Brief A design, the feature proposal, and see 5 features ranked by impact and effort, each with the week it lands, the first 3 marked as the MVP, then what is promised, each promise a number that can be measured, and what is caveated: the automation rate ramps up kind by kind, the model is wrong sometimes, refunds need rules, and the knowledge base needs an owner.
+2. As a founder, I can read section 3, the pitch, in 6 parts with their seconds: it opens with the problem in my numbers, ties each technical capability to a business outcome (triage to routing time, drafts to agent time, the confidence bar to the error rate), puts the ask last, and lists the questions to expect with their answers.
+3. As a founder who reads the 3 sections, I can say what I get in week 3, what it costs a day, what the system will refuse to do alone, and what I must provide.
+4. The numbers come with their assumptions, every agent on the small model (claude-haiku-5-5) and none on a larger one: an average of 7 tickets a minute over 24 hours, with peaks of 3 to 5 times that; a ticket of a common kind takes 3 calls of 2,000 input and 300 output tokens (0.00105 dollars); the 20% that triage marks as complaints or multi-issue take 4 calls of 3,000 and 500 (0.0022 dollars); at 80% common and 20% complaints that averages about 0.0013 dollars a ticket, about 13 dollars a day at 10,000 tickets, under a daily budget, with the judge's 10% sample, retries and cache writes as the margin. Each cost is computed from the prices in src/lib/providers.ts, and section 1's cost estimate uses the same assumptions.
+5. The automation rate is an outcome, not a setting: each kind of ticket has a confidence bar, raised as the kind's eval score earns it, nothing sends in week 1, and the document never promises 80% on day one.
+
+Invariants:
+
+- Every figure in sections 1 to 3 follows from its stated assumptions and the model prices in the code; a changed price or assumption that the document doesn't follow fails a test.
+- Sections 2 and 3 never contradict section 1: every agent runs on the small model, no reply sends before its kind's bar is earned, no refund above 200 dollars moves without Finance, and no prompt or model reply moves money.
+- Every promise is a number with how it is measured; anything that can't be measured is a caveat, not a promise.
+
 ## Backlog
 
 ### Detail Page
