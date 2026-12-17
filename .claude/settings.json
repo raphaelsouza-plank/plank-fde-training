@@ -1,4 +1,23 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(pnpm check)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm format:check)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm test:unit:*)",
+      "Bash(pnpm test scripts)",
+      "Bash(pnpm build)",
+      "Bash(pnpm test:e2e)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git branch --show-current)",
+      "Bash(git blame:*)"
+    ],
+    "deny": ["Read(./.env.local)", "Read(**/.env.local)", "Bash(rm -rf:*)"]
+  },
   "hooks": {
     "PostToolUse": [
       {
