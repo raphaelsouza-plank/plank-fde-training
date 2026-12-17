@@ -722,3 +722,7 @@ rules once you have trusted the folder in them.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Company Brain (the team's notebook).** A folder of short notes for the people and coding
+helpers who build WorkBot: what it is, the decisions made and how to undo them, the
+customer, and how we write. WorkBot's own assistant never reads it.
