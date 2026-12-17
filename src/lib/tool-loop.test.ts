@@ -229,6 +229,8 @@ describe("anthropic: the tool loop", () => {
     );
 
     expect(bodies).toHaveLength(2);
+    // A turn that ends before the limit makes no extra request and never sets tool_choice.
+    expect(bodies.every((body) => !("tool_choice" in body))).toBe(true);
     // The first request offers the tool, with its JSON Schema but no $schema key.
     expect(bodies[0]!.tools).toEqual([
       {
@@ -362,8 +364,8 @@ describe("anthropic: the tool loop", () => {
     expect(final.tool_choice).toEqual({ type: "none" });
     expect(final.tools).toEqual(bodies[0]!.tools);
     // Every earlier request lets the model choose.
-    expect(bodies.slice(0, -1).map((body) => body.tool_choice)).toEqual(
-      Array(MAX_TOOL_ROUNDS).fill(undefined),
+    expect(bodies.slice(0, -1).every((body) => !("tool_choice" in body))).toBe(
+      true,
     );
     // The final request carries the 8th round's results, and its answer is the reply.
     const messages = final.messages as { role: string; content: unknown }[];
@@ -391,21 +393,6 @@ describe("anthropic: the tool loop", () => {
     );
     expect(bodies).toHaveLength(MAX_TOOL_ROUNDS + 1);
     expect(calls).toHaveLength(MAX_TOOL_ROUNDS);
-  });
-
-  it("makes no extra request when the turn ends before the limit", async () => {
-    for (const reply of [ANTHROPIC_ANSWER, ANTHROPIC_CUT_OFF]) {
-      const { fetch, bodies } = recordedFetch([
-        () => anthropicStream(ANTHROPIC_TOOL_USE),
-        () => anthropicStream(reply),
-      ]);
-      await anthropic({ apiKey: "test", fetch }).stream(
-        { ...QUESTION, tools: [calculator] },
-        collector().events,
-      );
-      expect(bodies).toHaveLength(2);
-      expect(bodies.every((body) => body.tool_choice === undefined)).toBe(true);
-    }
   });
 
   it("ends the turn on any other stop reason, and sends no tools when there are none", async () => {
@@ -497,6 +484,8 @@ describe("openaiCompatible: the tool loop", () => {
     );
 
     expect(bodies).toHaveLength(2);
+    // A turn that ends before the limit makes no extra request and never sets tool_choice.
+    expect(bodies.every((body) => !("tool_choice" in body))).toBe(true);
     expect(bodies[0]!.tools).toEqual([
       {
         type: "function",
@@ -584,8 +573,9 @@ describe("openaiCompatible: the tool loop", () => {
     const final = bodies[MAX_TOOL_ROUNDS]!;
     expect(final.tool_choice).toBe("none");
     expect(final.tools).toEqual(bodies[0]!.tools);
-    expect(bodies.slice(0, -1).map((body) => body.tool_choice)).toEqual(
-      Array(MAX_TOOL_ROUNDS).fill(undefined),
+    // Every earlier request lets the model choose.
+    expect(bodies.slice(0, -1).every((body) => !("tool_choice" in body))).toBe(
+      true,
     );
     const messages = final.messages as { role: string }[];
     expect(messages.at(-1)).toEqual({
@@ -608,21 +598,6 @@ describe("openaiCompatible: the tool loop", () => {
     await local(fetch).stream({ ...QUESTION, tools: [calculator] }, events);
     expect(bodies).toHaveLength(MAX_TOOL_ROUNDS + 1);
     expect(calls).toHaveLength(MAX_TOOL_ROUNDS);
-  });
-
-  it("makes no extra request when the turn ends before the limit", async () => {
-    for (const reply of [OPENAI_ANSWER, OPENAI_CUT_OFF]) {
-      const { fetch, bodies } = recordedFetch([
-        () => chatStream(OPENAI_TOOL_CALL),
-        () => chatStream(reply),
-      ]);
-      await local(fetch).stream(
-        { ...QUESTION, tools: [calculator] },
-        collector().events,
-      );
-      expect(bodies).toHaveLength(2);
-      expect(bodies.every((body) => body.tool_choice === undefined)).toBe(true);
-    }
   });
 });
 
