@@ -656,7 +656,7 @@ shows how all of WorkBot fits together. It has a drawing of the ways in (the web
 terminal and the API), where things are kept and which outside services it calls. It also
 says which brain answers which call and what that costs: a chat message on the default
 brain costs about 3.5 cents at most. It traces a chat message and an uploaded document step
-by step, and lists what breaks when a service is down. It names 6 things still missing,
+by step, and lists what breaks when a service is down. It names 7 things still missing,
 such as a backup brain and a sign-in, as ideas for later. A test checks the page's numbers
 against the code, so the map can't quietly go out of date.
 
