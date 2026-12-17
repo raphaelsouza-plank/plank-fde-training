@@ -194,11 +194,16 @@ export async function setShares(
     );
   }
   // Versions are never deleted, so every one named still exists; one added since the
-  // read above isn't named and gets 0, so the shares still add up to 100.
+  // read above isn't named and gets 0, so the shares still add up to 100. The split goes
+  // as two int arrays, not JSON: postgres.js encodes a string bound to jsonb a second
+  // time, so `->>` read nothing and production saved every share as 0.
+  const entries = Object.entries(input.data);
   await query(
-    `UPDATE prompts SET share = coalesce(($2::jsonb ->> version::text)::integer, 0)
+    `UPDATE prompts SET share = coalesce(
+       (SELECT t.share FROM unnest($2::int[], $3::int[]) AS t(version, share)
+        WHERE t.version = prompts.version), 0)
      WHERE name = $1`,
-    [name, JSON.stringify(input.data)],
+    [name, entries.map(([v]) => Number(v)), entries.map(([, s]) => s)],
   );
 }
 
