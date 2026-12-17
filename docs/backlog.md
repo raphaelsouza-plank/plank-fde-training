@@ -754,6 +754,20 @@ Invariants:
 - A turn makes at most MAX_TOOL_ROUNDS + 1 model requests and runs no tool after the 8th round's, even if the final reply asks for one.
 - A turn that ends before the limit (a text answer, max_tokens, length or any other stop reason) makes no extra request.
 
+### Reusable Chat Summary
+
+Medium · M · Improvement
+
+1. As an employee, a long chat past the size budget answers without waiting for the whole middle of the conversation to be summarized again on every message, so long chats stay quick.
+2. As an employee, each new message past the budget adds only what newly dropped out to the chat's existing summary, so the summary still covers everything said before.
+
+Invariants:
+
+- A chat's stored summary is read and written only for its own visitor and chat; a request without a visitor id stores nothing and summarizes as it does today.
+- A stored summary is reused only when the history continues it (the last message it covers is still among the dropped ones); otherwise, as after an edited or regenerated message, it is rebuilt from all the dropped messages.
+- A request makes at most one summary call, and none when nothing new dropped out or the chat is within budget.
+- A failed summary call never fails the reply: the reply goes on with the summary stored before, which stays unchanged.
+
 ## Backlog
 
 ### Detail Page
@@ -826,10 +840,3 @@ High · M
    `check-event-fired`.
 2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
 3. `mcp/posthog.ts` works as an endpoint.
-
-### Reusable Chat Summary
-
-Medium · S · Improvement
-
-1. As an employee, a long chat past the size budget answers without waiting for the whole middle of the conversation to be summarized again on every message, so long chats stay quick.
-2. As an employee, each new message past the budget adds only what newly dropped out to the chat's existing summary, so the summary still covers everything said before.

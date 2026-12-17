@@ -113,7 +113,7 @@ everything else finishes inside its request.
    - **Memory comes from the `memories` table:** facts about this visitor, kept from earlier chats. On a chat's first message, the newest 50 are rendered into a note and saved in `chat_notes`. Every later turn sends the same note, because a system prompt that changes mid-chat breaks the model's signed thinking.
    - So new facts reach only new chats. A caller without the cookie gets no memory.
    - If either read fails, the answer is a 503.
-4. **Fitted.** A conversation over 24,000 estimated tokens keeps its first message and its newest messages. The small model summarizes the rest; if the summary fails, the chat goes on without it.
+4. **Fitted.** A conversation over 24,000 estimated tokens keeps its first message and its newest messages. The small model summarizes the rest, once: later messages fold only what newly dropped out into the chat's summary, kept in memory per visitor and chat, and make no call when nothing did. If the summary fails, the chat goes on with the summary it had, or without one.
 5. **Answered.** The chat model streams the reply with the customer tools, for up to 8 tool rounds. The prompt and tools are cached, so later steps read them at the cache price. Every call is traced under the prompt version.
 6. **Remembered.** After the reply has gone out, the small model picks at most 3 new facts from the exchange into `memories`. A failure here is logged and never touches the reply.
 
@@ -221,7 +221,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 **Fallbacks**
 
 - Search by meaning falls back to words without a Voyage key, or when Voyage fails.
-- A failed summary leaves the chat with its kept messages.
+- A failed summary leaves the chat with its kept messages and the summary it had before.
 - A browser that can't finish hands back the page's text.
 - A specialist stopped by a limit says so, and its findings stay.
 - A failed memory update, analytics event or trace write is logged and never fails the reply.
