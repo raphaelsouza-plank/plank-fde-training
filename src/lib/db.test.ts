@@ -1,9 +1,62 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "./db";
 import { SCHEMA } from "./schema";
 
 // The unit project sets DATABASE_URL=memory://, so these run against in-memory PGlite.
+
+/** Every table in the database, with its row count. */
+async function rowCounts(): Promise<{ name: string; n: number | undefined }[]> {
+  const tables = await query<{ name: string }>(
+    "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1",
+  );
+  const counts: { name: string; n: number | undefined }[] = [];
+  for (const { name } of tables) {
+    const [row] = await query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM "${name}"`,
+    );
+    counts.push({ name, n: row?.n });
+  }
+  return counts;
+}
+
+describe("each test file's database", () => {
+  // Counted in beforeAll, which runs before the file's beforeEach empties requests.
+  let counts: { name: string; n: number | undefined }[];
+  beforeAll(async () => {
+    counts = await rowCounts();
+  });
+
+  it("is loaded from the empty database saved before the run, not made by initdb", async () => {
+    expect(
+      await query(
+        "SELECT shobj_description(oid, 'pg_database') AS note FROM pg_database WHERE datname = current_database()",
+      ),
+    ).toEqual([{ note: "saved before the unit tests" }]);
+  });
+
+  it("starts with the schema's tables, all empty", () => {
+    expect(counts).toContainEqual({ name: "requests", n: 0 });
+    expect(counts.every(({ n }) => n === 0)).toBe(true);
+  });
+
+  it("is its own: a new database has none of the tables or rows this one has", async () => {
+    await query(
+      "INSERT INTO requests (id, title, team, priority) VALUES ($1, $2, $3, $4)",
+      [crypto.randomUUID(), "Left behind", "engineering", "low"],
+    );
+    const next = new PGlite("memory://");
+    try {
+      const tables = await next.query(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
+      );
+      expect(tables.rows).toEqual([]);
+    } finally {
+      await next.close();
+    }
+  });
+});
 
 beforeEach(async () => {
   await query("DELETE FROM requests");

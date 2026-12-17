@@ -15,6 +15,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
 - `pnpm typecheck`: generate Next.js route types, then `tsc --noEmit`
 - `pnpm test`: every test (`vitest run`): unit and e2e. Run `pnpm build` first, since e2e tests use the production build
 - `pnpm test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed.
+  They run in worker threads, and each file's in-memory database loads one empty
+  database `vitest.global-setup.ts` saves before the run instead of running initdb
+  (`docs/unit-test-speed.md` has where the time went)
   Components render to static HTML (`renderToStaticMarkup`); a test that clicks or types
   starts with `// @vitest-environment jsdom` and uses Testing Library, as
   `src/components/chat.test.tsx` does

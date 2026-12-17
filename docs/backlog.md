@@ -742,6 +742,20 @@ Invariants:
 - Sections 2 and 3 never contradict section 1: every agent runs on the small model, no reply sends before its kind's bar is earned, no refund above 200 dollars moves without Finance, and no prompt or model reply moves money.
 - Every promise is a number with how it is measured; anything that can't be measured is a caveat, not a promise.
 
+### Faster Unit Tests
+
+High · M · Improvement
+
+1. As the developer, I can see where the unit tests spend their time, split into database start-up, imports and real timers, for the 37 test files that take over 2 seconds each (about 115 of the 129 seconds of test-file time in the last CI run) and for the slow single tests in the investigation and voice line tests, so the fix targets the real cause.
+2. As the developer, the Unit tests step in CI takes at most 30 seconds, down from 64 seconds, with the before and after times from CI on the PR.
+3. As the developer, pnpm test:unit finishes faster on my machine too, with the before and after times on the PR.
+4. As the developer, every unit test that ran before still runs and passes, none skipped, removed or weakened, so the speed-up costs no coverage.
+
+Invariants:
+
+- Every unit test file starts with a database in the same state, so no test depends on data another file wrote, and the files pass in any order.
+- No test reaches a real API or needs a real key to be faster.
+
 ### Agent CLI Configurations
 
 High · M · Feature
