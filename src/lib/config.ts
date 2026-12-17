@@ -123,6 +123,9 @@ function readLlmProvider(): LlmProvider {
   return value as LlmProvider;
 }
 
+/** The day's model spend, in dollars, past which the hourly watch alerts ops. */
+export const DEFAULT_ALERT_DAILY_DOLLARS = 5;
+
 export const config = {
   get environment(): Environment {
     return readEnvironment();
@@ -216,7 +219,7 @@ export const config = {
    */
   get alertDailyDollars(): number {
     const value = optional(process.env.ALERT_DAILY_DOLLARS);
-    if (value === null) return 5;
+    if (value === null) return DEFAULT_ALERT_DAILY_DOLLARS;
     const dollars = Number(value);
     if (
       !/^\d+(\.\d+)?$/.test(value) ||

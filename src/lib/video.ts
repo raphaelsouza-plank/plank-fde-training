@@ -23,7 +23,7 @@ export const DESCRIBE_BATCH = 8;
 export const DESCRIBE_CONCURRENCY = 3;
 
 /** Output tokens per call: a sentence a frame, the timeline, and the answer. */
-const DESCRIBE_MAX_OUTPUT_TOKENS = 2_000;
+export const DESCRIBE_MAX_OUTPUT_TOKENS = 2_000;
 const SUMMARY_MAX_OUTPUT_TOKENS = 2_000;
 const ANSWER_MAX_OUTPUT_TOKENS = 600;
 
