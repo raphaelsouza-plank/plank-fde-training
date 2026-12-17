@@ -22,11 +22,11 @@ stays the channel.
 Each loop is one Inngest function. Inngest is the queue: a ticket is an event, and each
 function's concurrency limit caps how many run at once.
 
-**Resolve** (on `ticket/received`, sent by the help desk's webhook; at most 50 at once, which covers a peak of 5 times the average 7 tickets a minute with a minute each). The webhook route checks the help desk's signature and refuses a delivery older than 5 minutes. The event's id is the help desk's ticket and update ids, so a delivery sent twice starts one run.
+**Resolve** (on `ticket/received`, sent by the help desk's webhook; at most 50 at once, which covers a peak of 5 times the average 7 tickets a minute with a minute each). The webhook route reads its secret through `config`, checks the help desk's signature over the raw body in constant time, refuses a body over 64 KB or a delivery older than 5 minutes, and parses the payload with a strict Zod schema, answering 400 to anything else. The event's id is the help desk's ticket and update ids, so a delivery sent twice starts one run.
 
-1. `triage`: the triage call reads the ticket and returns its kind, its language and whether it is sensitive (a complaint, a legal threat, a person's data). Code then reads the kind's switch in the help desk: off, shadow or on. Sensitive, unknown or off: hand to escalate.
-2. `resolve`: the resolver drafts the reply with its tools. It may call `propose_refund` once per ticket, which only stores a proposal.
-3. `judge`: the judge grades the draft against the ticket and the sources it cites. Under 0.8: hand to escalate, with the draft as an internal note.
+1. `triage`: the triage call reads the ticket and returns its kind, its language and whether it is sensitive (a complaint, a legal threat, a person's data). Code then reads the kind's switch in the help desk (off, shadow or on) and the ticket's customer: the help desk's authenticated requester, never a name or an email written in the ticket. Sensitive, unknown or off: hand to escalate.
+2. `resolve`: the resolver drafts the reply with its tools. Its `lookup_order` reads only the ticket's customer's orders. It may call `propose_refund` once per ticket, which only stores a proposal; a retried step gets the stored proposal back.
+3. `judge`: the judge grades the draft against the ticket and the sources it cites, and fails a draft that promises anything but the proposed refund (a resend, a discount, an exception). Under 0.8: hand to escalate, with the draft as an internal note.
 4. `check-refund`: when there is a proposal, code checks it against the refund policy (see "Where money is guarded"). There are 3 outcomes:
    - **Within 200 dollars:** go on to `act`.
    - **Above 200 dollars:** hand to escalate for Finance.
@@ -39,10 +39,10 @@ function's concurrency limit caps how many run at once.
 **Escalate** (on `ticket/escalated`):
 
 1. `hand-over`: the ticket is assigned to the human queue in the help desk with an internal note: the reason, the draft, its sources and any refund proposal.
-2. For a refund above 200 dollars: `ask-finance` puts the proposal on Finance's approval page (to build), and the run waits up to 3 days for `refund/decided`.
-   - Only that page sends `refund/decided`, from a signed-in member of Finance.
+2. For a proposal that `check-refund` passed and marked above 200 dollars, and only for one: `ask-finance` puts it on Finance's approval page (to build), and the run waits up to 3 days for `refund/decided`. A proposal that reached escalate any other way (from triage or the judge) goes to the person only, never to Finance.
+   - Only that page's route writes the decision and sends `refund/decided`, for a signed-in member of Finance who isn't the ticket's handler.
    - The decision is stored on the proposal's row first: the approver, the amount approved and the time.
-   - **Approved for the proposal's amount:** `act` runs the actor on that proposal. Code reads the approval from the row; the model never passes it.
+   - **Approved for the proposal's amount, with the kind's switch `on`:** `act` runs the actor on that proposal. Code reads the approval from the row; the model never passes it. In shadow mode the approval goes into the internal note and no money moves.
    - **Rejected, or no answer in 3 days:** no money moves, and the ticket's note says why.
 
 **Ends:** handed over, refund approved and issued, refund rejected, or expired. Once a ticket is handed over without a refund in flight, anything the person then does in the help desk is outside the system.
@@ -51,7 +51,7 @@ function's concurrency limit caps how many run at once.
 
 1. `sample`: it picks the day's tickets that a person edited, reopened or rated badly, plus a random 1% of the rest.
 2. `grade`: the judge scores each reply against what the person finally sent.
-3. `propose-cases`: low scores become candidate golden cases.
+3. `propose-cases`: low scores become candidate golden cases, with names, emails, addresses and order numbers redacted before anything is written to git.
 4. `report`: ops gets the day's numbers by kind in the outbox: automatic share, judge pass rate, escalations, refunds and their dollars, cost.
 
 A person accepts a candidate into the golden set. By WorkBot's convention, a new prompt version gets traffic only after the eval passes on that set; nothing in `setShares` enforces it. Turning a kind off, to shadow or on stays a person's switch in the help desk.
@@ -96,12 +96,12 @@ flowchart LR
 
 ### Agents
 
-| Agent    | Pattern                                    | Model            | Tools                                                                                                                                          | Limits                            |
-| -------- | ------------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| triage   | Single call, structured output             | claude-haiku-5-5 | None                                                                                                                                           | 1 step, 0.001 dollars, 5 seconds  |
-| resolver | Agent loop (`runAgent`)                    | claude-haiku-5-5 | find, cat over faq and policies; lookup_order (read only); propose_refund (stores a proposal, moves nothing)                                   | 6 steps, 0.02 dollars, 25 seconds |
-| actor    | Agent loop over checked proposals only     | claude-haiku-5-5 | issue_refund, bound by code to the one checked proposal: no id, amount or approval for the model to choose; add_note (help desk internal note) | 3 steps, 0.01 dollars, 5 seconds  |
-| judge    | Single call, structured output (evaluator) | claude-haiku-5-5 | None                                                                                                                                           | 1 step, 0.002 dollars, 5 seconds  |
+| Agent    | Pattern                                    | Model            | Tools                                                                                                                                                        | Limits                            |
+| -------- | ------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| triage   | Single call, structured output             | claude-haiku-5-5 | None                                                                                                                                                         | 1 step, 0.001 dollars, 5 seconds  |
+| resolver | Agent loop (`runAgent`)                    | claude-haiku-5-5 | `find`, `cat` over faq and policies; `lookup_order` (read only, bound by code to the ticket's customer); `propose_refund` (stores a proposal, moves nothing) | 6 steps, 0.02 dollars, 25 seconds |
+| actor    | Agent loop over checked proposals only     | claude-haiku-5-5 | `issue_refund`, bound by code to the one checked proposal: no id, amount or approval for the model to choose; `add_note` (help desk internal note)           | 3 steps, 0.01 dollars, 5 seconds  |
+| judge    | Single call, structured output (evaluator) | claude-haiku-5-5 | None                                                                                                                                                         | 1 step, 0.002 dollars, 5 seconds  |
 
 The worst path through resolve is 5 + 25 + 5 + 5 = 40 seconds of model time. That leaves
 20 seconds of the brief's minute for the webhook, the queue, the database and the help desk's
@@ -121,15 +121,16 @@ No prompt or model reply can move money: the model proposes, code disposes.
 
 1. **The resolver has no tool that moves money.** `propose_refund` only writes a row to `refund_proposals`: ticket, order, amount, reason. It works once per ticket, enforced by a unique key on the ticket. A prompt injected into a ticket can at most make one proposal.
 2. **Code checks every proposal** in `check-refund`, a plain function with tests, not a prompt. A proposal is refused unless all of these hold:
-   - the order exists and belongs to the ticket's customer;
+   - the order exists and belongs to the ticket's customer, the help desk's authenticated requester, matched to the order's account;
    - the amount is above 0 and at most what was paid minus what was already refunded.
-   - Every refund on this order is counted together: issued, approved and pending, this one included. A larger refund therefore can't be split across tickets to stay under the limit.
-   - The check runs in one transaction that locks the order's proposals, so two tickets about one order can't both pass on the same total.
+   - The customer's refunds are counted together, across orders and tickets: issued, approved and pending, this one included, over the last 30 days. A larger refund therefore can't be split across tickets or orders to stay under the limit. The 30 days are this design's choice, for Finance to confirm.
+   - A rejected, expired or refused proposal stops counting, so a stuck proposal can't lock a customer's refunds.
+   - The check runs in one transaction that locks the customer's proposals, so two tickets can't both pass on the same total.
    - Above 200 dollars, it goes to escalate and waits for Finance.
 3. **The actor sees only checked proposals,** never the ticket's text. Its one money tool, `issue_refund`, is bound by code to that proposal: it takes no arguments that name an order, an amount or an approval.
-4. **`issue_refund` checks again** before calling the payment provider: the same policy, reading the amount and any approval from the proposal's row. An approval counts only when a signed-in member of Finance gave it, for exactly that proposal and amount. It sends the proposal id as the idempotency key, so a retried step never pays twice.
+4. **`issue_refund` checks again** before calling the payment provider: the same policy, reading the amount and any approval from the proposal's row. An approval counts only when a signed-in member of Finance gave it, for exactly that proposal and amount; `issue_refund` checks the approver's role itself. It sends the proposal id as the idempotency key, so a retried step never pays twice.
 5. **The payment provider's key is read only inside `act`,** so no other step can reach it.
-6. **Shadow mode moves no money.** `act` runs only in `on` mode.
+6. **Shadow mode moves no money.** `act` runs only in `on` mode, in resolve and in escalate.
 
 Resending an order also costs money. It is left out of this design until it has its own proposal kind, limit, approval rule and idempotency key.
 
