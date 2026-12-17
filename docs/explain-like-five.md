@@ -703,3 +703,8 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
+
+**Faster Unit Tests (a quicker practice drill).** WorkBot's quick checks take about a
+minute in CI, and most of that is waiting, not checking. This will find where the time
+goes, then cut the CI step to 30 seconds or less without dropping or weakening a single
+test.
