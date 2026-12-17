@@ -280,7 +280,7 @@ export type Chunk = {
 /**
  * Cuts a document into chunks: its opening paragraph, if any, under its title, then one
  * chunk per `##` heading, with any `###` subsections inside it. Headings stand on their
- * own (see `content/knowledge/CLAUDE.md`), so each chunk reads well alone.
+ * own (see `content/knowledge/AGENTS.md`), so each chunk reads well alone.
  */
 export function chunksOf(document: KnowledgeDocument): Chunk[] {
   const path = pathOf(document);
