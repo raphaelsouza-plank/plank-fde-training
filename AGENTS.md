@@ -743,6 +743,29 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   server; `config.llmProvider` refuses it in any other environment. Server code gets its
   provider from `getProvider()` in `src/lib/llm.ts`, never from a factory directly.
 
+## Company brain
+
+`brain/` holds what the people and agents building WorkBot need to know and can't read
+from one file: the product (`brain/product/workbot.md`), the architecture decisions,
+numbered D1, D2, … (`brain/architecture/decisions.md`), the customer, Fieldstone Supply
+(`brain/customers/fieldstone-supply.md`), and how we write prose and code
+(`brain/style/`).
+
+- **Read the index first.** `brain/README.md` lists every note with the date it was last
+  reviewed; open the notes that cover your task before you start.
+- **Cite the note you relied on,** in your answer, plan or PR: the note's path, or a
+  decision's number ("per D9"). A change that goes against a decision says so and adds
+  the reversal to `decisions.md`, never renumbering.
+- **Keep it true.** A note's claim taken from code links the file, so the monthly review
+  can read the file beside the note. Add a note as `brain/README.md` says, with its row
+  in the index; a note 90 days without a review moves to `brain/archive/`, but decisions
+  are never archived. `pnpm test scripts` (`scripts/brain.test.ts`) fails on a note
+  missing from the index, a missing date, a broken link or a misnumbered decision.
+- **The brain is not the knowledge base.** `content/knowledge/` holds the customer's own
+  documents, written for its employees, which WorkBot's assistant answers from. The
+  brain is for us: no code that serves the assistant, the knowledge tools or the search
+  index reads it.
+
 ## Where each CLI reads its policy
 
 WorkBot is set up for three coding agents. Each reads the same guides, MCP servers and
