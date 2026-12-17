@@ -10,7 +10,6 @@
  * 0.03 dollars a run of the 12 cases, at most about 0.20. With the embedded `.data/pg`,
  * don't run it while `pnpm dev` has the database open.
  */
-import { readFile } from "node:fs/promises";
 import { argv, stderr, stdout } from "node:process";
 
 import { type LanguageModel } from "ai";
@@ -18,50 +17,26 @@ import { type LanguageModel } from "ai";
 import { chatModel } from "../src/lib/chat.ts";
 import { terminalText } from "../src/lib/chat-commands.ts";
 import {
-  evalOptions,
-  GOLDEN_FILE,
+  loadEval,
   overall,
-  parseGolden,
   row,
   runCase,
   TABLE_HEADER,
   type CaseResult,
 } from "../src/lib/eval.ts";
-import { SYSTEM_PROMPT_NAME, versions } from "../src/lib/prompts.ts";
-import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
 
-/** Stops with a message on stderr, before any model call. */
-function stop(message: string): never {
-  stderr.write(`${message}\n`);
-  process.exit(1);
-}
-
-let options: ReturnType<typeof evalOptions>;
-let cases: ReturnType<typeof parseGolden>;
-let models: { answer: LanguageModel; judge: LanguageModel };
-let text: string;
-try {
-  options = evalOptions(argv.slice(2));
-  cases = parseGolden(await readFile(GOLDEN_FILE, "utf8")).filter(
-    (golden) => options.only === null || golden.kind === options.only,
-  );
-  if (options.prompt.name !== SYSTEM_PROMPT_NAME) {
-    stop(`pnpm eval scores ${SYSTEM_PROMPT_NAME} only.`);
-  }
-  const all = await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
-  const found = all.find((v) => v.version === options.prompt.version);
-  if (!found) {
-    stop(
-      `${SYSTEM_PROMPT_NAME} has no version ${options.prompt.version}; it has ${all.map((v) => `@${v.version}`).join(", ")}.`,
-    );
-  }
-  text = found.text;
-  // The judge is the small model, the answers the chat model (CHAT_MODEL), so the model
-  // under test doesn't grade its own homework.
-  models = { answer: chatModel(), judge: chatModel("small") };
-} catch (error) {
-  stop((error as Error).message);
-}
+// Every check runs before the first model call: a bad option, golden file, version or
+// missing key stops here with its message. The judge is the small model, the answers
+// the chat model (CHAT_MODEL), so the model under test doesn't grade its own homework.
+const { options, cases, prompt, models } = await loadEval(argv.slice(2))
+  .then((loaded) => ({
+    ...loaded,
+    models: { answer: chatModel(), judge: chatModel("small") },
+  }))
+  .catch((error: unknown) => {
+    stderr.write(`${(error as Error).message}\n`);
+    process.exit(1);
+  });
 
 const modelId = (model: LanguageModel) =>
   typeof model === "string" ? model : model.modelId;
@@ -74,12 +49,7 @@ stdout.write(
 );
 const results: CaseResult[] = [];
 for (const golden of cases) {
-  const result = await runCase(
-    golden,
-    { text, label: options.prompt.label },
-    models,
-    options.runs,
-  );
+  const result = await runCase(golden, prompt, models, options.runs);
   results.push(result);
   stdout.write(`${clean(row(result))}\n`);
 }

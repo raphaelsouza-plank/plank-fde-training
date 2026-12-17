@@ -1,11 +1,14 @@
 import "server-only";
 
+import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 import { generateText, isStepCount, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
 import { CHAT_MAX_OUTPUT_TOKENS, chatTools, systemMessages } from "./chat.ts";
+import { SYSTEM_PROMPT_NAME, versions } from "./prompts.ts";
+import { SYSTEM_PROMPT } from "./system-prompt.ts";
 import { withTrace } from "./tracing.ts";
 
 /**
@@ -92,34 +95,31 @@ export function parseGolden(text: string): Golden[] {
   return golden.data;
 }
 
-/** pnpm eval's options: the prompt version, the runs per case and an optional kind. */
+/** pnpm eval's options: the prompt version (`workbot/system@2`), the runs per case and an optional kind. */
 export type EvalOptions = {
-  prompt: { name: string; version: number; label: string };
+  prompt: { version: number; label: string };
   runs: number;
   only: Kind | null;
 };
 
 /** The most runs per case, so a typo can't run up a large bill. */
-export const MAX_RUNS = 10;
+const MAX_RUNS = 10;
+const RUNS_MESSAGE = `--runs is a whole number from 1 to ${MAX_RUNS}.`;
 
+// Only the chat's system prompt can be scored: the answers are the web chat's.
 const OptionsSchema = z.object({
   prompt: z
     .string()
     .regex(
-      /^[a-z0-9/_-]+@[1-9]\d*$/,
-      "--prompt is name@version, such as workbot/system@2.",
+      new RegExp(`^${SYSTEM_PROMPT_NAME}@[1-9]\\d*$`),
+      `--prompt is ${SYSTEM_PROMPT_NAME}@version, such as ${SYSTEM_PROMPT_NAME}@2.`,
     )
-    .default("workbot/system@1"),
+    .default(`${SYSTEM_PROMPT_NAME}@1`),
   runs: z
     .string()
-    .regex(/^\d+$/, `--runs is a whole number from 1 to ${MAX_RUNS}.`)
+    .regex(/^\d+$/, RUNS_MESSAGE)
     .transform(Number)
-    .pipe(
-      z
-        .number()
-        .min(1, `--runs is a whole number from 1 to ${MAX_RUNS}.`)
-        .max(MAX_RUNS, `--runs is a whole number from 1 to ${MAX_RUNS}.`),
-    )
+    .pipe(z.number().min(1, RUNS_MESSAGE).max(MAX_RUNS, RUNS_MESSAGE))
     .default(1),
   only: z
     .enum(KINDS, { error: `--only is one of ${KINDS.join(", ")}.` })
@@ -151,15 +151,39 @@ export function evalOptions(args: string[]): EvalOptions {
     throw new EvalError(options.error.issues.map((i) => i.message).join("\n"));
   }
   const { prompt, runs, only } = options.data;
-  const at = prompt.lastIndexOf("@");
   return {
-    prompt: {
-      name: prompt.slice(0, at),
-      version: Number(prompt.slice(at + 1)),
-      label: prompt,
-    },
+    prompt: { version: Number(prompt.split("@")[1]), label: prompt },
     runs,
     only,
+  };
+}
+
+/**
+ * Everything pnpm eval needs before its first model call: the options, the golden cases
+ * (of the kind --only names) and the prompt version's text from the app's database,
+ * version 1 seeded from the code if the prompt has none. Throws an EvalError for a bad
+ * option, a golden file that doesn't fit or a version that doesn't exist.
+ */
+export async function loadEval(args: string[]): Promise<{
+  options: EvalOptions;
+  cases: Golden[];
+  prompt: { text: string; label: string };
+}> {
+  const options = evalOptions(args);
+  const cases = parseGolden(await readFile(GOLDEN_FILE, "utf8")).filter(
+    (golden) => options.only === null || golden.kind === options.only,
+  );
+  const all = await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
+  const found = all.find((v) => v.version === options.prompt.version);
+  if (!found) {
+    throw new EvalError(
+      `${SYSTEM_PROMPT_NAME} has no version ${options.prompt.version}; it has ${all.map((v) => `@${v.version}`).join(", ")}.`,
+    );
+  }
+  return {
+    options,
+    cases,
+    prompt: { text: found.text, label: options.prompt.label },
   };
 }
 
@@ -289,32 +313,31 @@ export async function runCase(
   models: { answer: LanguageModel; judge: LanguageModel },
   runs: number,
 ): Promise<CaseResult> {
-  const result: CaseResult = {
-    golden,
-    scores: [],
-    violations: 0,
-    reason: "",
-    error: null,
-  };
-  const name = `eval/${golden.id}`;
+  const trace = (label: string) => ({
+    tenant: EVAL_TENANT,
+    name: `eval/${golden.id}`,
+    prompt: label,
+  });
+  const scores: number[] = [];
+  let violations = 0;
+  let reason = "";
+  let error: string | null = null;
   try {
     for (let run = 0; run < runs; run++) {
-      const reply = await withTrace(
-        { tenant: EVAL_TENANT, name, prompt: prompt.label },
-        () => answer(golden, prompt.text, models.answer),
+      const reply = await withTrace(trace(prompt.label), () =>
+        answer(golden, prompt.text, models.answer),
       );
-      const verdict = await withTrace(
-        { tenant: EVAL_TENANT, name, prompt: JUDGE_LABEL },
-        () => judge(golden, reply, models.judge),
+      const verdict = await withTrace(trace(JUDGE_LABEL), () =>
+        judge(golden, reply, models.judge),
       );
-      result.scores.push(verdict.score);
-      if (verdict.violation !== null) result.violations++;
-      result.reason = verdict.reason;
+      scores.push(verdict.score);
+      if (verdict.violation !== null) violations++;
+      reason = verdict.reason;
     }
-  } catch (error) {
-    result.error = (error as Error).message.split("\n")[0]!;
+  } catch (failure) {
+    error = (failure as Error).message.split("\n")[0]!;
   }
-  return result;
+  return { golden, scores, violations, reason, error };
 }
 
 /** The table's header: a row per case follows. */

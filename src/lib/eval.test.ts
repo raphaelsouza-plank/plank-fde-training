@@ -4,12 +4,14 @@ import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "./db";
+import { addVersion } from "./prompts";
 import {
   answer,
   ANSWER_MAX_STEPS,
   EvalError,
   evalOptions,
   GOLDEN_FILE,
+  loadEval,
   judge,
   overall,
   parseGolden,
@@ -145,7 +147,7 @@ describe("parseGolden", () => {
 describe("evalOptions", () => {
   it("scores workbot/system@1, once, every kind by default", () => {
     expect(evalOptions([])).toEqual({
-      prompt: { name: "workbot/system", version: 1, label: "workbot/system@1" },
+      prompt: { version: 1, label: "workbot/system@1" },
       runs: 1,
       only: null,
     });
@@ -162,15 +164,16 @@ describe("evalOptions", () => {
         "refusal",
       ]),
     ).toEqual({
-      prompt: { name: "workbot/system", version: 2, label: "workbot/system@2" },
+      prompt: { version: 2, label: "workbot/system@2" },
       runs: 2,
       only: "refusal",
     });
   });
 
   it.each([
-    [["--prompt", "workbot/system"], /name@version/],
-    [["--prompt", "workbot/system@0"], /name@version/],
+    [["--prompt", "workbot/system"], /workbot\/system@version/],
+    [["--prompt", "workbot/system@0"], /workbot\/system@version/],
+    [["--prompt", "other/prompt@1"], /workbot\/system@version/],
     [["--runs", "0"], /1 to 10/],
     [["--runs", "11"], /1 to 10/],
     [["--runs", "1.5"], /1 to 10/],
@@ -179,6 +182,38 @@ describe("evalOptions", () => {
     [["extra"], /Usage: pnpm eval/],
   ])("refuses %j", (args, message) => {
     expect(() => evalOptions(args)).toThrow(message);
+  });
+});
+
+describe("loadEval", () => {
+  beforeEach(async () => {
+    await query("DELETE FROM prompts");
+  });
+
+  it("reads the version's text, seeding version 1 from the code, and the cases of one kind", async () => {
+    const loaded = await loadEval(["--only", "refusal"]);
+    expect(loaded.prompt).toEqual({
+      text: expect.stringContaining("You are WorkBot"),
+      label: "workbot/system@1",
+    });
+    expect(loaded.cases.map((c) => c.kind)).toEqual([
+      "refusal",
+      "refusal",
+      "refusal",
+      "refusal",
+    ]);
+
+    await addVersion("workbot/system", "You are WorkBot v2.", "Shorter");
+    expect((await loadEval(["--prompt", "workbot/system@2"])).prompt).toEqual({
+      text: "You are WorkBot v2.",
+      label: "workbot/system@2",
+    });
+  });
+
+  it("refuses a version that doesn't exist, naming the ones that do", async () => {
+    await expect(loadEval(["--prompt", "workbot/system@3"])).rejects.toThrow(
+      "workbot/system has no version 3; it has @1.",
+    );
   });
 });
 

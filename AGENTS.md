@@ -548,7 +548,9 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   throws an `EvalError`. `stats(scores)` is the mean and the spread (highest minus
   lowest). `runCase` runs a case n times under `withTrace({ tenant: "eval" })`, the
   answers under the prompt's label and the judge under `eval/judge`, and keeps a failure
-  as the case's error. `src/lib/chat.ts` and `src/lib/prompts.ts` import with relative
+  as the case's error. `loadEval(args)` does every check before a model call: the options,
+  the golden file and the version's text from the `prompts` table, version 1 seeded from
+  the code. `src/lib/chat.ts` and `src/lib/prompts.ts` import with relative
   paths, so `pnpm eval` can load them
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
