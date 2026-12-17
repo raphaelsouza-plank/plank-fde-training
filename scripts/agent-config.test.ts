@@ -30,7 +30,12 @@ function parseJsonc(text: string) {
   return config as {
     instructions: string[];
     mcp: Record<string, Record<string, unknown>>;
-    permission: { edit: string; bash: string; read: Record<string, string> };
+    permission: {
+      edit: string;
+      bash: string;
+      grep: string;
+      read: Record<string, string>;
+    };
   };
 }
 
@@ -299,6 +304,8 @@ describe("the permissions", () => {
     const { permission } = openCode;
     expect(permission.edit).toBe("allow");
     expect(permission.bash).toBe("ask");
+    // grep has its own permission, outside the read rule, so it is off.
+    expect(permission.grep).toBe("deny");
     // The last matching rule wins.
     const decide = (file: string) =>
       Object.entries(permission.read)

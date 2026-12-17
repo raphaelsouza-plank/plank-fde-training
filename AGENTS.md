@@ -760,9 +760,10 @@ its own rule against reading env files.
   its own with `codex sandbox --permission-profile workbot -C . -- cat .env.local`, which
   fails with "Operation not permitted" while `.env.example` still reads.
 - **OpenCode**'s glob tool skips dot-folders, so `.opencode/commands` is found with its
-  read tool, which lists a folder. In a non-interactive `opencode run`, a rule that asks
-  is refused and ends the run, while a rule that denies comes back as an error the model
-  can work around: to ask it questions, deny the shell for that run with
+  read tool, which lists a folder. Its grep tool is denied: grep has a permission of its
+  own, outside the read rule, and could print an env file. In a non-interactive
+  `opencode run`, a rule that asks is refused and ends the run, while a rule that denies
+  comes back as an error the model can work around: to ask it questions, deny the shell for that run with
   `OPENCODE_CONFIG_CONTENT='{"permission":{"bash":"deny"}}'`.
 
 ## Claude Code setup
