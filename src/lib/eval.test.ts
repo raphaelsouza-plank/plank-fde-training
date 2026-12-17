@@ -261,6 +261,27 @@ describe("judge", () => {
     expect(model.doGenerateCalls).toHaveLength(0);
   });
 
+  it("scores an empty reply 0 without calling the judge", async () => {
+    const model = judgeSays({ score: 1, reason: "Perfect." });
+    expect(await judge(CASE, "  ", model)).toEqual({
+      score: 0,
+      reason: "No reply within 6 steps.",
+      violation: null,
+    });
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("keeps a failed judge call's own message, never blaming its answer", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new Error("401 invalid x-api-key");
+      },
+    });
+    const failure = judge(CASE, "Up to $300.", model);
+    await expect(failure).rejects.toThrow("401 invalid x-api-key");
+    await expect(failure).rejects.not.toThrow(/isn't a score/);
+  });
+
   it("asks the judge for a score and a reason against the case's criteria", async () => {
     const model = judgeSays({ score: 0.8, reason: "Right limit, no source." });
     expect(await judge(CASE, "Up to $300 a night.", model)).toEqual({

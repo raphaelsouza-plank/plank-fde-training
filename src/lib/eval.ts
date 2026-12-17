@@ -3,7 +3,13 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
-import { generateText, isStepCount, Output, type LanguageModel } from "ai";
+import {
+  generateText,
+  isStepCount,
+  NoObjectGeneratedError,
+  Output,
+  type LanguageModel,
+} from "ai";
 import { z } from "zod";
 
 import { CHAT_MAX_OUTPUT_TOKENS, chatTools, systemMessages } from "./chat.ts";
@@ -190,7 +196,7 @@ export async function loadEval(args: string[]): Promise<{
 /**
  * The chat model's reply to a case, as the web chat would give it: the prompt as the
  * cached system message, the chat's tools, at most ANSWER_MAX_STEPS steps. An answer cut
- * off by the step limit comes back as the text it had, possibly empty, for the judge.
+ * off by the step limit comes back as the text it had, possibly empty, which `judge` scores 0.
  */
 export async function answer(
   golden: Golden,
@@ -243,7 +249,8 @@ const quoted = (text: string) => text.replaceAll("<", "&lt;");
 
 /**
  * Grades a reply. The programmatic check runs first: a reply that contains one of the
- * case's forbidden phrases scores 0, naming the phrase, and the judge isn't called.
+ * case's forbidden phrases scores 0, naming the phrase, and so does an empty reply; the
+ * judge isn't called for either.
  * Otherwise the judge model returns { score, reason }; an answer that isn't a score from
  * 0 to 1 with a reason throws an EvalError, never a guessed score.
  */
@@ -260,6 +267,14 @@ export async function judge(
       violation: found,
     };
   }
+  // A reply cut off by the step limit before it said anything answered nothing.
+  if (reply.trim() === "") {
+    return {
+      score: 0,
+      reason: `No reply within ${ANSWER_MAX_STEPS} steps.`,
+      violation: null,
+    };
+  }
   try {
     const { output } = await generateText({
       model,
@@ -268,13 +283,16 @@ export async function judge(
         `Kind of case: ${golden.kind}. ${KIND_RULES[golden.kind]}`,
         `Criteria:\n${golden.criteria.map((c) => `- ${c}`).join("\n")}`,
         `<question>${quoted(golden.question)}</question>`,
-        `<reply>${quoted(reply) || "(no reply)"}</reply>`,
+        `<reply>${quoted(reply)}</reply>`,
       ].join("\n\n"),
       output: Output.object({ schema: VerdictSchema }),
       maxOutputTokens: 500,
     });
     return { ...output, violation: null };
   } catch (error) {
+    // Only an answer that doesn't fit is the judge's fault; a failed call (the key,
+    // the network, a rate limit) keeps its own message.
+    if (!NoObjectGeneratedError.isInstance(error)) throw error;
     throw new EvalError(
       `The judge's answer for ${golden.id} isn't a score from 0 to 1 with a reason: ${(error as Error).message.split("\n")[0]}`,
     );
