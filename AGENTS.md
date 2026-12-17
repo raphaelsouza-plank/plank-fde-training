@@ -206,7 +206,7 @@ ffmpeg (`brew install ffmpeg`).
   `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` guards the route: callers send
   `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`.
-  Before that, each browser gets 20 messages in 5 minutes (`chatBurst(visitor, ip)` and
+  Before that, each browser gets 20 messages in 5 minutes (`peekChatBurst` and `countChatBurst`, with
   `CHAT_BURST`, through `check` and `record` from `src/lib/rate-limit.ts`, a sliding
   window in memory, so each instance counts only its own calls, kept to the 10,000 keys
   used last). The route checks the burst, then takes the hourly budget, and counts the

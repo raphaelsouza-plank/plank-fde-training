@@ -220,8 +220,8 @@ export const config = {
     const dollars = Number(value);
     if (
       !/^\d+(\.\d+)?$/.test(value) ||
-      !(dollars > 0) ||
-      !Number.isFinite(dollars)
+      !Number.isFinite(dollars) ||
+      dollars <= 0
     ) {
       throw new Error(
         "Invalid ALERT_DAILY_DOLLARS. Expected a positive number of dollars, such as 5 or 12.5.",
