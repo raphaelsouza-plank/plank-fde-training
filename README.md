@@ -52,7 +52,8 @@ simplest that works on one instance: behind several instances each counts only i
 own calls, so a product moves those buckets to the database or a cache.
 
 **Personal data.** The traces (`/admin/traces`) hold no message content: counts,
-tokens, dollars, timings and errors only, with a visitor shown as the first 8
+tokens, dollars and timings, and for a failed call the provider's error text, cut to
+1,000 characters, which could quote part of a request. A visitor shows as the first 8
 characters of their id. The analytics events hold ids, not names or text. The chat's
 memory is kept per visitor, and a visitor can erase it at `/admin/settings`. A hosted
 trace tool would need the same restraint, or a filter in front of it that strips
