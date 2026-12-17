@@ -708,13 +708,17 @@ With 4 workers, as in CI, the checks went from about 31 seconds to about 11 on a
 and all 1,407 earlier checks still run and pass. `docs/unit-test-speed.md` shows where the
 time went.
 
+**Agent CLI Configurations (one house rulebook for three helpers).** Three coding helpers
+can now work on WorkBot, Claude Code, Codex and OpenCode, and each reads the same folder
+guides, connects to the same 2 helpers for the database and the analytics, and knows the
+same 10 skills. `pnpm sync:commands` copies the skills into OpenCode's own format whenever
+one changes. None of them may read the file of secret keys: each has its own rule, and
+Codex's was tried for real, where reading it fails while the example file still reads.
+They run the checks freely and ask before anything else. A test fails as soon as one
+helper falls out of step with the others. Codex and Claude Code only follow the project's
+rules once you have trusted the folder in them.
+
 ## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Agent CLI Configurations (one house rulebook for three helpers).** Three coding helpers
-work on WorkBot: Claude Code, Codex and OpenCode. This will give them the same folder
-guides, the same 2 database and analytics connections and the same 10 skills, and stop
-each one from reading the secret keys file. A test will fail if one of them falls out of
-step with the others.
