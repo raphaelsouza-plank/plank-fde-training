@@ -665,11 +665,22 @@ designs a helper for a support team that gets 10,000 short customer tickets a da
 inside the help desk the team already uses, where a person can switch it off, to "watch only"
 or on for each kind of ticket. Three jobs run in a queue, at most 50 at once: answer a
 ticket within a minute, hand it to a person, and learn each night from the replies people
-fixed. Four helpers share the work, all on the small brain at about half a cent a ticket: one
+fixed. Four helpers share the work, all on the small brain at about a tenth of a cent a ticket: one
 sorts the ticket, one writes the answer, one checks it, and only a fourth can pay a refund.
 The writer can only suggest a refund; plain code checks it against the 200-dollar rule, and
 anything above waits for someone in Finance. It is only a plan: nothing of it is built yet,
 and a test keeps its numbers and names true to the code.
+
+**Brief A Proposal And Pitch (the sales pitch after the blueprint).** The same page now
+has two more parts for the founder. The first lists 5 features with the week each arrives;
+the first 3, ready by week 3, sort every ticket, write a draft for the support agents and
+let a kind of ticket answer on its own only once its test score earns it. Nothing answers
+on its own in week 1, and no automation rate is promised. The second is a 3-minute pitch
+in 6 timed parts. It opens with the founder's own numbers, ties each part to a number
+they watch (time to route, minutes per ticket, mistakes), and ends with what the founder
+must provide. Everything runs on the small brain: about 12.80 dollars a day for 10,000
+tickets, with a 30-dollar budget, and a test redoes every sum from the code's prices. It
+is still only a plan.
 
 ## Not built yet
 
@@ -682,9 +693,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Brief A Proposal And Pitch (the sales pitch after the blueprint).** The support-ticket
-plan will get two more parts: a list of 5 features with the week each one arrives, and a
-spoken pitch for the founder in 6 timed parts. It will say what it costs a day, about 13
-dollars for 10,000 tickets on the small brain, what the system won't do alone and what
-the founder must provide.
