@@ -22,9 +22,11 @@
   },
   // Edits go ahead, shell commands ask first, and env files can't be read. The last
   // matching read rule wins, so .env.example is allowed again after the env files.
+  // grep is off: its own permission isn't the read rule, and it could print an env file.
   "permission": {
     "edit": "allow",
     "bash": "ask",
+    "grep": "deny",
     "read": {
       "*": "allow",
       "*.env": "deny",
