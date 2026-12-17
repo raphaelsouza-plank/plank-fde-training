@@ -207,7 +207,7 @@ ffmpeg (`brew install ffmpeg`).
   `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`.
   Before that, each browser gets 20 messages in 5 minutes (`takeChatBurst(visitor,
-  ip)` and `CHAT_BURST`, through `allow` from `src/lib/rate-limit.ts`, a sliding window
+ip)` and `CHAT_BURST`, through `allow` from `src/lib/rate-limit.ts`, a sliding window
   in memory, so each instance counts only its own calls; a 429 with Retry-After, and a
   refused call isn't counted). `/api/requests` (GET and POST) needs the same key, and each
   wrong key counts against that hourly budget (the intake form files through its Server
