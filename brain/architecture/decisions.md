@@ -1,0 +1,179 @@
+# Decisions
+
+Every architecture decision WorkBot rests on, numbered in the order the tickets made them.
+Cite one by its number ("per D9, a long chat keeps a summary"). A decision that stops
+holding is marked reversed here, never deleted or renumbered, and this note is never
+archived. Each entry names the ticket that made it, the alternative it turned down, what
+it costs, and what it would take to reverse it. [docs/architecture.md](../../docs/architecture.md)
+holds the system as a whole; this note is the why.
+
+## D1. Postgres for every row
+
+- **Decision:** one Postgres database holds every table: Neon in production, PGlite in
+  `.data/pg` locally and in memory in tests, behind one `query()`
+  ([src/lib/db.ts](../../src/lib/db.ts), [src/lib/schema.ts](../../src/lib/schema.ts)).
+- **Ticket:** Move requests to postgres database.
+- **Turned down:** a document store or a separate database for tests.
+- **Price:** the schema is SQL the app creates itself; there is no migration tool.
+- **To reverse:** reimplement `query()` and the schema for the new store, then every
+  module that writes SQL (requests, memory, prompts, traces, inbox and the rest).
+
+## D2. One model provider: Anthropic
+
+- **Decision:** every model call in production goes to Anthropic, chosen through
+  `getProvider()` and `chatModel()`, never a factory directly
+  ([src/lib/llm.ts](../../src/lib/llm.ts), [src/lib/providers.ts](../../src/lib/providers.ts)).
+- **Ticket:** LLM Providers.
+- **Turned down:** a gateway with a second provider behind it.
+- **Price:** when Anthropic is down, every model feature is down.
+- **To reverse:** a gateway or a second provider behind `chatModel()`, its prices in the
+  price table so `costOf` and the traces stay right, and the fallback chain in the
+  proposed backlog of [docs/architecture.md](../../docs/architecture.md).
+
+## D3. The Claude subscription stays local
+
+- **Decision:** the Claude CLI provider runs on the developer's own subscription, for
+  `pnpm chat`, the scripts and a local `pnpm dev` only; `config.llmProvider` refuses it
+  anywhere else ([src/lib/config.ts](../../src/lib/config.ts)).
+- **Ticket:** Claude CLI Provider.
+- **Turned down:** serving users from a subscription, which covers one person's own use.
+- **Price:** production always spends API credit.
+- **To reverse:** not ours to reverse: it follows the subscription's terms. Only a change
+  in those terms would allow it.
+
+## D4. Haiku as the default chat model
+
+- **Decision:** the web chat answers on Haiku 5.5 unless `CHAT_MODEL` names another
+  ([src/lib/chat.ts](../../src/lib/chat.ts)).
+- **Ticket:** Chat API Route.
+- **Turned down:** Sonnet by default.
+- **Price:** weaker answers on hard questions, for about a twentieth of the cost
+  ([src/lib/providers.ts](../../src/lib/providers.ts), `ANTHROPIC_MODELS`).
+- **To reverse:** set `CHAT_MODEL`, after `pnpm eval` shows the gain is worth about 20
+  times the spend ([src/lib/eval.ts](../../src/lib/eval.ts)).
+
+## D5. A shared access key and an hourly budget per IP
+
+- **Decision:** the paid routes need `Authorization: Bearer <CHAT_API_SECRET>`, and each
+  client IP gets 10 requests an hour, counted in `chat_requests`
+  ([src/lib/chat-access.ts](../../src/lib/chat-access.ts)).
+- **Ticket:** Protect the Chat API.
+- **Turned down:** accounts and per-person limits.
+- **Price:** everyone with the key is the same caller, and an office behind one IP shares
+  one budget.
+- **To reverse:** sign-in (item 6 of the proposed backlog in
+  [docs/architecture.md](../../docs/architecture.md#proposed-backlog)), then limits per
+  person instead of per IP.
+
+## D6. Conversations stay in the browser
+
+- **Decision:** the browser keeps each conversation in localStorage and sends it with
+  every message; the server stores no transcript
+  ([src/lib/conversations.ts](../../src/lib/conversations.ts)).
+- **Ticket:** Chat Conversations.
+- **Turned down:** saving every conversation on the server.
+- **Price:** a bad answer can't be replayed from the server, only from the traces'
+  numbers; the gain is nothing to leak or erase.
+- **To reverse:** a transcripts table, by opt-in, with a retention limit and erasure beside
+  the memories (item 5 of the [proposed backlog](../../docs/architecture.md#proposed-backlog)).
+
+## D7. A cookie instead of sign-in
+
+- **Decision:** each browser gets a random id in an httpOnly `workbot_visitor` cookie, and
+  memory, summaries and analytics key on it ([src/proxy.ts](../../src/proxy.ts),
+  [src/lib/visitor.ts](../../src/lib/visitor.ts)).
+- **Ticket:** Visitor Id.
+- **Turned down:** user accounts.
+- **Price:** a new browser starts with no memory, a cleared cookie gets a fresh burst
+  budget, and reviewers are team addresses, not people.
+- **To reverse:** sign-in, then move what is keyed by visitor (`memories`, `chat_notes`,
+  `chat_prompts`) to the person's id.
+
+## D8. One memory note per chat
+
+- **Decision:** a chat's remembered facts are rendered once, on its first message, and
+  every later turn sends the same note ([src/lib/memory.ts](../../src/lib/memory.ts)).
+- **Ticket:** Stable Memory Note.
+- **Turned down:** refreshing the note every turn.
+- **Price:** a fact learned mid-chat reaches only the next chat. A system prompt that
+  changes mid-chat voids the model's signed thinking and fails the next turn.
+- **To reverse:** only once the model accepts a changed system prompt with thinking on;
+  then drop `chat_notes` and render the note each turn.
+
+## D9. Summaries instead of the full history
+
+- **Decision:** a chat over 24,000 estimated tokens keeps its first and newest messages,
+  and the small model summarizes the rest, reusing the previous summary when only new
+  messages dropped out ([src/lib/context.ts](../../src/lib/context.ts)).
+- **Ticket:** Context Compaction.
+- **Turned down:** a larger context.
+- **Price:** a long chat's older turns survive only as a small model's summary.
+- **To reverse:** raise the budget in `context.ts` and pay for every token of every turn.
+
+## D10. Our own agent loop, with budgets
+
+- **Decision:** agents run on `runAgent`, one model call a step, stopped by steps, dollars
+  or time (15 steps, 0.10 dollars and 60 seconds by default), and a failing tool comes
+  back to the model as an error ([src/lib/agent.ts](../../src/lib/agent.ts)).
+- **Ticket:** Agent Loop Limits.
+- **Turned down:** an agent framework's loop.
+- **Price:** we own the loop's code and its tests.
+- **To reverse:** move the investigation onto a framework that enforces the same three
+  limits and reports cost per agent, then delete `agent.ts`.
+
+## D11. The knowledge base is Markdown in Git
+
+- **Decision:** the customer's documents are 52 Markdown files in 5 sections under
+  `content/knowledge/`, read only by [src/lib/knowledge.ts](../../src/lib/knowledge.ts).
+- **Ticket:** Knowledge Base.
+- **Turned down:** a CMS or documents in the database.
+- **Price:** changing a policy takes a commit and a deploy.
+- **To reverse:** load documents from the new source in `knowledge.ts` alone, since every
+  reader goes through it.
+
+## D12. Search in Postgres, vectors included
+
+- **Decision:** the search index is the `chunks` table, with a tsvector for words and a
+  pgvector embedding from Voyage AI when its key is set
+  ([src/lib/knowledge.ts](../../src/lib/knowledge.ts), [src/lib/embeddings.ts](../../src/lib/embeddings.ts)).
+- **Ticket:** Knowledge Search.
+- **Turned down:** a dedicated vector store.
+- **Price:** vector search grows with one Postgres; one fewer service to run and keep in
+  sync.
+- **To reverse:** write `indexKnowledge` and `find` against the store; the index can be
+  rebuilt from the Markdown at any time.
+
+## D13. Inngest for the jobs that outlive a request
+
+- **Decision:** document approval, the daily reminders and the hourly watch run on
+  Inngest; everything else finishes inside its request
+  ([src/inngest/client.ts](../../src/inngest/client.ts)).
+- **Ticket:** Inngest Setup.
+- **Turned down:** our own queue and cron, or no engine.
+- **Price:** another vendor and 2 keys per environment
+  ([src/lib/config.ts](../../src/lib/config.ts)), paid for by retries per step and
+  waits of 3 days that survive a deploy.
+- **To reverse:** a queue, a scheduler and stored workflow state of our own, with
+  per-step retries, for the 3 workflows (and the approval's failure handler) in
+  [src/inngest/functions.ts](../../src/inngest/functions.ts).
+
+## D14. Traces hold no content
+
+- **Decision:** a row per model call keeps tenant, model, tokens, dollars, time and
+  errors, never what was asked or answered ([src/lib/tracing.ts](../../src/lib/tracing.ts)).
+- **Ticket:** Model Call Tracing.
+- **Turned down:** logging prompts and replies.
+- **Price:** a bad answer can't be read back from the traces.
+- **To reverse:** add the content columns with a retention limit and erasure, under the
+  same rules as transcripts (D6).
+
+## D15. A burst limit in memory
+
+- **Decision:** each browser gets 20 messages in 5 minutes, counted in the instance's
+  memory before the hourly budget ([src/lib/rate-limit.ts](../../src/lib/rate-limit.ts)).
+- **Ticket:** Production Watch and Deploy.
+- **Turned down:** a shared counter in Postgres or Redis.
+- **Price:** each Vercel instance counts its own messages, so 3 instances allow up to 3
+  times 20.
+- **To reverse:** keep the counts in Postgres or a shared cache behind `check` and
+  `record` (item 4 of the [proposed backlog](../../docs/architecture.md#proposed-backlog)).

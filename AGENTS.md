@@ -734,6 +734,21 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   server; `config.llmProvider` refuses it in any other environment. Server code gets its
   provider from `getProvider()` in `src/lib/llm.ts`, never from a factory directly.
 
+## Company brain
+
+`brain/` holds what the people and agents building WorkBot need to know and can't read
+from one file: the product, the architecture decisions (numbered D1, D2, …), the
+customer, Fieldstone Supply, and how we write prose and code.
+
+- **Read the index first.** `brain/README.md` lists every note with the date it was last
+  reviewed, the retention rule and how to add a note; open the notes that cover your
+  task before you start.
+- **Cite the note you relied on,** in your answer, plan or PR: the note's path, or a
+  decision's number ("per D9").
+- **The brain is not the knowledge base.** `content/knowledge/` holds the customer's own
+  documents, which WorkBot's assistant answers from; the brain is for us, and the
+  assistant never reads it.
+
 ## Where each CLI reads its policy
 
 WorkBot is set up for three coding agents. Each reads the same guides, MCP servers and
