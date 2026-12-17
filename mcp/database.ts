@@ -5,21 +5,14 @@
  * `databaseServer` from `src/mcp/database.ts` over stdio, for MCP clients such as
  * Claude Code. It runs in plain Node, outside Next.js, so it cannot use `src/lib/db.ts`
  * or `src/lib/config.ts` (both are server-only); it reads DATABASE_URL itself, from the
- * environment or `.env.local`.
+ * environment, which `pnpm mcp:database` fills from `.env.local` (`--env-file-if-exists`).
  *
  * stdout carries the MCP protocol, so everything else goes to stderr.
  */
-import { existsSync } from "node:fs";
-
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import postgres from "postgres";
 
 import { databaseServer, type Query } from "../src/mcp/database.ts";
-
-const ENV_FILE = new URL("../.env.local", import.meta.url);
-if (!process.env.DATABASE_URL && existsSync(ENV_FILE)) {
-  process.loadEnvFile(ENV_FILE);
-}
 
 const url = process.env.DATABASE_URL?.trim();
 if (!url || !/^postgres(ql)?:\/\//.test(url)) {
