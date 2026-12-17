@@ -22,17 +22,17 @@ stays the channel.
 Each loop is one Inngest function. Inngest is the queue: a ticket is an event, and each
 function's concurrency limit caps how many run at once.
 
-**Resolve** (on `ticket/received`, sent by the help desk's webhook; at most 50 at once, which covers a peak of 5 times the average 7 tickets a minute with a minute each). The webhook route reads its secret through `config`, checks the help desk's signature over the raw body in constant time, refuses a body over 64 KB or a delivery older than 5 minutes, and parses the payload with a strict Zod schema, answering 400 to anything else. The event's id is the help desk's ticket and update ids, so a delivery sent twice starts one run.
+**Resolve** (on `ticket/received`, sent by the help desk's webhook; at most 50 at once, which covers a peak of 5 times the average 7 tickets a minute with a minute each, assuming no retries). The webhook route reads its secret through `config`, checks the help desk's signature over the raw body in constant time, refuses a body over 64 KB or a delivery older than 5 minutes, and parses the payload with a strict Zod schema, answering 400 to anything else. The event's id is the help desk's ticket and update ids, so a delivery sent twice starts one run.
 
-1. `triage`: the triage call reads the ticket and returns its kind, its language and whether it is sensitive (a complaint, a legal threat, a person's data). Code then reads the kind's switch in the help desk (off, shadow or on) and the ticket's customer: the help desk's authenticated requester, never a name or an email written in the ticket. Sensitive, unknown or off: hand to escalate.
-2. `resolve`: the resolver drafts the reply with its tools. Its `lookup_order` reads only the ticket's customer's orders. It may call `propose_refund` once per ticket, which only stores a proposal; a retried step gets the stored proposal back.
-3. `judge`: the judge grades the draft against the ticket and the sources it cites, and fails a draft that promises anything but the proposed refund (a resend, a discount, an exception). Under 0.8: hand to escalate, with the draft as an internal note.
+1. `triage`: the triage call reads the ticket and returns its kind, its language and whether it is sensitive (a complaint, a legal threat, a person's data) or raises more than one issue. Code then reads the kind's switch (off, shadow or on) and its confidence bar in the help desk, clamps the bar to 0.8 at least, treats a missing or unreadable switch or bar as off, and reads the ticket's customer: the help desk's authenticated requester, never a name or an email written in the ticket. Unknown or off: hand to escalate. Sensitive or multi-issue: the resolver and the judge still run, but only to draft for a person; the draft and any proposal go to escalate as an internal note, and nothing is sent or refunded on its own.
+2. `resolve`: the resolver drafts the reply with its tools, and returns it with a structured promised refund (an amount or none), parsed with Zod. Its `lookup_order` reads only the ticket's customer's orders. It may call `propose_refund` once per ticket, which only stores a proposal; a retried step gets the stored proposal back.
+3. `judge`: the judge grades the draft against the ticket and the sources it cites, and fails a draft that promises anything but the proposed refund (a resend, a discount, an exception). Under the kind's confidence bar (see section 2), or for a sensitive or multi-issue ticket: hand to escalate, with the draft as an internal note.
 4. `check-refund`: when there is a proposal, code checks it against the refund policy (see "Where money is guarded"). There are 3 outcomes:
    - **Within 200 dollars:** go on to `act`.
    - **Above 200 dollars:** hand to escalate for Finance.
    - **Refused** (no such order, another customer's, more than was paid, or nothing to refund): hand to escalate with the reason. The draft, which may promise a refund, is never posted.
 5. `act`: in `on` mode only, the actor issues the checked refund through the payment provider. In shadow mode no money moves; the proposal goes into the internal note for a person.
-6. `reply`: code posts the reply only when the refund's real outcome matches what the draft says: issued with that amount, or none proposed. Otherwise it hands to escalate. The reply goes out as a public reply in `on` mode, or as an internal note in shadow mode.
+6. `reply`: code posts the reply only when the refund's real outcome matches the draft's promised refund: issued with that amount, or none promised and none proposed. Otherwise it hands to escalate. The reply goes out as a public reply in `on` mode, or as an internal note in shadow mode.
 
 **Ends:** replied, escalated, or failed after 3 retries a step. A failed run goes to a person as escalated, and when `act` had started, the note says the refund's status is unknown. The person must look the refund up at the payment provider by the proposal id before refunding by hand.
 
@@ -49,10 +49,10 @@ function's concurrency limit caps how many run at once.
 
 **Learn** (every night, `cron("0 2 * * *")`):
 
-1. `sample`: it picks the day's tickets that a person edited, reopened or rated badly, plus a random 1% of the rest.
-2. `grade`: the judge scores each reply against what the person finally sent.
-3. `propose-cases`: low scores become candidate golden cases, with names, emails, addresses and order numbers redacted before anything is written to git.
-4. `report`: ops gets the day's numbers by kind in the outbox: automatic share, judge pass rate, escalations, refunds and their dollars, cost.
+1. `sample`: it picks the day's tickets that a person edited, reopened or rated badly, plus a random 10% of the day's automatic replies.
+2. `grade`: the judge scores each edited reply against what the person finally sent, and each sampled automatic reply against the ticket, its sources and what the customer did next (a reopen, a rating). The share of the sampled automatic replies it fails is the kind's error rate.
+3. `propose-cases`: low scores become candidate golden cases, with names, emails, phone numbers, addresses, payment details and order numbers redacted by code before anything is written to git; the person who accepts a case checks it again.
+4. `report`: ops gets the day's numbers by kind in the outbox: automatic share, judge pass rate, error rate on the sample, escalations, refunds and their dollars, cost.
 
 A person accepts a candidate into the golden set. By WorkBot's convention, a new prompt version gets traffic only after the eval passes on that set; nothing in `setShares` enforces it. Turning a kind off, to shadow or on stays a person's switch in the help desk.
 
@@ -80,8 +80,8 @@ flowchart LR
     end
   end
 
-  triage -- "sensitive or switched off" --> handover
-  judge -- "under 0.8" --> handover
+  triage -- "switched off or unknown" --> handover
+  judge -- "under the kind's bar, or sensitive or multi-issue: draft for a person" --> handover
   check -- "above 200 dollars or refused" --> handover
   finance_page["Finance approval page<br/>signed in"] -- "refund/decided" --> finance
   finance -- "approved" --> actor
@@ -109,11 +109,9 @@ reply call. The minute holds for a run without retries; a retried step can pass 
 that needs more than its limits goes to a person, not to a bigger model.
 
 **Cost, estimated on Haiku** (0.10 dollars per million input tokens, 0.50 per million output,
-from `ANTHROPIC_MODELS` in `src/lib/providers.ts`). A typical ticket costs about 0.0044 dollars:
-triage at about 1,000 tokens in and 200 out, the resolver's 4 steps at about 7,000 in and 500
-out each, and the judge at about 3,000 in and 200 out. That makes 32,000 tokens in, about 0.0032
-dollars, and 2,400 out, about 0.0012, or about 44 dollars a day at 10,000 tickets, less once the prompt
-is cached. The limits cap the worst ticket at about 0.033 dollars per attempt: `runAgent` checks its dollar limit before each step, so it can pass it by one step, and a retried step pays again.
+from `ANTHROPIC_MODELS` in `src/lib/providers.ts`), with the brief's assumptions, set out in
+section 3 under "The numbers, and what they assume": about 0.00128 dollars a ticket, or about
+12.8 dollars a day at 10,000 tickets, against a budget of 30 dollars a day. The limits cap the worst ticket at about 0.033 dollars per attempt: `runAgent` checks its dollar limit before each step, so it can pass it by one step, and a retried step pays again.
 
 ### Where money is guarded
 
@@ -136,16 +134,16 @@ Resending an order also costs money. It is left out of this design until it has 
 
 ### Data, and why it lives where
 
-| Data                                                    | Where                                               | Why                                                                                                          |
-| ------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Tickets, conversations, customer history, macros        | The help desk                                       | The system of record the support team works in; the design reads a ticket by id and writes replies and notes |
-| Orders and payments                                     | The order system and the payment provider           | Their owners keep them right; the design reads an order when needed and never copies it                      |
-| Ticket state (step, kind, outcome, judge score)         | Postgres, a new `tickets` table (to build)          | So a dashboard and the learn loop read one table, as `/admin/inbox` reads `inbox`                            |
-| Refund proposals and decisions                          | Postgres, a new `refund_proposals` table (to build) | The ledger that the policy check, Finance's approval and the idempotency key all hang on                     |
-| Policies and FAQ                                        | Git, `content/knowledge`, indexed in `chunks`       | Reviewed like code, already searched by WorkBot's knowledge tools                                            |
-| Model calls (tokens, dollars, time, errors; no content) | Postgres, `traces`                                  | Cost and failure alerts, as WorkBot's watch already does                                                     |
-| Prompt versions and their traffic split                 | Postgres, `prompts`                                 | A/B tests per version, already built                                                                         |
-| Golden cases                                            | Git, `content/eval`                                 | Reviewed by a person before they count, as `content/eval/golden.json` is                                     |
+| Data                                                                                    | Where                                               | Why                                                                                                          |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Tickets, conversations, customer history, macros, each kind's switch and confidence bar | The help desk                                       | The system of record the support team works in; the design reads a ticket by id and writes replies and notes |
+| Orders and payments                                                                     | The order system and the payment provider           | Their owners keep them right; the design reads an order when needed and never copies it                      |
+| Ticket state (step, kind, outcome, judge score)                                         | Postgres, a new `tickets` table (to build)          | So a dashboard and the learn loop read one table, as `/admin/inbox` reads `inbox`                            |
+| Refund proposals and decisions                                                          | Postgres, a new `refund_proposals` table (to build) | The ledger that the policy check, Finance's approval and the idempotency key all hang on                     |
+| Policies and FAQ                                                                        | Git, `content/knowledge`, indexed in `chunks`       | Reviewed like code, already searched by WorkBot's knowledge tools                                            |
+| Model calls (tokens, dollars, time, errors; no content)                                 | Postgres, `traces`                                  | Cost and failure alerts, as WorkBot's watch already does                                                     |
+| Prompt versions and their traffic split                                                 | Postgres, `prompts`                                 | A/B tests per version, already built                                                                         |
+| Golden cases                                                                            | Git, `content/eval`                                 | Reviewed by a person before they count, as `content/eval/golden.json` is                                     |
 
 ### Technology
 
@@ -174,12 +172,12 @@ The questions come from Google Cloud's guide to choosing a design pattern for an
 system: the task, the latency, the cost and the human involvement. As the guide advises, the
 design starts from a single agent and adds a part only where one of those answers demands it.
 
-| Question          | Brief A's answer                                                              | What it decides                                                                                                      |
-| ----------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Task              | Short tickets in a handful of kinds, each answered from a policy and an order | One agent with tools, the resolver. Not a multi-agent system: no ticket needs two specialists                        |
-| Latency           | A reply within a minute                                                       | The small model first, a step limit that fits the minute, and a person instead of a bigger model when it doesn't fit |
-| Cost              | 10,000 tickets a day                                                          | Haiku throughout, a dollar limit per agent, and the triage call keeps out the tickets that shouldn't be tried at all |
-| Human involvement | Refunds above 200 dollars, sensitive tickets, and a reply the judge doubts    | Escalate is a workflow of its own that waits days for a person; the help desk's per-kind switch stays a person's     |
+| Question          | Brief A's answer                                                                          | What it decides                                                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Task              | Short tickets in a handful of kinds, each answered from a policy and an order             | One agent with tools, the resolver. Not a multi-agent system: no ticket needs two specialists                        |
+| Latency           | A reply within a minute                                                                   | The small model first, a step limit that fits the minute, and a person instead of a bigger model when it doesn't fit |
+| Cost              | 10,000 tickets a day                                                                      | Haiku throughout, a dollar limit per agent, and the triage call keeps out the tickets that shouldn't be tried at all |
+| Human involvement | Refunds above 200 dollars, sensitive or multi-issue tickets, and a reply the judge doubts | Escalate is a workflow of its own that waits days for a person; the help desk's per-kind switch stays a person's     |
 
 Each added part answers one of those rows:
 
@@ -207,3 +205,181 @@ Each added part answers one of those rows:
 - **A second agent for money.** The alternative is giving the resolver the refund tool behind a prompt rule. The price: one more agent and table, in exchange for money that no prompt can reach.
 - **Inngest as the queue.** The alternative is a dedicated queue service. The price: a vendor's concurrency and pricing limits at 10,000 events a day, against nothing new to run.
 - **Golden cases accepted by a person.** The alternative is learning automatically from edits. The price: a person's review each day, in exchange for the eval never learning a mistake.
+
+## 2. Feature proposal
+
+**Bottom line:** 5 features in 6 weeks, the first 3 the MVP. **In week 3** you get every
+ticket triaged and routed, a draft on every ticket of a kind in shadow or on, and the first
+kinds allowed to reply on their own once their eval score earns a confidence bar. Nothing
+sends in week 1. It costs about 12.8 dollars a day in model calls at 10,000 tickets,
+budgeted at 30 dollars a day. Automation is promised as a measured outcome, kind by kind,
+never as a number on day one.
+
+### Features, by impact and effort
+
+| #   | Feature                                                                                                                                                        | Impact                                                    | Effort                                                       | Lands  | MVP |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ | ------ | --- |
+| 1   | Triage and routing: every ticket gets its kind, language and sensitivity, and lands in the right queue; every kind starts in shadow                            | High: no ticket waits for a person to read and route it   | Low: one call, the webhook and the help desk client          | Week 1 | Yes |
+| 2   | Drafts for the support agents: the resolver drafts each ticket as an internal note, with its sources; a person writes each kind's first golden cases from them | High: agents edit a draft instead of writing from scratch | Medium: the agent loop, the knowledge tools and order lookup | Week 2 | Yes |
+| 3   | Confidence bar and automatic replies: the judge grades every draft, and a kind sends on its own only above its bar                                             | High: the first tickets answered within the minute        | Medium: the judge, the per-kind bar and the nightly sample   | Week 3 | Yes |
+| 4   | Golden cases from the agents' edits: the learn loop proposes cases, a person accepts them                                                                      | Medium: each kind's eval grows, so it can earn its bar    | Low: one nightly workflow over what week 3 records           | Week 4 | No  |
+| 5   | Refunds within policy: proposals, the policy check, the actor and Finance's approval page                                                                      | High: refunds up to 200 dollars without a person          | High: two tables, the payment provider, a sign-in            | Week 6 | No  |
+
+Impact first, then effort: features 2 and 3 have the same impact and effort as each other,
+and 3 needs 2's drafts. Refunds come last because they need the most, from you as well as
+from us: the payment provider's key, Finance's approvers and the sign-in.
+
+### Confidence bar
+
+The automation rate is an outcome, not a setting. Each kind of ticket has a confidence bar,
+set and moved only as the kind's eval score earns it:
+
+- **Week 1: nothing sends.** Every kind is in shadow: triage runs and, from week 2, drafts
+  appear as internal notes for the agents.
+- **Earning a bar:** a kind can be switched on only when its eval score on its golden cases
+  is 0.9 or more. Its drafts then send only when the judge scores them at or above the
+  kind's bar, which is never below 0.8.
+- **Losing it:** when the nightly sample shows a kind's error rate above the line agreed with you, ops is told the
+  next morning and a person switches it back to shadow in the help desk.
+
+Promising 80% automated on day one would mean sending replies the judge would fail.
+
+### What we promise
+
+Each promise is a number, and each is measured.
+
+| Promise         | Target                                                                               | Measured by                                                             |
+| --------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Routing time    | 95% of tickets triaged and routed within 10 seconds, from week 1                     | The `tickets` table (to build): received to triaged                     |
+| Draft ready     | 95% of tickets of a kind in shadow or on have a draft within 60 seconds, from week 2 | The `tickets` table: received to drafted                                |
+| Checked replies | 100% of replies sent on their own scored at or above their kind's bar                | The `tickets` table: the judge's score of every sent reply              |
+| Refunds         | 0 refunds above 200 dollars without a Finance approval                               | The `refund_proposals` table (to build): every refund over it names one |
+| Cost            | 30 dollars a day of model cost or less, at 10,000 tickets                            | `traces`, with the hourly watch alerting ops when a day passes it       |
+
+### What we measure, without a target
+
+These move with your tickets and your agents, so they are reported, not promised. Their
+targets are set with you once the first weeks' numbers are in.
+
+| Measure         | Reported                            | Measured by                                                                           |
+| --------------- | ----------------------------------- | ------------------------------------------------------------------------------------- |
+| Agent time      | Weekly per kind, from week 2        | The help desk's handle time with and without a draft, against week 1                  |
+| Error rate      | Every morning per kind, from week 3 | The learn loop: the share of a random 10% sample of automatic replies the judge fails |
+| Automation rate | Every morning per kind, from week 3 | The `tickets` table: the share of each kind's tickets sent on their own               |
+
+### What we caveat
+
+- **The rate ramps up kind by kind.** How many tickets answer themselves depends on how many
+  kinds earn a bar and how fast. It is reported every morning, not promised.
+- **The model is wrong sometimes.** The judge stops most bad drafts and the nightly sample
+  finds some it missed, but a wrong reply can reach a customer. The error rate is reported,
+  and a kind whose error rate passes the line agreed with you goes back to shadow.
+- **Refunds need rules.** The only rule written today is the refund policy's 200-dollar
+  limit. The 30-day window that counts a customer's refunds together is this design's
+  choice, for Finance to confirm. Resends, discounts and exceptions stay with people.
+- **The knowledge base needs an owner.** Drafts are only as right as the policies and FAQ
+  they cite. Someone on your side keeps them current and accepts golden cases each day.
+
+### What it refuses to do alone
+
+- Send anything in week 1, or send a reply for a kind that hasn't earned its bar.
+- Answer a sensitive or multi-issue ticket: it drafts for a person instead.
+- Refund above 200 dollars without Finance, refund what the policy check refuses, or refund
+  at all while a kind is in shadow.
+- Switch a kind on, or lower its bar: that stays a person's switch in the help desk.
+- Add a golden case or give a prompt version traffic without a person.
+- Resend an order, give a discount or make an exception.
+
+### What you provide
+
+- Access to the help desk: its webhook, an API key for replies, notes and assignment that
+  can't change the switch or the bar, and a per-kind switch your support lead controls.
+- Read access to the order system, and in week 6 a payment provider key for refunds.
+- A baseline from the help desk in week 1: routing time and minutes per ticket by kind.
+- An owner for the policies and FAQ, and a person who writes each kind's first golden cases
+  in week 2 and accepts new ones each day.
+- The members of Finance who approve refunds above 200 dollars, and their sign-in.
+- A decision on the 30-day refund window.
+
+## 3. The pitch
+
+**Bottom line:** 3 minutes in 6 parts. It opens with your numbers, ties each part of the
+system to a number you already watch, and ends with what we need from you.
+
+### The script
+
+| #   | Part                  | Seconds | What to say                                                                                                                                                                                                                            |
+| --- | --------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The problem           | 30      | You get 10,000 tickets a day: about 7 a minute around the clock, 21 to 35 a minute at peaks. Every one waits for a person to read it, route it and write the answer, and the brief asks for a reply within a minute.                   |
+| 2   | What it does          | 30      | Triage reads each ticket in seconds and routes it. The resolver drafts the answer from your policies and the order. The judge checks every draft, and a kind replies on its own only once it has earned its confidence bar.            |
+| 3   | What it changes       | 30      | Triage cuts routing time, drafts cut agent time per ticket, and the confidence bar holds the error rate down. Each is measured from week 1, 2 and 3, against your own baseline.                                                        |
+| 4   | What it will not do   | 30      | It never refunds above 200 dollars without Finance, never sends in week 1, and never switches a kind on by itself. A prompt can't move money: code checks every refund against your policy.                                            |
+| 5   | The plan and the cost | 30      | The MVP is 3 features by week 3; golden cases follow in week 4 and refunds in week 6. The models cost about 0.00128 dollars a ticket, about 12.8 dollars a day, and we budget 30 dollars a day.                                        |
+| 6   | The ask               | 30      | Give us help desk and order access, a week 1 baseline, an owner for the knowledge base, a person for golden cases and Finance's approvers. In week 3 you see the first kinds replying on their own, with the numbers that earned them. |
+
+6 parts, 180 seconds.
+
+### Capabilities and outcomes
+
+| Capability                 | Business outcome                                          | Measured by                                       |
+| -------------------------- | --------------------------------------------------------- | ------------------------------------------------- |
+| Triage                     | Routing time                                              | Received to triaged, per ticket                   |
+| Drafts                     | Agent time per ticket                                     | Handle time with and without a draft, per kind    |
+| Confidence bar             | Error rate of replies sent on their own                   | The nightly 10% sample, per kind                  |
+| Policy check and the actor | Refunds within policy, without a person below 200 dollars | `refund_proposals`: every refund and its approver |
+| Golden cases from edits    | The automation rate, earned kind by kind                  | Each kind's eval score and its share sent         |
+
+### The numbers, and what they assume
+
+- **Volume:** 10,000 tickets a day over 24 hours is about 7 tickets a minute on average. Peaks
+  run 3 to 5 times that, 21 to 35 tickets a minute. Resolve runs at most 50 at once, so a
+  peak of 35 a minute, each taking up to a minute, fits, assuming no retries.
+- **Model:** every call is on Haiku, `claude-haiku-5-5`, at the prices in `src/lib/providers.ts`.
+  No ticket goes to a larger model; one that needs more goes to a person.
+- **Mix:** triage marks 20% of tickets as complaints or multi-issue. They take more calls and
+  longer prompts, though they are only drafted for a person.
+- **Rate limit:** at a peak of 35 tickets a minute and 3.2 calls a ticket on average, that
+  is about 112 model calls a minute; the Anthropic account's rate limit must allow it.
+
+| Tickets                  | Share | Model            | Calls | Input tokens a call | Output tokens a call | Cost a ticket   |
+| ------------------------ | ----- | ---------------- | ----- | ------------------- | -------------------- | --------------- |
+| Common kind              | 80%   | claude-haiku-5-5 | 3     | 2,000               | 300                  | 0.00105 dollars |
+| Complaint or multi-issue | 20%   | claude-haiku-5-5 | 4     | 3,000               | 500                  | 0.0022 dollars  |
+
+On average that is about 0.00128 dollars a ticket, or about 12.8 dollars a day at 10,000
+tickets. The budget is 30 dollars a day, about 2.3 times the estimate. The margin pays for the judge's 10% sample in the
+learn loop (1,000 calls, about 0.0004 dollars each), retries (a retried step pays again),
+cache writes (a quarter more than input the first time a prompt is cached) and a day whose
+mix is heavier than 80 to 20. The calls a ticket are an average: a resolver that needs more
+steps costs more. The agents' limits cap one ticket, not the day, so the guard on the day is
+the hourly watch, which tells ops when a day's spend passes the budget (`ALERT_DAILY_DOLLARS` set to 30).
+
+### Questions to expect
+
+**Why not 80% automated from day one?** Because a kind only sends once its eval score earns
+it. Sending 80% on day one would mean sending replies the judge would fail. The rate is
+reported every morning, kind by kind.
+
+**What if the model gets it wrong?** The judge checks every draft before it sends, and the
+nightly sample grades a 10% sample of automatic replies afterwards. A kind whose error rate passes the line agreed with you goes back to
+shadow, and its tickets go back to people.
+
+**Can it give money away?** Alone, only up to 200 dollars, only within the refund policy,
+and only for a kind that is on. Code checks every refund, not a prompt; above 200 dollars,
+only with Finance's approval.
+
+**What does it cost if volume doubles?** The model cost grows with the tickets: about 25.6
+dollars at 20,000 a day, still under the budget of 30 dollars a day at today's mix. But peaks
+would reach 42 to 70 tickets a minute, past the 50 at once: that limit and the Anthropic rate
+limit must rise with the volume, or peak tickets wait in the queue past the minute.
+
+**Why keep the help desk?** Your agents' history, macros and habits are there, and a kind can
+be paused there with one switch.
+
+**Why not a bigger model?** The small model answers within the minute at about a twentieth
+of the next model up's price per call. A ticket it can't handle goes to a person, not to a more
+expensive model.
+
+**What do you need from us, and when?** Help desk and order access and a baseline in week 1,
+an owner for the knowledge base and a person for golden cases from week 2, and Finance's
+approvers and a payment provider key by week 6.
