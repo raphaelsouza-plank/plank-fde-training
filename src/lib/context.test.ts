@@ -65,8 +65,12 @@ function summarizer(summary = "The person is planning the Lisbon offsite.") {
   });
 }
 
-/** How a summary records the last message it covers: the sha256 of its id. */
-const hashOf = (id: string) => createHash("sha256").update(id).digest("hex");
+/** How a summary records the messages it covers: one sha256 of them all, in order. */
+function coverOf(messages: UIMessage[]): string {
+  const hash = createHash("sha256");
+  for (const message of messages) hash.update(JSON.stringify(message));
+  return hash.digest("hex");
+}
 
 /** What the fake model was sent, as one string. */
 const sent = (model: MockLanguageModelV4) =>
@@ -188,7 +192,7 @@ describe("compact", () => {
     const model = vi.fn(() => summarizer());
     const result = await compact(history, model, {
       budget: 1_000_000,
-      previous: { text: "Old.", through: hashOf(history[1]!.id) },
+      previous: { text: "Old.", through: coverOf([history[1]!]) },
     });
     expect(result).toEqual({ messages: history, summary: null });
     expect(model).not.toHaveBeenCalled();
@@ -202,7 +206,7 @@ describe("compact", () => {
 
     expect(summary).toEqual({
       text: "The person is planning the Lisbon offsite.",
-      through: hashOf(dropped.at(-1)!.id),
+      through: coverOf(dropped),
     });
     expect(messages.map((m) => m.id)).toEqual(
       [0, 4, 5, 6].map((i) => history[i]!.id),
@@ -234,7 +238,7 @@ describe("compact", () => {
     const model = vi.fn(() => summarizer());
     const previous = {
       text: "Lisbon, venue read.",
-      through: hashOf(dropped.at(-1)!.id),
+      through: coverOf(dropped),
     };
     const result = await compact(history, model, { budget: 1_000, previous });
     expect(model).not.toHaveBeenCalled();
@@ -245,7 +249,7 @@ describe("compact", () => {
     const model = summarizer("Lisbon offsite; the venue page was read.");
     const previous = {
       text: "The person is planning the Lisbon offsite.",
-      through: hashOf(dropped[0]!.id),
+      through: coverOf(dropped.slice(0, 1)),
     };
     const result = await compact(history, () => model, {
       budget: 1_000,
@@ -261,7 +265,7 @@ describe("compact", () => {
     expect(prompt).not.toContain("Great.");
     expect(result.summary).toEqual({
       text: "Lisbon offsite; the venue page was read.",
-      through: hashOf(dropped.at(-1)!.id),
+      through: coverOf(dropped),
     });
   });
 
@@ -279,37 +283,37 @@ describe("compact", () => {
     expect(prompt).not.toContain("<summary>");
     expect(prompt).toContain("Great.");
     expect(prompt).toContain("Read the venue page.");
-    expect(result.summary!.through).toBe(hashOf(dropped.at(-1)!.id));
+    expect(result.summary!.through).toBe(coverOf(dropped));
   });
 
-  it("never treats an empty message id as the previous summary's end", async () => {
-    const blank = [
-      history[0]!,
-      { ...history[1]!, id: "" },
-      ...history.slice(2),
-    ];
+  it("rebuilds when a message the summary covers was edited, even under the same id", async () => {
+    const edited = history.with(1, assistant("Great, Porto it is."));
+    edited[1] = { ...edited[1]!, id: history[1]!.id };
     const model = summarizer();
-    await compact(blank, () => model, {
+    await compact(edited, () => model, {
       budget: 1_000,
-      previous: { text: "A chat about Porto.", through: hashOf("") },
+      previous: {
+        text: "The person is planning the Lisbon offsite.",
+        through: coverOf(dropped.slice(0, 1)),
+      },
     });
-    expect(sent(model)).not.toContain("A chat about Porto.");
+    const prompt = sent(model);
+    expect(prompt).not.toContain("<summary>");
+    expect(prompt).toContain("Great, Porto it is.");
   });
 
-  it("records a long message id as a fixed-size hash, never the id itself", async () => {
-    const longId = "x".repeat(100_000);
-    const long = history.with(3, { ...history[3]!, id: longId });
-    const { summary } = await compact(long, () => summarizer(), {
+  it("records the covered messages as a fixed-size hash, however long they are", async () => {
+    const { summary } = await compact(history, () => summarizer(), {
       budget: 1_000,
     });
-    expect(summary!.through).toBe(hashOf(longId));
+    // dropped holds a 40,000-character page.
     expect(summary!.through).toHaveLength(64);
   });
 
   it("on a failed call or an empty answer, goes on with the previous summary, unchanged", async () => {
     const previous = {
       text: "Lisbon offsite.",
-      through: hashOf(dropped[0]!.id),
+      through: coverOf(dropped.slice(0, 1)),
     };
     const onError = vi.fn();
     for (const model of [failing, () => summarizer("  ")]) {
