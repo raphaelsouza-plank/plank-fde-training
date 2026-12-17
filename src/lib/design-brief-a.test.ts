@@ -122,7 +122,9 @@ const mix = rows(section("### The numbers, and what they assume")).map(
       outputTokens: number(output!),
     });
     return {
+      tickets,
       model,
+      calls: Number(calls),
       share: number(share!.replace("%", "")) / 100,
       computed: Number(calls) * perCall,
       stated: number(/^([\d.]+) dollars$/.exec(cost!)?.[1] ?? "NaN"),
@@ -205,7 +207,7 @@ describe("docs/design/brief-a.md", () => {
     // Every whole amount, in dollars or with a dollar sign, is the refund limit; daily costs and the budget ("a day") are checked below.
     const stated = [
       ...flat.matchAll(
-        /\$\s?(\d[\d,]*)|(?<![\d.,])(\d[\d,]*) (?:dollars|USD)(?! a day)/g,
+        /\$\s?(\d[\d,]*)|(?<![\d.,])(\d[\d,]*)(?: (?:dollars?|USD)\b|-dollar)(?! a day)/g,
       ),
     ].map((match) => Number((match[1] ?? match[2])!.replaceAll(",", "")));
     expect(stated.length).toBeGreaterThan(0);
@@ -298,7 +300,8 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
     const promises = rows(section("### What we promise"));
     expect(promises.length).toBeGreaterThan(0);
     for (const [promise, target, measured] of promises) {
-      expect(target, promise).toMatch(/\d/);
+      // A target opens with its number: "95% of tickets…", "0 refunds…", not a date or a sample size.
+      expect(target, promise).toMatch(/^\d/);
       expect(measured, promise).not.toBe("");
       // The automation rate is an outcome, never a promise.
       expect(`${promise} ${target}`.toLowerCase(), promise).not.toMatch(
@@ -375,10 +378,45 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
       `about ${(perDay * 2).toFixed(1)} dollars at ${(TICKETS_A_DAY * 2).toLocaleString("en-US")} a day`,
     );
     // The learn loop's sample rate is the one every "N% sample" or "slice" names.
-    const sample = /a random (\d+)% of the rest/.exec(flat)?.[1];
+    const sample = /a random (\d+)% of the day's automatic replies/.exec(
+      flat,
+    )?.[1];
     expect(sample).toBeDefined();
     for (const [, rate] of flat.matchAll(/(\d+)% (?:sample|slice)/g))
       expect(rate).toBe(sample);
+    expect(flat).toContain(
+      `${((TICKETS_A_DAY * Number(sample)) / 100).toLocaleString("en-US")} calls`,
+    );
+    expect(flat).toContain(
+      `about ${(budget! / perDay).toFixed(1)} times the estimate`,
+    );
+    // The prices as written are the small model's, and the large model is 20 times its price.
+    expect(flat).toContain(
+      `${SMALL.inputPrice.toFixed(2)} dollars per million input tokens, ${SMALL.outputPrice.toFixed(2)} per million output`,
+    );
+    const [, next] = [...ANTHROPIC_MODELS].sort(
+      (a, b) => a.inputPrice - b.inputPrice,
+    );
+    expect(next!.inputPrice / SMALL.inputPrice).toBe(20);
+    expect(flat).toContain("about a twentieth");
+    const complaints = mix.find(
+      (row) => row.tickets === "Complaint or multi-issue",
+    );
+    expect(flat).toContain(
+      `triage marks ${Math.round(complaints!.share * 100)}% of tickets`,
+    );
+    // At a peak, the model calls a minute the Anthropic account must allow.
+    const callsPerTicket = mix.reduce(
+      (total, row) => total + row.share * row.calls,
+      0,
+    );
+    expect(flat).toContain(
+      `${PER_MINUTE * 5} tickets a minute and ${callsPerTicket.toFixed(1)} calls a ticket on average, that is about ${Math.round(PER_MINUTE * 5 * callsPerTicket)} model calls a minute`,
+    );
+    // Doubled volume doubles the peaks, past the concurrency limit.
+    expect(flat).toContain(
+      `${PER_MINUTE * 2 * 3} to ${PER_MINUTE * 2 * 5} tickets a minute`,
+    );
     // The volume: the average rate, its peaks, and the concurrency that covers them.
     expect(flat).toContain(`about ${PER_MINUTE} tickets a minute`);
     expect(flat).toContain(
