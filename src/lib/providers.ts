@@ -3,7 +3,9 @@
  * (the first is the default) and a `stream` method that sends a completion, passes the
  * reply's text and each tool call to `events` as they happen, and resolves with the
  * tokens used. With tools, `stream` runs the tool loop: the model asks for tools, they
- * run (through `runTool`), their results go back, up to `MAX_TOOL_ROUNDS` requests.
+ * run (through `runTool`), their results go back, for up to `MAX_TOOL_ROUNDS` rounds; a
+ * model still asking for tools after the last round gets one more request, with tools
+ * turned off, so the turn ends with an answer to their results.
  *
  * Three kinds of provider: `claudeCli()` over the Claude CLI on your own subscription
  * (local use only), `anthropic()` over Anthropic's Messages API, and
@@ -85,7 +87,10 @@ export type StreamEvents = {
   tool?(call: ToolCall): void;
 };
 
-/** Model requests per turn at most; a model that keeps calling tools stops here. */
+/**
+ * Tool rounds per turn at most. A model still calling tools after the last one gets one
+ * final request with `tool_choice` none, so a turn makes at most this plus 1 requests.
+ */
 export const MAX_TOOL_ROUNDS = 8;
 
 /**
@@ -305,7 +310,10 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
       const tools = completion.tools ?? [];
       const messages: Anthropic.MessageParam[] = [...completion.messages];
       const total: Usage = { inputTokens: 0, outputTokens: 0 };
-      for (let round = 1; round <= MAX_TOOL_ROUNDS; round += 1) {
+      for (let round = 1; round <= MAX_TOOL_ROUNDS + 1; round += 1) {
+        // The final request keeps the tools (Anthropic rejects tool blocks in the history
+        // without them) but forbids calling one, so the model answers the last results.
+        const final = round > MAX_TOOL_ROUNDS;
         const stream = client.messages.stream({
           model,
           max_tokens: completion.maxTokens ?? DEFAULT_MAX_TOKENS,
@@ -322,6 +330,7 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
                     tool,
                   ) as Anthropic.Tool.InputSchema,
                 })),
+                ...(final ? { tool_choice: { type: "none" as const } } : {}),
               }
             : {}),
           messages,
@@ -338,7 +347,8 @@ export function anthropic(options: AnthropicOptions = {}): Provider {
 
         // Any other stop reason ends the turn, max_tokens included: a reply cut off in
         // the middle of a tool call has incomplete input, so nothing runs.
-        if (message.stop_reason !== "tool_use") break;
+        // The final request never runs a tool, even if the model asks for one anyway.
+        if (message.stop_reason !== "tool_use" || final) break;
         const uses = message.content.filter(
           (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
         );
@@ -417,7 +427,10 @@ export function openaiCompatible(options: OpenAICompatibleOptions): Provider {
         ...completion.messages,
       ];
       const total: Usage = { inputTokens: 0, outputTokens: 0 };
-      for (let round = 1; round <= MAX_TOOL_ROUNDS; round += 1) {
+      for (let round = 1; round <= MAX_TOOL_ROUNDS + 1; round += 1) {
+        // The final request forbids tools, as Anthropic's does; a server that ignores
+        // tool_choice (some local ones) still has its calls dropped below.
+        const final = round > MAX_TOOL_ROUNDS;
         const stream = await client.chat.completions.create({
           model,
           stream: true,
@@ -438,6 +451,7 @@ export function openaiCompatible(options: OpenAICompatibleOptions): Provider {
                     parameters: parametersOf(tool),
                   },
                 })),
+                ...(final ? { tool_choice: "none" as const } : {}),
               }
             : {}),
           messages,
@@ -478,7 +492,7 @@ export function openaiCompatible(options: OpenAICompatibleOptions): Provider {
 
         // Any other finish reason ends the turn, "length" included: a reply cut off in
         // the middle of a tool call has incomplete arguments, so nothing runs.
-        if (finishReason !== "tool_calls" || calls.length === 0) break;
+        if (finishReason !== "tool_calls" || calls.length === 0 || final) break;
         messages.push({
           role: "assistant",
           content: text || null,

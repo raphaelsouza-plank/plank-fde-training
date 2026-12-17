@@ -108,7 +108,7 @@ async function multiplyThroughCalculator(provider: Provider, model: string) {
       system: "Use the calculator tool for any arithmetic.",
       messages: [{ role: "user", content: "What is 1234 * 5678?" }],
       tools: [calculator],
-      // Caps each round's output; at most 8 rounds.
+      // Caps each round's output; at most 8 rounds and a final answer.
       maxTokens: 1_000,
     },
     {
