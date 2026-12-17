@@ -14,7 +14,7 @@ name; everything here comes from those documents, the code and the tickets, each
   finance and support ([src/lib/request-model.ts](../../src/lib/request-model.ts)).
   Support takes a customer's complaint or question about an order, a delivery, a bill or
   a service; People, Security, Legal and IT get questions in their Slack channels, not
-  requests.
+  requests ([how-the-company-is-organised.md](../../content/knowledge/people/how-the-company-is-organised.md)).
 - **The rules route by subject:** an invoice goes to finance, a complaint or a question by
   email to support, anything else to operations ([src/lib/documents.ts](../../src/lib/documents.ts));
   a free-form message is triaged by the rules in [src/lib/intake.ts](../../src/lib/intake.ts).
@@ -26,8 +26,7 @@ name; everything here comes from those documents, the code and the tickets, each
 - **The knowledge base:** 52 Markdown documents in 5 sections: policies (9), manuals (11),
   it (11), faq (11) and people (10). Each names an owner (finance, people, security, legal,
   operations or it) who keeps it current ([content/knowledge/AGENTS.md](../../content/knowledge/AGENTS.md)).
-  WorkBot's web chat answers from faq and policies only; the terminal reads all 5
-  ([src/lib/knowledge-tools.ts](../../src/lib/knowledge-tools.ts)).
+  Which surface reads which sections is in [WorkBot](../product/workbot.md).
 - **What it sends in:** invoices, emails, letters and filled forms, and job postings, read
   into one schema each ([src/lib/document-model.ts](../../src/lib/document-model.ts)), and
   recordings of a problem, read as notes on frames ([src/lib/recordings.ts](../../src/lib/recordings.ts)).

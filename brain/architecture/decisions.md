@@ -47,7 +47,8 @@ holds the system as a whole; this note is the why.
   ([src/lib/chat.ts](../../src/lib/chat.ts)).
 - **Ticket:** Chat API Route.
 - **Turned down:** Sonnet by default.
-- **Price:** weaker answers on hard questions, for about a twentieth of the cost.
+- **Price:** weaker answers on hard questions, for about a twentieth of the cost
+  ([src/lib/providers.ts](../../src/lib/providers.ts), `ANTHROPIC_MODELS`).
 - **To reverse:** set `CHAT_MODEL`, after `pnpm eval` shows the gain is worth about 20
   times the spend ([src/lib/eval.ts](../../src/lib/eval.ts)).
 
@@ -60,8 +61,9 @@ holds the system as a whole; this note is the why.
 - **Turned down:** accounts and per-person limits.
 - **Price:** everyone with the key is the same caller, and an office behind one IP shares
   one budget.
-- **To reverse:** sign-in (proposed backlog item 6), then limits per person instead of
-  per IP.
+- **To reverse:** sign-in (item 6 of the proposed backlog in
+  [docs/architecture.md](../../docs/architecture.md#proposed-backlog)), then limits per
+  person instead of per IP.
 
 ## D6. Conversations stay in the browser
 
@@ -73,7 +75,7 @@ holds the system as a whole; this note is the why.
 - **Price:** a bad answer can't be replayed from the server, only from the traces'
   numbers; the gain is nothing to leak or erase.
 - **To reverse:** a transcripts table, by opt-in, with a retention limit and erasure beside
-  the memories (proposed backlog item 5).
+  the memories (item 5 of the [proposed backlog](../../docs/architecture.md#proposed-backlog)).
 
 ## D7. A cookie instead of sign-in
 
@@ -148,7 +150,8 @@ holds the system as a whole; this note is the why.
   ([src/inngest/client.ts](../../src/inngest/client.ts)).
 - **Ticket:** Inngest Setup.
 - **Turned down:** our own queue and cron, or no engine.
-- **Price:** another vendor and 2 keys per environment, paid for by retries per step and
+- **Price:** another vendor and 2 keys per environment
+  ([src/lib/config.ts](../../src/lib/config.ts)), paid for by retries per step and
   waits of 3 days that survive a deploy.
 - **To reverse:** a queue, a scheduler and stored workflow state of our own, with
   per-step retries, for the 3 functions in
@@ -173,4 +176,4 @@ holds the system as a whole; this note is the why.
 - **Price:** each Vercel instance counts its own messages, so 3 instances allow up to 3
   times 20.
 - **To reverse:** keep the counts in Postgres or a shared cache behind `check` and
-  `record` (proposed backlog item 4).
+  `record` (item 4 of the [proposed backlog](../../docs/architecture.md#proposed-backlog)).

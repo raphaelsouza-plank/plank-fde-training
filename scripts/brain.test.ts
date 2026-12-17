@@ -1,8 +1,8 @@
 // Keeps the company brain (brain/) honest: the index lists every note with a Reviewed
-// date, the decisions are numbered with a way back, every link resolves, and the
-// assistant that answers the customer never reads any of it.
+// date, the decisions are numbered with a way back, every link resolves, and nothing
+// the assistant answers from points into it (src/lib/knowledge-reads.test.ts checks the
+// assistant opens no file outside content/knowledge/).
 
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
@@ -12,11 +12,13 @@ const ROOT = path.join(import.meta.dirname, "..");
 const BRAIN = path.join(ROOT, "brain");
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 
-/** Every Markdown file under brain/, as a path from brain/. */
-const files = readdirSync(BRAIN, { recursive: true, encoding: "utf8" })
-  .filter((file) => file.endsWith(".md"))
-  .map((file) => file.split(path.sep).join("/"))
-  .sort();
+/** Every Markdown file under a folder, as a path from that folder. */
+const markdownUnder = (folder: string) =>
+  readdirSync(path.join(ROOT, folder), { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => file.split(path.sep).join("/"))
+    .sort();
+const files = markdownUnder("brain");
 /** The notes the index must list: everything but the index and the archive. */
 const notes = files.filter(
   (file) => file !== "README.md" && !file.startsWith("archive/"),
@@ -43,7 +45,6 @@ describe("the brain's index", () => {
   it("gives each note a Reviewed date that is a real day, not in the future", () => {
     const today = new Date().toISOString().slice(0, 10);
     for (const { note, reviewed } of rows) {
-      expect(reviewed, note).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(new Date(`${reviewed}T00:00:00Z`).toISOString().slice(0, 10)).toBe(
         reviewed,
       );
@@ -66,7 +67,6 @@ describe("the decisions", () => {
   const entries = decisions.split(/^## /m).slice(1);
 
   it("are never archived", () => {
-    expect(files).toContain("architecture/decisions.md");
     expect(files.filter((file) => file.includes("decisions"))).toEqual([
       "architecture/decisions.md",
     ]);
@@ -78,9 +78,11 @@ describe("the decisions", () => {
       expect(entry, entry.split("\n")[0]).toMatch(
         new RegExp(`^D${i + 1}\\. \\S`),
       );
-      expect(entry, `D${i + 1}`).toMatch(/\*\*Decision:\*\* \S/);
-      expect(entry, `D${i + 1}`).toMatch(/\*\*Ticket:\*\* \S/);
-      expect(entry, `D${i + 1}`).toMatch(/\*\*To reverse:\*\* \S/);
+      for (const field of ["Decision", "Ticket", "To reverse"]) {
+        expect(entry, `D${i + 1}`).toMatch(
+          new RegExp(`\\*\\*${field}:\\*\\* \\S`),
+        );
+      }
     });
   });
 });
@@ -107,29 +109,9 @@ describe("the brain's links", () => {
   });
 });
 
-describe("the assistant", () => {
-  it("never reads the brain: no app, terminal or server code names it", () => {
-    // The chat, the knowledge tools and the search index all live in src/ and read
-    // content/knowledge/ through src/lib/knowledge.ts; the terminal and MCP servers load
-    // the same modules.
-    const grep = spawnSync(
-      "git",
-      ["grep", "-l", "-i", "-w", "brain", "--", "src", "cli", "mcp"],
-      { cwd: ROOT, encoding: "utf8" },
-    );
-    // git grep exits 1 when nothing matches, 0 with a match, more on an error.
-    expect(grep.status, grep.stderr).toBe(1);
-    expect(grep.stdout).toBe("");
-  });
-
-  it("answers from content/knowledge/, which links nothing in the brain", () => {
-    expect(read("src/lib/knowledge.ts")).toMatch(
-      /path\.join\(process\.cwd\(\), "content", "knowledge", section\)/,
-    );
-    for (const file of readdirSync(path.join(ROOT, "content/knowledge"), {
-      recursive: true,
-      encoding: "utf8",
-    }).filter((name) => name.endsWith(".md"))) {
+describe("the knowledge base", () => {
+  it("links nothing in the brain", () => {
+    for (const file of markdownUnder("content/knowledge")) {
       expect(read(`content/knowledge/${file}`), file).not.toMatch(/brain\//);
     }
   });
