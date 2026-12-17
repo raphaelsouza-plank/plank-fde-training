@@ -52,9 +52,24 @@ const agents = new Map(
 const tools = (agent: string) => agents.get(agent)?.[3] ?? "";
 /** The tools an agent may have when it must not move money: none moves money or writes outside its proposal. */
 const SAFE_TOOLS = new Set(["find", "cat", "lookup_order", "propose_refund"]);
-/** The tool names in an agent's cell: the knowledge tools and every snake_case name. */
-const toolNames = (agent: string) =>
-  tools(agent).match(/\b(?:find|cat|ls|grep|[a-z]+(?:_[a-z]+)+)\b/g) ?? [];
+/**
+ * The tool names in an agent's cell, each item (split on ";") opening with its names in
+ * backticks. "None" is no tools; an item without a backticked name throws, so a tool
+ * can't hide from the money check by being written plainly.
+ */
+function toolNames(agent: string): string[] {
+  if (tools(agent) === "None") return [];
+  return tools(agent)
+    .split(";")
+    .flatMap((item) => {
+      const names = /^\s*((?:`\w+`,?\s*)+)/.exec(item)?.[1];
+      if (!names)
+        throw new Error(
+          `${agent}: "${item.trim()}" names no tool in backticks`,
+        );
+      return [...names.matchAll(/`(\w+)`/g)].map((match) => match[1]!);
+    });
+}
 
 /** "6 steps, 0.02 dollars, 30 seconds" as numbers. */
 function limitsOf(agent: string) {
@@ -147,9 +162,13 @@ describe("docs/design/brief-a.md", () => {
     expect(REFUND_LIMIT).toBeGreaterThan(0);
     const guarded = section("### Where money is guarded");
     // Every whole-dollar amount but the daily cost estimate is the refund limit.
-    const stated = [...doc.matchAll(/(?<![\d.,])(\d+) dollars(?! a day)/g)].map(
-      (match) => Number(match[1]),
-    );
+    // Every whole amount, in dollars or with a dollar sign, but the daily cost estimate is the refund limit.
+    const flat = doc.replace(/\s+/g, " ");
+    const stated = [
+      ...flat.matchAll(
+        /\$\s?(\d[\d,]*)|(?<![\d.,])(\d[\d,]*) (?:dollars|USD)(?! a day)/g,
+      ),
+    ].map((match) => Number((match[1] ?? match[2])!.replaceAll(",", "")));
     expect(stated.length).toBeGreaterThan(0);
     for (const amount of stated) expect(amount).toBe(REFUND_LIMIT);
     expect(guarded).toContain(
@@ -165,6 +184,11 @@ describe("docs/design/brief-a.md", () => {
   });
 
   it("names only WorkBot parts that exist, and marks the rest to build", () => {
+    // Anywhere in the document, a src/ path that doesn't exist sits on a line marked to build.
+    for (const line of doc.split("\n"))
+      for (const [, path] of line.matchAll(/`(src\/[^`]+)`/g))
+        if (!existsSync(path!))
+          expect(line.toLowerCase(), path).toContain("to build");
     for (const [, choice, status] of rows(section("### Technology"))) {
       const names = [...choice!.matchAll(/`([^`]+)`/g)].map(
         (match) => match[1]!,
