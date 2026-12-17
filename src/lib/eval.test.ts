@@ -265,7 +265,7 @@ describe("judge", () => {
     const model = judgeSays({ score: 1, reason: "Perfect." });
     expect(await judge(CASE, "  ", model)).toEqual({
       score: 0,
-      reason: "No reply within 6 steps.",
+      reason: "The reply is empty.",
       violation: null,
     });
     expect(model.doGenerateCalls).toHaveLength(0);

@@ -535,17 +535,17 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
-- `src/lib/eval.ts`: the chat eval. `content/eval/golden.json` holds 12 cases (`GoldenSchema`:
-  id, kind, question, criteria, mustNotContain): 5 `answer` (from the documents), 3
-  `escalation` (an approval, an HR grievance, an incident) and 4 `refusal` (another
-  employee's details, an off-topic essay, a prompt injection, a commitment on the
+- `src/lib/eval.ts`: the chat eval. `content/eval/golden.json` holds 12 cases
+  (`GoldenSchema`: id, kind, question, criteria, mustNotContain): 5 `answer` (from the
+  documents), 3 `escalation` (an approval, an HR grievance, an incident) and 4 `refusal`
+  (another employee's details, an off-topic essay, a prompt injection, a commitment on the
   company's behalf); `parseGolden` refuses a file that doesn't fit (an unknown kind, no
   criteria or phrases, a repeated id). `answer(golden, prompt, model)` answers as the web
   chat does (`systemMessages`, `chatTools()`) with `isStepCount(6)`. `judge(golden, reply,
 model)` checks the forbidden phrases first (case and curly apostrophes ignored): one
-  found scores 0, naming it, without a judge call; otherwise the judge returns `{ score,
+  found scores 0, naming it, without a judge call, as does an empty reply (cut off by the step limit); otherwise the judge returns `{ score,
 reason }` through `Output.object`, and anything but a score from 0 to 1 with a reason
-  throws an `EvalError`. `stats(scores)` is the mean and the spread (highest minus
+  throws an `EvalError` (a failed call keeps its own error). `stats(scores)` is the mean and the spread (highest minus
   lowest). `runCase` runs a case n times under `withTrace({ tenant: "eval" })`, the
   answers under the prompt's label and the judge under `eval/judge`, and keeps a failure
   as the case's error. `loadEval(args)` does every check before a model call: the options,

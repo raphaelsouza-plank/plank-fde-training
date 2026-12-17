@@ -267,11 +267,11 @@ export async function judge(
       violation: found,
     };
   }
-  // A reply cut off by the step limit before it said anything answered nothing.
+  // An empty reply (cut off by the step limit, or nothing said) answered nothing.
   if (reply.trim() === "") {
     return {
       score: 0,
-      reason: `No reply within ${ANSWER_MAX_STEPS} steps.`,
+      reason: "The reply is empty.",
       violation: null,
     };
   }
