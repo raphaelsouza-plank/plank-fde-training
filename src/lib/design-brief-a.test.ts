@@ -222,3 +222,179 @@ describe("docs/design/brief-a.md", () => {
     }
   });
 });
+
+/** The model every agent runs on: the cheapest in the price table, Haiku. */
+const SMALL = ANTHROPIC_MODELS.reduce((cheapest, model) =>
+  model.inputPrice < cheapest.inputPrice ? model : cheapest,
+);
+const flat = doc.replace(/\s+/g, " ");
+const number = (text: string) => Number(text.replaceAll(",", ""));
+/** Every amount `pattern` captures in the document, as numbers. */
+const amounts = (pattern: RegExp) =>
+  [...flat.matchAll(pattern)].map((match) => number(match[1]!));
+
+const proposal = section("## 2. Feature proposal");
+const pitch = section("## 3. The pitch");
+
+/** The cost table's assumptions, each row priced from the price table. */
+const mix = rows(section("### The numbers, and what they assume")).map(
+  ([tickets, share, model, calls, input, output, cost]) => {
+    const price = ANTHROPIC_MODELS.find((entry) => entry.id === model);
+    if (!price) throw new Error(`${tickets}: unknown model ${model}`);
+    const perCall =
+      (number(input!) * price.inputPrice +
+        number(output!) * price.outputPrice) /
+      1e6;
+    return {
+      model,
+      share: number(share!.replace("%", "")) / 100,
+      computed: Number(calls) * perCall,
+      stated: number(/^([\d.]+) dollars$/.exec(cost!)?.[1] ?? "NaN"),
+    };
+  },
+);
+const TICKETS_A_DAY = 10_000;
+const perTicket = mix.reduce(
+  (total, row) => total + row.share * row.computed,
+  0,
+);
+const perDay = perTicket * TICKETS_A_DAY;
+const [budget] = amounts(/(?<!about )(?<![\d.])(\d+) dollars a day/g);
+
+describe("docs/design/brief-a.md, sections 2 and 3", () => {
+  it("lists 5 features by impact and effort, the first 3 the MVP by week 3", () => {
+    const LEVEL = { Low: 0, Medium: 1, High: 2 } as const;
+    const level = (cell: string) => {
+      const word = /^(Low|Medium|High):/.exec(cell)?.[1];
+      if (!word) throw new Error(`"${cell}" opens with no Low, Medium or High`);
+      return LEVEL[word as keyof typeof LEVEL];
+    };
+    const features = rows(section("### Features, by impact and effort")).map(
+      ([, , impact, effort, lands, mvp]) => ({
+        score: level(impact!) - level(effort!),
+        week: Number(/^Week (\d+)$/.exec(lands!)?.[1]),
+        mvp,
+      }),
+    );
+    expect(features).toHaveLength(5);
+    expect(features.map((feature) => feature.mvp)).toEqual([
+      "Yes",
+      "Yes",
+      "Yes",
+      "No",
+      "No",
+    ]);
+    features.slice(1).forEach((feature, i) => {
+      expect(feature.score).toBeLessThanOrEqual(features[i]!.score);
+      expect(feature.week).toBeGreaterThanOrEqual(features[i]!.week);
+    });
+    for (const feature of features.slice(0, 3))
+      expect(feature.week).toBeLessThanOrEqual(3);
+  });
+
+  it("promises only numbers it measures, and caveats the rest", () => {
+    const promises = rows(section("### What we promise"));
+    expect(promises.length).toBeGreaterThan(0);
+    for (const [promise, target, measured] of promises) {
+      expect(target, promise).toMatch(/\d/);
+      expect(measured, promise).not.toBe("");
+      // The automation rate is an outcome, never a promise.
+      expect(`${promise} ${target}`.toLowerCase(), promise).not.toMatch(
+        /automat/,
+      );
+    }
+    const caveats = section("### What we caveat");
+    for (const caveat of [
+      "The rate ramps up kind by kind.",
+      "The model is wrong sometimes.",
+      "Refunds need rules.",
+      "The knowledge base needs an owner.",
+    ])
+      expect(caveats).toContain(`**${caveat}**`);
+  });
+
+  it("pitches in 6 timed parts, the problem in the founder's numbers first and the ask last", () => {
+    const script = rows(section("### The script"));
+    expect(script).toHaveLength(6);
+    const seconds = script.map(([, , time]) => Number(time));
+    for (const time of seconds) expect(time).toBeGreaterThan(0);
+    expect(pitch).toContain(
+      `6 parts, ${seconds.reduce((a, b) => a + b)} seconds`,
+    );
+    const [problem] = script[0]!.slice(1);
+    expect(problem).toBe("The problem");
+    expect(script[0]![3]).toContain(
+      `${TICKETS_A_DAY.toLocaleString("en-US")} tickets a day`,
+    );
+    expect(script[0]![3]).toContain(
+      `about ${Math.round(TICKETS_A_DAY / 1440)} a minute`,
+    );
+    expect(script[5]![1]).toBe("The ask");
+    const outcomes = new Map(
+      rows(section("### Capabilities and outcomes")).map(
+        ([capability, outcome]) => [capability, outcome],
+      ),
+    );
+    expect(outcomes.get("Triage")).toMatch(/^Routing time/);
+    expect(outcomes.get("Drafts")).toMatch(/^Agent time/);
+    expect(outcomes.get("Confidence bar")).toMatch(/^Error rate/);
+    const questions = [
+      ...section("### Questions to expect").matchAll(/^\*\*(.+\?)\*\* \S/gm),
+    ];
+    expect(questions.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("tells a founder what week 3 brings, what it costs a day, what it refuses and what they provide", () => {
+    const bottomLine = proposal.slice(0, proposal.indexOf("\n### "));
+    const line = bottomLine.replace(/\s+/g, " ");
+    expect(line).toContain("**In week 3**");
+    expect(line).toContain(`about ${perDay.toFixed(1)} dollars a day`);
+    expect(line).toContain(`budgeted at ${budget} dollars a day`);
+    const refuses = section("### What it refuses to do alone");
+    const provides = section("### What you provide");
+    for (const list of [refuses, provides])
+      expect(list.match(/^- /gm)?.length).toBeGreaterThanOrEqual(3);
+    expect(refuses).toContain("week 1");
+    expect(refuses).toContain(`above ${REFUND_LIMIT} dollars without Finance`);
+  });
+
+  it("computes every cost from its stated assumptions and the small model's price", () => {
+    expect(mix.length).toBeGreaterThan(0);
+    expect(mix.reduce((total, row) => total + row.share, 0)).toBeCloseTo(1);
+    for (const row of mix) expect(row.stated).toBeCloseTo(row.computed, 9);
+    const tickets = amounts(/about ([\d.]+) dollars a ticket/g);
+    expect(tickets.length).toBeGreaterThan(0);
+    for (const amount of tickets)
+      expect(amount).toBe(Number(perTicket.toFixed(5)));
+    const daily = amounts(/about ([\d.]+) dollars a day/g);
+    expect(daily.length).toBeGreaterThan(0);
+    for (const amount of daily) expect(amount).toBe(Number(perDay.toFixed(1)));
+    for (const amount of amounts(/(?<!about )(?<![\d.])(\d+) dollars a day/g))
+      expect(amount).toBe(budget);
+    expect(budget).toBeGreaterThan(perDay);
+    expect(flat).toContain(`\`ALERT_DAILY_DOLLARS\` set to ${budget}`);
+    // The volume: the average rate, its peaks, and the concurrency that covers them.
+    const average = Math.round(TICKETS_A_DAY / 1440);
+    expect(flat).toContain(`about ${average} tickets a minute`);
+    expect(flat).toContain(`${average * 3} to ${average * 5} tickets a minute`);
+    expect(
+      Number(/at most (\d+) at once/.exec(flat)?.[1]),
+    ).toBeGreaterThanOrEqual(average * 5);
+  });
+
+  it("runs every agent on the small model and sends nothing before a kind earns its bar", () => {
+    for (const agent of AGENTS)
+      expect(agents.get(agent)![2], agent).toBe(SMALL.id);
+    for (const row of mix) expect(row.model).toBe(SMALL.id);
+    for (const model of ANTHROPIC_MODELS)
+      if (model.id !== SMALL.id) expect(doc).not.toContain(model.id);
+    expect(proposal).toContain("**Week 1: nothing sends.**");
+    expect(proposal.replace(/\s+/g, " ")).toContain(
+      "Promising 80% automated on day one would mean sending replies the judge would fail.",
+    );
+    // The bar's floor in section 2 is the one section 1's judge step uses.
+    const floor = /never below (\d+(?:\.\d+)?)/.exec(proposal)?.[1];
+    expect(floor).toBeDefined();
+    expect(section("### Workflows")).toContain(`${floor} at the lowest`);
+  });
+});
