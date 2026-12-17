@@ -5,7 +5,7 @@
       "Bash(pnpm lint)",
       "Bash(pnpm format:check)",
       "Bash(pnpm typecheck)",
-      "Bash(pnpm test:unit:*)",
+      "Bash(pnpm test:unit)",
       "Bash(pnpm test scripts)",
       "Bash(pnpm build)",
       "Bash(pnpm test:e2e)",

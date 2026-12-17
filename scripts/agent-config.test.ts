@@ -266,6 +266,11 @@ describe("the permissions", () => {
     expect(permissions.allow).toEqual(
       expect.arrayContaining(["Bash(pnpm check)", "Bash(pnpm test scripts)"]),
     );
+    // No rule takes free arguments but git status, which writes nothing: vitest's
+    // --outputFile, like git log's --output, writes any file.
+    expect(permissions.allow.filter((rule) => rule.endsWith(":*)"))).toEqual([
+      "Bash(git status:*)",
+    ]);
     // Read-only git only, in fixed forms: git diff, log and show with free arguments can
     // print an untracked env file (`git diff --no-index /dev/null .env.local`) or write
     // any file (`git log --output=<file>`, which git also takes shortened as --out).
