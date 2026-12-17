@@ -377,7 +377,7 @@ limit must rise with the volume, or peak tickets wait in the queue past the minu
 be paused there with one switch.
 
 **Why not a bigger model?** The small model answers within the minute at about a twentieth
-of the large one's price per call. A ticket it can't handle goes to a person, not to a more
+of the next model up's price per call. A ticket it can't handle goes to a person, not to a more
 expensive model.
 
 **What do you need from us, and when?** Help desk and order access and a baseline in week 1,

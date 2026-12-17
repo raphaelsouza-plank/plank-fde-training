@@ -403,7 +403,9 @@ describe("docs/design/brief-a.md, sections 2 and 3", () => {
       ),
     );
     expect(nextUp / SMALL.inputPrice).toBe(20);
-    expect(flat).toContain("about a twentieth");
+    expect(flat).toContain(
+      "about a twentieth of the next model up's price per call",
+    );
     const complaints = mix.find(
       (row) => row.tickets === "Complaint or multi-issue",
     );
