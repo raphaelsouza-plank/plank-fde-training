@@ -10,6 +10,7 @@ import path from "node:path";
 
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 import { COMMANDS_DIR, SKILLS_DIR, commands } from "./sync-commands.mjs";
 
@@ -17,22 +18,10 @@ const ROOT = path.join(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 
 type Server = { command: string[] };
-
-/** .mcp.json's servers, as command arrays. */
-function claudeServers(text: string): Record<string, Server> {
-  const { mcpServers } = JSON.parse(text) as {
-    mcpServers: Record<string, { command: string; args?: string[] }>;
-  };
-  return Object.fromEntries(
-    Object.entries(mcpServers).map(([name, s]) => [
-      name,
-      { command: [s.command, ...(s.args ?? [])] },
-    ]),
-  );
-}
+type Servers = Record<string, Server>;
 
 /** opencode.jsonc, comments and trailing commas allowed. */
-function openCode(text: string) {
+function parseJsonc(text: string) {
   const { config, error } = ts.parseConfigFileTextToJson(
     "opencode.jsonc",
     text,
@@ -40,23 +29,14 @@ function openCode(text: string) {
   if (error) throw new Error(`opencode.jsonc: ${String(error.messageText)}`);
   return config as {
     instructions: string[];
-    mcp: Record<string, { type: string; command: string[] }>;
+    mcp: Record<string, Record<string, unknown>>;
     permission: { edit: string; bash: string; read: Record<string, string> };
   };
 }
 
-function openCodeServers(text: string): Record<string, Server> {
-  return Object.fromEntries(
-    Object.entries(openCode(text).mcp).map(([name, s]) => {
-      expect(s.type, `${name} runs over stdio`).toBe("local");
-      return [name, { command: s.command }];
-    }),
-  );
-}
-
 /**
  * The TOML tables of .codex/config.toml, as [header, key = value lines]. The file uses
- * only one-line strings, string arrays and booleans, which JSON reads too.
+ * only one-line strings, string arrays, numbers and booleans, which JSON reads too.
  */
 function tables(text: string): [string, Record<string, unknown>][] {
   const out: [string, Record<string, unknown>][] = [["", {}]];
@@ -75,20 +55,15 @@ function tables(text: string): [string, Record<string, unknown>][] {
   return out;
 }
 
-function codexServers(text: string): Record<string, Server> {
-  return Object.fromEntries(
-    tables(text)
-      .filter(([header]) => header.startsWith("mcp_servers."))
-      .map(([header, keys]) => [
-        header.slice("mcp_servers.".length),
-        {
-          command: [keys.command as string, ...((keys.args as string[]) ?? [])],
-        },
-      ]),
-  );
-}
-
-const skills = readdirSync(SKILLS_DIR).sort();
+// Each configuration, read and parsed once.
+const mcpJson = JSON.parse(read(".mcp.json")) as {
+  mcpServers: Record<string, Record<string, unknown>>;
+};
+const codex = tables(read(".codex/config.toml"));
+const codexTable = (header: string) =>
+  codex.find(([name]) => name === header)?.[1];
+const openCode = parseJsonc(read("opencode.jsonc"));
+const skills = [...commands().keys()];
 
 /** Every AGENTS.md below the root that git would track. */
 const nestedGuides = execFileSync(
@@ -100,45 +75,101 @@ const nestedGuides = execFileSync(
   .filter((file) => file && file !== "AGENTS.md")
   .sort();
 
+/**
+ * Each CLI's servers as command arrays. An entry with any other key (an env map, a
+ * header, a URL) throws: a server's secrets come from .env.local, never a config.
+ */
+function serversOf(
+  file: string,
+  entries: [string, Record<string, unknown>][],
+  keys: string[],
+): Servers {
+  return Object.fromEntries(
+    entries.map(([name, entry]) => {
+      expect(Object.keys(entry).sort(), `${file}: ${name}`).toEqual(keys);
+      const command =
+        typeof entry.command === "string"
+          ? [entry.command, ...(entry.args as string[])]
+          : (entry.command as string[]);
+      return [name, { command }];
+    }),
+  );
+}
+
+const servers = {
+  claude: serversOf(".mcp.json", Object.entries(mcpJson.mcpServers), [
+    "args",
+    "command",
+  ]),
+  codex: serversOf(
+    ".codex/config.toml",
+    codex
+      .filter(([header]) => header.startsWith("mcp_servers."))
+      .map(([header, keys]) => [header.slice("mcp_servers.".length), keys]),
+    ["args", "command"],
+  ),
+  openCode: serversOf("opencode.jsonc", Object.entries(openCode.mcp), [
+    "command",
+    "type",
+  ]),
+};
+
+/** The servers that are missing from a configuration or run differently there. */
+function drift(all: Record<string, Servers>): string[] {
+  const configs = Object.values(all);
+  const names = new Set(configs.flatMap((config) => Object.keys(config)));
+  return [...names]
+    .filter((name) =>
+      configs.some(
+        (config) =>
+          JSON.stringify(config[name]) !== JSON.stringify(configs[0][name]),
+      ),
+    )
+    .sort();
+}
+
 describe("the MCP servers", () => {
-  it("are the same in .mcp.json, .codex/config.toml and opencode.jsonc, with the same commands", () => {
-    const claude = claudeServers(read(".mcp.json"));
-    expect(Object.keys(claude).sort()).toEqual([
+  it("are workbot-database and workbot-posthog, the same and run the same way in all three", () => {
+    expect(Object.keys(servers.claude).sort()).toEqual([
       "workbot-database",
       "workbot-posthog",
     ]);
-    expect(codexServers(read(".codex/config.toml"))).toEqual(claude);
-    expect(openCodeServers(read("opencode.jsonc"))).toEqual(claude);
+    expect(drift(servers)).toEqual([]);
+    for (const [name, entry] of Object.entries(openCode.mcp)) {
+      expect(entry.type, `${name} runs over stdio`).toBe("local");
+    }
   });
 
-  it("fails when one configuration lacks a server the others have", () => {
-    const codex = read(".codex/config.toml").replace(
-      /\[mcp_servers\.workbot-posthog\][^[]*/,
-      "",
-    );
-    expect(codexServers(codex)).not.toEqual(claudeServers(read(".mcp.json")));
+  it("drift when one configuration lacks a server or runs it differently", () => {
+    const { "workbot-posthog": _, ...withoutPosthog } = servers.codex;
+    expect(drift({ ...servers, codex: withoutPosthog })).toEqual([
+      "workbot-posthog",
+    ]);
+    expect(
+      drift({
+        ...servers,
+        openCode: {
+          ...servers.openCode,
+          "workbot-database": { command: ["node", "mcp/database.ts"] },
+        },
+      }),
+    ).toEqual(["workbot-database"]);
   });
 
   it("read .env.local through their pnpm scripts, never a secret written in a config", () => {
-    const scripts = (
-      JSON.parse(read("package.json")) as {
-        scripts: Record<string, string>;
-      }
-    ).scripts;
-    for (const [, command] of Object.entries(
-      claudeServers(read(".mcp.json")),
-    )) {
-      expect(command.command.slice(0, 2)).toEqual(["pnpm", "-s"]);
-      expect(scripts[command.command[2]]).toMatch(
+    const { scripts } = JSON.parse(read("package.json")) as {
+      scripts: Record<string, string>;
+    };
+    for (const { command } of Object.values(servers.claude)) {
+      expect(command.slice(0, 2)).toEqual(["pnpm", "-s"]);
+      expect(scripts[command[2]]).toMatch(
         /^node --env-file-if-exists=\.env\.local /,
       );
     }
     for (const file of [".mcp.json", ".codex/config.toml", "opencode.jsonc"]) {
-      const text = read(file);
-      expect(text, file).not.toMatch(
-        /\b(env|environment|env_vars|headers)\b\s*[=:]/,
+      expect(read(file), file).not.toMatch(
+        /sk-|phx_|postgres(ql)?:\/\/|Bearer /,
       );
-      expect(text, file).not.toMatch(/sk-|phx_|postgres(ql)?:\/\/|Bearer /);
     }
   });
 });
@@ -160,20 +191,18 @@ describe("the folder guides", () => {
     }
   });
 
-  it("are OpenCode instructions, with brain/README.md", () => {
-    expect([...openCode(read("opencode.jsonc")).instructions].sort()).toEqual(
+  it("are OpenCode instructions, with brain/README.md, which exists", () => {
+    expect([...openCode.instructions].sort()).toEqual(
       [...nestedGuides, "brain/README.md"].sort(),
     );
-    // Every instruction is a file that exists.
-    for (const file of openCode(read("opencode.jsonc")).instructions)
-      read(file);
+    expect(read("brain/README.md")).toBe("");
   });
 });
 
 describe("the skills", () => {
   it("are all 10, each enabled in Codex by name", () => {
     expect(skills).toHaveLength(10);
-    const entries = tables(read(".codex/config.toml"))
+    const entries = codex
       .filter(([header]) => header === "skills.config")
       .map(([, keys]) => keys);
     expect(entries).toEqual(skills.map((name) => ({ name, enabled: true })));
@@ -186,11 +215,10 @@ describe("the skills", () => {
   });
 
   it("are OpenCode commands exactly as pnpm sync:commands writes them", () => {
-    const expected = commands();
     expect(readdirSync(COMMANDS_DIR).sort()).toEqual(
       skills.map((name) => `${name}.md`),
     );
-    for (const [name, command] of expected) {
+    for (const [name, command] of commands()) {
       expect(
         readFileSync(path.join(COMMANDS_DIR, `${name}.md`), "utf8"),
         name,
@@ -200,8 +228,8 @@ describe("the skills", () => {
 
   it("carry only the front matter OpenCode documents", () => {
     for (const command of commands().values()) {
-      const frontMatter = command.split("\n---\n")[0].split("\n").slice(1);
-      expect(frontMatter.map((line) => line.split(":")[0])).toEqual([
+      const [, frontMatter] = command.split("---\n");
+      expect(Object.keys(parse(frontMatter) as object)).toEqual([
         "description",
       ]);
     }
@@ -209,7 +237,7 @@ describe("the skills", () => {
 });
 
 describe("the permissions", () => {
-  it("let Claude Code run the checks and read-only git, and deny .env.local and rm -rf", () => {
+  it("let Claude Code run the checks and read-only git, and deny the env files and rm -rf", () => {
     const { permissions } = JSON.parse(read(".claude/settings.json")) as {
       permissions: { allow: string[]; deny: string[] };
     };
@@ -231,28 +259,30 @@ describe("the permissions", () => {
       );
     }
     expect(permissions.deny).toEqual(
-      expect.arrayContaining(["Read(**/.env.local)", "Bash(rm -rf:*)"]),
+      expect.arrayContaining([
+        "Read(**/.env)",
+        "Read(**/.env.local)",
+        "Bash(rm -rf:*)",
+      ]),
     );
   });
 
   it("make Codex ask on request, under a profile that denies the env files", () => {
-    const codex = Object.fromEntries(tables(read(".codex/config.toml")));
-    expect(codex[""]).toEqual({
+    expect(codexTable("")).toEqual({
       approval_policy: "on-request",
       project_doc_max_bytes: 131072,
       default_permissions: "workbot",
     });
-    expect(codex["permissions.workbot"]).toEqual({ extends: ":workspace" });
-    expect(codex['permissions.workbot.filesystem.":workspace_roots"']).toEqual({
-      "**/.env": "deny",
-      "**/.env.local": "deny",
+    expect(codexTable("permissions.workbot")).toEqual({
+      extends: ":workspace",
     });
-    // The older sandbox_mode would switch the profile off.
-    expect(read(".codex/config.toml")).not.toMatch(/^sandbox_mode/m);
+    expect(
+      codexTable('permissions.workbot.filesystem.":workspace_roots"'),
+    ).toEqual({ "**/.env": "deny", "**/.env.local": "deny" });
   });
 
   it("let OpenCode edit, ask before a shell command, and deny reading env files but .env.example", () => {
-    const { permission } = openCode(read("opencode.jsonc"));
+    const { permission } = openCode;
     expect(permission.edit).toBe("allow");
     expect(permission.bash).toBe("ask");
     // The last matching rule wins.

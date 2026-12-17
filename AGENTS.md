@@ -137,7 +137,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   matter OpenCode documents, then the skill's body. Run it whenever a skill changes
 - `pnpm test scripts`: `scripts/agent-config.test.ts` alone, which keeps the three agent
   CLIs' configurations in step (see "Where each CLI reads its policy"); `pnpm test` runs
-  it with the rest, and so does CI
+  it with the rest
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
   `anthropic()` in `src/lib/providers.ts`, with WorkBot's system prompt from
   `src/lib/system-prompt.ts` (needs `ANTHROPIC_API_KEY` in `.env.local`). Put
@@ -739,14 +739,14 @@ secret goes in any of them: the two local MCP servers read `.env.local` themselv
 (`node --env-file-if-exists=.env.local` in their `pnpm mcp:*` scripts), and each CLI has
 its own rule against reading env files.
 
-|             | Claude Code                                            | Codex                                                                        | OpenCode                                                                                           |
-| ----------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Guides      | `CLAUDE.md` in each folder, `@AGENTS.md`               | `AGENTS.md`, root to the working folder                                      | root `AGENTS.md`, and `instructions` in `opencode.jsonc` (the folder guides and `brain/README.md`) |
-| Policy      | `.claude/settings.json`                                | `.codex/config.toml`                                                         | `opencode.jsonc`                                                                                   |
-| MCP servers | `.mcp.json`                                            | `[mcp_servers.<name>]`                                                       | `mcp`                                                                                              |
-| Skills      | `.claude/skills/`                                      | `.agents/skills`, a link to `.claude/skills`, each on in `[[skills.config]]` | `.opencode/commands/`, from `pnpm sync:commands`                                                   |
-| Env files   | `deny`: `Read(**/.env.local)`, and `rm -rf`            | the `workbot` permission profile denies `**/.env` and `**/.env.local`        | `permission.read` denies `*.env` and `*.env.*`, but `.env.example`                                 |
-| Asks before | anything not in `allow` (the checks and read-only git) | anything the profile doesn't allow (`approval_policy = "on-request"`)        | every shell command (`bash: "ask"`); edits are allowed                                             |
+|             | Claude Code                                                     | Codex                                                                        | OpenCode                                                                                           |
+| ----------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Guides      | `CLAUDE.md` in each folder, `@AGENTS.md`                        | `AGENTS.md`, root to the working folder                                      | root `AGENTS.md`, and `instructions` in `opencode.jsonc` (the folder guides and `brain/README.md`) |
+| Policy      | `.claude/settings.json`                                         | `.codex/config.toml`                                                         | `opencode.jsonc`                                                                                   |
+| MCP servers | `.mcp.json`                                                     | `[mcp_servers.<name>]`                                                       | `mcp`                                                                                              |
+| Skills      | `.claude/skills/`                                               | `.agents/skills`, a link to `.claude/skills`, each on in `[[skills.config]]` | `.opencode/commands/`, from `pnpm sync:commands`                                                   |
+| Env files   | `deny`: `Read(**/.env)` and `Read(**/.env.local)`, and `rm -rf` | the `workbot` permission profile denies `**/.env` and `**/.env.local`        | `permission.read` denies `*.env` and `*.env.*`, but `.env.example`                                 |
+| Asks before | anything not in `allow` (the checks and read-only git)          | anything the profile doesn't allow (`approval_policy = "on-request"`)        | every shell command (`bash: "ask"`); edits are allowed                                             |
 
 - **Claude Code** ignores the project's `permissions.allow` until you have trusted the
   workspace once in an interactive session, and says so at the start of a `claude -p`
