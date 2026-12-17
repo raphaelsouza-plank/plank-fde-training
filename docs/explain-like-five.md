@@ -489,6 +489,16 @@ Claude Code sign-in on your own computer, so it uses your Claude subscription, n
 company's API key, and is meant for your machine only. One test runs the whole newsroom
 on Claude Haiku, the small, fast model, to keep it cheap.
 
+**Reusable Chat Summary (adding to the recap instead of rewriting it).** Built on the recap
+for long chats: before, every message past the 24,000-token limit had the helper rewrite
+the recap of the whole middle of the chat from scratch. Now WorkBot keeps each chat's
+recap and, on the next message, adds only what newly scrolled out of view, or reuses it
+as it is when nothing did, so long chats answer sooner and cost less. A recap belongs to
+one browser's chat only, and if the chat was changed (an edited message) it is written
+again from the start. If the helper fails, the chat goes on with the recap it had. The
+recaps live in the server's memory, so after a restart a long chat writes its recap once
+more.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -693,7 +703,3 @@ is still only a plan.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
-keep their recap and add only what newly scrolled out of view, instead of rewriting the
-whole recap before every answer, so long chats reply faster.
