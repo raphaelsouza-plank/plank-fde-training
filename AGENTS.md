@@ -675,7 +675,15 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   first message and the newest that fit (`fitContext`, cut between turns), and a summary
   of the rest from the small model (`summarize`), which goes in the instructions as
   "Earlier in this conversation". Once anything is dropped, the kept replies' reasoning
-  parts are removed too: their signed thinking can't verify against a cut history
+  parts are removed too: their signed thinking can't verify against a cut history.
+  `compact` reuses the chat's previous `Summary` (its text and the id of the last message
+  it covers) while that message is still among the dropped ones: no call when nothing
+  new dropped out, else one call folding only the newly dropped messages into it; any
+  other history is summarized from scratch. A failed call goes on with the previous
+  summary and keeps nothing new. `src/lib/chat-summary.ts` keeps each chat's latest one
+  in memory (`chatSummary`, `keepChatSummary`), keyed by the visitor and the chat id's
+  hash, the 10,000 used last; `/api/chat` reads and keeps it only with a visitor id, and
+  each instance keeps its own
 - `src/lib/memory.ts`: what the web chat remembers about a visitor, in the `memories`
   table: `listMemories`, `remember` (a sentence a visitor already has is skipped),
   `forget`, `forgetAll`, `memoryNote` for the instructions, and `extractMemories`, which

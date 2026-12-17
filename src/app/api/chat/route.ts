@@ -17,6 +17,7 @@ import {
   peekChatBurst,
   takeChatRequest,
 } from "@/lib/chat-access";
+import { chatSummary, keepChatSummary } from "@/lib/chat-summary";
 import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
 import { chatMemoryNote, rememberExchange } from "@/lib/memory";
@@ -228,13 +229,18 @@ export async function POST(request: Request) {
     }
 
     // A long chat: the first message and the newest that fit, and a summary of the rest
-    // from the small model. Within budget, the messages go as they came.
+    // from the small model, building on the chat's last summary (kept only with a
+    // visitor id, for that visitor). Within budget, the messages go as they came.
     const history = await compact(messages.data, () => chatModel("small"), {
+      previous: visitor ? chatSummary(visitor, input.data.id) : undefined,
       onError: (error) =>
         console.error(
           `/api/chat: the conversation can't be summarized: ${error}`,
         ),
     });
+    if (visitor && history.next) {
+      keepChatSummary(visitor, input.data.id, history.next);
+    }
 
     return streamChat({
       model,
