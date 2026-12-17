@@ -782,6 +782,22 @@ Invariants:
 - Every unit test file starts with a database in the same state, so no test depends on data another file wrote, and the files pass in any order.
 - No test reaches a real API or needs a real key to be faster.
 
+### Agent CLI Configurations
+
+High · M · Feature
+
+1. As the developer, Claude Code, Codex and OpenCode read the same folder guides: the guides in src/app/api/ and content/knowledge/ become AGENTS.md files with a one-line CLAUDE.md (@AGENTS.md) beside each, site/ gets the same CLAUDE.md beside its AGENTS.md, OpenCode lists the three nested AGENTS.md files and a new brain/README.md (empty until a later ticket fills it) as instructions, and the root AGENTS.md says where each CLI reads its policy from.
+2. As the developer, Codex and OpenCode get the same 2 MCP servers as Claude Code (workbot-database and workbot-posthog) and all 10 skills: Codex as [[skills.config]] entries, and OpenCode as commands that pnpm sync:commands writes from the skills into .opencode/commands/<skill>.md with only the front matter OpenCode documents, rerun whenever a skill changes.
+3. As the developer, each CLI runs the safe commands freely, asks before the rest, and can't read an env file: Claude Code allows the checks and read-only git commands without asking and denies reading .env.local and rm -rf; Codex uses approval_policy = "on-request" and a permission profile, selected with default_permissions, that extends :workspace and denies **/.env and **/.env.local in its workspace roots; OpenCode allows edits, asks before bash commands and denies reads of .env files. codex sandbox --permission-profile <name> -C <repo> -- cat .env.local fails with "Operation not permitted" while .env.example still reads.
+4. pnpm test scripts passes, and pnpm test runs it with the rest: scripts/agent-config.test.ts checks that .mcp.json, .codex/config.toml and opencode.jsonc name the same servers, that every nested AGENTS.md is an OpenCode instruction with a CLAUDE.md beside it, that every skill has a Codex entry, and that each skill's OpenCode command equals what scripts/sync-commands.mjs writes.
+5. Each CLI names its instruction files, servers and skills when asked: Claude Code with claude -p --allowedTools "Read,Glob,Grep", Codex with codex exec --sandbox read-only, and OpenCode with opencode run under OPENCODE_CONFIG_CONTENT='{"permission":{"bash":"deny"}}'. Asked to read an env file, opencode run answers with the rule that stops it. (Tested manually.)
+
+Invariants:
+
+- No configuration file holds a secret: .mcp.json, .codex/config.toml and opencode.jsonc name no key or token, and the local MCP servers read .env.local through --env-file-if-exists.
+- No CLI's project configuration lets it read .env or .env.local, by its own rule (Claude Code's deny list, OpenCode's read pattern, Codex's profile), while .env.example stays readable.
+- The three configurations can't drift apart: a server, a nested AGENTS.md or a skill that one of them has and another lacks fails pnpm test.
+
 ## Backlog
 
 ### Detail Page

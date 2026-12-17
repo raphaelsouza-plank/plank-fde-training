@@ -1,0 +1,37 @@
+// OpenCode's project policy for WorkBot: see "Where each CLI reads its policy" in
+// AGENTS.md. scripts/agent-config.test.ts keeps it in step with .mcp.json,
+// .codex/config.toml and the skills. OpenCode reads the root AGENTS.md itself.
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "content/knowledge/AGENTS.md",
+    "site/AGENTS.md",
+    "src/app/api/AGENTS.md",
+    "brain/README.md",
+  ],
+  // The MCP servers, as in .mcp.json; they read .env.local themselves.
+  "mcp": {
+    "workbot-database": {
+      "type": "local",
+      "command": ["pnpm", "-s", "mcp:database"],
+    },
+    "workbot-posthog": {
+      "type": "local",
+      "command": ["pnpm", "-s", "mcp:posthog"],
+    },
+  },
+  // Edits go ahead, shell commands ask first, and env files can't be read. The last
+  // matching read rule wins, so .env.example is allowed again after the env files.
+  // grep is off: its own permission isn't the read rule, and it could print an env file.
+  "permission": {
+    "edit": "allow",
+    "bash": "ask",
+    "grep": "deny",
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow",
+    },
+  },
+}
