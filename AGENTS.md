@@ -206,10 +206,10 @@ ffmpeg (`brew install ffmpeg`).
   `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` guards the route: callers send
   `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
   dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`.
-  Before that, each browser gets 20 messages in 5 minutes (`allow(visitor or IP,
-CHAT_BURST)` from `src/lib/rate-limit.ts`, a sliding window in memory, so each
-  instance counts only its own calls; a 429 with Retry-After, and a refused call isn't
-  counted). `/api/requests` (GET and POST) needs the same key, and each
+  Before that, each browser gets 20 messages in 5 minutes (`takeChatBurst(visitor,
+  ip)` and `CHAT_BURST`, through `allow` from `src/lib/rate-limit.ts`, a sliding window
+  in memory, so each instance counts only its own calls; a 429 with Retry-After, and a
+  refused call isn't counted). `/api/requests` (GET and POST) needs the same key, and each
   wrong key counts against that hourly budget (the intake form files through its Server
   Action, and the e2e server runs with a throwaway key)
 - `src/lib/agent.ts`: `runAgent`, an agent loop over the AI SDK: one model call per step
@@ -466,7 +466,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the document's row, `/admin/inbox#<id>`. `functions.ts` lists what `/api/inngest` serves: document-approval,
   its failure handler, reminders and watch. `watch.ts` runs every hour
   (`cron("0 * * * *")`) and on `watch/requested`: its `check` step reads the traces of
-  the last hour and the last day (`traceSummary`) and keeps the alerts `alertsFor`
+  the last hour and the last day (`traceTotals`, one query each) and keeps the alerts `alertsFor`
   finds, a failure rate over 10% across at least 10 calls in the hour, and a day's
   spend over `config.alertDailyDollars` (ALERT_DAILY_DOLLARS, 5 by default; anything but
   a positive number throws), dropping one already sent within its window (an hour for
