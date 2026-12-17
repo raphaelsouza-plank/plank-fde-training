@@ -21,6 +21,10 @@ export default defineConfig({
             "src/**/*.live.test.ts",
             ...(process.env.SKIP_VIDEO_TESTS ? ["src/lib/video.test.ts"] : []),
           ],
+          // Worker threads, not a child process per file: half the CPU, and every
+          // file still gets its own module graph and database.
+          pool: "threads",
+          globalSetup: ["./vitest.global-setup.ts"],
           setupFiles: ["./vitest.setup.ts"],
           // A throwaway in-memory database per test run, never .data/pg or a server.
           env: { DATABASE_URL: "memory://" },

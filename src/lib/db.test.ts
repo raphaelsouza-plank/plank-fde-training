@@ -1,9 +1,59 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "./db";
 import { SCHEMA } from "./schema";
 
 // The unit project sets DATABASE_URL=memory://, so these run against in-memory PGlite.
+
+/** Every table the schema made, with its row count. */
+async function rowCounts(): Promise<Record<string, number>> {
+  const tables = await query<{ name: string }>(
+    "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1",
+  );
+  const counts: Record<string, number> = {};
+  for (const { name } of tables) {
+    const [row] = await query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM "${name}"`,
+    );
+    counts[name] = row?.n ?? -1;
+  }
+  return counts;
+}
+
+describe("each test file's database", () => {
+  // Counted in beforeAll, which runs before the file's beforeEach empties requests.
+  let counts: Record<string, number>;
+  beforeAll(async () => {
+    counts = await rowCounts();
+  });
+
+  it("starts with the schema's tables, all empty", () => {
+    expect(Object.keys(counts)).toContain("requests");
+    expect(Object.values(counts).every((n) => n === 0)).toBe(true);
+  });
+
+  it("is its own: what a file writes never reaches the next file's database", async () => {
+    await query(
+      "INSERT INTO requests (id, title, team, priority) VALUES ($1, $2, $3, $4)",
+      [crypto.randomUUID(), "Left behind", "engineering", "low"],
+    );
+    // A new in-memory database, as the next file opens it, starts from the same
+    // empty database: no tables until src/lib/db.ts creates the schema, so no rows.
+    const next = new PGlite("memory://");
+    try {
+      const tables = await next.query(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
+      );
+      expect(tables.rows).toEqual([]);
+    } finally {
+      await next.close();
+    }
+    expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
+      { n: 1 },
+    ]);
+  });
+});
 
 beforeEach(async () => {
   await query("DELETE FROM requests");
