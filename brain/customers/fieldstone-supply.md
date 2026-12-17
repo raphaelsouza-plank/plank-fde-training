@@ -2,8 +2,9 @@
 
 Fieldstone Supply is the customer WorkBot is built for: the company whose policies, FAQ,
 manuals, IT guides and people docs fill `content/knowledge/`, and whose employees file
-requests through WorkBot. The repo calls it "the company" or "our company" and never by
-name; everything here comes from those documents, the code and the tickets, each linked.
+requests through WorkBot. Its documents and the code call it "the company" or "our
+company"; the name comes from the ticket that started this brain. Everything else here
+comes from those documents, the code and the tickets, each linked.
 
 ## Teams
 

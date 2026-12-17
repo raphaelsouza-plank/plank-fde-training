@@ -34,7 +34,7 @@ const rows = [
 const slug = (heading: string) =>
   heading
     .toLowerCase()
-    .replace(/[^\p{L}\p{N} -]/gu, "")
+    .replace(/[^\p{L}\p{N} _-]/gu, "")
     .replace(/ /g, "-");
 
 describe("the brain's index", () => {
@@ -43,12 +43,13 @@ describe("the brain's index", () => {
   });
 
   it("gives each note a Reviewed date that is a real day, not in the future", () => {
-    const today = new Date().toISOString().slice(0, 10);
+    // Tomorrow in UTC, so a date written where the day has already turned still passes.
+    const latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     for (const { note, reviewed } of rows) {
       expect(new Date(`${reviewed}T00:00:00Z`).toISOString().slice(0, 10)).toBe(
         reviewed,
       );
-      expect(reviewed <= today, `${note} reviewed ${reviewed}`).toBe(true);
+      expect(reviewed <= latest, `${note} reviewed ${reviewed}`).toBe(true);
     }
   });
 
