@@ -73,6 +73,15 @@ describe("addPromptVersion", () => {
     ]);
   });
 
+  it("sends a refused add's note and text back, never the key", async () => {
+    const state = await add("You are WorkBot v2.", "Shorter", "not-the-key");
+    expect(state).toMatchObject({ needsKey: true });
+    expect(state.values).toEqual({
+      text: "You are WorkBot v2.",
+      note: "Shorter",
+    });
+  });
+
   it("refuses empty text and stores nothing", async () => {
     await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
     const state = await add("   ");
@@ -147,10 +156,17 @@ describe("saveSplit", () => {
       ]);
     }
     const state = await split({ 1: "0", 2: "100" }, "guess");
-    expect(state).toEqual({
+    expect(state).toMatchObject({
       error: "Too many tries this hour; try again later.",
     });
     expect(await shares()).toEqual({ 1: 100, 2: 0 });
+  });
+
+  it("sends a refused split's fields back, never the key", async () => {
+    for (const key of ["not-the-key", SECRET]) {
+      const state = await split({ 1: "60", 2: "30" }, key);
+      expect(state.values).toEqual({ "share-1": "60", "share-2": "30" });
+    }
   });
 
   it("refuses a split without the key and keeps the old one", async () => {

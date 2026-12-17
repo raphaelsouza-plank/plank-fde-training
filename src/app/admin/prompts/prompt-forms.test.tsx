@@ -106,8 +106,15 @@ describe("after a refusal", () => {
   };
 
   it("keeps the typed note and text, and adds exactly them once the key is saved", async () => {
+    // As the server does: a refusal sends the fields back, the key left out.
     actions.addPromptVersion
-      .mockImplementationOnce(async () => ({ ...ADD_NEEDS_KEY }))
+      .mockImplementationOnce(async (_: unknown, form: FormData) => ({
+        ...ADD_NEEDS_KEY,
+        values: {
+          note: String(form.get("note")),
+          text: String(form.get("text")),
+        },
+      }))
       .mockImplementationOnce(async () => ({
         error: null,
         saved: "Added version 2, with no traffic yet.",
@@ -144,9 +151,15 @@ describe("after a refusal", () => {
 
   it("keeps the typed shares when the split is refused", async () => {
     sessionStorage.setItem("workbot-chat-key", "the-key");
-    actions.saveSplit.mockImplementation(async () => ({
-      error: "The shares must add up to 100.",
-    }));
+    actions.saveSplit.mockImplementation(
+      async (_: unknown, form: FormData) => ({
+        error: "The shares must add up to 100.",
+        values: {
+          "share-1": String(form.get("share-1")),
+          "share-2": String(form.get("share-2")),
+        },
+      }),
+    );
     render(
       <SplitForm
         versions={[
@@ -177,18 +190,21 @@ describe("after a refusal", () => {
       error: null,
       saved: "Added version 2, with no traffic yet.",
     }));
-    const { rerender } = render(<AddVersionForm current="You are WorkBot." />);
+    render(<AddVersionForm current="You are WorkBot." />);
     await userEvent.type(screen.getByLabelText("Note"), "Shorter");
+    await userEvent.type(screen.getByLabelText("Text"), " Be brief.");
     await userEvent.click(
       screen.getByRole("button", { name: "Add a version" }),
     );
     await screen.findByText("Added version 2, with no traffic yet.");
-    // The page refreshes with the new version as the newest.
-    rerender(<AddVersionForm current="You are WorkBot v2." />);
 
-    expect((screen.getByLabelText("Note") as HTMLInputElement).value).toBe("");
+    await waitFor(() =>
+      expect((screen.getByLabelText("Note") as HTMLInputElement).value).toBe(
+        "",
+      ),
+    );
     expect((screen.getByLabelText("Text") as HTMLTextAreaElement).value).toBe(
-      "You are WorkBot v2.",
+      "You are WorkBot.",
     );
   });
 
