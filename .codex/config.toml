@@ -1,0 +1,71 @@
+# Codex's project policy for WorkBot: see "Where each CLI reads its policy" in AGENTS.md
+# (trust, ignored keys, the profile's limits). scripts/agent-config.test.ts keeps it in
+# step with .mcp.json, opencode.jsonc and the skills.
+
+# Codex asks before anything its permission profile doesn't allow.
+approval_policy = "on-request"
+
+# The root AGENTS.md is over Codex's default 32 KiB; read all of it.
+project_doc_max_bytes = 131072
+
+# The workspace profile, minus the env files.
+default_permissions = "workbot"
+
+[permissions.workbot]
+extends = ":workspace"
+
+[permissions.workbot.filesystem.":workspace_roots"]
+"**/.env" = "deny"
+"**/.env.local" = "deny"
+
+# The MCP servers, as in .mcp.json; they read .env.local themselves.
+[mcp_servers.workbot-database]
+command = "pnpm"
+args = ["-s", "mcp:database"]
+
+[mcp_servers.workbot-posthog]
+command = "pnpm"
+args = ["-s", "mcp:posthog"]
+
+# The skills in .claude/skills, which Codex finds through the .agents/skills link. An
+# entry turns a skill Codex found on or off; it can't add one.
+
+[[skills.config]]
+name = "api-route"
+enabled = true
+
+[[skills.config]]
+name = "component"
+enabled = true
+
+[[skills.config]]
+name = "deliver"
+enabled = true
+
+[[skills.config]]
+name = "development-loop"
+enabled = true
+
+[[skills.config]]
+name = "explainlikeiam5"
+enabled = true
+
+[[skills.config]]
+name = "implement"
+enabled = true
+
+[[skills.config]]
+name = "issue"
+enabled = true
+
+[[skills.config]]
+name = "pr-review"
+enabled = true
+
+[[skills.config]]
+name = "pre-deploy"
+enabled = true
+
+[[skills.config]]
+name = "setup"
+enabled = true

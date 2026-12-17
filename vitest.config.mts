@@ -27,6 +27,11 @@ export default defineConfig({
         },
       },
       {
+        // The agent CLIs' configurations, kept in step (`pnpm test scripts`).
+        extends: true,
+        test: { name: "scripts", include: ["scripts/**/*.test.ts"] },
+      },
+      {
         // Black-box tests against the production build (run `pnpm build` first).
         extends: true,
         test: {
