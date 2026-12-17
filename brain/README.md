@@ -3,7 +3,7 @@
 What the people and coding agents who build WorkBot need to know and can't read from one
 file: what WorkBot is for, the decisions behind it, the customer and how we write. Read
 this index first, open the note that covers your task, and cite the note you relied on
-(`brain/architecture/decisions.md#d4`, or "D4" for a decision).
+(`brain/product/workbot.md`, or a decision's number, such as "D4").
 
 The brain is not the knowledge base. `content/knowledge/` holds the customer's own
 documents, which WorkBot's assistant answers from; the brain is for us, and the assistant

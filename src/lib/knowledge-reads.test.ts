@@ -1,6 +1,7 @@
 // The assistant answers only from content/knowledge/: every file the knowledge base
 // opens, for the chat's tools, the terminal and the search index alike, sits under that
-// folder, so nothing under brain/ (the team's own notes) can reach it.
+// folder, so nothing under brain/ (the team's own notes) can reach it. find and
+// indexKnowledge read their documents through readKnowledge, which this test calls.
 
 import path from "node:path";
 
