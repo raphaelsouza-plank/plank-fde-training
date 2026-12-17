@@ -5,11 +5,12 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import type { TestProject } from "vitest/node";
 
-// Creates one empty PGlite database (initdb, about half a second of CPU) before the
-// unit tests run and saves it to a file. Each test file's in-memory database loads
-// from that file instead of running initdb again (see vitest.setup.ts), so every file
-// still starts from the same empty database, and the app's schema is still created by
-// src/lib/db.ts when the file opens it.
+// Runs initdb once, before the unit tests, and saves the empty database to a file:
+// every test file's in-memory database loads it (vitest.setup.ts) instead of running
+// initdb itself, about 2 seconds a file with every file starting at once. Each file
+// still gets a database of its own, and src/lib/db.ts still creates the schema on it.
+// The comment on the database tells src/lib/db.test.ts that db.ts's database came
+// from here, so losing the speed-up fails a test.
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -19,8 +20,9 @@ declare module "vitest" {
 
 export default async function setup(project: TestProject) {
   const db = new PGlite("memory://");
-  // dumpDataDir doesn't wait for the database to start; without this it never settles.
-  await db.waitReady;
+  await db.exec(
+    "COMMENT ON DATABASE postgres IS 'saved before the unit tests'",
+  );
   const dump = await db.dumpDataDir("none");
   await db.close();
 

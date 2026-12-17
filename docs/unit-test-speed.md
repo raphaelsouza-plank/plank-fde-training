@@ -37,8 +37,10 @@ are CPU-bound work, not wall time.
    `PGlite` so that a `memory://` database loads that file instead of running `initdb`.
    `src/lib/db.ts` is unchanged and still creates the schema when a file opens its
    database, so each file starts from the same empty database, whatever other files
-   wrote. The first tests in `src/lib/db.test.ts` check that: every table is empty
-   when the file starts, and a new database never sees a row another one wrote.
+   wrote. The first tests in `src/lib/db.test.ts` check that: the file's database was
+   loaded from the saved one (a comment the setup puts on it), so losing the speed-up
+   fails a test; every table is empty when the file starts; and a new database has
+   none of the tables or rows another one has.
 2. **Worker threads.** The unit project runs with `pool: "threads"`, so a file no longer
    pays for starting a Node process. Each file still gets its own module graph.
 

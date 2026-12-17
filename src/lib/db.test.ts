@@ -6,40 +6,46 @@ import { SCHEMA } from "./schema";
 
 // The unit project sets DATABASE_URL=memory://, so these run against in-memory PGlite.
 
-/** Every table the schema made, with its row count. */
-async function rowCounts(): Promise<Record<string, number>> {
+/** Every table in the database, with its row count. */
+async function rowCounts(): Promise<{ name: string; n: number | undefined }[]> {
   const tables = await query<{ name: string }>(
     "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1",
   );
-  const counts: Record<string, number> = {};
+  const counts: { name: string; n: number | undefined }[] = [];
   for (const { name } of tables) {
     const [row] = await query<{ n: number }>(
       `SELECT count(*)::int AS n FROM "${name}"`,
     );
-    counts[name] = row?.n ?? -1;
+    counts.push({ name, n: row?.n });
   }
   return counts;
 }
 
 describe("each test file's database", () => {
   // Counted in beforeAll, which runs before the file's beforeEach empties requests.
-  let counts: Record<string, number>;
+  let counts: { name: string; n: number | undefined }[];
   beforeAll(async () => {
     counts = await rowCounts();
   });
 
-  it("starts with the schema's tables, all empty", () => {
-    expect(Object.keys(counts)).toContain("requests");
-    expect(Object.values(counts).every((n) => n === 0)).toBe(true);
+  it("is loaded from the empty database saved before the run, not made by initdb", async () => {
+    expect(
+      await query(
+        "SELECT shobj_description(oid, 'pg_database') AS note FROM pg_database WHERE datname = current_database()",
+      ),
+    ).toEqual([{ note: "saved before the unit tests" }]);
   });
 
-  it("is its own: what a file writes never reaches the next file's database", async () => {
+  it("starts with the schema's tables, all empty", () => {
+    expect(counts).toContainEqual({ name: "requests", n: 0 });
+    expect(counts.every(({ n }) => n === 0)).toBe(true);
+  });
+
+  it("is its own: a new database has none of the tables or rows this one has", async () => {
     await query(
       "INSERT INTO requests (id, title, team, priority) VALUES ($1, $2, $3, $4)",
       [crypto.randomUUID(), "Left behind", "engineering", "low"],
     );
-    // A new in-memory database, as the next file opens it, starts from the same
-    // empty database: no tables until src/lib/db.ts creates the schema, so no rows.
     const next = new PGlite("memory://");
     try {
       const tables = await next.query(
@@ -49,9 +55,6 @@ describe("each test file's database", () => {
     } finally {
       await next.close();
     }
-    expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
-      { n: 1 },
-    ]);
   });
 });
 
