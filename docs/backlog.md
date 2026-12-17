@@ -742,6 +742,18 @@ Invariants:
 - Sections 2 and 3 never contradict section 1: every agent runs on the small model, no reply sends before its kind's bar is earned, no refund above 200 dollars moves without Finance, and no prompt or model reply moves money.
 - Every promise is a number with how it is measured; anything that can't be measured is a caveat, not a promise.
 
+### Answer After the Tool Round Limit
+
+Low · S · Improvement
+
+1. When the model still asks for tools in the 8th round, `anthropic()` and `openaiCompatible()` run that round's tools and make one final request where the model can't call tools (the tools are still sent, with `tool_choice` none). The turn ends with an answer to the last tool results instead of stopping silently.
+2. A recorded-stream test in `src/lib/tool-loop.test.ts` checks, for each provider, that the request after round 8 sets `tool_choice` to none, that its reply text reaches `events.text`, and that its tokens count in the turn's usage.
+
+Invariants:
+
+- A turn makes at most MAX_TOOL_ROUNDS + 1 model requests and runs no tool after the 8th round's, even if the final reply asks for one.
+- A turn that ends before the limit (a text answer, max_tokens, length or any other stop reason) makes no extra request.
+
 ### Faster Unit Tests
 
 High · M · Improvement
