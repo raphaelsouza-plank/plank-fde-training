@@ -40,7 +40,7 @@ never reads it.
    [Writing](style/writing.md).
 4. **Link the file behind every claim taken from code** (`../../src/lib/agent.ts`), so the
    review can read the file beside the note. A link must point to a file that exists.
-5. **Add a row to the index** with today's date as Reviewed. `pnpm test scripts` fails
+5. **Add a row to the index** with today's date as Reviewed, written YYYY-MM-DD. `pnpm test scripts` fails
    when a note is missing from the index, a date is missing, or a link is broken.
 6. **A new decision** goes at the end of `architecture/decisions.md` with the next number.
    Never renumber: later work cites decisions by number.

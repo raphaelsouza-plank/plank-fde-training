@@ -154,7 +154,7 @@ holds the system as a whole; this note is the why.
   ([src/lib/config.ts](../../src/lib/config.ts)), paid for by retries per step and
   waits of 3 days that survive a deploy.
 - **To reverse:** a queue, a scheduler and stored workflow state of our own, with
-  per-step retries, for the 3 functions in
+  per-step retries, for the 3 workflows (and the approval's failure handler) in
   [src/inngest/functions.ts](../../src/inngest/functions.ts).
 
 ## D14. Traces hold no content
