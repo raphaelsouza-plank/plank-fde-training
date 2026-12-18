@@ -2,12 +2,27 @@
 // Task form's fields, no two tasks change the same file, every one names the test to
 // write first, and filing checks everything before it files and never files a task twice.
 
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { FIELDS, LABEL, fileTasks, issueBody, parseTasks } from "./fleet.mjs";
+import {
+  CHECKS,
+  FIELDS,
+  LABEL,
+  board,
+  branchOf,
+  brief,
+  dispatch,
+  dispatchRound,
+  fileTasks,
+  issueBody,
+  parseSlots,
+  parseTasks,
+  readState,
+} from "./fleet.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const taskFile = readFileSync(path.join(ROOT, "docs/fleet-tasks.md"), "utf8");
@@ -249,5 +264,310 @@ describe("fileTasks", () => {
       ),
     ).toThrow(/B: its fields must be/);
     expect(gh.calls).toEqual([]);
+  });
+});
+
+type Issue = { number: number; title: string; body: string; state: string };
+type Pull = {
+  number: number;
+  headRefName: string;
+  state: string;
+  statusCheckRollup: object[] | null;
+  closingIssuesReferences: { number: number }[];
+};
+
+const issue = (number: number, state = "OPEN"): Issue => ({
+  number,
+  title: `Task ${number}`,
+  body: `### Goal\n\nGoal ${number}.`,
+  state,
+});
+const pull = (n: number, over: Partial<Pull> = {}): Pull => ({
+  number: 1000 + n,
+  headRefName: branchOf(issue(n)),
+  state: "OPEN",
+  statusCheckRollup: [],
+  closingIssuesReferences: [],
+  ...over,
+});
+type FleetState = ReturnType<typeof readState>;
+const NOW = new Date("2026-12-18T12:00:00Z");
+
+/**
+ * A fake fleet: GitHub's issues and pull requests, .fleet.json in memory, live pids,
+ * and starts that succeed unless the issue is in `failing`.
+ */
+function fakeFleet({
+  issues = [] as Issue[],
+  pulls = [] as Pull[],
+  state = {} as FleetState,
+  live = [] as number[],
+  failing = [] as number[],
+} = {}) {
+  let pid = 5000;
+  const started: { lane: string; number: number; branch: string }[] = [];
+  const lines: string[] = [];
+  const io = {
+    state: structuredClone(state),
+    gh: (args: string[]) =>
+      JSON.stringify(args[0] === "issue" ? issues : pulls),
+    alive: (p: number) => live.includes(p),
+    now: () => NOW,
+    readState() {
+      return structuredClone(this.state);
+    },
+    writeState(next: FleetState) {
+      this.state = structuredClone(next);
+    },
+    async startLocal(i: { number: number }, branch: string) {
+      if (failing.includes(i.number)) throw new Error("claude did not start");
+      started.push({ lane: "local", number: i.number, branch });
+      live.push(++pid);
+      return { pid, session: "6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f" };
+    },
+    async startCloud(i: { number: number }, branch: string) {
+      if (failing.includes(i.number)) throw new Error("no claude.ai link");
+      started.push({ lane: "cloud", number: i.number, branch });
+      return {
+        cloud: `session_${i.number}`,
+        url: `https://claude.ai/code/session_${i.number}`,
+      };
+    },
+    log: (line: string) => lines.push(line),
+    sleep: async () => {},
+  };
+  return { io, started, lines, live };
+}
+
+const localEntry = (pid: number, minutesAgo = 5) => ({
+  lane: "local" as const,
+  branch: "fleet/x",
+  started: new Date(NOW.getTime() - minutesAgo * 60_000).toISOString(),
+  pid,
+  session: "6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
+});
+const cloudEntry = (n: number, minutesAgo = 5) => ({
+  lane: "cloud" as const,
+  branch: "fleet/x",
+  started: new Date(NOW.getTime() - minutesAgo * 60_000).toISOString(),
+  cloud: `session_${n}`,
+  url: `https://claude.ai/code/session_${n}`,
+});
+
+describe("dispatch", () => {
+  it("fills the local slots first, then the cloud ones, in issue order, each on its own branch", async () => {
+    const fleet = fakeFleet({
+      issues: [5, 1, 2, 3, 4].map((n) => issue(n)),
+    });
+    await dispatchRound({ local: 2, cloud: 2 }, fleet.io);
+    expect(
+      fleet.started.map(({ lane, number }) => `${lane} ${number}`),
+    ).toEqual(["local 1", "local 2", "cloud 3", "cloud 4"]);
+    expect(fleet.started[0].branch).toBe("fleet/1-task-1");
+    expect(fleet.io.state).toMatchObject({
+      "1": { lane: "local", pid: 5001, branch: "fleet/1-task-1" },
+      "3": { lane: "cloud", cloud: "session_3" },
+    });
+    expect(Object.keys(fleet.io.state)).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("logs a start that fails and leaves its task queued, then starts it in the next round", async () => {
+    const failing = [1];
+    const fleet = fakeFleet({ issues: [issue(1), issue(2)], failing });
+    const first = await dispatchRound({ local: 1, cloud: 0 }, fleet.io);
+    expect(fleet.lines[0]).toMatch(
+      /Could not start #1 \(local\), retrying next round: claude did not start/,
+    );
+    expect(fleet.started.map(({ number }) => number)).toEqual([2]);
+    expect(first).toMatchObject({ queued: 1 });
+    failing.length = 0;
+    fleet.live.length = 0; // #2's agent finished, freeing its slot
+    await dispatchRound({ local: 1, cloud: 0 }, fleet.io);
+    expect(fleet.started.map(({ number }) => number)).toEqual([2, 1]);
+  });
+
+  it("runs rounds until no task is queued, and stops loudly when nothing can start", async () => {
+    const fleet = fakeFleet({ issues: [1, 2, 3].map((n) => issue(n)) });
+    let rounds = 0;
+    fleet.io.sleep = async () => {
+      rounds++;
+      fleet.live.length = 0; // every running agent finishes between rounds
+    };
+    await dispatch({ local: 1, cloud: 0 }, fleet.io);
+    expect(rounds).toBe(2);
+    expect(fleet.started.map(({ number }) => number)).toEqual([1, 2, 3]);
+
+    const stuck = fakeFleet({ issues: [issue(1)], failing: [1] });
+    await expect(dispatch({ local: 1, cloud: 1 }, stuck.io)).rejects.toThrow(
+      /1 task\(s\) queued and no agent running/,
+    );
+  });
+
+  it("never gives a task a second agent: one running, or with a pull request, is skipped", async () => {
+    const fleet = fakeFleet({
+      issues: [1, 2, 3, 4, 5].map((n) => issue(n)),
+      pulls: [
+        pull(2, { state: "MERGED" }),
+        pull(3, { state: "CLOSED" }),
+        pull(4, {
+          headRefName: "claude/other",
+          closingIssuesReferences: [{ number: 4 }],
+        }),
+      ],
+      state: { "1": localEntry(41), "5": cloudEntry(5) },
+      live: [41],
+    });
+    await dispatchRound({ local: 6, cloud: 12 }, fleet.io);
+    expect(fleet.started).toEqual([]);
+  });
+
+  it("never runs more agents than the slots, counting those still running from earlier rounds", async () => {
+    const fleet = fakeFleet({
+      issues: [1, 2, 3, 4, 5, 6].map((n) => issue(n)),
+      state: { "1": localEntry(41), "2": cloudEntry(2), "3": localEntry(43) },
+      live: [41], // #3's agent stopped: it shows failed and isn't started again
+    });
+    await dispatchRound({ local: 2, cloud: 2 }, fleet.io);
+    expect(
+      fleet.started.map(({ lane, number }) => `${lane} ${number}`),
+    ).toEqual(["local 4", "cloud 5"]);
+    const zero = fakeFleet({ issues: [issue(1)] });
+    await dispatchRound({ local: 0, cloud: 0 }, zero.io);
+    expect(zero.started).toEqual([]);
+  });
+
+  it("stops before any agent starts on a malformed .fleet.json or slot count", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "fleet-"));
+    const file = path.join(dir, ".fleet.json");
+    expect(readState(file)).toEqual({});
+    for (const bad of [
+      "{",
+      "[]",
+      JSON.stringify({ "1": { ...localEntry(41), pid: -1 } }),
+      JSON.stringify({ "1": { ...localEntry(41), extra: true } }),
+      JSON.stringify({ abc: localEntry(41) }),
+      JSON.stringify({ "1": { ...cloudEntry(1), lane: "moon" } }),
+    ]) {
+      writeFileSync(file, bad);
+      expect(() => readState(file)).toThrow(
+        /\.fleet\.json (isn't JSON|is malformed)/,
+      );
+    }
+    writeFileSync(file, JSON.stringify({ "1": localEntry(41) }));
+    expect(readState(file)).toMatchObject({ "1": { pid: 41 } });
+
+    const fleet = fakeFleet({ issues: [issue(1)] });
+    fleet.io.readState = () => readState(file);
+    writeFileSync(file, "{");
+    await expect(
+      dispatchRound({ local: 1, cloud: 0 }, fleet.io),
+    ).rejects.toThrow(/isn't JSON/);
+    expect(fleet.started).toEqual([]);
+
+    expect(parseSlots(["--local", "6", "--cloud", "12"])).toEqual({
+      local: 6,
+      cloud: 12,
+    });
+    expect(parseSlots(["--cloud", "0", "--local", "0"])).toEqual({
+      local: 0,
+      cloud: 0,
+    });
+    for (const args of [
+      ["--local", "-1", "--cloud", "1"],
+      ["--local", "1.5", "--cloud", "1"],
+      ["--local", "x", "--cloud", "1"],
+      ["--local", "1"],
+      ["--local", "1", "--cloud", "1", "--moon", "2"],
+    ]) {
+      expect(() => parseSlots(args)).toThrow();
+    }
+  });
+});
+
+describe("brief", () => {
+  const task = {
+    number: 42,
+    title: "Fix the widget's edge",
+    body: "### Goal\n\nFix it.",
+  };
+
+  it("gives the issue, its branch, pnpm install first, the test first, the checks and one commit closing the issue", () => {
+    for (const agent of [
+      {
+        lane: "local" as const,
+        session: "6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
+      },
+      { lane: "cloud" as const },
+    ]) {
+      const text = brief(task, agent);
+      expect(text).toContain('GitHub issue #42, "Fix the widget\'s edge"');
+      expect(text).toContain("`fleet/42-fix-the-widget-s-edge`");
+      expect(text).toContain("1. Run `pnpm install` first.");
+      expect(text).toMatch(/write the test .* first, run it and see it fail/i);
+      for (const check of CHECKS) expect(text).toContain(`\`${check}\``);
+      expect(text).toContain(
+        "one commit, its message ending with `Closes #42`",
+      );
+      expect(text).toContain(".github/pull_request_template.md");
+      expect(text).toContain("### Goal\n\nFix it.");
+    }
+  });
+
+  it("asks a local agent for its session id under Session, and a cloud agent for its claude.ai link", () => {
+    const local = brief(task, {
+      lane: "local",
+      session: "6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
+    });
+    expect(local).toMatch(
+      /under Session, one line: .*6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f/,
+    );
+    expect(brief(task, { lane: "cloud" })).toMatch(
+      /under Session, one line: .*this session's claude\.ai link/,
+    );
+  });
+});
+
+describe("board", () => {
+  it("shows each task's state: queued, local or cloud with its minutes, a pull request with CI, merged, or failed", () => {
+    const fleet = fakeFleet({
+      issues: [1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
+        issue(n, n === 8 ? "CLOSED" : "OPEN"),
+      ),
+      pulls: [
+        pull(4, {
+          statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }],
+        }),
+        pull(5, {
+          statusCheckRollup: [
+            { status: "COMPLETED", conclusion: "SUCCESS" },
+            { status: "IN_PROGRESS", conclusion: "" },
+          ],
+        }),
+        pull(6, {
+          statusCheckRollup: [{ status: "COMPLETED", conclusion: "FAILURE" }],
+        }),
+        pull(8, { state: "MERGED" }),
+      ],
+      state: {
+        "2": localEntry(41, 12),
+        "3": cloudEntry(3, 7),
+        "7": localEntry(47),
+      },
+      live: [41],
+    });
+    expect(
+      board(fleet.io.state as never, fleet.io).map(
+        (row) => `#${row.issue.number} ${row.text}`,
+      ),
+    ).toEqual([
+      "#1 queued",
+      "#2 local, 12 min (session 6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f)",
+      "#3 cloud, 7 min (https://claude.ai/code/session_3)",
+      "#4 PR #1004, CI pass",
+      "#5 PR #1005, CI pending",
+      "#6 PR #1006, CI fail",
+      "#7 failed (local agent stopped without a pull request)",
+      "#8 merged (PR #1008)",
+    ]);
   });
 });
