@@ -710,6 +710,14 @@ to read that list first and say which note they used. WorkBot's own assistant ne
 reads the notebook: it answers only from the customer's documents, and a test checks
 every file it opens.
 
+**Agentic Development Workflow (a shared to-do card for every helper).** Every GitHub
+issue now starts from one Task form, which won't save without a goal and the checks that
+say it's done, and every pull request starts from the same four headings: the brief, the
+plan, which helper did the work, and the checks. Two of the day's jobs went to other coding
+helpers from short, exact briefs: Codex wrote the templates in 24 seconds and OpenCode wrote
+their test in 15. A one-page guide records how each helper did, and the test fails if a
+required field or heading goes missing.
+
 ## Not built yet
 
 **Answer After the Tool Round Limit (finishing the sentence).** When WorkBot uses all 8
@@ -721,9 +729,3 @@ use a tool but say "I'm done" at the same time. WorkBot should still run that to
 **Reusable Chat Summary (adding to the recap instead of rewriting it).** Long chats will
 keep their recap and add only what newly scrolled out of view, instead of rewriting the
 whole recap before every answer, so long chats reply faster.
-
-**Agentic Development Workflow (a shared to-do card for every helper).** Every new task
-will start from the same GitHub form, with a goal and the checks that say it's done, and
-every pull request from the same outline. Two of the day's tasks will go to other coding
-helpers, Codex and OpenCode, each with a short, exact brief, and a one-page guide will
-record how each one did.
