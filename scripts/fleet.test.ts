@@ -143,6 +143,26 @@ describe("parseTasks", () => {
         section("A", ["a.test.ts"]).replace(/asserts .*$/m, "checks it."),
       ),
     ).toThrow(/A: Test doesn't open "Write first/);
+  });
+
+  it("rejects a Changes only line it can't read whole, and paths that aren't plain files", () => {
+    const withLine = (line: string) =>
+      section("A", ["a.test.ts"]).replace(/^- Changes only: .*$/m, line);
+    expect(() =>
+      parseTasks(withLine("- Changes only: `a.test.ts`, src/shared.ts.")),
+    ).toThrow(/A: Changes only must list backticked paths/);
+    expect(() =>
+      parseTasks(
+        withLine(
+          "- Changes only: `a.test.ts`.\n- Changes only: `src/shared.ts`.",
+        ),
+      ),
+    ).toThrow(/A: Constraints has more than one Changes only line/);
+    for (const file of ["./src/a.ts", "src/", "src/*.ts", "src/../a.ts"]) {
+      expect(() =>
+        parseTasks(withLine(`- Changes only: \`${file}\`, \`a.test.ts\`.`)),
+      ).toThrow(/isn't a plain path from the repository's root to a file/);
+    }
     expect(() =>
       parseTasks(
         [
@@ -178,6 +198,14 @@ describe("fileTasks", () => {
     const gh = fakeGh(["A"]);
     expect(fileTasks(two, gh.run)).toEqual({ filed: ["B"], skipped: ["A"] });
     expect(gh.created()).toHaveLength(1);
+  });
+
+  it("files nothing when the open fleet issues may not all have been read", () => {
+    const gh = fakeGh(Array.from({ length: 1000 }, (_, i) => `Task ${i}`));
+    expect(() => fileTasks(two, gh.run)).toThrow(
+      /1000 or more open fleet issues/,
+    );
+    expect(gh.created()).toEqual([]);
   });
 
   it("files nothing, and never calls gh, when any section is missing a field or names no test", () => {

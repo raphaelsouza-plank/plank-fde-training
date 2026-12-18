@@ -31,6 +31,15 @@ export const FIELDS = FORM.filter((label) => label !== "Session link");
 
 export const LABEL = "fleet";
 
+/** The most open fleet issues one `gh issue list` reads. */
+const LIST_LIMIT = 1000;
+
+/** The Changes only line's list: backticked paths, comma-separated, ending in ".". */
+const FILE_LIST = /^`[^`]+`(, `[^`]+`)*\.$/;
+
+/** A file's path from the repository's root: no `./`, `..`, `/` at either end or glob. */
+const PLAIN_PATH = /^(?!.*(^|\/)\.{1,2}(\/|$))[^/*\s][^*\s]*[^/*\s]$/;
+
 /** The Test field's opening: the test file to write first, then what it asserts. */
 const WRITE_FIRST = /^Write first: `([^`\s]+\.test\.tsx?)`[\s\S]*\basserts\b/;
 
@@ -63,12 +72,26 @@ export function parseTasks(markdown) {
           `${title}: its fields must be ${FIELDS.join(", ")}, in order (found ${names.join(", ") || "none"})`,
         );
       }
-      const changesLine = /^- Changes only: (.+)$/m.exec(
-        fields.Constraints ?? "",
-      );
-      const changes = changesLine
-        ? [...changesLine[1].matchAll(/`([^`]+)`/g)].map(([, file]) => file)
+      const lines = [
+        ...(fields.Constraints ?? "").matchAll(/^- Changes only: (.*)$/gm),
+      ].map(([, list]) => list);
+      const changes = lines.length
+        ? [...lines[0].matchAll(/`([^`]+)`/g)].map(([, file]) => file)
         : [];
+      if (lines.length > 1) {
+        problems.push(
+          `${title}: Constraints has more than one Changes only line`,
+        );
+      } else if (lines.length && !FILE_LIST.test(lines[0])) {
+        problems.push(
+          `${title}: Changes only must list backticked paths, comma-separated, ending in "."`,
+        );
+      }
+      for (const file of changes.filter((file) => !PLAIN_PATH.test(file))) {
+        problems.push(
+          `${title}: ${file} isn't a plain path from the repository's root to a file`,
+        );
+      }
       const test = WRITE_FIRST.exec(fields.Test ?? "")?.[1];
       if (changes.length === 0) {
         problems.push(
@@ -151,22 +174,28 @@ export function fileTasks(markdown, run = gh) {
     "--description",
     "A task for one coding agent, from docs/fleet-tasks.md",
   ]);
-  const open = new Set(
-    JSON.parse(
-      run([
-        "issue",
-        "list",
-        "--label",
-        LABEL,
-        "--state",
-        "open",
-        "--limit",
-        "1000",
-        "--json",
-        "title",
-      ]),
-    ).map((issue) => issue.title),
+  /** @type {{ title: string }[]} */
+  const listed = JSON.parse(
+    run([
+      "issue",
+      "list",
+      "--label",
+      LABEL,
+      "--state",
+      "open",
+      "--limit",
+      String(LIST_LIMIT),
+      "--json",
+      "title",
+    ]),
   );
+  // A full page may hide more: filing then could file a task a second time.
+  if (listed.length >= LIST_LIMIT) {
+    throw new Error(
+      `${LIST_LIMIT} or more open ${LABEL} issues: close some before filing more`,
+    );
+  }
+  const open = new Set(listed.map((issue) => issue.title));
   const filed = [];
   const skipped = [];
   for (const task of tasks) {
