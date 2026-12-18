@@ -694,7 +694,7 @@ async function startLocal(issue, branch) {
  *
  * @type {Parameters<typeof dispatchRound>[1]["startCloud"]}
  */
-function startCloud(issue) {
+export function startCloud(issue) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       "script",
@@ -707,7 +707,8 @@ function startCloud(issue) {
         "--name",
         `fleet #${issue.number}`,
       ],
-      { cwd: ROOT, stdio: ["pipe", "pipe", "pipe"] },
+      // stdin from /dev/null: script refuses a socket there, which a pipe is.
+      { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] },
     );
     let output = "";
     /** Ends the start once: clears the timer, closes the local client, then settles. */

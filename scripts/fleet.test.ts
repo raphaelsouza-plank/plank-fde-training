@@ -2,7 +2,7 @@
 // Task form's fields, no two tasks change the same file, every one names the test to
 // write first, and filing checks everything before it files and never files a task twice.
 
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -22,6 +22,7 @@ import {
   parseSlots,
   parseTasks,
   readState,
+  startCloud,
 } from "./fleet.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
@@ -570,4 +571,35 @@ describe("board", () => {
       "#8 merged (PR #1008)",
     ]);
   });
+});
+
+describe("startCloud", () => {
+  // Real `script` (macOS's) around a fake claude that needs a terminal, as claude
+  // --cloud does, and prints a session's link.
+  it.skipIf(process.platform !== "darwin")(
+    "gives claude --cloud a terminal through script and reads the session's link",
+    async () => {
+      const bin = mkdtempSync(path.join(tmpdir(), "fleet-bin-"));
+      writeFileSync(
+        path.join(bin, "claude"),
+        '#!/bin/sh\n[ -t 1 ] || { echo "stdout is not a terminal" >&2; exit 1; }\necho "Created https://claude.ai/code/session_01AbC"\nsleep 30\n',
+      );
+      chmodSync(path.join(bin, "claude"), 0o755);
+      const PATH = process.env.PATH;
+      process.env.PATH = `${bin}:${PATH}`;
+      try {
+        await expect(
+          startCloud(
+            { number: 7, title: "Task 7", body: "Body." },
+            "fleet/7-task-7",
+          ),
+        ).resolves.toEqual({
+          cloud: "session_01AbC",
+          url: "https://claude.ai/code/session_01AbC",
+        });
+      } finally {
+        process.env.PATH = PATH;
+      }
+    },
+  );
 });
