@@ -31,7 +31,7 @@ function parseJsonc(text: string) {
     instructions: string[];
     mcp: Record<string, Record<string, unknown>>;
     permission: {
-      edit: string;
+      edit: Record<string, string>;
       bash: Record<string, string>;
       grep: string;
       read: Record<string, string>;
@@ -258,7 +258,48 @@ describe("the skills", () => {
   });
 });
 
+/** OpenCode's decision for a subject: the last rule whose pattern matches it wins. */
+const decide = (subject: string, rules: Record<string, string>) =>
+  Object.entries(rules)
+    .filter(([pattern]) =>
+      new RegExp(
+        `^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[\\s\\S]*")}$`,
+      ).test(subject),
+    )
+    .at(-1)?.[1];
+
+/** Next.js's env files besides .env and .env.local, as Claude Code and Codex name them. */
+const otherEnvFiles = [
+  "**/.env.development",
+  "**/.env.production",
+  "**/.env.test",
+  "**/.env.*.local",
+];
+
 describe("the permissions", () => {
+  it("deny Next.js's other env files to each CLI, but .env.example", () => {
+    const { permissions } = JSON.parse(read(".claude/settings.json")) as {
+      permissions: { deny: string[] };
+    };
+    expect(permissions.deny).toEqual(
+      expect.arrayContaining([
+        "Read(**/.env.production)",
+        "Read(**/.env.*.local)",
+      ]),
+    );
+    expect(
+      codexTable('permissions.workbot.filesystem.":workspace_roots"'),
+    ).toHaveProperty(["**/.env.production"], "deny");
+    const { edit } = openCode.permission;
+    expect(typeof edit).toBe("object");
+    expect(decide(".env.production", edit)).toBe("deny");
+    expect(decide("site/.env.local", edit)).toBe("deny");
+    expect(decide(".env.example", edit)).toBe("allow");
+    // None of the patterns reaches .env.example.
+    for (const rule of permissions.deny)
+      expect(rule, rule).not.toMatch(/example/);
+  });
+
   it("let Claude Code run the checks and read-only git, and deny the env files and rm -rf", () => {
     const { permissions } = JSON.parse(read(".claude/settings.json")) as {
       permissions: { allow: string[]; deny: string[] };
@@ -298,6 +339,7 @@ describe("the permissions", () => {
       expect.arrayContaining([
         "Read(**/.env)",
         "Read(**/.env.local)",
+        ...otherEnvFiles.map((file) => `Read(${file})`),
         "Bash(rm -rf:*)",
       ]),
     );
@@ -314,22 +356,23 @@ describe("the permissions", () => {
     });
     expect(
       codexTable('permissions.workbot.filesystem.":workspace_roots"'),
-    ).toEqual({ "**/.env": "deny", "**/.env.local": "deny" });
+    ).toEqual(
+      Object.fromEntries(
+        ["**/.env", "**/.env.local", ...otherEnvFiles].map((file) => [
+          file,
+          "deny",
+        ]),
+      ),
+    );
   });
 
-  it("let OpenCode edit and run only the checks and read-only git, and deny env files to its read tool but .env.example", () => {
+  it("let OpenCode edit and run only the checks and read-only git, and deny env files to its read and edit tools but .env.example", () => {
     const { permission } = openCode;
-    expect(permission.edit).toBe("allow");
     expect(permission.grep).toBe("deny");
-    // The last matching rule wins.
-    const decide = (file: string, rules = permission.read) =>
-      Object.entries(rules)
-        .filter(([pattern]) =>
-          new RegExp(
-            `^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[\\s\\S]*")}$`,
-          ).test(file),
-        )
-        .at(-1)?.[1];
+    // Edits and reads keep env files out the same way, rules in the same order.
+    expect(Object.entries(permission.edit)).toEqual(
+      Object.entries(permission.read),
+    );
     // opencode run --auto approves every ask, so the shell asks nothing: it runs only
     // fixed commands, and any other, an allowed one with more flags included, is denied.
     const shell = (command: string) => decide(command, permission.bash);
@@ -362,11 +405,12 @@ describe("the permissions", () => {
       "pnpm test:live",
     ])
       expect(shell(command), JSON.stringify(command)).toBe("deny");
-    expect(decide(".env")).toBe("deny");
-    expect(decide(".env.local")).toBe("deny");
-    expect(decide("site/.env.local")).toBe("deny");
-    expect(decide(".env.example")).toBe("allow");
-    expect(decide("src/lib/config.ts")).toBe("allow");
+    const file = (name: string) => decide(name, permission.read);
+    expect(file(".env")).toBe("deny");
+    expect(file(".env.local")).toBe("deny");
+    expect(file("site/.env.local")).toBe("deny");
+    expect(file(".env.example")).toBe("allow");
+    expect(file("src/lib/config.ts")).toBe("allow");
   });
 });
 
