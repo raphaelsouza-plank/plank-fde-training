@@ -29,15 +29,17 @@ export default function PoliciesPage() {
               href={`/policies/${policy.slug}`}
               className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-muted/50"
             >
-              <div className="min-w-0 flex-1">
-                <h2 className="font-medium">{policy.title}</h2>
-                <p className="mt-1 text-sm text-pretty text-muted-foreground">
-                  {policy.summary}
-                </p>
+              <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-medium">{policy.title}</h2>
+                  <p className="mt-1 text-sm text-pretty text-muted-foreground">
+                    {policy.summary}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {POLICY_OWNER_LABELS[policy.owner]}
+                </span>
               </div>
-              <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
-                {POLICY_OWNER_LABELS[policy.owner]}
-              </span>
               <ChevronRight
                 aria-hidden
                 className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
