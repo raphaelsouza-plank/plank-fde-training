@@ -20,11 +20,17 @@
       "command": ["pnpm", "-s", "mcp:posthog"],
     },
   },
-  // Edits go ahead, the shell runs only fixed commands, and the read tool can't open env
-  // files. The last matching rule wins, so .env.example is allowed again after them.
-  // grep is off: its own permission isn't the read rule, and it could print an env file.
+  // Edits go ahead, the shell runs only fixed commands, and neither the edit nor the read
+  // tool can touch env files. The last matching rule wins, so .env.example is allowed
+  // again after them. grep is off: its own permission isn't the read rule, and it could
+  // print an env file.
   "permission": {
-    "edit": "allow",
+    "edit": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow",
+    },
     // The shell runs only these fixed commands, the checks and read-only git:
     // opencode run --auto approves every rule that asks, so nothing here asks, and a wildcard would let in a command's own flags
     // (git diff --no-index, --output=, prettier --write on another path).

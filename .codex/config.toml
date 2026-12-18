@@ -17,6 +17,10 @@ extends = ":workspace"
 [permissions.workbot.filesystem.":workspace_roots"]
 "**/.env" = "deny"
 "**/.env.local" = "deny"
+"**/.env.development" = "deny"
+"**/.env.production" = "deny"
+"**/.env.test" = "deny"
+"**/.env.*.local" = "deny"
 
 # The MCP servers, as in .mcp.json; they read .env.local themselves.
 [mcp_servers.workbot-database]
