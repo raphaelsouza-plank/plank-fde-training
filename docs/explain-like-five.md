@@ -755,7 +755,9 @@ first and watch it fail, run the five checks, make one commit that closes the jo
 open a pull request that says which session did the work. It checks again every minute,
 filling a slot as soon as a helper finishes, and tries a helper that failed to start again
 on the next check, until no job is waiting. A job that already has a helper or a pull
-request never gets a second one. `node scripts/fleet.mjs status` shows the board, one line
+request never gets a second one, and it only hands out jobs you filed yourself, so someone
+else's issue can't steer a helper. If it can't tell whether a cloud helper started, it
+stops and asks you to check, rather than risk two helpers on one job. `node scripts/fleet.mjs status` shows the board, one line
 per job: waiting, working here or in the cloud and for how many minutes, a pull request
 with its checks passing or failing, merged, or failed.
 
