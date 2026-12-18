@@ -9,7 +9,7 @@ non-interactively. A closed brief names the exact files and fields.
 
 Each CLI reads the same guides, MCP servers and skills from its own files:
 `.claude/settings.json`, `.codex/config.toml` and `opencode.jsonc`. "Where each CLI reads
-its policy" in `AGENTS.md` has the table. None of the three CLIs' own tools
+its policy" in `AGENTS.md` has the table. None of the three CLIs' read tools
 can open `.env` or `.env.local`, and the local MCP servers read `.env.local` themselves.
 Only Codex enforces it at the operating system, in its sandbox; OpenCode's rules cover its
 read tool and its shell, but code it edits can still run through an allowed check.
