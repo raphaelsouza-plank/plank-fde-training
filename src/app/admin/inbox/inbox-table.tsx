@@ -99,7 +99,9 @@ export function InboxTable({ items }: { items: InboxItem[] }) {
               </td>
               <td className="py-2">
                 {item.status === "awaiting_review" ? (
-                  <ReviewButtons id={item.id} />
+                  <div role="group" aria-label={`Review ${item.name}`}>
+                    <ReviewButtons id={item.id} />
+                  </div>
                 ) : item.status === "stored" && item.requestId ? (
                   <Link
                     href={`/requests/${item.requestId}`}
