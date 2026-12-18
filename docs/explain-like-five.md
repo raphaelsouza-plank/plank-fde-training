@@ -715,8 +715,9 @@ issue now starts from one Task form, which won't save without a goal and the che
 say it's done, and every pull request starts from the same four headings: the brief, the
 plan, which helper did the work, and the checks. Two of the day's jobs went to other coding
 helpers from short, exact briefs: Codex wrote the templates in 24 seconds and OpenCode wrote
-their test in 15. A one-page guide records how each helper did, and the test fails if a
-required field or heading goes missing.
+their test in 15. Because OpenCode runs without anyone watching, it may now only run the
+checks and look at git; any other command is refused. A one-page guide records how each
+helper did, and the test fails if a required field or heading goes missing.
 
 ## Not built yet
 

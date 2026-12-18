@@ -25,13 +25,30 @@
   // grep is off: its own permission isn't the read rule, and it could print an env file.
   "permission": {
     "edit": "allow",
-    // Ask before a shell command, but never run one that names an env file or rm -rf:
-    // opencode run --auto approves every ask, and the read rule below doesn't cover the
-    // shell. A pattern matches the command's text, so it stops the plain forms only.
+    // The shell runs only the checks and read-only git, as in Claude Code's allow list:
+    // opencode run --auto approves every rule that asks, so nothing here asks. A rule
+    // matches the command's text, and the last match wins, so chaining, pipes,
+    // redirects, substitution and any mention of an env file are denied after the list.
     "bash": {
-      "*": "ask",
+      "*": "deny",
+      "pnpm check": "allow",
+      "pnpm lint": "allow",
+      "pnpm typecheck": "allow",
+      "pnpm test*": "allow",
+      "pnpm exec vitest run *": "allow",
+      "pnpm exec eslint *": "allow",
+      "pnpm exec prettier *": "allow",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "*;*": "deny",
+      "*&*": "deny",
+      "*|*": "deny",
+      "*>*": "deny",
+      "*<*": "deny",
+      "*$*": "deny",
+      "*`*": "deny",
       "*.env*": "deny",
-      "*rm -rf*": "deny",
     },
     "grep": "deny",
     "read": {
