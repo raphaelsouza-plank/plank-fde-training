@@ -161,7 +161,8 @@ describe("the MCP servers", () => {
   });
 
   it("drift when one configuration lacks a server or runs it differently", () => {
-    const { "workbot-posthog": _, ...withoutPosthog } = servers.codex;
+    const withoutPosthog = { ...servers.codex };
+    delete withoutPosthog["workbot-posthog"];
     expect(drift({ ...servers, codex: withoutPosthog })).toEqual([
       "workbot-posthog",
     ]);
