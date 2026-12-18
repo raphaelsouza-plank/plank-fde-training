@@ -31,7 +31,10 @@ decision's number ("per D9"). WorkBot's assistant never reads the brain.
 3. **Run.** Before each run, read the CLI's `--help`, since flags change between versions.
    - Codex: `codex exec --approve-for-me -C <repo> "<brief>" < /dev/null`.
    - OpenCode: `opencode run --auto -m <provider/model> "<brief>" < /dev/null`, run from
-     the repo folder. `opencode models` lists the models you can use.
+     the repo folder. `opencode models` lists the models you can use. `--auto` approves
+     every rule that asks, the shell included, so only the denies in `opencode.jsonc`
+     still hold. They refuse a shell command that names an env file or `rm -rf`, but they
+     match the command's text, so give `--auto` only a closed brief.
 4. **Check.** Read the diff and run the commands yourself. Then commit, with a body that
    says which CLI wrote the change and from which brief, and gives its version, the model
    and the time. End the body with `Closes #<n>`. The code itself never names a tool, a
@@ -66,7 +69,8 @@ became a gap in the result: the one-line Session link, and the missing Prettier 
   "Operation not permitted", while `.env.example` still reads. The header of
   `codex exec` shows `approval: on-request` and the sandbox.
 - **OpenCode:** `opencode debug config` prints the merged config. Its read rule denies
-  `*.env` and `*.env.*`, except `*.env.example`, and denies grep.
+  `*.env` and `*.env.*`, except `*.env.example`, and denies grep. Its shell rule asks,
+  but denies a command that contains `.env` or `rm -rf`.
 
 ## Layout
 
