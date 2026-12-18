@@ -1,6 +1,5 @@
 name: Task
 description: "A task for a person or a coding agent, with the criteria that say it's done."
-title: ""
 body:
   - type: textarea
     id: goal
@@ -30,7 +29,7 @@ body:
       description: Point to relevant code or documentation.
     validations:
       required: false
-  - type: input
+  - type: textarea
     id: session-link
     attributes:
       label: Session link
