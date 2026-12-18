@@ -30,6 +30,13 @@ body:
     validations:
       required: false
   - type: textarea
+    id: test
+    attributes:
+      label: Test
+      description: Name the test to write first, its file and the assertion it makes.
+    validations:
+      required: true
+  - type: textarea
     id: session-link
     attributes:
       label: Session link
