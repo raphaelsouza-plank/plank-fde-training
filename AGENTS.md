@@ -765,7 +765,7 @@ its own rule against reading env files.
 | MCP servers | `.mcp.json`                                                     | `[mcp_servers.<name>]`                                                       | `mcp`                                                                                              |
 | Skills      | `.claude/skills/`                                               | `.agents/skills`, a link to `.claude/skills`, each on in `[[skills.config]]` | `.opencode/commands/`, from `pnpm sync:commands`                                                   |
 | Env files   | `deny`: `Read(**/.env)` and `Read(**/.env.local)`, and `rm -rf` | the `workbot` permission profile denies `**/.env` and `**/.env.local`        | `permission.read` denies `*.env` and `*.env.*`, but `.env.example`                                 |
-| Asks before | anything not in `allow` (the checks and read-only git)          | anything the profile doesn't allow (`approval_policy = "on-request"`)        | every shell command (`bash: "ask"`); edits are allowed                                             |
+| Asks before | anything not in `allow` (the checks and read-only git)          | anything the profile doesn't allow (`approval_policy = "on-request"`)        | every shell command, and denies one naming `.env` or `rm -rf`                                      |
 
 - **Claude Code** ignores the project's `permissions.allow` until you have trusted the
   workspace once in an interactive session, and says so at the start of a `claude -p`
@@ -781,7 +781,8 @@ its own rule against reading env files.
 - **OpenCode**'s glob tool skips dot-folders, so `.opencode/commands` is found with its
   read tool, which lists a folder. Its grep tool is denied: grep has a permission of its
   own, outside the read rule, and could print an env file. In a non-interactive
-  `opencode run`, a rule that asks is refused and ends the run, while a rule that denies
+  `opencode run`, a rule that asks is refused and ends the run (with `--auto`, approved,
+  which is why the shell's denies are their own rules), while a rule that denies
   comes back as an error the model can work around: to ask it questions, deny the shell for that run with
   `OPENCODE_CONFIG_CONTENT='{"permission":{"bash":"deny"}}'`.
 

@@ -32,7 +32,7 @@ function parseJsonc(text: string) {
     mcp: Record<string, Record<string, unknown>>;
     permission: {
       edit: string;
-      bash: string;
+      bash: Record<string, string>;
       grep: string;
       read: Record<string, string>;
     };
@@ -317,20 +317,25 @@ describe("the permissions", () => {
     ).toEqual({ "**/.env": "deny", "**/.env.local": "deny" });
   });
 
-  it("let OpenCode edit, ask before a shell command, and deny reading env files but .env.example", () => {
+  it("let OpenCode edit, ask before a shell command, and deny env files, to its read tool but .env.example and to the shell", () => {
     const { permission } = openCode;
     expect(permission.edit).toBe("allow");
-    expect(permission.bash).toBe("ask");
     expect(permission.grep).toBe("deny");
     // The last matching rule wins.
-    const decide = (file: string) =>
-      Object.entries(permission.read)
+    const decide = (file: string, rules = permission.read) =>
+      Object.entries(rules)
         .filter(([pattern]) =>
           new RegExp(
             `^${pattern.replaceAll(".", "\\.").replaceAll("*", ".*")}$`,
           ).test(file),
         )
         .at(-1)?.[1];
+    // opencode run --auto approves every ask, so a shell command that names an env file
+    // or rm -rf is denied outright.
+    expect(decide("pnpm test scripts", permission.bash)).toBe("ask");
+    expect(decide("cat .env.local", permission.bash)).toBe("deny");
+    expect(decide("head -5 site/.env", permission.bash)).toBe("deny");
+    expect(decide("rm -rf brain", permission.bash)).toBe("deny");
     expect(decide(".env")).toBe("deny");
     expect(decide(".env.local")).toBe("deny");
     expect(decide("site/.env.local")).toBe("deny");
@@ -343,6 +348,7 @@ describe("the templates", () => {
   it("give the task issue five fields in order, with only the goal and the acceptance criteria required", () => {
     const { body } = parse(read(".github/ISSUE_TEMPLATE/task.yml")) as {
       body: {
+        type: string;
         attributes: { label: string };
         validations?: { required?: boolean };
       }[];
@@ -354,6 +360,8 @@ describe("the templates", () => {
       "Related code and docs",
       "Session link",
     ]);
+    // Free text, several lines each: a session link is one line per CLI used.
+    expect(body.every((field) => field.type === "textarea")).toBe(true);
     expect(body.map((field) => field.validations?.required === true)).toEqual([
       true,
       true,

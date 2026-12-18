@@ -25,7 +25,14 @@
   // grep is off: its own permission isn't the read rule, and it could print an env file.
   "permission": {
     "edit": "allow",
-    "bash": "ask",
+    // Ask before a shell command, but never run one that names an env file or rm -rf:
+    // opencode run --auto approves every ask, and the read rule below doesn't cover the
+    // shell. A pattern matches the command's text, so it stops the plain forms only.
+    "bash": {
+      "*": "ask",
+      "*.env*": "deny",
+      "*rm -rf*": "deny",
+    },
     "grep": "deny",
     "read": {
       "*": "allow",
