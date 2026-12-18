@@ -279,6 +279,21 @@ export const CHECKS = [
 ];
 
 /**
+ * Files a local agent may not edit: what its pre-approved commands run (package.json's
+ * scripts, the test, lint and build configs) and the agent CLIs' own policies. An edit
+ * there would turn a pre-approved `pnpm` command into whatever the agent wrote.
+ */
+export const LOCAL_DENIED = [
+  "package.json",
+  ".claude/**",
+  ".codex/**",
+  "opencode.jsonc",
+  "vitest.config.*",
+  "eslint.config.*",
+  "next.config.*",
+].map((file) => `Edit(./${file})`);
+
+/**
  * What a local agent may run without asking, besides editing files. The push is
  * pinned to its own branch on origin, and git diff to forms that write nothing.
  *
@@ -404,7 +419,7 @@ export function brief(issue, agent) {
     "",
     "1. Run `pnpm install` first.",
     "2. Write the test the issue's Test field names first, run it and see it fail. Then make it pass.",
-    '3. Change only the files the issue\'s Constraints list after "Changes only".',
+    "3. Change only the files the issue's Constraints list after \"Changes only\". Never edit package.json, the agent CLIs' policies (.claude/, .codex/, opencode.jsonc) or the vitest, eslint and next configs: if the task needs one of them, stop and say so.",
     `4. Run the checks, each after the one before passes: ${CHECKS.map((check) => `\`${check}\``).join(", ")}.`,
     `5. Make one commit, its message ending with \`Closes #${n}\`, and push it with \`git push -u origin ${branchOf(issue)}\`.`,
     `6. Open a pull request into main with \`gh pr create\`, its body in the shape of .github/pull_request_template.md: under Brief, \`Closes #${n}\` and this brief; under Plan, your plan; under Session, one line: ${session}; under Checks, each check ticked once it passed.`,
@@ -728,6 +743,8 @@ async function startLocal(issue, branch) {
       "acceptEdits",
       "--allowedTools",
       ...localTools(branch),
+      "--disallowedTools",
+      ...LOCAL_DENIED,
     ],
     { cwd: dir, detached: true, stdio: ["ignore", log, log] },
   );

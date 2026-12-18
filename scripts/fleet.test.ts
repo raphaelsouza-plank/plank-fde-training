@@ -21,6 +21,7 @@ import {
   issueBody,
   parseSlots,
   parseTasks,
+  LOCAL_DENIED,
   localTools,
   readState,
   startCloud,
@@ -606,6 +607,21 @@ describe("brief", () => {
       "Bash(git push -u origin fleet/42-fix-the-widget-s-edge)",
     );
     expect(tools.filter((tool) => /git (push|diff):\*/.test(tool))).toEqual([]);
+  });
+
+  it("denies a local agent edits to package.json, the agent policies and the test, lint and build configs", () => {
+    expect(LOCAL_DENIED).toEqual([
+      "Edit(./package.json)",
+      "Edit(./.claude/**)",
+      "Edit(./.codex/**)",
+      "Edit(./opencode.jsonc)",
+      "Edit(./vitest.config.*)",
+      "Edit(./eslint.config.*)",
+      "Edit(./next.config.*)",
+    ]);
+    expect(brief(task, { lane: "cloud", repo: "acme/workbot" })).toContain(
+      "Never edit package.json, the agent CLIs' policies (.claude/, .codex/, opencode.jsonc) or the vitest, eslint and next configs: if the task needs one of them, stop and say so.",
+    );
   });
 });
 
