@@ -161,8 +161,7 @@ describe("the MCP servers", () => {
   });
 
   it("drift when one configuration lacks a server or runs it differently", () => {
-    const withoutPosthog = { ...servers.codex };
-    delete withoutPosthog["workbot-posthog"];
+    const { "workbot-posthog": _, ...withoutPosthog } = servers.codex;
     expect(drift({ ...servers, codex: withoutPosthog })).toEqual([
       "workbot-posthog",
     ]);
@@ -365,11 +364,10 @@ describe("the templates", () => {
   });
 
   it("turn off blank issues in the issue chooser", () => {
-    expect(
-      parse(read(".github/ISSUE_TEMPLATE/config.yml")) as {
-        blank_issues_enabled: boolean;
-      },
-    ).toHaveProperty("blank_issues_enabled", false);
+    expect(parse(read(".github/ISSUE_TEMPLATE/config.yml"))).toHaveProperty(
+      "blank_issues_enabled",
+      false,
+    );
   });
 
   it("give the pull request template its four sections in order, with Closes # in the brief", () => {

@@ -23,9 +23,8 @@ decision's number ("per D9"). WorkBot's assistant never reads the brain.
 
 ## From issue to merged pull request
 
-1. **Issue.** File it with the Task form (`.github/ISSUE_TEMPLATE/task.yml`). Goal and
-   Acceptance criteria are required; Constraints, Related code and docs, and Session link
-   are optional. Blank issues are off.
+1. **Issue.** File it with the Task form (`.github/ISSUE_TEMPLATE/task.yml`); blank
+   issues are off.
 2. **Brief.** Turn the criteria into a brief. Close it for Codex or OpenCode, naming every
    file, field and command to run. Start an open task in Claude Code's plan mode, which
    reads and plans before any edit, and keep the plan.
@@ -37,12 +36,8 @@ decision's number ("per D9"). WorkBot's assistant never reads the brain.
    says which CLI wrote the change and from which brief, and gives its version, the model
    and the time. End the body with `Closes #<n>`. The code itself never names a tool, a
    session or a ticket.
-5. **Pull request.** Use the template's sections:
-   - **Brief:** `Closes #`, then the brief.
-   - **Plan.**
-   - **Session:** one line per CLI used, with the CLI, its version, the model, the time
-     and the session id.
-   - **Checks:** the gate.
+5. **Pull request.** Fill in the template (`.github/pull_request_template.md`): the
+   brief, the plan, a session line per CLI used, and the gate.
 
 **The session-link convention.** None of the three CLIs gives a local session a public
 URL. A Session link is therefore the line that reopens the session on this machine:

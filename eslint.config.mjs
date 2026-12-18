@@ -8,6 +8,15 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Turn off ESLint rules that conflict with Prettier formatting.
   prettier,
+  // Omitting a key with a rest binding ({ key: _, ...rest }) is not an unused variable.
+  {
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        { ignoreRestSiblings: true },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
