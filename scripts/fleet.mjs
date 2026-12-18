@@ -24,10 +24,16 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs, stripVTControlCharacters } from "node:util";
 
 import { parse } from "yaml";
 import { z } from "zod";
@@ -181,6 +187,29 @@ function gh(args, input) {
 }
 
 /**
+ * A `gh … list` answer, parsed with its schema. Throws on a full page, since rows past
+ * it would be missed: a task filed twice, or a board that is wrong.
+ *
+ * @template T
+ * @param {(args: string[]) => string} run
+ * @param {string[]} args
+ * @param {z.ZodType<T>} schema
+ * @param {string} what what the rows are, for the error
+ * @returns {T[]}
+ */
+function ghList(run, args, schema, what) {
+  const rows = z
+    .array(schema)
+    .parse(JSON.parse(run([...args, "--limit", String(LIST_LIMIT)])));
+  if (rows.length >= LIST_LIMIT) {
+    throw new Error(
+      `${LIST_LIMIT} or more ${what}: not all of them can be read`,
+    );
+  }
+  return rows;
+}
+
+/**
  * Files one issue per task not already open under the fleet label. `run` is gh, or a
  * fake in tests. Returns the titles filed and the titles skipped.
  *
@@ -199,27 +228,12 @@ export function fileTasks(markdown, run = gh) {
     "--description",
     "A task for one coding agent, from docs/fleet-tasks.md",
   ]);
-  /** @type {{ title: string }[]} */
-  const listed = JSON.parse(
-    run([
-      "issue",
-      "list",
-      "--label",
-      LABEL,
-      "--state",
-      "open",
-      "--limit",
-      String(LIST_LIMIT),
-      "--json",
-      "title",
-    ]),
+  const listed = ghList(
+    run,
+    ["issue", "list", "--label", LABEL, "--state", "open", "--json", "title"],
+    z.object({ title: z.string().nullable() }),
+    `open ${LABEL} issues`,
   );
-  // A full page may hide more: filing then could file a task a second time.
-  if (listed.length >= LIST_LIMIT) {
-    throw new Error(
-      `${LIST_LIMIT} or more open ${LABEL} issues: close some before filing more`,
-    );
-  }
   const open = new Set(listed.map((issue) => issue.title));
   const filed = [];
   const skipped = [];
@@ -337,16 +351,14 @@ export function parseSlots(args) {
     options: { local: { type: "string" }, cloud: { type: "string" } },
     strict: true,
   });
-  const count = (/** @type {string | undefined} */ value, name) => {
-    if (value === undefined || !/^\d+$/.test(value)) {
+  const count = (/** @type {string} */ name) => {
+    const value = values[/** @type {"local" | "cloud"} */ (name)] ?? "";
+    if (!/^\d+$/.test(value)) {
       throw new Error(`--${name} must be a whole number of 0 or more`);
     }
     return Number(value);
   };
-  return {
-    local: count(values.local, "local"),
-    cloud: count(values.cloud, "cloud"),
-  };
+  return { local: count("local"), cloud: count("cloud") };
 }
 
 /** A task's branch: fleet/<issue>-<the title's first 5 words>. */
@@ -400,7 +412,12 @@ function ciOf(
   /** @type {{ status?: string, conclusion?: string, state?: string }[]} */ checks,
 ) {
   if (checks.length === 0) return "none";
-  const outcomes = checks.map((check) => check.conclusion || check.state || "");
+  // A check run reports status and conclusion; a status context, state alone.
+  const outcomes = checks.map((check) =>
+    check.status && check.status !== "COMPLETED"
+      ? "PENDING"
+      : check.conclusion || check.state || "",
+  );
   if (
     outcomes.some((o) =>
       /FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED/.test(o),
@@ -408,12 +425,7 @@ function ciOf(
   ) {
     return "fail";
   }
-  const done = checks.every(
-    (check) =>
-      (check.status ?? "COMPLETED") === "COMPLETED" &&
-      check.state !== "PENDING",
-  );
-  return done ? "pass" : "pending";
+  return outcomes.includes("PENDING") ? "pending" : "pass";
 }
 
 /**
@@ -426,61 +438,45 @@ function ciOf(
  * @param {{ gh: (args: string[]) => string, alive: (pid: number) => boolean, now: () => Date }} io
  */
 export function board(state, { gh: run, alive, now }) {
-  const issues = z
-    .array(
-      z.object({
-        number: z.int(),
-        title: z.string(),
-        body: z.string(),
-        state: z.enum(["OPEN", "CLOSED"]),
-      }),
-    )
-    .parse(
-      JSON.parse(
-        run([
-          "issue",
-          "list",
-          "--label",
-          LABEL,
-          "--state",
-          "all",
-          "--limit",
-          String(LIST_LIMIT),
-          "--json",
-          "number,title,body,state",
-        ]),
-      ),
-    );
-  const pulls = z
-    .array(
-      z.object({
-        number: z.int(),
-        headRefName: z.string(),
-        state: z.enum(["OPEN", "CLOSED", "MERGED"]),
-        statusCheckRollup: z.array(z.looseObject({})).nullable(),
-        closingIssuesReferences: z.array(z.object({ number: z.int() })),
-      }),
-    )
-    .parse(
-      JSON.parse(
-        run([
-          "pr",
-          "list",
-          "--state",
-          "all",
-          "--limit",
-          String(LIST_LIMIT),
-          "--json",
-          "number,headRefName,state,statusCheckRollup,closingIssuesReferences",
-        ]),
-      ),
-    );
-  // A full page may hide tasks or pull requests: the board would be wrong.
-  if (issues.length >= LIST_LIMIT || pulls.length >= LIST_LIMIT) {
-    throw new Error(
-      `${LIST_LIMIT} or more issues or pull requests: the board can't read them all`,
-    );
-  }
+  const issues = ghList(
+    run,
+    [
+      "issue",
+      "list",
+      "--label",
+      LABEL,
+      "--state",
+      "all",
+      "--json",
+      "number,title,body,state",
+    ],
+    z.object({
+      number: z.int(),
+      title: z.string(),
+      body: z.string(),
+      state: z.enum(["OPEN", "CLOSED"]),
+    }),
+    `${LABEL} issues`,
+  );
+  const pulls = ghList(
+    run,
+    [
+      "pr",
+      "list",
+      "--state",
+      "all",
+      "--json",
+      "number,headRefName,state,statusCheckRollup,closingIssuesReferences",
+    ],
+    z.object({
+      number: z.int(),
+      headRefName: z.string(),
+      state: z.enum(["OPEN", "CLOSED", "MERGED"]),
+      statusCheckRollup: z.array(z.looseObject({})).nullable(),
+      closingIssuesReferences: z.array(z.object({ number: z.int() })),
+    }),
+    "pull requests",
+  );
   const minutes = (/** @type {string} */ started) =>
     Math.max(0, Math.floor((now().getTime() - Date.parse(started)) / 60_000));
   return issues
@@ -498,42 +494,39 @@ export function board(state, { gh: run, alive, now }) {
             ),
         )
         .sort((a, b) => b.number - a.number)[0];
-      const row = { issue, entry, pull };
+      const at = (/** @type {string} */ state, /** @type {string} */ text) => ({
+        issue,
+        entry,
+        pull,
+        state,
+        text,
+      });
       if (pull?.state === "MERGED")
-        return { ...row, state: "merged", text: `merged (PR #${pull.number})` };
+        return at("merged", `merged (PR #${pull.number})`);
       if (pull?.state === "OPEN") {
         const ci = ciOf(/** @type {any[]} */ (pull.statusCheckRollup ?? []));
-        return { ...row, state: "pr", text: `PR #${pull.number}, CI ${ci}` };
+        return at("pr", `PR #${pull.number}, CI ${ci}`);
       }
-      if (issue.state === "CLOSED")
-        return { ...row, state: "closed", text: "closed" };
-      if (pull)
-        return {
-          ...row,
-          state: "failed",
-          text: `failed (PR #${pull.number} closed)`,
-        };
+      if (issue.state === "CLOSED") return at("closed", "closed");
+      if (pull) return at("failed", `failed (PR #${pull.number} closed)`);
       if (entry?.lane === "cloud") {
-        return {
-          ...row,
-          state: "cloud",
-          text: `cloud, ${minutes(entry.started)} min (${entry.url})`,
-        };
+        return at(
+          "cloud",
+          `cloud, ${minutes(entry.started)} min (${entry.url})`,
+        );
       }
-      if (entry?.lane === "local") {
-        return alive(entry.pid)
-          ? {
-              ...row,
-              state: "local",
-              text: `local, ${minutes(entry.started)} min (session ${entry.session})`,
-            }
-          : {
-              ...row,
-              state: "failed",
-              text: `failed (local agent stopped without a pull request)`,
-            };
+      if (entry?.lane === "local" && alive(entry.pid)) {
+        return at(
+          "local",
+          `local, ${minutes(entry.started)} min (session ${entry.session})`,
+        );
       }
-      return { ...row, state: "queued", text: "queued" };
+      if (entry)
+        return at(
+          "failed",
+          "failed (local agent stopped without a pull request)",
+        );
+      return at("queued", "queued");
     });
 }
 
@@ -560,13 +553,15 @@ export function board(state, { gh: run, alive, now }) {
 export async function dispatchRound(slots, io) {
   const state = io.readState();
   const rows = board(state, io);
-  let freeLocal =
-    slots.local - rows.filter((row) => row.state === "local").length;
-  let freeCloud =
-    slots.cloud - rows.filter((row) => row.state === "cloud").length;
+  const count = (/** @type {string} */ lane) =>
+    rows.filter((row) => row.state === lane).length;
+  const free = {
+    local: slots.local - count("local"),
+    cloud: slots.cloud - count("cloud"),
+  };
   let started = 0;
   for (const { issue } of rows.filter((row) => row.state === "queued")) {
-    const lane = freeLocal > 0 ? "local" : freeCloud > 0 ? "cloud" : null;
+    const lane = free.local > 0 ? "local" : free.cloud > 0 ? "cloud" : null;
     if (!lane) break;
     const branch = branchOf(issue);
     try {
@@ -582,12 +577,11 @@ export async function dispatchRound(slots, io) {
       });
       io.writeState(state);
       io.log(
-        lane === "local"
-          ? `Started #${issue.number} locally, session ${/** @type {any} */ (agent).session}`
-          : `Started #${issue.number} in the cloud: ${/** @type {any} */ (agent).url}`,
+        "session" in agent
+          ? `Started #${issue.number} locally, session ${agent.session}`
+          : `Started #${issue.number} in the cloud: ${agent.url}`,
       );
-      if (lane === "local") freeLocal--;
-      else freeCloud--;
+      free[lane]--;
       started++;
     } catch (error) {
       io.log(
@@ -595,13 +589,10 @@ export async function dispatchRound(slots, io) {
       );
     }
   }
-  const after = board(state, io);
+  // Each start moved one task from queued to running.
   return {
-    started,
-    queued: after.filter((row) => row.state === "queued").length,
-    running: after.filter(
-      (row) => row.state === "local" || row.state === "cloud",
-    ).length,
+    queued: count("queued") - started,
+    running: count("local") + count("cloud") + started,
   };
 }
 
@@ -688,6 +679,7 @@ async function startLocal(issue, branch) {
     ],
     { cwd: dir, detached: true, stdio: ["ignore", log, log] },
   );
+  closeSync(log); // the child has its own copy
   child.on("error", () => {});
   if (!child.pid) throw new Error("claude did not start (is it installed?)");
   child.unref();
@@ -718,46 +710,52 @@ function startCloud(issue) {
       { cwd: ROOT, stdio: ["pipe", "pipe", "pipe"] },
     );
     let output = "";
-    const timer = setTimeout(() => {
+    /** Ends the start once: clears the timer, closes the local client, then settles. */
+    const settle = (/** @type {() => void} */ finish) => {
+      clearTimeout(timer);
+      child.removeAllListeners("exit");
       child.kill();
-      reject(
-        new Error(`no claude.ai link after 2 minutes: ${output.slice(-300)}`),
-      );
-    }, 120_000);
+      finish();
+    };
+    const timer = setTimeout(
+      () =>
+        settle(() =>
+          reject(
+            new Error(
+              `no claude.ai link after 2 minutes: ${output.slice(-300)}`,
+            ),
+          ),
+        ),
+      120_000,
+    );
     const read = (/** @type {Buffer} */ chunk) => {
-      output += chunk.toString().replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
+      output += stripVTControlCharacters(chunk.toString());
       const match = /https:\/\/claude\.ai\/code\/(session_[A-Za-z0-9]+)/.exec(
         output,
       );
-      if (match) {
-        clearTimeout(timer);
-        child.kill();
-        resolve({ cloud: match[1], url: match[0] });
-      }
+      if (match) settle(() => resolve({ cloud: match[1], url: match[0] }));
     };
     child.stdout.on("data", read);
     child.stderr.on("data", read);
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      reject(
-        new Error(
-          `claude --cloud exited (${code}) without a claude.ai link: ${output.trim().slice(-300)}`,
+    child.on("error", (error) => settle(() => reject(error)));
+    child.on("exit", (code) =>
+      settle(() =>
+        reject(
+          new Error(
+            `claude --cloud exited (${code}) without a claude.ai link: ${output.trim().slice(-300)}`,
+          ),
         ),
-      );
-    });
+      ),
+    );
   });
 }
 
 /** The real fleet: gh, git, claude and .fleet.json. */
 const io = {
-  gh: (/** @type {string[]} */ args) => gh(args),
+  gh,
   alive,
   now: () => new Date(),
-  readState: () => readState(),
+  readState,
   writeState: (/** @type {FleetState} */ state) =>
     writeFileSync(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`),
   startLocal,
