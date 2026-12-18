@@ -26,16 +26,24 @@ function styled<Tag extends keyof JSX.IntrinsicElements>(
 }
 
 const LINK_CLASS = "font-medium underline underline-offset-4";
+const H2_CLASS = "mt-10 mb-3 text-xl font-semibold tracking-tight first:mt-0";
+
+/**
+ * A path on this site: one slash, not two. A browser reads `//host` and `/\host` as
+ * another site, so those open in a new tab like any outside link (Markdown writes the
+ * backslash as `%5C`).
+ */
+function isSameOrigin(href: string) {
+  return /^\/(?![/\\]|%5c)/i.test(href);
+}
 
 /**
  * Tailwind classes for each Markdown element. Headings start at h2, since the page
- * that renders the Markdown owns its h1.
+ * that renders the Markdown owns its h1: a `#` heading renders as an h2.
  */
 const components: Components = {
-  h2: styled(
-    "h2",
-    "mt-10 mb-3 text-xl font-semibold tracking-tight first:mt-0",
-  ),
+  h1: styled("h2", H2_CLASS),
+  h2: styled("h2", H2_CLASS),
   h3: styled("h3", "mt-8 mb-2 text-lg font-semibold"),
   p: styled("p", "my-4 leading-7 text-pretty"),
   ul: styled("ul", "my-4 list-disc space-y-1.5 pl-6"),
@@ -68,7 +76,7 @@ const components: Components = {
     ) : null,
   // Links inside the app navigate client-side; any other link opens in a new tab.
   a: ({ href = "", children }) =>
-    href.startsWith("/") ? (
+    isSameOrigin(href) ? (
       <Link href={href} className={LINK_CLASS}>
         {children}
       </Link>
