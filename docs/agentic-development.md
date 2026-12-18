@@ -9,8 +9,10 @@ non-interactively. A closed brief names the exact files and fields.
 
 Each CLI reads the same guides, MCP servers and skills from its own files:
 `.claude/settings.json`, `.codex/config.toml` and `opencode.jsonc`. "Where each CLI reads
-its policy" in `AGENTS.md` has the table. None of the three can read `.env` or
-`.env.local`, and the local MCP servers read `.env.local` themselves.
+its policy" in `AGENTS.md` has the table. None of the three CLIs' own tools
+can open `.env` or `.env.local`, and the local MCP servers read `.env.local` themselves.
+Only Codex enforces it at the operating system, in its sandbox; OpenCode's rules cover its
+read tool and its shell, but code it edits can still run through an allowed check.
 `pnpm test scripts` fails when the three drift apart, and also when the templates below
 lose a required field or a section.
 
@@ -34,8 +36,10 @@ decision's number ("per D9"). WorkBot's assistant never reads the brain.
      the repo folder. `opencode models` lists the models you can use. `--auto` approves
      every rule that asks, so `opencode.jsonc` asks nothing of the shell: it runs only
      a fixed list of commands, the checks and read-only git, each exactly as written. A
-     brief that needs another command needs it added to the list first. A test it writes and runs can still read
-     any file, and its edit tool isn't held to the repo, so give it only a closed brief.
+     brief that needs another command needs it added to the list first. Its edits aren't limited, though, and an
+     allowed check runs what it edited (a test, a script, a config), so `--auto` is not a
+     sandbox: give it only a closed brief, read its diff before running anything, or run
+     it in a fresh worktree (`--worktree`), which has no `.env.local`.
 4. **Check.** Read the diff and run the commands yourself. Then commit, with a body that
    says which CLI wrote the change and from which brief, and gives its version, the model
    and the time. End the body with `Closes #<n>`. The code itself never names a tool, a

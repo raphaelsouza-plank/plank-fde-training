@@ -733,7 +733,8 @@ say it's done, and every pull request starts from the same four headings: the br
 plan, which helper did the work, and the checks. Two of the day's jobs went to other coding
 helpers from short, exact briefs: Codex wrote the templates in 24 seconds and OpenCode wrote
 their test in 15. Because OpenCode runs without anyone watching, it may now only run the
-checks and look at git; any other command is refused. A one-page guide records how each
+checks and look at git, and any other command is refused, though the checks still run
+whatever files it edited. A one-page guide records how each
 helper did, and the test fails if a required field or heading goes missing.
 
 ## Not built yet
