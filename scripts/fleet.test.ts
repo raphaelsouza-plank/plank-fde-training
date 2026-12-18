@@ -126,7 +126,7 @@ describe("parseTasks", () => {
     expect(task.changes).toEqual(["src/a.ts", "src/a.test.ts"]);
   });
 
-  it("rejects a task missing a field, an empty file, a test it doesn't change, and two tasks on one file", () => {
+  it("rejects a task missing a field, an empty file, and a test it doesn't change or doesn't open with Write first", () => {
     expect(() =>
       parseTasks(section("A", ["a.test.ts"], { omit: "Test" })),
     ).toThrow(
@@ -163,6 +163,9 @@ describe("parseTasks", () => {
         parseTasks(withLine(`- Changes only: \`${file}\`, \`a.test.ts\`.`)),
       ).toThrow(/isn't a plain path from the repository's root to a file/);
     }
+  });
+
+  it("rejects two tasks on one file, case folded, a repeated field and an untitled section", () => {
     expect(() =>
       parseTasks(
         [
@@ -171,6 +174,25 @@ describe("parseTasks", () => {
         ].join("\n\n"),
       ),
     ).toThrow(/shared\.ts is changed by both "A" and "B"/);
+    expect(() =>
+      parseTasks(
+        [
+          section("A", ["src/Shared.ts", "a.test.ts"]),
+          section("B", ["src/shared.ts", "b.test.ts"]),
+        ].join("\n\n"),
+      ),
+    ).toThrow(/src\/shared\.ts is changed by both "A" and "B"/);
+    expect(() =>
+      parseTasks(
+        section("A", ["a.test.ts"]).replace(
+          "### Goal",
+          "### Goal\n\nOne.\n\n### Goal",
+        ),
+      ),
+    ).toThrow(/A: Goal appears twice/);
+    expect(() => parseTasks(section("", ["a.test.ts"]))).toThrow(
+      /A `## ` heading has no title/,
+    );
   });
 });
 

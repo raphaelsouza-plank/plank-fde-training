@@ -61,11 +61,15 @@ export function parseTasks(markdown) {
     .map((section) => {
       const [heading, ...rest] = section.split("\n");
       const title = heading.trim();
+      if (!title) problems.push("A `## ` heading has no title");
       const fields = {};
       for (const part of rest.join("\n").split(/^### /m).slice(1)) {
         const [name, ...lines] = part.split("\n");
         const body = lines.join("\n").trim();
         if (!body) problems.push(`${title}: ${name.trim()} is empty`);
+        if (name.trim() in fields) {
+          problems.push(`${title}: ${name.trim()} appears twice`);
+        }
         fields[name.trim()] = body;
       }
       const names = Object.keys(fields);
@@ -118,11 +122,13 @@ export function parseTasks(markdown) {
     if (titles.has(title)) problems.push(`Two tasks are titled "${title}"`);
     titles.add(title);
     for (const file of changes) {
-      if (owner.has(file)) {
+      // Case folded: on macOS and Windows, A.ts and a.ts are one file.
+      const key = file.toLowerCase();
+      if (owner.has(key)) {
         problems.push(
-          `${file} is changed by both "${owner.get(file)}" and "${title}"`,
+          `${file} is changed by both "${owner.get(key)}" and "${title}"`,
         );
-      } else owner.set(file, title);
+      } else owner.set(key, title);
     }
   }
   if (problems.length > 0) {
