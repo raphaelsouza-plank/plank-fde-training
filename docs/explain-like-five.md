@@ -737,6 +737,16 @@ checks and look at git, and any other command is refused, though the checks stil
 whatever files it edited. A one-page guide records how each
 helper did, and the test fails if a required field or heading goes missing.
 
+**Fleet Tasks (a job board for robot helpers).** `docs/fleet-tasks.md` is a list of 50 small
+jobs, each written so one coding helper can do it alone: what to do, how to know it's
+done, which files it may touch and the test to write first. No two jobs touch the same
+file, so 50 helpers can work at once without bumping into each other. Three helpers
+searched the app for 75 ideas and the best 46 were kept; 4 leftovers from the last day's
+reviews took the other slots. Then a second model checked every job and found 23 things
+to fix, all fixed. `node scripts/fleet.mjs file docs/fleet-tasks.md` posts each job as a
+GitHub issue labeled `fleet`, checks the whole list before posting anything, and skips a
+job that's already posted. The Task form gained a required Test field to match.
+
 ## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to

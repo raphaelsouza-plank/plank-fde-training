@@ -371,7 +371,7 @@ describe("the permissions", () => {
 });
 
 describe("the templates", () => {
-  it("give the task issue five fields in order, with only the goal and the acceptance criteria required", () => {
+  it("give the task issue six fields in order, with only the goal, the acceptance criteria and the test required", () => {
     const { body } = parse(read(".github/ISSUE_TEMPLATE/task.yml")) as {
       body: {
         type: string;
@@ -384,6 +384,7 @@ describe("the templates", () => {
       "Acceptance criteria",
       "Constraints",
       "Related code and docs",
+      "Test",
       "Session link",
     ]);
     // Free text, several lines each: a session link is one line per CLI used.
@@ -393,6 +394,7 @@ describe("the templates", () => {
       true,
       false,
       false,
+      true,
       false,
     ]);
   });
