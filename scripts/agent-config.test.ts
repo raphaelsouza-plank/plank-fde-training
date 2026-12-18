@@ -338,3 +338,49 @@ describe("the permissions", () => {
     expect(decide("src/lib/config.ts")).toBe("allow");
   });
 });
+
+describe("the templates", () => {
+  it("give the task issue five fields in order, with only the goal and the acceptance criteria required", () => {
+    const { body } = parse(read(".github/ISSUE_TEMPLATE/task.yml")) as {
+      body: {
+        attributes: { label: string };
+        validations?: { required?: boolean };
+      }[];
+    };
+    expect(body.map((field) => field.attributes.label)).toEqual([
+      "Goal",
+      "Acceptance criteria",
+      "Constraints",
+      "Related code and docs",
+      "Session link",
+    ]);
+    expect(body.map((field) => field.validations?.required === true)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("turn off blank issues in the issue chooser", () => {
+    expect(
+      parse(read(".github/ISSUE_TEMPLATE/config.yml")) as {
+        blank_issues_enabled: boolean;
+      },
+    ).toHaveProperty("blank_issues_enabled", false);
+  });
+
+  it("give the pull request template its four sections in order, with Closes # in the brief", () => {
+    const text = read(".github/pull_request_template.md");
+    expect(text.split("\n").filter((line) => line.startsWith("## "))).toEqual([
+      "## Brief",
+      "## Plan",
+      "## Session",
+      "## Checks",
+    ]);
+    expect(
+      text.slice(text.indexOf("## Brief"), text.indexOf("## Plan")),
+    ).toContain("Closes #");
+  });
+});
