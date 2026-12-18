@@ -398,7 +398,7 @@ export function overall(results: readonly CaseResult[], label: string): string {
   const failed = results.filter((r) => r.error !== null).length;
   const mean =
     scores.length > 0
-      ? `Overall mean ${stats(scores).mean.toFixed(2)} over ${scores.length} answers`
+      ? `Overall mean ${stats(scores).mean.toFixed(2)} over ${scores.length} answer${scores.length === 1 ? "" : "s"}`
       : "No answers were scored";
   return `${mean} (${label}).${failed > 0 ? ` ${failed} case(s) FAILED.` : ""}`;
 }
