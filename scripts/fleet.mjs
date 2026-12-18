@@ -379,7 +379,7 @@ export const branchOf = (
  * agent names its session id under Session; a cloud one, its claude.ai link.
  *
  * @param {{ number: number, title: string, body: string }} issue
- * @param {{ lane: "local", session: string, version: string } | { lane: "cloud" }} agent
+ * @param {{ lane: "local", session: string, version: string } | { lane: "cloud", repo: string }} agent
  */
 export function brief(issue, agent) {
   const n = issue.number;
@@ -392,7 +392,8 @@ export function brief(issue, agent) {
     "",
     agent.lane === "local"
       ? `Work on the branch \`${branchOf(issue)}\`, already checked out in this worktree from origin/main.`
-      : `Work on the branch \`${branchOf(issue)}\`: create it from origin/main.`,
+      : // A cloud checkout can come without a remote: name the repository.
+        `The repository is github.com/${agent.repo}. If \`git remote\` has no origin, add it with \`git remote add origin https://github.com/${agent.repo}.git\`. Run \`git fetch origin main\`, then create the branch \`${branchOf(issue)}\` from origin/main and work on it.`,
     "",
     "1. Run `pnpm install` first.",
     "2. Write the test the issue's Test field names first, run it and see it fail. Then make it pass.",
@@ -638,6 +639,18 @@ function git(/** @type {string[]} */ args) {
   return result.stdout;
 }
 
+/** The GitHub repository, as owner/name, read once, for the cloud briefs. */
+let repo;
+const repository = () =>
+  (repo ??= gh([
+    "repo",
+    "view",
+    "--json",
+    "nameWithOwner",
+    "--jq",
+    ".nameWithOwner",
+  ]).trim());
+
 /** This machine's `claude --version`, read once, for the local briefs. */
 let version;
 
@@ -710,7 +723,7 @@ export function startCloud(issue) {
         "/dev/null",
         "claude",
         "--cloud",
-        brief(issue, { lane: "cloud" }),
+        brief(issue, { lane: "cloud", repo: repository() }),
         "--name",
         `fleet #${issue.number}`,
       ],

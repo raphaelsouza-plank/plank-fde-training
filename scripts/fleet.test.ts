@@ -499,7 +499,7 @@ describe("brief", () => {
         session: "6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
         version: "2.1.345 (Claude Code)",
       },
-      { lane: "cloud" as const },
+      { lane: "cloud" as const, repo: "acme/workbot" },
     ]) {
       const text = brief(task, agent);
       expect(text).toContain('GitHub issue #42, "Fix the widget\'s edge"');
@@ -515,7 +515,7 @@ describe("brief", () => {
     }
   });
 
-  it("gives a local agent its CLI version and session id for Session, and asks a cloud agent for its claude.ai link", () => {
+  it("gives a local agent its CLI version and session id for Session, and a cloud agent the repository to push to and its claude.ai link to name", () => {
     const local = brief(task, {
       lane: "local",
       session: "6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
@@ -525,7 +525,14 @@ describe("brief", () => {
       /under Session, one line: 2\.1\.345 \(Claude Code\), .*6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f/,
     );
     expect(local).not.toContain("claude --version");
-    expect(brief(task, { lane: "cloud" })).toMatch(
+    const cloud = brief(task, { lane: "cloud", repo: "acme/workbot" });
+    expect(cloud).toContain(
+      "If `git remote` has no origin, add it with `git remote add origin https://github.com/acme/workbot.git`",
+    );
+    expect(cloud).toContain(
+      "create the branch `fleet/42-fix-the-widget-s-edge` from origin/main",
+    );
+    expect(cloud).toMatch(
       /under Session, one line: .*this session's claude\.ai link/,
     );
   });
