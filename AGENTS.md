@@ -139,8 +139,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   (`scripts/sync-commands.mjs`): one command per skill, its description as the only front
   matter OpenCode documents, then the skill's body. Run it whenever a skill changes
 - `pnpm test scripts`: `scripts/agent-config.test.ts` alone, which keeps the three agent
-  CLIs' configurations in step (see "Where each CLI reads its policy"); `pnpm test` runs
-  it with the rest
+  CLIs' configurations in step (see "Where each CLI reads its policy") and checks the
+  GitHub issue form and pull request template (`docs/agentic-development.md`); `pnpm test`
+  runs it with the rest
 - `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
   `anthropic()` in `src/lib/providers.ts`, with WorkBot's system prompt from
   `src/lib/system-prompt.ts` (needs `ANTHROPIC_API_KEY` in `.env.local`). Put
