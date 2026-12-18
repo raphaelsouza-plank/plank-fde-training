@@ -731,3 +731,9 @@ every file it opens.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Agentic Development Workflow (a shared to-do card for every helper).** Every new task
+will start from the same GitHub form, with a goal and the checks that say it's done, and
+every pull request from the same outline. Two of the day's tasks will go to other coding
+helpers, Codex and OpenCode, each with a short, exact brief, and a one-page guide will
+record how each one did.
