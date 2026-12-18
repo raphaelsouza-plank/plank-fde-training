@@ -751,3 +751,9 @@ job that's already posted. The Task form gained a required Test field to match.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Fleet Dispatch (a dispatcher handing out jobs).** One command will hand the fleet's
+open jobs to coding helpers: up to 6 on this computer first, then up to 12 in the cloud,
+each with its own written instructions. A second command will show a board with every
+job and where it stands: waiting, being worked on and for how long, sent for review, or
+finished.
