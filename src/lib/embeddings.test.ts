@@ -103,4 +103,20 @@ describe("voyageEmbedder", () => {
       voyageEmbedder("pa-test", { fetch: small.fetch }).embed(["x"], "query"),
     ).rejects.toThrow("not of 1024 dimensions");
   });
+
+  it("throws an EmbeddingError for a 200 that isn't JSON or lacks embeddings", async () => {
+    const notJson = voyageEmbedder("pa-test", {
+      fetch: fakeVoyage(() => new Response("oops", { status: 200 })).fetch,
+    });
+    await expect(notJson.embed(["x"], "query")).rejects.toBeInstanceOf(
+      EmbeddingError,
+    );
+
+    const noEmbedding = voyageEmbedder("pa-test", {
+      fetch: fakeVoyage(() => Response.json({ data: [{ index: 0 }] })).fetch,
+    });
+    await expect(noEmbedding.embed(["x"], "query")).rejects.toBeInstanceOf(
+      EmbeddingError,
+    );
+  });
 });
