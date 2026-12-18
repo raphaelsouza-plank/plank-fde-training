@@ -829,6 +829,22 @@ Invariants:
 - Removing a required field from the Task form, turning blank issues back on, or dropping a section from the pull request template fails pnpm test scripts.
 - No CLI run reads an env file through its own tools: Codex's OS sandbox denies .env and .env.local under the workbot profile, and OpenCode's read tool denies them while its shell runs only fixed commands (the checks and read-only git). OpenCode's edits plus an allowed check can still run any code, so the guide runs it with --auto only on a closed brief and says it is not a sandbox.
 
+### Fleet Tasks
+
+High · M · Feature
+
+1. As the developer, I can open docs/fleet-tasks.md and find 50 ## sections, each with Goal, Acceptance criteria, Constraints, Related code and docs, and Test, so each one can be handed to a coding agent as a closed brief.
+2. As the developer, I can trust that the 50 tasks run side by side: no two change the same file (reading another task's file is fine), and every task names the test to write first, with the assertion it makes.
+3. As the developer, I can see the tasks came from a survey of 3 areas (libraries, routes and workflows; CLIs, docs, the site and the eval sets; pages and components), 25 candidates each, every one naming a file with line numbers, a gap and a test, with the Day 21 review findings taking 4 of the 50 slots.
+4. A review by another model checked the 50 specifications for pairs that change the same file, wrong claims, criteria an agent cannot check, and tasks too large for one session, and its findings are fixed in the file.
+5. node scripts/fleet.mjs file docs/fleet-tasks.md files one GitHub issue per task, labeled fleet, with the task's fields as its body, and 50 such issues exist.
+
+Invariants:
+
+- No two tasks in docs/fleet-tasks.md list the same file to change.
+- Running the file command again never files a second issue for a task whose title already has an open fleet issue.
+- A section missing any of the 5 fields, or naming no test, makes the file command fail before it files anything.
+
 ## Backlog
 
 ### Detail Page

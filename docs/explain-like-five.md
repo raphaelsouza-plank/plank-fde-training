@@ -741,3 +741,9 @@ helper did, and the test fails if a required field or heading goes missing.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Fleet Tasks (a job board for robot helpers).** WorkBot will get a list of 50 small jobs,
+each written so a coding agent can pick it up alone: what to do, how to know it's done and
+the test to write first. No two jobs touch the same file, so 50 agents can work at once
+without bumping into each other. One command will post every job as a GitHub issue
+labeled `fleet`.
