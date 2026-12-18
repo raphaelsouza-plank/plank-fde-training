@@ -333,13 +333,21 @@ describe("the permissions", () => {
     // opencode run --auto approves every ask, so the shell asks nothing: it runs only
     // fixed commands, and any other, an allowed one with more flags included, is denied.
     const shell = (command: string) => decide(command, permission.bash);
-    for (const command of [
+    expect(Object.keys(permission.bash)).toEqual([
+      "*",
       "pnpm check",
+      "pnpm lint",
+      "pnpm typecheck",
+      "pnpm test:unit",
       "pnpm test scripts",
       "pnpm exec vitest run scripts/agent-config.test.ts",
       "pnpm exec eslint --max-warnings 0 scripts",
+      "git status",
+      "git diff",
       "git diff --stat",
-    ])
+      "git log --oneline",
+    ]);
+    for (const command of Object.keys(permission.bash).slice(1))
       expect(shell(command), command).toBe("allow");
     for (const command of [
       "cat .env.local",

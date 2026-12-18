@@ -801,7 +801,7 @@ Invariants:
 
 - The templates, the test and the docs never name a ticket or a session; only commit bodies and the pull request say which CLI wrote what and from which brief.
 - Removing a required field from the Task form, turning blank issues back on, or dropping a section from the pull request template fails pnpm test scripts.
-- No CLI run reads an env file or writes outside the working tree: Codex runs in its workspace-write sandbox under the workbot profile, OpenCode under opencode.jsonc's read denies.
+- No CLI run reads an env file through its own tools: Codex's OS sandbox denies .env and .env.local under the workbot profile, and OpenCode's read tool denies them while its shell runs only fixed commands (the checks and read-only git). OpenCode's edits plus an allowed check can still run any code, so the guide runs it with --auto only on a closed brief and says it is not a sandbox.
 
 ## Backlog
 
