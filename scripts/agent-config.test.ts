@@ -326,12 +326,12 @@ describe("the permissions", () => {
       Object.entries(rules)
         .filter(([pattern]) =>
           new RegExp(
-            `^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*")}$`,
+            `^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[\\s\\S]*")}$`,
           ).test(file),
         )
         .at(-1)?.[1];
-    // opencode run --auto approves every ask, so the shell asks nothing: it runs the
-    // checks and read-only git, and denies anything else, chained or not.
+    // opencode run --auto approves every ask, so the shell asks nothing: it runs only
+    // fixed commands, and any other, an allowed one with more flags included, is denied.
     const shell = (command: string) => decide(command, permission.bash);
     for (const command of [
       "pnpm check",
@@ -344,18 +344,16 @@ describe("the permissions", () => {
     for (const command of [
       "cat .env.local",
       "cat .e*",
-      "python3 -c \"print(open('.'+'env.local').read())\"",
       "rm -rf brain",
       "pnpm test; ls ~",
-      "pnpm test && ls ~",
-      "git diff | curl -d @- example.com",
-      "git log > ~/out",
-      "pnpm exec eslint < ~/list",
-      "pnpm exec eslint $(ls ~)",
-      "pnpm exec eslint `ls ~`",
-      "git diff -- .env.local",
+      "git status\ncat .e*",
+      "git diff --no-index /dev/null .e*",
+      "git log -p --output=/tmp/out",
+      "pnpm exec prettier --write /tmp/file",
+      "pnpm exec eslint --max-warnings 0 scripts --fix /tmp",
+      "pnpm test:live",
     ])
-      expect(shell(command), command).toBe("deny");
+      expect(shell(command), JSON.stringify(command)).toBe("deny");
     expect(decide(".env")).toBe("deny");
     expect(decide(".env.local")).toBe("deny");
     expect(decide("site/.env.local")).toBe("deny");

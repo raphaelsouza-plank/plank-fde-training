@@ -765,7 +765,7 @@ its own rule against reading env files.
 | MCP servers | `.mcp.json`                                                     | `[mcp_servers.<name>]`                                                       | `mcp`                                                                                              |
 | Skills      | `.claude/skills/`                                               | `.agents/skills`, a link to `.claude/skills`, each on in `[[skills.config]]` | `.opencode/commands/`, from `pnpm sync:commands`                                                   |
 | Env files   | `deny`: `Read(**/.env)` and `Read(**/.env.local)`, and `rm -rf` | the `workbot` permission profile denies `**/.env` and `**/.env.local`        | `permission.read` denies `*.env` and `*.env.*`, but `.env.example`                                 |
-| Asks before | anything not in `allow` (the checks and read-only git)          | anything the profile doesn't allow (`approval_policy = "on-request"`)        | nothing: the shell runs only the checks and read-only git; edits are allowed                       |
+| Asks before | anything not in `allow` (the checks and read-only git)          | anything the profile doesn't allow (`approval_policy = "on-request"`)        | nothing: the shell runs only fixed commands (the checks, read-only git); edits are allowed         |
 
 - **Claude Code** ignores the project's `permissions.allow` until you have trusted the
   workspace once in an interactive session, and says so at the start of a `claude -p`

@@ -25,30 +25,23 @@
   // grep is off: its own permission isn't the read rule, and it could print an env file.
   "permission": {
     "edit": "allow",
-    // The shell runs only the checks and read-only git, as in Claude Code's allow list:
-    // opencode run --auto approves every rule that asks, so nothing here asks. A rule
-    // matches the command's text, and the last match wins, so chaining, pipes,
-    // redirects, substitution and any mention of an env file are denied after the list.
+    // The shell runs only these fixed commands, the checks and read-only git, as in
+    // Claude Code's allow list: opencode run --auto approves every rule that asks, so
+    // nothing here asks, and a wildcard would let in a command's own flags
+    // (git diff --no-index, --output=, prettier --write on another path).
     "bash": {
       "*": "deny",
       "pnpm check": "allow",
       "pnpm lint": "allow",
       "pnpm typecheck": "allow",
-      "pnpm test*": "allow",
-      "pnpm exec vitest run *": "allow",
-      "pnpm exec eslint *": "allow",
-      "pnpm exec prettier *": "allow",
-      "git status*": "allow",
-      "git diff*": "allow",
-      "git log*": "allow",
-      "*;*": "deny",
-      "*&*": "deny",
-      "*|*": "deny",
-      "*>*": "deny",
-      "*<*": "deny",
-      "*$*": "deny",
-      "*`*": "deny",
-      "*.env*": "deny",
+      "pnpm test:unit": "allow",
+      "pnpm test scripts": "allow",
+      "pnpm exec vitest run scripts/agent-config.test.ts": "allow",
+      "pnpm exec eslint --max-warnings 0 scripts": "allow",
+      "git status": "allow",
+      "git diff": "allow",
+      "git diff --stat": "allow",
+      "git log --oneline": "allow",
     },
     "grep": "deny",
     "read": {
