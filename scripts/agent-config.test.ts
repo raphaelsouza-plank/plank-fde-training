@@ -32,7 +32,7 @@ function parseJsonc(text: string) {
     mcp: Record<string, Record<string, unknown>>;
     permission: {
       edit: string;
-      bash: string;
+      bash: Record<string, string>;
       grep: string;
       read: Record<string, string>;
     };
@@ -317,24 +317,103 @@ describe("the permissions", () => {
     ).toEqual({ "**/.env": "deny", "**/.env.local": "deny" });
   });
 
-  it("let OpenCode edit, ask before a shell command, and deny reading env files but .env.example", () => {
+  it("let OpenCode edit and run only the checks and read-only git, and deny env files to its read tool but .env.example", () => {
     const { permission } = openCode;
     expect(permission.edit).toBe("allow");
-    expect(permission.bash).toBe("ask");
     expect(permission.grep).toBe("deny");
     // The last matching rule wins.
-    const decide = (file: string) =>
-      Object.entries(permission.read)
+    const decide = (file: string, rules = permission.read) =>
+      Object.entries(rules)
         .filter(([pattern]) =>
           new RegExp(
-            `^${pattern.replaceAll(".", "\\.").replaceAll("*", ".*")}$`,
+            `^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[\\s\\S]*")}$`,
           ).test(file),
         )
         .at(-1)?.[1];
+    // opencode run --auto approves every ask, so the shell asks nothing: it runs only
+    // fixed commands, and any other, an allowed one with more flags included, is denied.
+    const shell = (command: string) => decide(command, permission.bash);
+    expect(Object.keys(permission.bash)).toEqual([
+      "*",
+      "pnpm check",
+      "pnpm lint",
+      "pnpm typecheck",
+      "pnpm test:unit",
+      "pnpm test scripts",
+      "pnpm exec vitest run scripts/agent-config.test.ts",
+      "pnpm exec eslint --max-warnings 0 scripts",
+      "git status",
+      "git diff",
+      "git diff --stat",
+      "git log --oneline",
+    ]);
+    for (const command of Object.keys(permission.bash).slice(1))
+      expect(shell(command), command).toBe("allow");
+    for (const command of [
+      "cat .env.local",
+      "cat .e*",
+      "rm -rf brain",
+      "pnpm test; ls ~",
+      "git status\ncat .e*",
+      "git diff --no-index /dev/null .e*",
+      "git log -p --output=/tmp/out",
+      "pnpm exec prettier --write /tmp/file",
+      "pnpm exec eslint --max-warnings 0 scripts --fix /tmp",
+      "pnpm test:live",
+    ])
+      expect(shell(command), JSON.stringify(command)).toBe("deny");
     expect(decide(".env")).toBe("deny");
     expect(decide(".env.local")).toBe("deny");
     expect(decide("site/.env.local")).toBe("deny");
     expect(decide(".env.example")).toBe("allow");
     expect(decide("src/lib/config.ts")).toBe("allow");
+  });
+});
+
+describe("the templates", () => {
+  it("give the task issue five fields in order, with only the goal and the acceptance criteria required", () => {
+    const { body } = parse(read(".github/ISSUE_TEMPLATE/task.yml")) as {
+      body: {
+        type: string;
+        attributes: { label: string };
+        validations?: { required?: boolean };
+      }[];
+    };
+    expect(body.map((field) => field.attributes.label)).toEqual([
+      "Goal",
+      "Acceptance criteria",
+      "Constraints",
+      "Related code and docs",
+      "Session link",
+    ]);
+    // Free text, several lines each: a session link is one line per CLI used.
+    expect(body.every((field) => field.type === "textarea")).toBe(true);
+    expect(body.map((field) => field.validations?.required === true)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("turn off blank issues in the issue chooser", () => {
+    expect(parse(read(".github/ISSUE_TEMPLATE/config.yml"))).toHaveProperty(
+      "blank_issues_enabled",
+      false,
+    );
+  });
+
+  it("give the pull request template its four sections in order, with Closes # in the brief", () => {
+    const text = read(".github/pull_request_template.md");
+    expect(text.split("\n").filter((line) => line.startsWith("## "))).toEqual([
+      "## Brief",
+      "## Plan",
+      "## Session",
+      "## Checks",
+    ]);
+    expect(
+      text.slice(text.indexOf("## Brief"), text.indexOf("## Plan")),
+    ).toContain("Closes #");
   });
 });
