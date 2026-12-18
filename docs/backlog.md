@@ -845,6 +845,22 @@ Invariants:
 - Running the file command again never files a second issue for a task whose title already has an open fleet issue.
 - A section missing any of the 5 fields, or naming no test, makes the file command fail before it files anything.
 
+### Fleet Dispatch
+
+High · M · Feature
+
+1. As the developer, I can run `node scripts/fleet.mjs dispatch --local 6 --cloud 12`, and it starts an agent on each open fleet issue that has no pull request and no agent running: up to 6 on this machine first, then up to 12 in the cloud, each on its own branch with its brief.
+2. As the developer, when an agent fails to start, dispatch logs the failure with its issue and leaves the issue queued, so the next round starts it again.
+3. As the developer, I can run `node scripts/fleet.mjs status` and see one row per fleet task with its state: queued, local or cloud with the minutes it has run, a pull request with its CI state, merged, or failed.
+4. Each agent's brief gives the issue number and the branch, asks for `pnpm install` first, says "write the test first and see it fail", lists the checks to run, and asks for one commit with `Closes #n`. A local agent's brief also asks for the pull request body in the template's shape, with its session id under Session; a cloud agent puts its claude.ai link there instead. The fleet's state is the issues and pull requests on GitHub plus `.fleet.json` at the repository root, which git ignores: one entry per task, with its local process id and session id or its cloud id, when it started, and later the head commit the queue reviewed.
+5. After a dispatch run, every fleet task is running or has a pull request, and the board shows each task's lane and how long it has run.
+
+Invariants:
+
+- A task never gets a second agent: dispatch skips every issue with an agent still running in `.fleet.json` or a pull request on GitHub.
+- Dispatch never has more than `--local` agents on this machine or `--cloud` agents in the cloud at once, counting the ones still running from earlier rounds.
+- A malformed `.fleet.json`, or a slot count that isn't a whole number of 0 or more, stops dispatch before any agent starts.
+
 ## Backlog
 
 ### Detail Page
