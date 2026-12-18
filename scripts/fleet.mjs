@@ -288,7 +288,10 @@ export const LOCAL_DENIED = [
   ".claude/**",
   ".codex/**",
   "opencode.jsonc",
-  "vitest.config.*",
+  "vitest.*",
+  "pnpm-workspace.yaml",
+  ".pnpmfile.*",
+  ".npmrc",
   "eslint.config.*",
   "next.config.*",
 ].map((file) => `Edit(./${file})`);
@@ -410,7 +413,7 @@ export function brief(issue, agent) {
       ? `${agent.version}, the model, the time and the session id ${agent.session}`
       : "Claude Code on the web, the model, the time and this session's claude.ai link";
   return [
-    `You are one of the fleet's coding agents. Your task is GitHub issue #${n}, "${issue.title}", copied below.`,
+    `You are one of the fleet's coding agents. Your task is GitHub issue #${n}, copied below.`,
     "",
     agent.lane === "local"
       ? `Work on the branch \`${branchOf(issue)}\`, already checked out in this worktree from origin/main.`
@@ -481,7 +484,8 @@ export function board(state, { gh: run, alive, now }) {
       title: z.string(),
       body: z.string(),
       state: z.enum(["OPEN", "CLOSED"]),
-      author: z.object({ login: z.string() }),
+      // null when the author's account was deleted: never the viewer.
+      author: z.object({ login: z.string() }).nullable(),
     }),
     `${LABEL} issues`,
   );
@@ -598,10 +602,9 @@ export async function dispatchRound(slots, io) {
   const viewer = io.viewer();
   let started = 0;
   for (const { issue } of rows.filter((row) => row.state === "queued")) {
-    if (issue.author.login !== viewer) {
-      io.log(
-        `Skipping #${issue.number}: filed by ${issue.author.login}, not ${viewer}`,
-      );
+    const author = issue.author?.login ?? "a deleted account";
+    if (author !== viewer) {
+      io.log(`Skipping #${issue.number}: filed by ${author}, not ${viewer}`);
       continue;
     }
     const lane = free.local > 0 ? "local" : free.cloud > 0 ? "cloud" : null;
