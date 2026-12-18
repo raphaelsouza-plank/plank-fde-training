@@ -33,7 +33,8 @@ decision's number ("per D9"). WorkBot's assistant never reads the brain.
    - OpenCode: `opencode run --auto -m <provider/model> "<brief>" < /dev/null`, run from
      the repo folder. `opencode models` lists the models you can use. `--auto` approves
      every rule that asks, so `opencode.jsonc` asks nothing of the shell: it runs only
-     the checks and read-only git, unchained. A test it writes and runs can still read
+     a fixed list of commands, the checks and read-only git, each exactly as written. A
+     brief that needs another command needs it added to the list first. A test it writes and runs can still read
      any file, and its edit tool isn't held to the repo, so give it only a closed brief.
 4. **Check.** Read the diff and run the commands yourself. Then commit, with a body that
    says which CLI wrote the change and from which brief, and gives its version, the model
@@ -70,7 +71,7 @@ became a gap in the result: the one-line Session link, and the missing Prettier 
   `codex exec` shows `approval: on-request` and the sandbox.
 - **OpenCode:** `opencode debug config` lists its config sources with the rules each
   sets. The read rules deny `*.env` and `*.env.*` but `*.env.example`, grep is denied,
-  and the shell rules allow only the checks and read-only git.
+  and the shell rules allow only the fixed commands.
 
 ## Layout
 
