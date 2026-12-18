@@ -129,7 +129,7 @@ export function unknownTools(messages: UIMessage[], tools: ToolSet): string[] {
           : part.type.startsWith("tool-")
             ? part.type.slice("tool-".length)
             : null;
-      if (name !== null && !(name in tools)) unknown.add(name);
+      if (name !== null && !Object.hasOwn(tools, name)) unknown.add(name);
     }
   }
   return [...unknown];
