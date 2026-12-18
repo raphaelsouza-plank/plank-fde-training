@@ -497,6 +497,7 @@ describe("brief", () => {
       {
         lane: "local" as const,
         session: "6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
+        version: "2.1.345 (Claude Code)",
       },
       { lane: "cloud" as const },
     ]) {
@@ -514,14 +515,16 @@ describe("brief", () => {
     }
   });
 
-  it("asks a local agent for its session id under Session, and a cloud agent for its claude.ai link", () => {
+  it("gives a local agent its CLI version and session id for Session, and asks a cloud agent for its claude.ai link", () => {
     const local = brief(task, {
       lane: "local",
       session: "6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
+      version: "2.1.345 (Claude Code)",
     });
     expect(local).toMatch(
-      /under Session, one line: .*6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f/,
+      /under Session, one line: 2\.1\.345 \(Claude Code\), .*6f1c0d2e-8a4b-4c3d-9e5f-0a1b2c3d4e5f/,
     );
+    expect(local).not.toContain("claude --version");
     expect(brief(task, { lane: "cloud" })).toMatch(
       /under Session, one line: .*this session's claude\.ai link/,
     );

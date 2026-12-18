@@ -379,13 +379,13 @@ export const branchOf = (
  * agent names its session id under Session; a cloud one, its claude.ai link.
  *
  * @param {{ number: number, title: string, body: string }} issue
- * @param {{ lane: "local", session: string } | { lane: "cloud" }} agent
+ * @param {{ lane: "local", session: string, version: string } | { lane: "cloud" }} agent
  */
 export function brief(issue, agent) {
   const n = issue.number;
   const session =
     agent.lane === "local"
-      ? `Claude Code, its version (\`claude --version\`), the model, the time and the session id ${agent.session}`
+      ? `${agent.version}, the model, the time and the session id ${agent.session}`
       : "Claude Code on the web, the model, the time and this session's claude.ai link";
   return [
     `You are one of the fleet's coding agents. Your task is GitHub issue #${n}, "${issue.title}", copied below.`,
@@ -638,6 +638,9 @@ function git(/** @type {string[]} */ args) {
   return result.stdout;
 }
 
+/** This machine's `claude --version`, read once, for the local briefs. */
+let version;
+
 /**
  * Starts `claude -p` in the task's own worktree, detached, its output in a log beside
  * it. `-p` prints only the final message, so the log stays empty until the agent
@@ -664,12 +667,16 @@ async function startLocal(issue, branch) {
     ]);
   }
   const session = randomUUID();
+  // The agent can't run claude --version itself without asking, so its brief names it.
+  version ??=
+    spawnSync("claude", ["--version"], { encoding: "utf8" }).stdout?.trim() ||
+    "Claude Code";
   const log = openSync(path.join(WORKTREES, `${issue.number}.log`), "a");
   const child = spawn(
     "claude",
     [
       "-p",
-      brief(issue, { lane: "local", session }),
+      brief(issue, { lane: "local", session, version }),
       "--session-id",
       session,
       "--permission-mode",
