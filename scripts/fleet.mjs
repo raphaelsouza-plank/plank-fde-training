@@ -38,7 +38,9 @@ const LIST_LIMIT = 1000;
 const FILE_LIST = /^`[^`]+`(, `[^`]+`)*\.$/;
 
 /** A file's path from the repository's root: no `./`, `..`, `/` at either end or glob. */
-const PLAIN_PATH = /^(?!.*(^|\/)\.{1,2}(\/|$))[^/*\s][^*\s]*[^/*\s]$/;
+const isPlainPath = (file) =>
+  !/[*\s]/.test(file) &&
+  file.split("/").every((part) => part && part !== "." && part !== "..");
 
 /** The Test field's opening: the test file to write first, then what it asserts. */
 const WRITE_FIRST = /^Write first: `([^`\s]+\.test\.tsx?)`[\s\S]*\basserts\b/;
@@ -87,7 +89,7 @@ export function parseTasks(markdown) {
           `${title}: Changes only must list backticked paths, comma-separated, ending in "."`,
         );
       }
-      for (const file of changes.filter((file) => !PLAIN_PATH.test(file))) {
+      for (const file of changes.filter((file) => !isPlainPath(file))) {
         problems.push(
           `${title}: ${file} isn't a plain path from the repository's root to a file`,
         );
