@@ -190,6 +190,21 @@ export const config = {
     };
   },
   /**
+   * The environment for an Agent SDK run billed to ANTHROPIC_API_KEY, not the sign-in:
+   * PATH, HOME and TMPDIR, and the key, which the SDK prefers to a sign-in. Throws
+   * without the key. No other secret reaches the SDK's process.
+   */
+  get agentKeyEnv(): Record<string, string | undefined> {
+    const apiKey = optional(process.env.ANTHROPIC_API_KEY);
+    if (!apiKey) throw new Error("This Agent SDK run needs ANTHROPIC_API_KEY.");
+    return {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      TMPDIR: process.env.TMPDIR,
+      ANTHROPIC_API_KEY: apiKey,
+    };
+  },
+  /**
    * The Voyage AI API key, or null: without it, knowledge search has no embedder and
    * matches words only.
    */

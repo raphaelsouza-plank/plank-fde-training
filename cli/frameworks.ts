@@ -1,15 +1,17 @@
 /**
- * Runs the researcher on an agent framework: `pnpm frameworks [--only langgraph]
- * --topic <id> [--thread <id>]`.
+ * Runs the researcher on the agent frameworks: `pnpm frameworks --topic <id>
+ * [--only langgraph|claude|openai] [--thread <id>]`, all three in turn without --only.
  *
- * Researches one topic from content/eval/topics.json on claude-haiku-5-5 and prints the
- * report, its findings with their sources, and the run's steps, tool calls, dollars
- * (costOf) and time. Each model call spends ANTHROPIC_API_KEY credit, 10 calls a run at
- * most. With VOYAGE_API_KEY, search goes by meaning; without it, by words.
+ * Researches one topic from content/eval/topics.json on claude-haiku-5-5 and prints,
+ * for each framework, the report, its findings with their sources, and the run's steps,
+ * tool calls, dollars (costOf) and time. Every model call spends ANTHROPIC_API_KEY
+ * credit, 10 calls a run at most. With VOYAGE_API_KEY, search goes by meaning; without
+ * it, by words.
  *
- * Every node is checkpointed: to Postgres when DATABASE_URL is a postgres:// URL, in
- * memory otherwise. With Postgres, kill a run and start it again with the same --topic
- * and the --thread it printed, and it continues from the last node saved.
+ * LangGraph checkpoints every node: to Postgres when DATABASE_URL is a postgres:// URL,
+ * in memory otherwise. With Postgres, kill a run and start it again with the same
+ * --topic and the --thread it printed, and it continues from the last node saved.
+ * The OpenAI agents refuse a topic outside the research desk's remit before any call.
  */
 import { stderr, stdout } from "node:process";
 import { parseArgs } from "node:util";
@@ -22,11 +24,21 @@ import {
   runLangGraph,
   type Checkpoints,
 } from "../src/lib/frameworks/langgraph.ts";
-import { listFindings, readTopics } from "../src/lib/frameworks/researcher.ts";
+import { runClaude } from "../src/lib/frameworks/claude.ts";
+import {
+  anthropicAgentModel,
+  runOpenAI,
+} from "../src/lib/frameworks/openai.ts";
+import {
+  listFindings,
+  readTopics,
+  type ResearchResult,
+} from "../src/lib/frameworks/researcher.ts";
 import { ANTHROPIC_MODELS } from "../src/lib/providers.ts";
 
-/** The frameworks this command runs; --only picks one. */
-const FRAMEWORKS = ["langgraph"] as const;
+/** The frameworks this command runs, in this order; --only picks one. */
+const FRAMEWORKS = ["langgraph", "claude", "openai"] as const;
+type Framework = (typeof FRAMEWORKS)[number];
 const MODEL = ANTHROPIC_MODELS[0].id;
 
 function fail(message: string): never {
@@ -59,6 +71,12 @@ if (!topic) {
     `${values.topic === undefined ? "Give --topic" : `Unknown topic "${values.topic}"`}. The topics: ${topics.map((entry) => entry.id).join(", ")}.`,
   );
 }
+const frameworks: readonly Framework[] = values.only
+  ? [values.only as Framework]
+  : FRAMEWORKS;
+if (values.thread !== undefined && !frameworks.includes("langgraph")) {
+  fail("--thread resumes a LangGraph run: use it with --only langgraph.");
+}
 let checkpoints: Checkpoints;
 try {
   checkpoints = checkpointsFor(config.databaseUrl, values.thread);
@@ -67,30 +85,67 @@ try {
 }
 const apiKey = config.anthropicApiKey;
 if (!apiKey) fail("pnpm frameworks needs ANTHROPIC_API_KEY.");
+const embedder = getEmbedder();
 
-stdout.write(`langgraph · ${topic.id} · thread ${checkpoints.thread}\n`);
+/** Each framework's run of the topic. */
+const runs: Record<Framework, () => Promise<ResearchResult>> = {
+  langgraph: async () => {
+    await checkpoints.setup();
+    return runLangGraph({
+      topic,
+      thread: checkpoints.thread,
+      model: anthropicModel(MODEL, apiKey),
+      modelId: MODEL,
+      embedder,
+      checkpointer: checkpoints.checkpointer,
+    });
+  },
+  claude: async () => {
+    const result = await runClaude({
+      topic,
+      model: MODEL,
+      embedder,
+      log: (tool) => stdout.write(`  · ${tool}\n`),
+    });
+    stdout.write(
+      `  The PreToolUse hook counted ${result.hookCalls} tool calls.\n`,
+    );
+    return result;
+  },
+  openai: () =>
+    runOpenAI({
+      topic,
+      model: anthropicAgentModel(MODEL, apiKey),
+      modelId: MODEL,
+      embedder,
+    }),
+};
+
+let failed = false;
 try {
-  await checkpoints.setup();
-  const result = await runLangGraph({
-    topic,
-    thread: checkpoints.thread,
-    model: anthropicModel(MODEL, apiKey),
-    modelId: MODEL,
-    embedder: getEmbedder(),
-    checkpointer: checkpoints.checkpointer,
-  });
-  stdout.write(
-    `\n${result.report ?? "(no report)"}\n\nFindings:\n${listFindings(result.findings) || "None."}\n`,
-  );
-  const dollars =
-    result.dollars === null ? "no price" : `$${result.dollars.toFixed(4)}`;
-  stdout.write(
-    `\n${result.model} · ${result.steps} steps · ${result.toolCalls.length} tool calls · ${dollars} · ${(result.milliseconds / 1000).toFixed(1)} s\n`,
-  );
-} catch (error) {
-  fail(`The run failed: ${(error as Error).message}`);
+  for (const framework of frameworks) {
+    stdout.write(
+      `\n${framework} · ${topic.id}${framework === "langgraph" ? ` · thread ${checkpoints.thread}` : ""}\n`,
+    );
+    try {
+      const result = await runs[framework]();
+      stdout.write(
+        `\n${result.report ?? "(no report)"}\n\nFindings:\n${listFindings(result.findings) || "None."}\n`,
+      );
+      const dollars =
+        result.dollars === null ? "no price" : `$${result.dollars.toFixed(4)}`;
+      stdout.write(
+        `\n${result.model} · ${result.steps} steps · ${result.toolCalls.length} tool calls · ${dollars} · ${(result.milliseconds / 1000).toFixed(1)} s\n`,
+      );
+    } catch (error) {
+      failed = true;
+      stderr.write(
+        `The ${framework} run failed: ${(error as Error).message}\n`,
+      );
+    }
+  }
 } finally {
   await checkpoints.close();
 }
 // The knowledge search keeps its database connection open, as in the other commands.
-process.exit(0);
+process.exit(failed ? 1 : 0);
