@@ -6,6 +6,7 @@ import { ArrowUp, Square } from "lucide-react";
 import {
   memo,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -88,6 +89,7 @@ export const Chat = memo(function Chat({
   const [limited, setLimited] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [keyDraft, setKeyDraft] = useState("");
+  const keyId = useId();
 
   const [transport] = useState(
     () =>
@@ -237,7 +239,7 @@ export const Chat = memo(function Chat({
           <span
             role="status"
             aria-label="WorkBot is thinking"
-            className="size-2.5 animate-pulse rounded-full bg-muted-foreground"
+            className="size-2.5 rounded-full bg-muted-foreground motion-safe:animate-pulse"
           />
         )}
         {status === "error" && !needsKey && (
@@ -249,12 +251,12 @@ export const Chat = memo(function Chat({
 
       {needsKey ? (
         <form onSubmit={onSaveKey} className="flex flex-col gap-2">
-          <label htmlFor="chat-key" className="text-sm font-medium">
+          <label htmlFor={keyId} className="text-sm font-medium">
             This chat needs its access key.
           </label>
           <div className="flex gap-2">
             <Input
-              id="chat-key"
+              id={keyId}
               type="password"
               autoComplete="off"
               value={keyDraft}
