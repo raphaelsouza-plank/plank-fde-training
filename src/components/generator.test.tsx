@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -76,9 +83,13 @@ const body = (n: number) =>
 describe("Generator", () => {
   it("offers the 3 examples: an operations dashboard, an intake form and a timeline", () => {
     render(<Generator />);
+    const group = screen.getByRole("group", { name: "Examples" });
     for (const example of EXAMPLES) {
-      expect(screen.getByRole("button", { name: example.label })).toBeDefined();
+      expect(
+        within(group).getByRole("button", { name: example.label }),
+      ).toBeDefined();
     }
+    expect(within(group).getAllByRole("button")).toHaveLength(3);
     expect(EXAMPLES.map((example) => example.label)).toEqual([
       "Operations dashboard",
       "Request intake form",
@@ -202,6 +213,28 @@ describe("Generator", () => {
     await user.click(screen.getByRole("button", { name: "Request timeline" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "WorkBot couldn't use that: The current page doesn't match WorkBot's components.",
+    );
+  });
+
+  it("says WorkBot couldn't be reached when the request fails", async () => {
+    fetch.mockRejectedValue(new TypeError("Failed to fetch"));
+    const user = userEvent.setup();
+    render(<Generator />);
+    await user.click(screen.getByRole("button", { name: "Request timeline" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "WorkBot couldn't be reached. Try again.",
+    );
+  });
+
+  it("says something went wrong on a 500", async () => {
+    fetch.mockResolvedValue(
+      Response.json({ error: "x", issues: [] }, { status: 500 }),
+    );
+    const user = userEvent.setup();
+    render(<Generator />);
+    await user.click(screen.getByRole("button", { name: "Request timeline" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Something went wrong. Try again.",
     );
   });
 
