@@ -55,7 +55,7 @@ function Value({ value }: { value: unknown }) {
 /**
  * A document's record, field by field in its kind's order, as a description list; a
  * field WorkBot is unsure of (in `review`) gets a Check badge, with its confidence in
- * the badge's title. Shown under Documents on a request's page.
+ * the badge's title and in screen-reader text inside it. Shown under Documents on a request's page.
  */
 export function DocumentFields({
   type,
@@ -74,6 +74,10 @@ export function DocumentFields({
       {fields.map((field) => {
         const check = review.includes(field);
         const score = confidence[field];
+        const sure =
+          score === undefined
+            ? "no confidence given"
+            : `WorkBot is ${Math.round(score * 100)}% sure`;
         return (
           <div key={field} className="contents">
             <dt className="flex items-start gap-2 font-medium">
@@ -84,10 +88,11 @@ export function DocumentFields({
                   title={
                     score === undefined
                       ? "WorkBot gave no confidence for this field"
-                      : `WorkBot is ${Math.round(score * 100)}% sure`
+                      : sure
                   }
                 >
                   Check
+                  <span className="sr-only">{`, ${sure}`}</span>
                 </Badge>
               ) : null}
             </dt>
