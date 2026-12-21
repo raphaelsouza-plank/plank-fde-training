@@ -32,6 +32,7 @@ import {
   readState,
   report,
   REVIEW_TOOLS,
+  reviewArgs,
   run,
   startCloud,
   UncertainStartError,
@@ -792,6 +793,7 @@ function fakeQueue({
   verdicts = {} as Record<number, string>,
   checks = [] as boolean[],
   merges = {} as Record<number, string>,
+  moved = {} as Record<number, string>,
   fixFails = false,
 } = {}) {
   const issues = [
@@ -825,11 +827,15 @@ function fakeQueue({
         });
       }
       if (args[1] === "merge" && merges[n]) throw new Error(merges[n]);
+      if (args[1] === "view" && args[4] === "headRefOid") {
+        return `${moved[n] ?? pulls.find((p) => p.number === n + 1000)?.headRefOid}\n`;
+      }
       if (args[1] === "view" && args[4] === "mergeCommit")
         return `${sha(n + 500)}\n`;
       return "";
     },
-    async review(p: number) {
+    async review(p: number, head: string) {
+      expect(head).toBe(pulls.find((pull) => pull.number === p)?.headRefOid);
       reviewed.push(p);
       const verdict = verdicts[p];
       if (verdict === undefined) throw new Error("claude exited (1)");
@@ -1243,6 +1249,44 @@ describe("mergeBatch", () => {
   });
 });
 
+describe("mergeBatch, when things go wrong midway", () => {
+  it("still checks main, and reverts, when something throws after a merge, then throws on", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: { 1001: reviewOf("APPROVE"), 1002: reviewOf("APPROVE") },
+      checks: [false, true],
+    });
+    const gh = q.io.gh.bind(q.io);
+    q.io.gh = (args: string[], input?: string) => {
+      if (args[1] === "view" && args[2] === "1002" && args[4] === "commits") {
+        throw new Error("gh pr view failed: HTTP 502");
+      }
+      return gh(args, input);
+    };
+    await expect(mergeBatch(6, q.io)).rejects.toThrow(/HTTP 502/);
+    expect(q.checks()).toBe(2);
+    expect(q.reverts.map((r) => r.sha)).toEqual([sha(501)]);
+  });
+
+  it("reviews a pull request again, without its extra session, when it moved after its review", async () => {
+    const q = fakeQueue({
+      pulls: [pull(1, { statusCheckRollup: [GREEN] })],
+      state: { "1": entryOf(1) },
+      verdicts: { 1001: reviewOf("APPROVE") },
+      merges: { 1: "Head branch was modified" },
+      moved: { 1: sha(77) },
+    });
+    await mergeBatch(6, q.io);
+    expect(q.fixes).toEqual([]);
+    expect(q.io.state["1"].fix).toBeUndefined();
+    expect(q.io.state["1"].reviewed).toBe(sha(1)); // the new head differs: reviewed next round
+    expect(q.lines.join("\n")).toMatch(
+      /PR #1001 moved to aaaaaaa after its review/,
+    );
+  });
+});
+
 describe("fixBrief and the review session's tools", () => {
   it("briefs the extra session like a local agent: its branch, the checks, data in blocks it can't close", () => {
     const text = fixBrief(
@@ -1275,11 +1319,26 @@ describe("fixBrief and the review session's tools", () => {
     );
   });
 
-  it("lets a review fan out to its reviewers and read, and nothing that edits or pushes", () => {
-    expect(REVIEW_TOOLS).toContain("Agent");
-    expect(REVIEW_TOOLS.join(" ")).not.toMatch(
-      /Edit|Write|push|commit|merge|pnpm/,
+  it("lets a review fan out to its reviewers and read, and nothing that edits, pushes, runs a command through git or reads an env file", () => {
+    const args = reviewArgs(1004);
+    expect(args.slice(0, 2)).toEqual(["-p", "/pr-review 1004"]);
+    expect(args).toContain("Agent");
+    const allowed = args.slice(
+      args.indexOf("--allowedTools") + 1,
+      args.indexOf("--disallowedTools"),
     );
+    expect(allowed).toEqual(REVIEW_TOOLS);
+    // git fetch, diff, log and show take --upload-pack or --output; grep reads any file.
+    expect(allowed.join(" ")).not.toMatch(
+      /Edit|Write|push|commit|merge|pnpm|git fetch|git diff|git log|git show|grep:/,
+    );
+    expect(allowed.filter((tool) => tool.startsWith("Bash(git"))).toEqual([
+      "Bash(git rev-parse HEAD)",
+    ]);
+    expect(args.slice(args.indexOf("--disallowedTools") + 1)).toEqual([
+      "Read(**/.env*)",
+      "Read(//**/.env*)",
+    ]);
   });
 });
 

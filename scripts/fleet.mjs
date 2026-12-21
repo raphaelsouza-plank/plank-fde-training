@@ -859,7 +859,7 @@ function checkBatch(/** @type {number} */ size) {
  *
  * @typedef {Parameters<typeof dispatchRound>[1] & {
  *   gh: (args: string[], input?: string) => string,
- *   review: (pull: number) => Promise<string>,
+ *   review: (pull: number, head: string) => Promise<string>,
  *   check: () => Promise<{ ok: boolean, log: string, file: string }>,
  *   revert: (sha: string, message: string) => void,
  *   startFix: (number: number, branch: string, prompt: string) => Promise<{ pid: number, session: string }>,
@@ -987,7 +987,7 @@ export async function mergeBatch(size, io) {
   // The reviews run side by side: each is a claude -p session with its own reviewers.
   const reviews = await Promise.all(
     ready.slice(0, size).map((task) =>
-      io.review(task.pull.number).then(
+      io.review(task.pull.number, task.pull.headRefOid).then(
         (text) => ({ task, text }),
         (error) => {
           io.log(
@@ -1001,7 +1001,34 @@ export async function mergeBatch(size, io) {
 
   /** @type {{ task: Task, sha: string, subject: string }[]} */
   const merged = [];
-  for (const { task, text } of reviews.filter((r) => r !== null)) {
+  /** The batch's merges reverted, newest first, each with the log that reverted it. */
+  /** @type {{ task: Task, log: string }[]} */
+  const reverted = [];
+  // A throw midway still checks what was merged before it, then goes on up.
+  let failure;
+  try {
+    for (const { task, text } of reviews.filter((r) => r !== null)) {
+      await review(task, text);
+    }
+  } catch (error) {
+    failure = error;
+  }
+  if (merged.length > 0) await checkMain();
+  if (failure) throw failure;
+  return {
+    reviewed: reviews.length,
+    merged: merged.length,
+    reverted: reverted.length,
+  };
+
+  /**
+   * Acts on one review: posts it, records the head and the verdict, then merges an
+   * approved pull request, or gives the task its extra session or a person.
+   *
+   * @param {Task} task
+   * @param {string} text
+   */
+  async function review(task, text) {
     const { entry, pull } = task;
     let verdict;
     try {
@@ -1010,7 +1037,7 @@ export async function mergeBatch(size, io) {
       io.log(
         `PR #${pull.number}: ${/** @type {Error} */ (error).message}, retrying next round`,
       );
-      continue;
+      return;
     }
     io.gh(["pr", "comment", String(pull.number), "--body-file", "-"], text);
     entry.reviewed = pull.headRefOid;
@@ -1019,11 +1046,11 @@ export async function mergeBatch(size, io) {
     io.log(`PR #${pull.number}: ${verdict}`);
     if (verdict === "NEEDS A PERSON") {
       toPerson(task, "its review has a finding for a person");
-      continue;
+      return;
     }
     if (verdict === "REQUEST CHANGES") {
       await again(task, "review", text);
-      continue;
+      return;
     }
     // The agent's commit is the first: later ones merge main in or fix a review.
     const [{ messageHeadline: subject, messageBody: body }] = z
@@ -1054,12 +1081,30 @@ export async function mergeBatch(size, io) {
         pull.headRefOid,
       ]);
     } catch (error) {
+      // A push since the head was read is a new head to review, not a failure.
+      const head = io
+        .gh([
+          "pr",
+          "view",
+          String(pull.number),
+          "--json",
+          "headRefOid",
+          "--jq",
+          ".headRefOid",
+        ])
+        .trim();
+      if (head !== pull.headRefOid) {
+        io.log(
+          `PR #${pull.number} moved to ${head.slice(0, 7)} after its review: it will be reviewed again`,
+        );
+        return;
+      }
       await again(
         task,
         "review",
         `${text}\n\nThe squash merge then failed: ${error instanceof Error ? error.message : error}`,
       );
-      continue;
+      return;
     }
     const sha = SHA.parse(
       io
@@ -1077,46 +1122,43 @@ export async function mergeBatch(size, io) {
     merged.push({ task, sha, subject });
     io.log(`Merged PR #${pull.number} as ${sha.slice(0, 7)}: ${subject}`);
   }
-  if (merged.length === 0)
-    return { reviewed: reviews.length, merged: 0, reverted: 0 };
 
-  // Once per batch: the full check takes minutes. Every log is kept, since a check can
-  // fail for reasons outside the batch.
-  /** The batch's merges reverted, newest first, each with the log that reverted it. */
-  const reverted = [];
-  for (let next = merged.length - 1; ; next--) {
-    const check = await io.check();
-    io.log(`Checked main: ${check.ok ? "passed" : "FAILED"} (${check.file})`);
-    if (check.ok) break;
-    const last = merged[next];
-    if (!last) {
-      throw new Error(
-        `main fails its checks with every merge of the batch reverted: a person must look (${check.file})`,
+  /**
+   * main's check after the batch, once: reverts its merges newest first until main
+   * passes, then reopens each reverted task and gives it its extra session.
+   */
+  async function checkMain() {
+    // Once per batch: the full check takes minutes. Every log is kept, since a check can
+    // fail for reasons outside the batch.
+    for (let next = merged.length - 1; ; next--) {
+      const check = await io.check();
+      io.log(`Checked main: ${check.ok ? "passed" : "FAILED"} (${check.file})`);
+      if (check.ok) break;
+      const last = merged[next];
+      if (!last) {
+        throw new Error(
+          `main fails its checks with every merge of the batch reverted: a person must look (${check.file})`,
+        );
+      }
+      io.revert(
+        last.sha,
+        `Revert "${last.subject}"\n\nThe merge queue reverted it: main failed its checks after its batch (${check.file}).`,
       );
+      io.log(`Reverted ${last.sha.slice(0, 7)} (PR #${last.task.pull.number})`);
+      reverted.push({ task: last.task, log: check.log.slice(-LOG_TAIL) });
     }
-    io.revert(
-      last.sha,
-      `Revert "${last.subject}"\n\nThe merge queue reverted it: main failed its checks after its batch (${check.file}).`,
-    );
-    io.log(`Reverted ${last.sha.slice(0, 7)} (PR #${last.task.pull.number})`);
-    reverted.push({ task: last.task, log: check.log.slice(-LOG_TAIL) });
+    for (const { task, log } of reverted) {
+      const { issue, entry, pull } = task;
+      entry.reverted = [...(entry.reverted ?? []), pull.number];
+      save();
+      io.gh(["issue", "reopen", String(issue.number)]);
+      io.gh(
+        ["pr", "comment", String(pull.number), "--body-file", "-"],
+        "Reverted: main failed its checks after this pull request's batch, and was green again once it was reverted. The failure may not be this change's.",
+      );
+      await again(task, "revert", log);
+    }
   }
-  for (const { task, log } of reverted) {
-    const { issue, entry, pull } = task;
-    entry.reverted = [...(entry.reverted ?? []), pull.number];
-    save();
-    io.gh(["issue", "reopen", String(issue.number)]);
-    io.gh(
-      ["pr", "comment", String(pull.number), "--body-file", "-"],
-      "Reverted: main failed its checks after this pull request's batch, and was green again once it was reverted. The failure may not be this change's.",
-    );
-    await again(task, "revert", log);
-  }
-  return {
-    reviewed: reviews.length,
-    merged: merged.length,
-    reverted: reverted.length,
-  };
 }
 
 /** States `run` waits no longer for: what's left is a person's. */
@@ -1337,8 +1379,9 @@ function spawnAgent(
 
 /**
  * What a review session may run: the Agent tool, so /pr-review fans out to its four
- * reviewers, and the read-only commands they use. Nothing that edits, pushes or runs
- * the project's scripts.
+ * reviewers, the file tools, and gh's read-only views. No git command but the head's
+ * id, since git fetch, diff, log and show all take options that run a command or write a
+ * file, and the pull request the review reads can ask for anything.
  */
 export const REVIEW_TOOLS = [
   "Agent",
@@ -1348,20 +1391,33 @@ export const REVIEW_TOOLS = [
   "Bash(gh pr view:*)",
   "Bash(gh pr diff:*)",
   "Bash(gh issue view:*)",
-  "Bash(git fetch:*)",
-  "Bash(git show:*)",
-  "Bash(git diff:*)",
-  "Bash(git log:*)",
-  "Bash(grep:*)",
+  "Bash(git rev-parse HEAD)",
+];
+
+/** What a review session may not read: any env file, here or anywhere on the machine. */
+export const REVIEW_DENIED = ["Read(**/.env*)", "Read(//**/.env*)"];
+
+/**
+ * `claude -p`'s arguments for a review: /pr-review on the pull request, its tools, and
+ * no env file.
+ */
+export const reviewArgs = (/** @type {number} */ pull) => [
+  "-p",
+  `/pr-review ${pull}`,
+  "--allowedTools",
+  ...REVIEW_TOOLS,
+  "--disallowedTools",
+  ...REVIEW_DENIED,
 ];
 
 /**
- * Runs a command to its end, resolving with its exit code and everything it printed.
+ * Runs a command to its end, resolving with its exit code, its stdout, and everything
+ * it printed (stdout and stderr, for a log).
  *
  * @param {string} command
  * @param {string[]} args
  * @param {string} cwd
- * @returns {Promise<{ code: number | null, output: string }>}
+ * @returns {Promise<{ code: number | null, stdout: string, output: string }>}
  */
 function exec(command, args, cwd) {
   return new Promise((resolve, reject) => {
@@ -1369,24 +1425,45 @@ function exec(command, args, cwd) {
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    let stdout = "";
     let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+      output += chunk;
+    });
     child.stderr.on("data", (chunk) => (output += chunk));
     child.on("error", reject);
-    child.on("close", (code) => resolve({ code, output }));
+    child.on("close", (code) => resolve({ code, stdout, output }));
   });
 }
 
-/** `/pr-review <n>` in `claude -p`; its final message is the review. */
-async function review(/** @type {number} */ pull) {
-  const { code, output } = await exec(
-    "claude",
-    ["-p", `/pr-review ${pull}`, "--allowedTools", ...REVIEW_TOOLS],
-    ROOT,
-  );
-  if (code !== 0)
-    throw new Error(`claude exited (${code}): ${output.trim().slice(-300)}`);
-  return output;
+/**
+ * `/pr-review <n>` in `claude -p`, in a worktree of its own checked out at the head the
+ * queue read, which holds no env file: its final message, on stdout, is the review.
+ *
+ * @type {QueueIo["review"]}
+ */
+async function review(pull, head) {
+  const dir = path.join(WORKTREES, `review-${pull}`);
+  git([
+    "fetch",
+    "--quiet",
+    "origin",
+    `+pull/${pull}/head:refs/fleet/review/${pull}`,
+  ]);
+  git(["worktree", "add", "--quiet", "--force", "--detach", dir, head]);
+  try {
+    const { code, stdout, output } = await exec(
+      "claude",
+      reviewArgs(pull),
+      dir,
+    );
+    if (code !== 0)
+      throw new Error(`claude exited (${code}): ${output.trim().slice(-300)}`);
+    return stdout;
+  } finally {
+    spawnSync("git", ["worktree", "remove", "--force", dir], { cwd: ROOT });
+  }
 }
 
 /** Where main is checked after each batch: a worktree beside the repository. */
@@ -1421,8 +1498,9 @@ async function check() {
     return { code, output };
   };
   let ok =
-    (await pnpm(["install", "--frozen-lockfile"])).code === 0 &&
-    (await pnpm(["check"])).code === 0;
+    // No install scripts: a merged pull request's new dependency can't run its own.
+    (await pnpm(["install", "--frozen-lockfile", "--ignore-scripts"])).code ===
+      0 && (await pnpm(["check"])).code === 0;
   if (ok) {
     const { code, output } = await pnpm(["eval", "--only", "answer"]);
     const mean = evalMean(output);
