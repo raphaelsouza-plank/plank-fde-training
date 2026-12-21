@@ -16,6 +16,7 @@ import { type LanguageModel } from "ai";
 
 import { chatModel } from "../src/lib/chat.ts";
 import { terminalText } from "../src/lib/chat-commands.ts";
+import { config } from "../src/lib/config.ts";
 import {
   loadEval,
   overall,
@@ -25,9 +26,15 @@ import {
   type CaseResult,
 } from "../src/lib/eval.ts";
 
-// Every check runs before the first model call: a bad option, golden file, version or
-// missing key stops here with its message. The judge is the small model, the answers
-// the chat model (CHAT_MODEL), so the model under test doesn't grade its own homework.
+// The key first, before the database opens, so its message names this program.
+if (!config.anthropicApiKey) {
+  stderr.write("pnpm eval needs ANTHROPIC_API_KEY (in .env.local).\n");
+  process.exit(1);
+}
+
+// Every check runs before the first model call: a bad option, golden file or version
+// stops here with its message. The judge is the small model, the answers the chat
+// model (CHAT_MODEL), so the model under test doesn't grade its own homework.
 const { options, cases, prompt, models } = await loadEval(argv.slice(2))
   .then((loaded) => ({
     ...loaded,

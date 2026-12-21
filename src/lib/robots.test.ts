@@ -54,6 +54,14 @@ Disallow: /prices # not for scrapers
     ).toBe(true);
   });
 
+  it("doesn't take a group for a prefix of the scraper's name as its own", () => {
+    const robots = parseRobots(
+      "User-agent: W\nDisallow: /\n\nUser-agent: *\nDisallow: /private",
+    );
+    expect(isAllowed(robots, "https://shop.example/public")).toBe(true);
+    expect(isAllowed(robots, "https://shop.example/private")).toBe(false);
+  });
+
   it("lets the longest rule win, Allow on a tie, with * and $ patterns", () => {
     const robots = parseRobots(`User-agent: *
 Disallow: /suppliers/

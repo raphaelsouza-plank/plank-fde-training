@@ -65,6 +65,11 @@ function fit(text: string, max: number): string {
   return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 }
 
+/** The text, or null when it is null or only whitespace, so `??` falls back. */
+function present(text: string | null): string | null {
+  return text?.trim() ? text : null;
+}
+
 function invoiceRequest(invoice: Invoice): NewRequest {
   const amount =
     invoice.total === null
@@ -96,7 +101,7 @@ function invoiceRequest(invoice: Invoice): NewRequest {
 
 function emailRequest(email: Email): NewRequest {
   const subject =
-    email.subject ?? email.actions[0] ?? `Email from ${email.from}`;
+    present(email.subject) ?? email.actions[0] ?? `Email from ${email.from}`;
   const support = email.intent === "complaint" || email.intent === "question";
   const kind = {
     complaint: "Complaint",
@@ -115,7 +120,8 @@ function emailRequest(email: Email): NewRequest {
 function letterRequest(letter: Letter): NewRequest {
   return {
     title:
-      letter.subject ?? `Letter from ${letter.from ?? "an unknown sender"}`,
+      present(letter.subject) ??
+      `Letter from ${letter.from ?? "an unknown sender"}`,
     details: lines(
       letter.from &&
         `From ${letter.from}${letter.date ? `, ${letter.date}` : ""}.`,
