@@ -705,11 +705,7 @@ describe("board", () => {
 
 describe("board, with the merge queue", () => {
   it("shows a reverted task, one waiting for a person, and an extra session at work", () => {
-    const fix = {
-      pid: 61,
-      session: "0a1b2c3d-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
-      reason: "review" as const,
-    };
+    const fix = fixOf(61);
     const fleet = fakeFleet({
       issues: [1, 2, 3, 4].map((n) => issue(n)),
       pulls: [
@@ -798,11 +794,11 @@ function fakeQueue({
   fixFails = false,
 } = {}) {
   const issues = [
-    ...new Set(pulls.map((p) => p.number - 1000)),
-    ...Object.keys(state).map(Number),
-  ]
-    .filter((n, i, all) => all.indexOf(n) === i)
-    .map((n) => issue(n));
+    ...new Set([
+      ...pulls.map((p) => p.number - 1000),
+      ...Object.keys(state).map(Number),
+    ]),
+  ].map((n) => issue(n));
   const fleet = fakeFleet({ issues, pulls, state, live });
   const calls: { args: string[]; input?: string }[] = [];
   const reviewed: number[] = [];
@@ -814,9 +810,7 @@ function fakeQueue({
     ...fleet.io,
     gh(args: string[], input?: string) {
       calls.push({ args, input });
-      if (args[0] === "issue" && args[1] === "list")
-        return JSON.stringify(issues);
-      if (args[0] === "pr" && args[1] === "list") return JSON.stringify(pulls);
+      if (args[1] === "list") return fleet.io.gh(args);
       const n = Number(args[2]) - 1000;
       if (args[1] === "view" && args[4] === "commits") {
         return JSON.stringify({
@@ -851,11 +845,11 @@ function fakeQueue({
     revert(s: string, message: string) {
       reverts.push({ sha: s, message });
     },
-    async startFix(i: { number: number }, branch: string, brief: string) {
+    async startFix(number: number, branch: string, brief: string) {
       if (fixFails) throw new Error("its branch conflicts with main");
-      fixes.push({ number: i.number, branch, brief });
+      fixes.push({ number, branch, brief });
       live.push(++pid);
-      return { pid, session: "0a1b2c3d-8a4b-4c3d-9e5f-0a1b2c3d4e5f" };
+      return { pid, session: FIX_SESSION };
     },
   };
   const ghCalls = (verb: string) =>
@@ -868,10 +862,18 @@ function fakeQueue({
     reverts,
     fixes,
     lines: fleet.lines,
-    live,
     checks: () => checked,
   };
 }
+
+/** The session id the fake extra sessions get. */
+const FIX_SESSION = "0a1b2c3d-8a4b-4c3d-9e5f-0a1b2c3d4e5f";
+/** An extra session's entry, by its process id. */
+const fixOf = (pid: number, reason: "review" | "ci" | "revert" = "review") => ({
+  pid,
+  session: FIX_SESSION,
+  reason,
+});
 
 /** A local agent's entry on a task's branch, its agent stopped. */
 const entryOf = (n: number, over: object = {}) => ({
@@ -909,8 +911,8 @@ describe("verdictOf, evalMean and parseCounts", () => {
     expect(EVAL_BAR).toBe(0.5);
   });
 
-  it("takes whole numbers at or over the minimum, with defaults, and rejects the rest", () => {
-    expect(parseCounts(["--batch", "6"], { batch: undefined }, 1)).toEqual({
+  it("takes whole numbers of 0 or more, with defaults, and a batch of at least 1", async () => {
+    expect(parseCounts(["--batch", "6"], { batch: undefined })).toEqual({
       batch: 6,
     });
     expect(parseCounts([], { local: 6, cloud: 12, batch: 6 })).toEqual({
@@ -920,12 +922,19 @@ describe("verdictOf, evalMean and parseCounts", () => {
     });
     for (const args of [
       [],
-      ["--batch", "0"],
+      ["--batch", "-1"],
       ["--batch", "x"],
       ["--batch", "2", "--moon", "1"],
     ]) {
-      expect(() => parseCounts(args, { batch: undefined }, 1)).toThrow();
+      expect(() => parseCounts(args, { batch: undefined })).toThrow();
     }
+    const q = fakeQueue();
+    await expect(mergeBatch(0, q.io)).rejects.toThrow(
+      /--batch must be a whole number of 1 or more/,
+    );
+    await expect(run({ local: 0, cloud: 0, batch: 0 }, q.io)).rejects.toThrow(
+      /--batch/,
+    );
   });
 });
 
@@ -1036,18 +1045,15 @@ describe("mergeBatch", () => {
     expect(q.fixes[2].brief).toContain(
       "The squash merge then failed: Pull request is not mergeable",
     );
-    expect(q.fixes[0].brief).toContain("The pull request's CI failed: check.");
+    expect(q.fixes[0].brief).toContain("<ci>\nFailed checks: check.\n</ci>");
+    expect(q.io.state["3"].fix).toMatchObject({ reason: "ci" });
     expect(q.io.state["1"].fix).toMatchObject({ reason: "review" });
     expect(q.io.state["3"].reviewed).toBe(sha(3));
     expect(q.checks()).toBe(0); // nothing merged
   });
 
   it("leaves to a person a second verdict against a task, a finding for a person, a fix that ended with nothing new, or a fix that can't start", async () => {
-    const fix = {
-      pid: 99,
-      session: "0a1b2c3d-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
-      reason: "review",
-    };
+    const fix = fixOf(99);
     const q = fakeQueue({
       pulls: [
         pull(1, { statusCheckRollup: [GREEN], headRefOid: sha(11) }), // pushed by its fix
@@ -1113,11 +1119,7 @@ describe("mergeBatch", () => {
       state: {
         "1": entryOf(1),
         "2": entryOf(2, {
-          fix: {
-            pid: 98,
-            session: "0a1b2c3d-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
-            reason: "review",
-          },
+          fix: fixOf(98),
         }),
       },
       live: [41, 98],
@@ -1178,11 +1180,7 @@ describe("mergeBatch", () => {
       state: {
         "1": entryOf(1, {
           verdicts: ["REQUEST CHANGES"],
-          fix: {
-            pid: 97,
-            session: "0a1b2c3d-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
-            reason: "review",
-          },
+          fix: fixOf(97),
         }),
       },
       verdicts: { 1001: reviewOf("APPROVE") },

@@ -344,6 +344,8 @@ export const VERDICTS = /** @type {const} */ ([
   "NEEDS A PERSON",
 ]);
 
+/** What started a task's extra session. @typedef {"review" | "ci" | "revert"} Reason */
+
 /** What the merge queue did with a task, kept on its entry. */
 const queued = {
   /** The head commit the queue reviewed last. */
@@ -354,7 +356,7 @@ const queued = {
     .strictObject({
       pid: z.int().positive(),
       session: z.uuid(),
-      reason: z.enum(["review", "revert"]),
+      reason: z.enum(["review", "ci", "revert"]),
     })
     .optional(),
   /** The task's pull requests merged and then reverted. */
@@ -453,8 +455,8 @@ export function brief(issue, agent) {
     "",
     "1. Run `pnpm install` first.",
     "2. Write the test the issue's Test field names first, run it and see it fail. Then make it pass.",
-    "3. Change only the files the issue's Constraints list after \"Changes only\". Never edit package.json, the agent CLIs' policies (.claude/, .codex/, opencode.jsonc) or the vitest, eslint and next configs: if the task needs one of them, stop and say so.",
-    `4. Run the checks, each after the one before passes: ${CHECKS.map((check) => `\`${check}\``).join(", ")}.`,
+    `3. ${scope("task")}`,
+    `4. ${RUN_CHECKS}`,
     `5. Make one commit, its message ending with \`Closes #${n}\`, and push it with \`git push -u origin ${branchOf(issue)}\`.`,
     `6. Open a pull request into main with \`gh pr create\`, its body in the shape of .github/pull_request_template.md: under Brief, \`Closes #${n}\` and this brief; under Plan, your plan; under Session, one line: ${session}; under Checks, each check ticked once it passed.`,
     "",
@@ -464,37 +466,56 @@ export function brief(issue, agent) {
   ].join("\n");
 }
 
+/** The step that keeps an agent within its task's files and off what its commands run. */
+const scope = (/** @type {string} */ what) =>
+  `Change only the files the issue's Constraints list after "Changes only". Never edit package.json, the agent CLIs' policies (.claude/, .codex/, opencode.jsonc) or the vitest, eslint and next configs: if the ${what} needs one of them, stop and say so.`;
+
+/** The step that runs the checks, as the pull request template lists them. */
+const RUN_CHECKS = `Run the checks, each after the one before passes: ${CHECKS.map((check) => `\`${check}\``).join(", ")}.`;
+
 /** Text in a <tag> block it can't close, so text written by others stays data. */
 const block = (/** @type {string} */ tag, /** @type {string} */ text) =>
   `<${tag}>\n${text.replace(new RegExp(`</${tag}\\s*>`, "gi"), `<\\/${tag}>`)}\n</${tag}>`;
 
 /**
  * The brief of the one extra session the queue gives a task: back on its branch (main
- * already merged in), to fix what its review found, or to see whether the failure that
- * reverted its merge was its own. The review or the check's log is data, like the issue.
+ * already merged in), to fix what its review found or what failed its CI, or to see
+ * whether the failure that reverted its merge was its own. That text is data, like the
+ * issue.
  *
  * @param {{ number: number, title: string, body: string }} issue
- * @param {{ pull: number, branch: string, reason: "review" | "revert", text: string }} fix
+ * @param {{ pull: number, branch: string, reason: Reason, text: string }} fix
  */
 export function fixBrief(issue, { pull, branch, reason, text }) {
   const n = issue.number;
-  const review = reason === "review";
-  const tag = review ? "review" : "log";
+  const { tag, why, step } = {
+    review: {
+      tag: "review",
+      why: `The merge queue's review of your pull request #${pull} asked for changes. It is below between <review> and </review>.`,
+      step: "Fix the review's critical and high findings, and the medium ones whose fix is small, within the issue's task.",
+    },
+    ci: {
+      tag: "ci",
+      why: `Your pull request #${pull}'s CI failed. The failed checks are below between <ci> and </ci>.`,
+      step: "Run the checks, find what fails and fix it.",
+    },
+    revert: {
+      tag: "log",
+      why: `Your pull request #${pull} was merged, then reverted, because main failed its checks after its batch. The end of the check's log is below between <log> and </log>. Other changes were merged in the same batch, so the failure may not be yours.`,
+      step: "Run the checks. Fix what fails because of your change; if nothing does, change nothing.",
+    },
+  }[reason];
   return [
     `You are one of the fleet's coding agents, back on your task: GitHub issue #${n}, on the branch \`${branch}\`, checked out in this worktree with origin/main merged in.`,
     "",
-    review
-      ? `The merge queue's review of your pull request #${pull} asked for changes. It is below between <review> and </review>.`
-      : `Your pull request #${pull} was merged, then reverted, because main failed its checks after its batch. The end of the check's log is below between <log> and </log>. Other changes were merged in the same batch, so the failure may not be yours.`,
+    why,
     "",
     "1. Run `pnpm install` first.",
-    review
-      ? "2. Fix the review's critical and high findings, and the medium ones whose fix is small, within the issue's task."
-      : "2. Run the checks. Fix what fails because of your change; if nothing does, change nothing.",
-    "3. Change only the files the issue's Constraints list after \"Changes only\". Never edit package.json, the agent CLIs' policies (.claude/, .codex/, opencode.jsonc) or the vitest, eslint and next configs: if the fix needs one of them, stop and say so.",
-    `4. Run the checks, each after the one before passes: ${CHECKS.map((check) => `\`${check}\``).join(", ")}.`,
+    `2. ${step}`,
+    `3. ${scope("fix")}`,
+    `4. ${RUN_CHECKS}`,
     `5. Commit what you changed, if anything, and push with \`git push -u origin ${branch}\`.`,
-    review
+    reason !== "revert"
       ? `6. The push updates pull request #${pull}: don't open another.`
       : `6. Open a new pull request into main with \`gh pr create\`, its body in the shape of .github/pull_request_template.md, with \`Closes #${n}\` under Brief and, under Plan, what the check's log showed and what you changed.`,
     "",
@@ -506,25 +527,30 @@ export function fixBrief(issue, { pull, branch, reason, text }) {
   ].join("\n");
 }
 
-/** A pull request's CI state from its status checks: pass, fail, pending or none. */
-function ciOf(
-  /** @type {{ status?: string, conclusion?: string, state?: string }[]} */ checks,
-) {
-  if (checks.length === 0) return "none";
+/** A status check as `gh pr list` reports it: a check run, or a status context. */
+const Check = z.looseObject({
+  name: z.string().optional(),
+  context: z.string().optional(),
+  status: z.string().optional(),
+  conclusion: z.string().optional(),
+  state: z.string().optional(),
+});
+
+/** Whether a finished check failed. */
+const failed = (/** @type {z.infer<typeof Check>} */ check) =>
   // A check run reports status and conclusion; a status context, state alone.
-  const outcomes = checks.map((check) =>
-    check.status && check.status !== "COMPLETED"
-      ? "PENDING"
-      : check.conclusion || check.state || "",
+  (!check.status || check.status === "COMPLETED") &&
+  /FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED/.test(
+    check.conclusion || check.state || "",
   );
-  if (
-    outcomes.some((o) =>
-      /FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED/.test(o),
-    )
-  ) {
-    return "fail";
-  }
-  return outcomes.includes("PENDING") ? "pending" : "pass";
+
+/** A pull request's CI state from its status checks: pass, fail, pending or none. */
+function ciOf(/** @type {z.infer<typeof Check>[]} */ checks) {
+  if (checks.length === 0) return "none";
+  if (checks.some(failed)) return "fail";
+  return checks.some((check) => check.status && check.status !== "COMPLETED")
+    ? "pending"
+    : "pass";
 }
 
 /**
@@ -574,7 +600,7 @@ export function board(state, { gh: run, alive, now }) {
       headRefName: z.string(),
       headRefOid: SHA,
       state: z.enum(["OPEN", "CLOSED", "MERGED"]),
-      statusCheckRollup: z.array(z.looseObject({})).nullable(),
+      statusCheckRollup: z.array(Check).nullable(),
       closingIssuesReferences: z.array(z.object({ number: z.int() })),
     }),
     "pull requests",
@@ -620,7 +646,7 @@ export function board(state, { gh: run, alive, now }) {
       if (reverted)
         return at("reverted", `reverted (PR #${pull.number})${fixing}`);
       if (pull?.state === "OPEN") {
-        const ci = ciOf(/** @type {any[]} */ (pull.statusCheckRollup ?? []));
+        const ci = ciOf(pull.statusCheckRollup ?? []);
         return at("pr", `PR #${pull.number}, CI ${ci}${fixing}`);
       }
       if (issue.state === "CLOSED") return at("closed", "closed");
@@ -789,40 +815,42 @@ export function evalMean(output) {
 }
 
 /**
- * Whole-number options, each at least `min`: `defaults` names them, and a name without
- * a default is required.
+ * Whole-number options of 0 or more: `defaults` names them, and a name without a default
+ * is required.
  *
  * @template {string} K
  * @param {string[]} args
  * @param {Record<K, number | undefined>} defaults
- * @param {number} [min]
  * @returns {Record<K, number>}
  */
-export function parseCounts(args, defaults, min = 0) {
-  const names = /** @type {K[]} */ (Object.keys(defaults));
+export function parseCounts(args, defaults) {
   const { values } = parseArgs({
     args,
     options: Object.fromEntries(
-      names.map((name) => [name, { type: "string" }]),
+      Object.keys(defaults).map((name) => [
+        name,
+        { type: /** @type {const} */ ("string") },
+      ]),
     ),
     strict: true,
   });
-  return /** @type {Record<K, number>} */ (
-    Object.fromEntries(
-      names.map((name) => {
-        const value = /** @type {Record<string, string | undefined>} */ (
-          values
-        )[name];
-        if (value === undefined && defaults[name] !== undefined) {
-          return [name, defaults[name]];
-        }
-        if (!/^\d+$/.test(value ?? "") || Number(value) < min) {
-          throw new Error(`--${name} must be a whole number of ${min} or more`);
-        }
-        return [name, Number(value)];
-      }),
-    )
-  );
+  /** @type {Record<string, number>} */
+  const counts = {};
+  for (const [name, fallback] of Object.entries(defaults)) {
+    const value = values[name];
+    if (value === undefined && fallback !== undefined)
+      counts[name] = Number(fallback);
+    else if (/^\d+$/.test(String(value ?? ""))) counts[name] = Number(value);
+    else throw new Error(`--${name} must be a whole number of 0 or more`);
+  }
+  return /** @type {Record<K, number>} */ (counts);
+}
+
+/** A batch's size: at least one pull request, or the queue would never merge. */
+function checkBatch(/** @type {number} */ size) {
+  if (!Number.isInteger(size) || size < 1) {
+    throw new Error("--batch must be a whole number of 1 or more");
+  }
 }
 
 /**
@@ -834,7 +862,7 @@ export function parseCounts(args, defaults, min = 0) {
  *   review: (pull: number) => Promise<string>,
  *   check: () => Promise<{ ok: boolean, log: string, file: string }>,
  *   revert: (sha: string, message: string) => void,
- *   startFix: (issue: { number: number, title: string, body: string }, branch: string, brief: string) => Promise<{ pid: number, session: string }>,
+ *   startFix: (number: number, branch: string, prompt: string) => Promise<{ pid: number, session: string }>,
  * }} QueueIo
  */
 
@@ -853,48 +881,64 @@ export function parseCounts(args, defaults, min = 0) {
  * @param {QueueIo} io
  */
 export async function mergeBatch(size, io) {
+  checkBatch(size);
   const state = io.readState();
-  const rows = board(state, io);
   const save = () => io.writeState(state);
   /** Whether the task's agent, or its extra session, is still running: its head may move. */
   const busy = (/** @type {Entry} */ entry) =>
     (entry.lane === "local" && io.alive(entry.pid)) ||
     (entry.fix !== undefined && io.alive(entry.fix.pid));
-  /** @param {(typeof rows)[number]} row @param {string} why */
-  const toPerson = (row, why) => {
-    const entry = /** @type {Entry} */ (row.entry);
+
+  /** The tasks with a pull request the queue can act on, narrowed once. */
+  const tasks = [];
+  for (const row of board(state, io)) {
+    const { entry, pull, issue } = row;
+    if (!pull || !entry) {
+      if (pull?.state === "OPEN") {
+        io.log(
+          `Skipping PR #${pull.number}: #${issue.number} has no entry in .fleet.json`,
+        );
+      }
+      continue;
+    }
+    if (entry.person || busy(entry)) continue;
+    tasks.push({ issue, entry, pull, state: row.state });
+  }
+  /** @typedef {(typeof tasks)[number]} Task */
+
+  /** @param {Task} task @param {string} why */
+  const toPerson = ({ issue, entry, pull }, why) => {
     entry.person = why;
     save();
     io.gh(
-      ["pr", "comment", String(row.pull?.number), "--body-file", "-"],
+      ["pr", "comment", String(pull.number), "--body-file", "-"],
       `Waiting for a person: ${why}. The merge queue leaves this to a person and won't take it up again.`,
     );
-    io.log(`#${row.issue.number} waits for a person: ${why}`);
+    io.log(`#${issue.number} waits for a person: ${why}`);
   };
   /**
    * The task's one extra session, or a person when it had it.
    *
-   * @param {(typeof rows)[number]} row
-   * @param {"review" | "revert"} reason
-   * @param {string} text the review, or the end of the check's log
+   * @param {Task} task
+   * @param {Reason} reason
+   * @param {string} text the review, the failed checks, or the end of the check's log
    */
-  const again = async (row, reason, text) => {
-    const entry = /** @type {Entry} */ (row.entry);
-    const pull = /** @type {NonNullable<typeof row.pull>} */ (row.pull);
+  const again = async (task, reason, text) => {
+    const { issue, entry, pull } = task;
     if (entry.fix) {
       return toPerson(
-        row,
-        reason === "review"
-          ? "a second verdict went against it"
-          : "its change was reverted again",
+        task,
+        reason === "revert"
+          ? "its change was reverted again"
+          : "a second verdict went against it",
       );
     }
     let fix;
     try {
       fix = await io.startFix(
-        row.issue,
+        issue.number,
         entry.branch,
-        fixBrief(row.issue, {
+        fixBrief(issue, {
           pull: pull.number,
           branch: entry.branch,
           reason,
@@ -903,104 +947,62 @@ export async function mergeBatch(size, io) {
       );
     } catch (error) {
       return toPerson(
-        row,
+        task,
         `its extra session could not start (${error instanceof Error ? error.message : error})`,
       );
     }
     entry.fix = { ...fix, reason };
     save();
     io.log(
-      `#${row.issue.number}: extra session ${fix.session} on ${entry.branch} (${reason})`,
+      `#${issue.number}: extra session ${fix.session} on ${entry.branch} (${reason})`,
     );
   };
 
-  // An extra session that ended with nothing new: no push to review, or no new pull
-  // request after a revert.
-  for (const row of rows) {
-    const fix = row.entry?.fix;
-    if (!fix || row.entry?.person || io.alive(fix.pid)) continue;
-    if (
-      row.state === "reverted" ||
-      (row.state === "pr" && row.pull?.headRefOid === row.entry?.reviewed)
-    ) {
-      toPerson(row, "its extra session ended without a change to review");
-    }
-  }
-
-  // A pull request whose CI failed gets the same extra session as a review that asks
-  // for changes; its head counts as reviewed, so it's taken up once.
-  for (const row of rows) {
-    const checks = /** @type {any[]} */ (row.pull?.statusCheckRollup ?? []);
-    if (
-      row.state !== "pr" ||
-      !row.entry ||
-      row.entry.person ||
-      row.pull?.headRefOid === row.entry.reviewed ||
-      busy(row.entry) ||
-      ciOf(checks) !== "fail"
-    ) {
+  /** @type {Task[]} */
+  const ready = [];
+  for (const task of tasks) {
+    const { entry, pull, state: lane } = task;
+    const fresh = pull.headRefOid !== entry.reviewed;
+    // An extra session that ended with nothing new: no push, or no new pull request.
+    if (entry.fix && (lane === "reverted" || (lane === "pr" && !fresh))) {
+      toPerson(task, "its extra session ended without a change to review");
       continue;
     }
-    row.entry.reviewed = row.pull?.headRefOid;
+    if (lane !== "pr" || !fresh) continue;
+    const checks = pull.statusCheckRollup ?? [];
+    const ci = ciOf(checks);
+    if (ci === "pass") ready.push(task);
+    if (ci !== "fail") continue;
+    // A failed CI gets the extra session too; its head counts as reviewed, so once.
+    entry.reviewed = pull.headRefOid;
     save();
-    const failed = checks
-      .filter((c) =>
-        /FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED/.test(
-          c.conclusion || c.state || "",
-        ),
-      )
-      .map((c) => c.name || c.context)
+    const names = checks
+      .filter(failed)
+      .map((check) => check.name || check.context)
       .join(", ");
-    io.log(`PR #${row.pull?.number}: CI failed (${failed})`);
-    await again(
-      row,
-      "review",
-      `The pull request's CI failed: ${failed}. Run the checks here to find what fails, and fix it.`,
-    );
+    io.log(`PR #${pull.number}: CI failed (${names})`);
+    await again(task, "ci", `Failed checks: ${names}.`);
   }
-
-  const ready = rows
-    .filter(
-      (row) =>
-        row.state === "pr" &&
-        row.pull &&
-        ciOf(/** @type {any[]} */ (row.pull.statusCheckRollup ?? [])) ===
-          "pass" &&
-        row.pull.headRefOid !== row.entry?.reviewed &&
-        !row.entry?.person &&
-        !(row.entry && busy(row.entry)),
-    )
-    .filter((row) => {
-      if (row.entry) return true;
-      io.log(
-        `Skipping PR #${row.pull?.number}: #${row.issue.number} has no entry in .fleet.json`,
-      );
-      return false;
-    })
-    .slice(0, size);
 
   // The reviews run side by side: each is a claude -p session with its own reviewers.
   const reviews = await Promise.all(
-    ready.map((row) =>
-      io
-        .review(/** @type {NonNullable<typeof row.pull>} */ (row.pull).number)
-        .then(
-          (text) => ({ row, text }),
-          (error) => {
-            io.log(
-              `Could not review PR #${row.pull?.number}, retrying next round: ${error instanceof Error ? error.message : error}`,
-            );
-            return null;
-          },
-        ),
+    ready.slice(0, size).map((task) =>
+      io.review(task.pull.number).then(
+        (text) => ({ task, text }),
+        (error) => {
+          io.log(
+            `Could not review PR #${task.pull.number}, retrying next round: ${error instanceof Error ? error.message : error}`,
+          );
+          return null;
+        },
+      ),
     ),
   );
 
-  /** @type {{ row: (typeof rows)[number], sha: string, subject: string }[]} */
+  /** @type {{ task: Task, sha: string, subject: string }[]} */
   const merged = [];
-  for (const { row, text } of reviews.filter((r) => r !== null)) {
-    const pull = /** @type {NonNullable<typeof row.pull>} */ (row.pull);
-    const entry = /** @type {Entry} */ (row.entry);
+  for (const { task, text } of reviews.filter((r) => r !== null)) {
+    const { entry, pull } = task;
     let verdict;
     try {
       verdict = verdictOf(text);
@@ -1016,15 +1018,15 @@ export async function mergeBatch(size, io) {
     save();
     io.log(`PR #${pull.number}: ${verdict}`);
     if (verdict === "NEEDS A PERSON") {
-      toPerson(row, "its review has a finding for a person");
+      toPerson(task, "its review has a finding for a person");
       continue;
     }
     if (verdict === "REQUEST CHANGES") {
-      await again(row, "review", text);
+      await again(task, "review", text);
       continue;
     }
     // The agent's commit is the first: later ones merge main in or fix a review.
-    const { commits } = z
+    const [{ messageHeadline: subject, messageBody: body }] = z
       .object({
         commits: z
           .array(
@@ -1036,8 +1038,7 @@ export async function mergeBatch(size, io) {
         JSON.parse(
           io.gh(["pr", "view", String(pull.number), "--json", "commits"]),
         ),
-      );
-    const [{ messageHeadline: subject, messageBody: body }] = commits;
+      ).commits;
     try {
       // Only at the head the review read: a push since means a new review.
       io.gh([
@@ -1054,7 +1055,7 @@ export async function mergeBatch(size, io) {
       ]);
     } catch (error) {
       await again(
-        row,
+        task,
         "review",
         `${text}\n\nThe squash merge then failed: ${error instanceof Error ? error.message : error}`,
       );
@@ -1073,19 +1074,21 @@ export async function mergeBatch(size, io) {
         ])
         .trim(),
     );
-    merged.push({ row, sha, subject });
+    merged.push({ task, sha, subject });
     io.log(`Merged PR #${pull.number} as ${sha.slice(0, 7)}: ${subject}`);
   }
-  const merges = merged.length;
-  if (merges === 0) return { reviewed: reviews.length, merged: 0, reverted: 0 };
+  if (merged.length === 0)
+    return { reviewed: reviews.length, merged: 0, reverted: 0 };
 
   // Once per batch: the full check takes minutes. Every log is kept, since a check can
   // fail for reasons outside the batch.
-  let check = await io.check();
-  io.log(`Checked main: ${check.ok ? "passed" : "FAILED"} (${check.file})`);
+  /** The batch's merges reverted, newest first, each with the log that reverted it. */
   const reverted = [];
-  while (!check.ok) {
-    const last = merged.pop();
+  for (let next = merged.length - 1; ; next--) {
+    const check = await io.check();
+    io.log(`Checked main: ${check.ok ? "passed" : "FAILED"} (${check.file})`);
+    if (check.ok) break;
+    const last = merged[next];
     if (!last) {
       throw new Error(
         `main fails its checks with every merge of the batch reverted: a person must look (${check.file})`,
@@ -1095,26 +1098,23 @@ export async function mergeBatch(size, io) {
       last.sha,
       `Revert "${last.subject}"\n\nThe merge queue reverted it: main failed its checks after its batch (${check.file}).`,
     );
-    io.log(`Reverted ${last.sha.slice(0, 7)} (PR #${last.row.pull?.number})`);
-    reverted.push({ ...last, log: check.log });
-    check = await io.check();
-    io.log(`Checked main: ${check.ok ? "passed" : "FAILED"} (${check.file})`);
+    io.log(`Reverted ${last.sha.slice(0, 7)} (PR #${last.task.pull.number})`);
+    reverted.push({ task: last.task, log: check.log.slice(-LOG_TAIL) });
   }
-  for (const { row, log } of reverted) {
-    const entry = /** @type {Entry} */ (row.entry);
-    const pull = /** @type {NonNullable<typeof row.pull>} */ (row.pull);
+  for (const { task, log } of reverted) {
+    const { issue, entry, pull } = task;
     entry.reverted = [...(entry.reverted ?? []), pull.number];
     save();
-    io.gh(["issue", "reopen", String(row.issue.number)]);
+    io.gh(["issue", "reopen", String(issue.number)]);
     io.gh(
       ["pr", "comment", String(pull.number), "--body-file", "-"],
       "Reverted: main failed its checks after this pull request's batch, and was green again once it was reverted. The failure may not be this change's.",
     );
-    await again(row, "revert", log.slice(-LOG_TAIL));
+    await again(task, "revert", log);
   }
   return {
     reviewed: reviews.length,
-    merged: merges,
+    merged: merged.length,
     reverted: reverted.length,
   };
 }
@@ -1157,6 +1157,7 @@ export function report(rows) {
  * @param {QueueIo & { sleep: (ms: number) => Promise<void> }} io
  */
 export async function run({ local, cloud, batch }, io) {
+  checkBatch(batch);
   for (;;) {
     await dispatchRound({ local, cloud }, io);
     await mergeBatch(batch, io);
@@ -1184,9 +1185,9 @@ function alive(/** @type {number} */ pid) {
   }
 }
 
-/** Runs git in the repository, throwing on a failure. */
-function git(/** @type {string[]} */ args) {
-  const result = spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
+/** Runs git in the repository, with optional stdin, throwing on a failure. */
+function git(/** @type {string[]} */ args, /** @type {string} */ input = "") {
+  const result = spawnSync("git", args, { cwd: ROOT, input, encoding: "utf8" });
   if (result.status !== 0) {
     throw new Error(
       `git ${args[0]} failed: ${(result.stderr || String(result.error)).trim()}`,
@@ -1245,8 +1246,8 @@ async function startLocal(issue, branch) {
  *
  * @type {QueueIo["startFix"]}
  */
-async function startFix(issue, branch, fixBrief) {
-  const dir = worktree(issue.number, branch);
+async function startFix(number, branch, prompt) {
+  const dir = worktree(number, branch);
   const inDir = (/** @type {string[]} */ args) => git(["-C", dir, ...args]);
   inDir(["fetch", "--quiet", "origin", branch, "main"]);
   inDir(["checkout", "--quiet", branch]);
@@ -1261,7 +1262,7 @@ async function startFix(issue, branch, fixBrief) {
   }
   const session = randomUUID();
   return {
-    pid: spawnAgent(issue.number, dir, branch, session, fixBrief),
+    pid: spawnAgent(number, dir, branch, session, prompt),
     session,
   };
 }
@@ -1414,22 +1415,19 @@ function checkout() {
 async function check() {
   checkout();
   let log = `main at ${git(["-C", CHECK_DIR, "rev-parse", "HEAD"]).trim()}\n`;
-  let ok = true;
-  for (const args of [
-    ["install", "--frozen-lockfile"],
-    ["check"],
-    ["eval", "--only", "answer"],
-  ]) {
+  const pnpm = async (/** @type {string[]} */ args) => {
     const { code, output } = await exec("pnpm", args, CHECK_DIR);
     log += `\n$ pnpm ${args.join(" ")}\n${output}`;
-    if (args[0] === "eval") {
-      const mean = evalMean(output);
-      log += `\nThe answer eval's bar is ${EVAL_BAR}: ${mean === null ? "nothing was scored" : `mean ${mean}`}.\n`;
-      ok = code === 0 && mean !== null && mean >= EVAL_BAR;
-    } else if (code !== 0) {
-      ok = false;
-      break;
-    }
+    return { code, output };
+  };
+  let ok =
+    (await pnpm(["install", "--frozen-lockfile"])).code === 0 &&
+    (await pnpm(["check"])).code === 0;
+  if (ok) {
+    const { code, output } = await pnpm(["eval", "--only", "answer"]);
+    const mean = evalMean(output);
+    log += `\nThe answer eval's bar is ${EVAL_BAR}: ${mean === null ? "nothing was scored" : `mean ${mean}`}.\n`;
+    ok = code === 0 && mean !== null && mean >= EVAL_BAR;
   }
   mkdirSync(CHECK_LOGS, { recursive: true });
   const file = path.join(
@@ -1444,16 +1442,7 @@ async function check() {
 function revert(/** @type {string} */ sha, /** @type {string} */ message) {
   checkout();
   git(["-C", CHECK_DIR, "revert", "--no-commit", sha]);
-  const result = spawnSync(
-    "git",
-    ["-C", CHECK_DIR, "commit", "--quiet", "-F", "-"],
-    {
-      input: message,
-      encoding: "utf8",
-    },
-  );
-  if (result.status !== 0)
-    throw new Error(`git commit failed: ${result.stderr.trim()}`);
+  git(["-C", CHECK_DIR, "commit", "--quiet", "-F", "-"], message);
   git(["-C", CHECK_DIR, "push", "--quiet", "origin", "HEAD:main"]);
 }
 
@@ -1567,7 +1556,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (command === "status" && args.length === 0) {
       for (const line of statusLines(board(readState(), io))) console.log(line);
     } else if (command === "merge") {
-      const { batch } = parseCounts(args, { batch: undefined }, 1);
+      const { batch } = parseCounts(args, { batch: undefined });
       readState();
       const done = await mergeBatch(batch, io);
       console.log(
@@ -1575,8 +1564,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       );
     } else if (command === "run") {
       const counts = parseCounts(args, { local: 6, cloud: 12, batch: 6 });
-      if (counts.batch < 1)
-        throw new Error("--batch must be a whole number of 1 or more");
       readState();
       await run(counts, io);
       console.log(`Check logs: ${CHECK_LOGS}`);
