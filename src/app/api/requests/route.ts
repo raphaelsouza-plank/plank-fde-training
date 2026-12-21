@@ -7,11 +7,13 @@ import {
   peekChatRequest,
   takeChatRequest,
 } from "@/lib/chat-access";
+import { readBody } from "@/lib/http";
 import { type WorkRequest } from "@/lib/request-model";
 import { createRequest, listRequests } from "@/lib/requests";
 
 import {
   GetRequestSchema,
+  MAX_BODY_BYTES,
   PostRequestSchema,
   type ApiWorkRequest,
   type ErrorResponse,
@@ -49,7 +51,8 @@ export async function GET(request: Request) {
  *
  * Takes a JSON body of `{ title, details?, team, priority? }`, validated by the same
  * schema as the intake form. Responds 201 with `{ request }`, the stored request, or
- * 400 with the validation issues when the body is invalid or not JSON.
+ * 400 with the validation issues when the body is invalid or not JSON, or with a
+ * `too_big` issue when it is over `MAX_BODY_BYTES` (refused before it is buffered).
  *
  * Only for callers with the access key, `Authorization: Bearer <CHAT_API_SECRET>` (401
  * otherwise; with no secret set, open on a local dev server and 503 elsewhere): request
@@ -61,9 +64,19 @@ export async function POST(request: Request) {
   const refused = await refuse(request);
   if (refused) return refused;
 
+  const text = await readBody(request, MAX_BODY_BYTES);
+  if (text === null) {
+    return invalid([
+      {
+        code: "too_big",
+        message: `The body can be at most ${MAX_BODY_BYTES / 1_000} KB.`,
+        path: [],
+      },
+    ]);
+  }
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(text);
   } catch {
     return invalid([
       { code: "invalid_json", message: "Body must be valid JSON.", path: [] },

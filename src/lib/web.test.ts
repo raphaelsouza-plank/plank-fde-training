@@ -272,6 +272,29 @@ describe("isPrivateAddress", () => {
   ])("%s is not public", (address) =>
     expect(isPrivateAddress(address)).toBe(true),
   );
+
+  it("refuses a NAT64 address that embeds a private IPv4", async () => {
+    expect(isPrivateAddress("64:ff9b::a9fe:a9fe")).toBe(true);
+    expect(isPrivateAddress("64:ff9b::a00:1")).toBe(true);
+    expect(isPrivateAddress("64:ff9b::808:808")).toBe(false);
+
+    const { fetch, requests } = fakeFetch(() => html("never"));
+    await expect(
+      readPage("http://[64:ff9b::a00:1]/", { fetch, lookup: publicLookup }),
+    ).rejects.toBeInstanceOf(ReadPageError);
+    expect(requests).toHaveLength(0);
+
+    const redirect = fakeFetch(
+      () =>
+        new Response(null, { status: 302, headers: { location: "http://[" } }),
+    );
+    await expect(
+      fetchPage("https://example.com/go", {
+        fetch: redirect.fetch,
+        lookup: publicLookup,
+      }),
+    ).rejects.toBeInstanceOf(ReadPageError);
+  });
 });
 
 describe("searchWeb", () => {

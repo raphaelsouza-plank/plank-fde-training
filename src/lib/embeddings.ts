@@ -63,20 +63,39 @@ export function voyageEmbedder(
             `Voyage AI answered ${response.status}: ${(await response.text()).slice(0, 200)}`,
           );
         }
-        const body = (await response.json()) as {
-          data?: { embedding: number[]; index: number }[];
-        };
-        const data = [...(body.data ?? [])].sort((a, b) => a.index - b.index);
+        const text = await response.text();
+        let body: { data?: unknown };
+        try {
+          body = JSON.parse(text) as { data?: unknown };
+        } catch {
+          throw new EmbeddingError(
+            `Voyage AI answered with a body that isn't JSON: ${text.slice(0, 200)}`,
+          );
+        }
+        if (!Array.isArray(body?.data)) {
+          throw new EmbeddingError("Voyage AI's answer has no data list.");
+        }
+        const data = [
+          ...(body.data as { embedding?: unknown; index: number }[]),
+        ]
+          .filter((item) => item !== null && typeof item === "object")
+          .sort((a, b) => a.index - b.index);
+        if (data.some((item) => !Array.isArray(item.embedding))) {
+          throw new EmbeddingError(
+            "Voyage AI returned an item without an embedding.",
+          );
+        }
+        const embeddings = data.map((item) => item.embedding as number[]);
         if (
           data.length !== input.length ||
-          data.some((item) => item.embedding.length !== EMBEDDING_DIMENSIONS)
+          embeddings.some((vector) => vector.length !== EMBEDDING_DIMENSIONS)
         ) {
           throw new EmbeddingError(
             `Voyage AI returned ${data.length} embeddings for ${input.length} texts, ` +
               `or not of ${EMBEDDING_DIMENSIONS} dimensions.`,
           );
         }
-        vectors.push(...data.map((item) => item.embedding));
+        vectors.push(...embeddings);
       }
       return vectors;
     },
