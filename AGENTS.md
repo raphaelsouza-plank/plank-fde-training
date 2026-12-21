@@ -847,9 +847,13 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
 - `/pre-deploy`: typecheck, unit tests, stray `console.log` under `src/` and missing env
   variables, answered as a pass/fail table and a verdict
 - `/pr-review [pr-number] [invariants]`: reviews a PR (`gh pr diff <n>`), or the current
-  branch (`git diff main...HEAD`), with the three reviewers below, briefed with the
+  branch (`git diff main...HEAD`), with the four reviewers below, briefed with the
   issue's invariants when given and the principles new code keeps, then writes one review
-  grouped by severity, with duplicates merged and a verdict. It only reports.
+  grouped by severity, with duplicates merged, ending with the verdict line: APPROVE,
+  APPROVE WITH SUGGESTIONS, REQUEST CHANGES, or NEEDS A PERSON when a finding is for a
+  person. In an interactive session it then asks, in a dialog, which findings to fix,
+  fixes those on the branch under review, runs the gate and commits; it never pushes.
+  In `claude -p` (the merge queue's reviews) it stops at the verdict line.
 
 In a skill's text, never write a dollar sign before a digit (`$200`): Claude Code
 replaces `$0`, `$1`, … with the skill's arguments. Write "200 dollars" instead.
@@ -860,6 +864,9 @@ findings only, by severity, as `[severity] file:line: problem. Fix: one-line fix
 - `bug-hunter`: correctness, edge cases and test gaps
 - `performance-reviewer`: client JavaScript, prerendering, slow work and heavy assets
 - `security-reviewer`: secrets, input validation, injection, headers and dependencies
+- `brief-reviewer`: the change against its brief (the issue's task, the files it may
+  change, the test it names, its criteria), marking `for a person` what a merge queue
+  can't decide: a blocking item outside the brief, or a criterion the brief got wrong
 
 **Hook** (`.claude/settings.json`): after every Edit or Write, Prettier formats the changed
 file (`prettier --write --ignore-unknown`), so edits made by Claude already pass
