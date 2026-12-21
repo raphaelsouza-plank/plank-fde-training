@@ -1,11 +1,20 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Markdown } from "./markdown";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const SOURCE = [
   "Here is the code:",
@@ -44,5 +53,49 @@ describe("Markdown code blocks", () => {
     expect(container.querySelector("pre")).toBeNull();
     expect(container.querySelector("code")?.className).toContain("bg-muted");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says the copy failed when the clipboard refuses", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const refusals = [
+      {
+        writeText: vi
+          .fn()
+          .mockRejectedValue(new Error("Write permission denied")),
+      },
+      undefined,
+    ];
+    try {
+      for (const clipboard of refusals) {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: clipboard,
+        });
+        const unhandled = vi.fn();
+        process.once("unhandledRejection", unhandled);
+        vi.useFakeTimers({
+          toFake: ["setTimeout", "clearTimeout"],
+          shouldAdvanceTime: true,
+        });
+        render(<Markdown>{SOURCE}</Markdown>);
+
+        fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+
+        expect(
+          await screen.findByRole("button", { name: "Copy failed" }),
+        ).toBeDefined();
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        expect(screen.getByRole("button", { name: "Copy code" })).toBeDefined();
+        await new Promise((resolve) => setImmediate(resolve));
+        process.off("unhandledRejection", unhandled);
+        expect(unhandled).not.toHaveBeenCalled();
+
+        cleanup();
+        vi.useRealTimers();
+      }
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 });
