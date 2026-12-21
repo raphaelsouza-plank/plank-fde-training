@@ -1,3 +1,5 @@
+// @ts-expect-error: Next.js ships no types for its compiled path-to-regexp.
+import { pathToRegexp as compile } from "next/dist/compiled/path-to-regexp";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
@@ -10,6 +12,9 @@ import {
 } from "@/lib/visitor";
 
 import { config, proxy } from "./proxy";
+
+/** The path-to-regexp Next.js compiles each matcher's source with. */
+const pathToRegexp: (source: string) => RegExp = compile;
 
 /** Where the proxy sent a request: Next.js records a rewrite in this response header. */
 function destination(path: string) {
@@ -147,11 +152,15 @@ describe("the visitor id", () => {
     }
   });
 
-  it("sends only /ingest and what's under it to PostHog", () => {
-    const response = proxy(
-      new NextRequest("https://workbot.example/ingestion"),
-    );
-    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
-    expect(response.cookies.get(VISITOR_COOKIE)).toBeDefined();
+  it("runs on pages that only start like api or ingest", () => {
+    const [, pages] = config.matcher;
+    if (typeof pages === "string") throw new Error("expected a matcher object");
+    const matches = pathToRegexp(pages.source);
+    for (const path of ["/ingestion", "/apiary", "/api-docs"]) {
+      expect(matches.test(path), path).toBe(true);
+    }
+    for (const path of ["/api", "/api/chat", "/ingest", "/ingest/e"]) {
+      expect(matches.test(path), path).toBe(false);
+    }
   });
 });

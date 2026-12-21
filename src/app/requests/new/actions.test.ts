@@ -4,7 +4,7 @@ import { track } from "@/lib/analytics";
 import { query } from "@/lib/db";
 
 import { listDocuments } from "@/lib/documents";
-import { listRequests } from "@/lib/requests";
+import { createRequest, listRequests } from "@/lib/requests";
 
 import {
   submitDocument,
@@ -22,6 +22,12 @@ vi.mock("next/navigation", () => ({
 
 // Analytics is tested on its own; here, only which events the action records.
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+
+// The real requests module, with createRequest a spy a test can make fail.
+vi.mock("@/lib/requests", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/requests")>();
+  return { ...actual, createRequest: vi.fn(actual.createRequest) };
+});
 
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-real-ip": "203.0.113.7" }),
@@ -173,6 +179,25 @@ describe("submitRequest", () => {
       team: "design",
       priority: "high",
     });
+  });
+
+  it("keeps what was typed and returns an error, without redirecting, when the request can't be saved", async () => {
+    vi.mocked(createRequest).mockRejectedValueOnce(
+      new Error("database is down"),
+    );
+    const values = {
+      title: "Fix the login page",
+      details: "It times out.",
+      team: "engineering",
+      priority: "high",
+    };
+
+    await expect(submitRequest(INITIAL, form(values))).resolves.toEqual({
+      errors: {},
+      values,
+      formError: "The request couldn't be saved. Try again.",
+    });
+    expect(track).not.toHaveBeenCalled();
   });
 
   it("records nothing when the form is invalid", async () => {
