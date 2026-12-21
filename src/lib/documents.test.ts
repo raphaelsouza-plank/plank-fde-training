@@ -137,6 +137,18 @@ describe("toRequest", () => {
     expect(request.details).toContain("- Repair the heating within 7 days");
   });
 
+  it("falls back when a letter's subject is blank", () => {
+    const letter = toRequest({
+      type: "letter",
+      data: { ...LETTER, subject: "  ", from: "Dana" },
+    });
+    const email = (subject: string | null) =>
+      toRequest({ type: "email", data: { ...EMAIL, subject } }).title;
+
+    expect(letter.title).toBe("Letter from Dana");
+    expect(email("")).toBe(email(null));
+  });
+
   it("sends a job posting to operations", () => {
     const request = toRequest({
       type: "job_posting",

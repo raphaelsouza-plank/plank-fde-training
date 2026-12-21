@@ -13,6 +13,9 @@ export const GetResponseSchema = z.object({
   requests: z.array(ApiWorkRequestSchema),
 });
 
+/** The largest POST body read, in bytes; a bigger one is refused before it is buffered. */
+export const MAX_BODY_BYTES = 16_000;
+
 /** POST takes the same fields as the intake form, validated by the same schema. */
 export const PostRequestSchema = NewRequestSchema;
 export const PostResponseSchema = z.object({ request: ApiWorkRequestSchema });

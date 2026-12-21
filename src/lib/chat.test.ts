@@ -163,6 +163,27 @@ describe("unknownTools", () => {
       "delete_everything",
     ]);
   });
+
+  it("names inherited property names as unknown tools", () => {
+    const tools = chatTools(registry);
+    const messages = [
+      {
+        id: "m1",
+        role: "assistant" as const,
+        parts: ["toString", "constructor"].map((name, index) => ({
+          type: `tool-${name}`,
+          toolCallId: String(index),
+          state: "output-available" as const,
+          input: {},
+          output: "",
+        })),
+      },
+    ];
+    expect(unknownTools(messages as never, tools)).toEqual([
+      "toString",
+      "constructor",
+    ]);
+  });
 });
 
 describe("chatModel tracing", () => {
