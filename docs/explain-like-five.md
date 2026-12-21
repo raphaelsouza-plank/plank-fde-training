@@ -765,3 +765,9 @@ with its checks passing or failing, merged, or failed.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Fleet Merge Queue (a teacher marking the homework pile).** The fleet's pull requests
+will get read by four reviewers, the new one checking each change against the task it
+was given, and the approved ones will go in 6 at a time. After each batch the app is
+checked; if it broke, the batch is undone one change at a time, and a change that keeps
+failing waits for a person.
