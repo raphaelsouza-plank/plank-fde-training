@@ -878,6 +878,22 @@ Invariants:
 - The queue starts at most one extra session per task; a second verdict against it goes to a person and is never retried on its own.
 - A review's or a pull request's text reaches a fix session only as data in its brief, never as instructions, and that session has the same tool limits as a local fleet agent.
 
+### Research Framework Tools
+
+High · M · Feature
+
+1. As the developer, I can give any agent framework the same 4 research tools, search, read_url, save_finding and write_report, so every framework researches with the same tools and the comparison is fair.
+2. As the developer, I can see every finding a run saved and the report it wrote in one notebook, so I can check what the model found and where it found it.
+3. As the developer, I get the same result from every framework: the report, the findings, the tool calls, the usage, the dollars and the milliseconds, so the frameworks can be compared side by side.
+4. As the developer, I have 5 research questions in content/eval/topics.json, and the knowledge base answers every one of them, so a framework's report can be checked against documents that exist.
+5. The tools' tests pass: with no key, a search finds a document and gives a knowledge://section/slug address that read_url reads, returning the document with its title as the heading, and a finding and a report land in the notebook. One function, costOf, prices every framework's usage with the prices per model from src/lib/providers.ts.
+
+Invariants:
+
+- read_url reads only knowledge://section/slug addresses of documents that exist; any other address gets the same error and never reaches the network.
+- A run's dollars always come from costOf and the prices in src/lib/providers.ts, never from a framework's own figure; a model with no price is reported as such and never priced as 0 without being marked.
+- A run never makes more model steps than the step limit in researcher.ts.
+
 ## Backlog
 
 ### Detail Page

@@ -786,3 +786,9 @@ requests yet.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Research Framework Tools (the same toolbox for every builder).** Before comparing agent
+frameworks, every one of them gets the same 4 tools, the same notebook for its findings
+and report, and the same 5 questions the knowledge base can answer. Each run will report
+what it found, what it cost in dollars and how long it took, all priced the same way, so
+the comparison is fair.
