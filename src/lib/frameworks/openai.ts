@@ -17,6 +17,7 @@ import type { CallUsage } from "../providers.ts";
 import type { Tool } from "../tool.ts";
 import {
   addUsage,
+  MAX_OUTPUT_TOKENS,
   MAX_STEPS,
   RESEARCHER_INSTRUCTIONS,
   researchResult,
@@ -135,7 +136,7 @@ function researcherAgent({
 You are the writer. The researcher has saved the findings. Write the report with write_report from those findings only.`,
     model,
     tools: agentTools.filter(writes),
-    modelSettings: { toolChoice: "write_report" },
+    modelSettings: { toolChoice: "write_report", maxTokens: MAX_OUTPUT_TOKENS },
     toolUseBehavior: { stopAtToolNames: ["write_report"] },
   });
   const researcher = new Agent({
@@ -145,6 +146,7 @@ You are the writer. The researcher has saved the findings. Write the report with
 You are the researcher. Do steps 1 to 3, then transfer to the writer with ${HANDOFF}: never write the report yourself.`,
     model,
     tools: agentTools.filter((tool) => !writes(tool)),
+    modelSettings: { maxTokens: MAX_OUTPUT_TOKENS },
     handoffs: [handoff(writer, { toolNameOverride: HANDOFF })],
     inputGuardrails: [remitGuardrail],
   });

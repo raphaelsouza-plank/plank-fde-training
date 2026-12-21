@@ -17,7 +17,12 @@ import {
   usageOf,
   type ClaudeQuery,
 } from "./claude";
-import { MAX_STEPS, readTopics, RESEARCHER_INSTRUCTIONS } from "./researcher";
+import {
+  MAX_OUTPUT_TOKENS,
+  MAX_STEPS,
+  readTopics,
+  RESEARCHER_INSTRUCTIONS,
+} from "./researcher";
 import { Notebook, researchTools } from "./tools";
 
 const HAIKU = "claude-haiku-5-5";
@@ -116,10 +121,14 @@ describe("claudeOptions", () => {
     expect(options.hooks?.PreToolUse?.[0]?.hooks).toEqual([hook]);
     expect(Object.keys(options.env!).sort()).toEqual([
       "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
       "HOME",
       "PATH",
       "TMPDIR",
     ]);
+    expect(options.env!.CLAUDE_CODE_MAX_OUTPUT_TOKENS).toBe(
+      String(MAX_OUTPUT_TOKENS),
+    );
   });
 });
 

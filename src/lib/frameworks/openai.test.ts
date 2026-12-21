@@ -10,7 +10,12 @@ import { describe, expect, it } from "vitest";
 
 import { costOf } from "../providers";
 import { HANDOFF, inRemit, REMIT, runOpenAI } from "./openai";
-import { MAX_STEPS, readTopics, type Topic } from "./researcher";
+import {
+  MAX_OUTPUT_TOKENS,
+  MAX_STEPS,
+  readTopics,
+  type Topic,
+} from "./researcher";
 
 const HAIKU = "claude-haiku-5-5";
 const refunds = readTopics().find((topic) => topic.id === "refunds")!;
@@ -142,6 +147,10 @@ describe("runOpenAI", () => {
       "write_report",
     ]);
     expect(requests[3]!.modelSettings.toolChoice).toBe("write_report");
+    // Every call is capped at the shared output limit.
+    for (const request of requests) {
+      expect(request.modelSettings.maxTokens).toBe(MAX_OUTPUT_TOKENS);
+    }
   });
 
   it("stops at MAX_STEPS model calls, however long research goes on", async () => {

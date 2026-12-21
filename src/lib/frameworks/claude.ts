@@ -15,6 +15,7 @@ import type { Embedder } from "../embeddings.ts";
 import type { CallUsage } from "../providers.ts";
 import type { Tool } from "../tool.ts";
 import {
+  MAX_OUTPUT_TOKENS,
   MAX_STEPS,
   RESEARCHER_INSTRUCTIONS,
   researchResult,
@@ -107,7 +108,11 @@ export function claudeOptions({
     hooks: { PreToolUse: [{ hooks: [hook] }] },
     maxTurns: MAX_STEPS,
     settingSources: [],
-    env: config.agentKeyEnv,
+    env: {
+      ...config.agentKeyEnv,
+      // Claude Code's cap on each call's output, the same as the other frameworks'.
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(MAX_OUTPUT_TOKENS),
+    },
   };
 }
 

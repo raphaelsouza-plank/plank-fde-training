@@ -27,6 +27,9 @@ import { documentAt, type Notebook } from "./tools.ts";
 /** Model calls a run makes at most, whatever the framework. */
 export const MAX_STEPS = 10;
 
+/** Output tokens a model call may write at most, the same for every framework. */
+export const MAX_OUTPUT_TOKENS = 4_000;
+
 export const RESEARCHER_INSTRUCTIONS = `You are WorkBot's researcher. You answer one question from the company's knowledge base, and only from the documents you read.
 
 1. Search with search, using the question's words.

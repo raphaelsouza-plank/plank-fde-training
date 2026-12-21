@@ -28,6 +28,7 @@ import { parametersOf, type CallUsage } from "../providers.ts";
 import {
   addUsage,
   listFindings,
+  MAX_OUTPUT_TOKENS,
   MAX_STEPS,
   RESEARCHER_INSTRUCTIONS,
   researchResult,
@@ -51,9 +52,6 @@ import { Notebook, researchTools } from "./tools.ts";
  * each with a reducer, never in a notebook that outlives a node: the tools node runs
  * the tools against a notebook of its own and returns what they saved.
  */
-
-/** Output tokens one model call may spend at most, as in the agent loop. */
-const MAX_OUTPUT_TOKENS = 4_000;
 
 /** A tool as the model is told about it. */
 type ToolSpec = {
