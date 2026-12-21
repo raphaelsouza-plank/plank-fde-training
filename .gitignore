@@ -22,3 +22,5 @@ next-env.d.ts
 *.pem
 .pnp
 .pnp.*
+# The fleet's state: which agent each task was given (scripts/fleet.mjs).
+.fleet.json
