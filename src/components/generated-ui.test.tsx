@@ -106,7 +106,7 @@ describe("GeneratedUI", () => {
               unit: "requests",
             }),
             line: el("LineChart", {
-              title: "Per week",
+              title: null,
               points: [
                 { label: "W1", value: 2 },
                 { label: "W2", value: 5 },
@@ -144,6 +144,35 @@ describe("GeneratedUI", () => {
     expect(screen.getByRole("img", { name: "Line chart" })).toBeDefined();
     expect(screen.getByText("(75%)", { exact: false })).toBeDefined();
     expect(screen.getByText("Filed")).toBeDefined();
+  });
+
+  it("shows a line chart's single point instead of nothing", () => {
+    const line = (title: string | null, points: unknown[]) =>
+      page(["line"], { line: el("LineChart", { title, points, unit: null }) });
+
+    const { container, rerender } = render(
+      <GeneratedUI spec={line(null, [{ label: "Mon", value: 3 }])} />,
+    );
+    // Shown on screen, not only in the list for screen readers.
+    expect(
+      screen.getAllByText(/Mon: 3/).some((node) => !node.closest(".sr-only")),
+    ).toBe(true);
+    expect(screen.getByRole("img", { name: "Line chart" })).toBeDefined();
+
+    rerender(<GeneratedUI spec={line(null, [])} />);
+    expect(screen.getByText("No data")).toBeDefined();
+
+    const points = [
+      { label: "Mon", value: 3 },
+      { label: "Tue", value: 5 },
+      { label: "Wed", value: 4 },
+    ];
+    rerender(<GeneratedUI spec={line("Visits", points)} />);
+    expect(screen.getByRole("img", { name: "Visits" })).toBeDefined();
+    const items = container.querySelectorAll("ul.sr-only li");
+    expect(items).toHaveLength(points.length);
+    // Every point, the middle one included, reaches assistive technology.
+    expect(items[1]!.textContent).toBe("Tue: 5");
   });
 
   it("waits for lists that haven't arrived, then shows them when they stream in", () => {
