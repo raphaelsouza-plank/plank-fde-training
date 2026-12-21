@@ -188,7 +188,10 @@ describe("VoiceLine", () => {
     expect(screen.getByText("The label printer").className).toContain("italic");
     hear("The label printer keeps jamming.", true);
     await waitFor(() => expect(status()).toBe("Speaking"));
-    expect(speaker.speak).toHaveBeenCalledExactlyOnceWith(QUESTION);
+    // speak starts in an effect after "Speaking" renders, so wait for the call too.
+    await waitFor(() =>
+      expect(speaker.speak).toHaveBeenCalledExactlyOnceWith(QUESTION),
+    );
 
     hear("Wait, it's the one", false);
     await waitFor(() => expect(status()).toBe("Listening"));
@@ -213,7 +216,9 @@ describe("VoiceLine", () => {
     hear("The shipping desk label printer jams, 40 orders at 4pm.", true);
     await waitFor(() => expect(status()).toBe("Speaking"));
     expect(listener.stop).toHaveBeenCalled();
-    expect(speaker.speak).toHaveBeenCalledExactlyOnceWith(FILING);
+    await waitFor(() =>
+      expect(speaker.speak).toHaveBeenCalledExactlyOnceWith(FILING),
+    );
 
     await finish();
     expect(status()).toBe("Call ended");
