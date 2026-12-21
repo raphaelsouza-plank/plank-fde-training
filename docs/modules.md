@@ -420,7 +420,26 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   from a framework's own figure, and are null for a model with no price there; a run
   past `MAX_STEPS` throws. `readTopics()` reads the research questions in
   `content/eval/topics.json` and throws unless every source is a document that exists
-  and every fact is quoted from one of them (emphasis and line breaks aside)
+  and every fact is quoted from one of them (emphasis and line breaks aside); there are 6. `listFindings` numbers findings, each with its source, for prompts and reports
+- `src/lib/frameworks/langgraph.ts`: the researcher on LangGraph. `researchGraph({ model,
+embedder, checkpointer })` compiles 4 nodes: `plan` (one call for a plan, folded into
+  the question's message, since a state field can't share a node's name and the
+  conversation must end on a user turn), `research` (the model with the 4 research
+  tools), `tools` (runs the reply's tool calls against a notebook of its own and returns
+  what they saved as state) and `write` (one forced `write_report` call from the
+  findings, when research stops without a report or runs out of steps). One conditional
+  edge leaves research: to tools while it has tool calls and room for 2 more calls, then
+  to write, or to the end once there is a report. The state keeps the topic, messages,
+  findings, report, tool calls, steps and usage, each with a reducer, so a run resumed
+  from its checkpoint keeps its findings and counts its earlier steps; a run makes at
+  most `MAX_STEPS` calls. `assertEndsWithUser` refuses any call that would end on the
+  assistant's turn, a prefill, which Haiku 5.5 rejects with a 400. `anthropicModel`
+  calls Claude through `@langchain/anthropic`; tests pass a scripted model.
+  `checkpointsFor(databaseUrl, thread?)` holds the whole checkpoint rule: PostgresSaver
+  for a postgres:// URL, on the thread given or a new one, with `setup()` (which creates
+  its 4 tables) and `close()` (which ends its pool); MemorySaver otherwise, where a
+  thread to resume is refused. `runLangGraph` refuses a thread saved for another topic;
+  both refusals come before any model call
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

@@ -83,6 +83,15 @@ export function researchResult(run: {
   };
 }
 
+/** One numbered line per finding, each with its source: `1. … (Refunds)`. */
+export function listFindings(findings: Finding[]): string {
+  return findings
+    .map(
+      (finding, index) => `${index + 1}. ${finding.text} (${finding.source})`,
+    )
+    .join("\n");
+}
+
 /** The research questions, from the repository's root. */
 const TOPICS_FILE = "content/eval/topics.json";
 

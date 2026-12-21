@@ -99,10 +99,10 @@ describe("researchResult", () => {
 });
 
 describe("readTopics", () => {
-  it("has 5 questions, each answered by documents that exist and say its facts", () => {
+  it("has 6 questions, each answered by documents that exist and say its facts", () => {
     const topics = readTopics();
-    expect(topics).toHaveLength(5);
-    expect(new Set(topics.map((topic) => topic.id)).size).toBe(5);
+    expect(topics).toHaveLength(6);
+    expect(new Set(topics.map((topic) => topic.id)).size).toBe(6);
   });
 
   const topic = (sources: string[], facts: string[]) =>

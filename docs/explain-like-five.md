@@ -795,6 +795,23 @@ steps a run. There are 5 practice questions, such as what to do when a laptop is
 and each is checked against the documents that answer it. No framework runs on this kit
 yet: that comes next.
 
+**LangGraph Researcher (a bookmark in the homework).** The first framework to use the kit
+is LangGraph, which runs the researcher as a small map of 4 stops:
+
+1. **Plan:** it writes down how it will look for the answer.
+2. **Research:** it decides what to search for or read next.
+3. **Tools:** it runs those searches and reads, and keeps the facts it found.
+4. **Write:** if research stops without a report, or runs out of its 10 steps, it writes
+   one from the facts so far.
+
+`pnpm frameworks --only langgraph --topic refunds` asks it a practice question, now one of
+6 with a new one on how much a support agent can refund, and prints the report, its facts
+with their sources, and the steps, dollars and time. Every stop is saved like a bookmark.
+When WorkBot's database is Postgres, a run that is stopped halfway can start again with
+`--thread` and the id it printed, and it picks up at the last stop without looking up the
+same facts twice; it refuses a thread from another question. The live run and a real
+stop-and-resume are still to be checked.
+
 ## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to

@@ -48,5 +48,14 @@
       "hardware key for email, source control and cloud consoles",
       "use an authenticator app on your phone"
     ]
+  },
+  {
+    "id": "refunds",
+    "question": "I'm a support agent. How much can I refund a customer on my own, and what do I do for a larger refund?",
+    "sources": ["knowledge://policies/refunds"],
+    "facts": [
+      "refund a customer up to $200 without anyone's approval",
+      "needs approval from the Finance team before you issue it"
+    ]
   }
 ]

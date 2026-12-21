@@ -75,6 +75,19 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   token ratio, a hybrid judged from both runs, and whether the expected trade holds.
   `--save` writes the list to `docs/retrieval-comparison.md` (run `pnpm format` after). It spends
   ANTHROPIC_API_KEY credit (about $0.06 a run): ask before running it
+- `pnpm frameworks --topic <id> [--only langgraph] [--thread <id>]`: runs the researcher
+  on an agent framework (`cli/frameworks.ts`), today only LangGraph
+  (`src/lib/frameworks/langgraph.ts`), for one topic of `content/eval/topics.json` on
+  claude-haiku-5-5, and prints the report, its findings with their sources, then the
+  steps, tool calls, dollars (`costOf`) and seconds. It prints the run's thread first.
+  Every node is checkpointed: to Postgres when DATABASE_URL is a postgres:// URL (the
+  first run creates LangGraph's 4 checkpoint tables there), in memory otherwise. With
+  Postgres, kill a run and start it again with the same `--topic` and `--thread <id>` to
+  continue from the last node saved; `--thread` without a postgres:// DATABASE_URL, or
+  with another topic's thread, stops before any model call. An unknown topic or
+  framework stops it too. A run makes 10 model calls at most, each capped at 4,000
+  output tokens: it spends ANTHROPIC_API_KEY credit (about $0.01 a run, $0.05 at most),
+  plus VOYAGE_API_KEY's for each search when that key is set: ask before running it
 - `pnpm scrape <url> [--pages n]`: prints the suppliers a web page states as JSON
   (`cli/scrape.ts`), with `scrape` and `SupplierSchema` from `src/lib/scrape.ts`: name,
   hours, services, prices and contact, each copied as the page writes it, null for what
