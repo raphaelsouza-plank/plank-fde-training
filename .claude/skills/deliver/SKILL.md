@@ -120,6 +120,8 @@ entry with the fix.
    disposition, and the simplify cuts. The review is CLEAN when every critical and
    high finding that holds up is fixed, and ESCALATED when one is left standing (the user
    declined its fix, or it can't be fixed within the design): then report it and stop.
+   A NEEDS A PERSON verdict counts as REQUEST CHANGES: a finding for a person is a
+   question for the user, so ask it, and it stands until they answer.
    Then watch CI (step 5).
 
 7. **Final checks, in parallel on the final commit.** Start the production build once for

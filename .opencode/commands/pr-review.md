@@ -1,5 +1,5 @@
 ---
-description: Reviews a WorkBot pull request, or the current branch when no PR number is given, by running the bug-hunter, performance-reviewer and security-reviewer subagents in parallel, then writes one review with the findings grouped by severity, duplicates merged, and a verdict. Use when the user asks for a PR or code review, or runs /pr-review [pr-number].
+description: Reviews a WorkBot pull request, or the current branch when no PR number is given, by running the bug-hunter, performance-reviewer, security-reviewer and brief-reviewer subagents in parallel, then writes one review with the findings grouped by severity, duplicates merged, and ends with the verdict line. Use when the user asks for a PR or code review, or runs /pr-review [pr-number].
 ---
 
 # Review a pull request
@@ -16,22 +16,27 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
 
 1. **Pick the diff command.**
    - With a PR number (e.g. `12`), the diff command is `gh pr diff 12`. Run
-     `gh pr view 12 --json title,headRefName,baseRefName,state` to confirm the PR exists, then
-     `git fetch origin pull/12/head` so its files can be read with
-     `git show FETCH_HEAD:<path>`; line numbers refer to that version.
+     `gh pr view 12 --json title,headRefName,headRefOid,baseRefName,state` to confirm the
+     PR exists and note its head commit, then `git fetch origin pull/12/head` so its files
+     can be read with `git show <head commit>:<path>`; line numbers refer to that
+     version. Name the commit, not FETCH_HEAD, which another review running beside this
+     one can move.
    - Without one, the diff command is `git diff main...HEAD`: the current branch's changes
      since it left main. Files can be read from the working tree.
    - If the first argument is not a number, stop and ask. If the diff is empty, say so and stop.
 
-2. **Run all three reviewers in parallel.** In a single message, launch the `bug-hunter`,
-   `performance-reviewer` and `security-reviewer` subagents. Give each the same brief, which
-   replaces the scope in its own instructions:
+2. **Run all four reviewers in parallel.** In a single message, launch the `bug-hunter`,
+   `performance-reviewer`, `security-reviewer` and `brief-reviewer` subagents. Give each
+   the same brief, which replaces the scope in its own instructions:
    - The diff command to run, exactly as chosen in step 1, and how to read full files
-     (`git show FETCH_HEAD:<path>` for a PR, the working tree otherwise).
+     (`git show <head commit>:<path>` for a PR, the working tree otherwise).
+   - The PR number, if there is one, so `brief-reviewer` can read its brief.
    - The PR title, if there is one, so it knows what the change is meant to do.
    - To review only the changed lines and the code they affect, from its own angle, and to
      answer in its usual one-line format, or `No findings.`
    - The issue's invariants, when given: a change that lets one break is at least high.
+     `brief-reviewer` also gets them, with the criteria when given, as the brief of a
+     change without a PR.
    - The principles new code must keep: no speculative scaffolding or needless
      abstraction, structured input parsed into strict types at the boundary, and
      malformed input rejected loudly, never patched up or quietly dropped. Breaking one
@@ -40,15 +45,17 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
      (`pnpm try:anthropic`), since those calls spend the key owner's credit.
 
    Do not review the code yourself or add findings of your own: the review is what the
-   three agents report.
+   four agents report.
 
-3. **Merge.** Once all three have answered:
+3. **Merge.** Once all four have answered:
    - Group the findings by severity: critical, high, medium, low.
    - Merge duplicates: findings on the same file and line, or the same underlying problem,
      become one entry. Keep the highest severity, the clearest fix, and list every
      reviewer that raised it.
    - Drop a finding only if its file or line is not in the diff or it is plainly wrong when
      you check the code; say how many you dropped and why in one line.
+   - Keep `for a person` on every finding `brief-reviewer` marked so, with its Decide
+     question in place of a fix.
 
 4. **Write the review**, in this form and nothing else:
 
@@ -67,13 +74,19 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    ### Low
    ...
 
-   **Verdict: <APPROVE | APPROVE WITH SUGGESTIONS | REQUEST CHANGES>**: one sentence why.
+   **Verdict: <APPROVE | APPROVE WITH SUGGESTIONS | REQUEST CHANGES | NEEDS A PERSON>**: one sentence why.
    ```
+
+   A finding for a person reads
+   ``- `path:LINE`: what is wrong. **For a person:** the question. _(brief-reviewer)_``.
 
    - Leave out any severity with no findings. If no reviewer found anything, write
      `No findings.` in place of the sections.
-   - Verdict: **REQUEST CHANGES** if there is any critical or high finding;
+   - Verdict: **NEEDS A PERSON** if any finding is for a person; otherwise
+     **REQUEST CHANGES** if there is any critical or high finding;
      **APPROVE WITH SUGGESTIONS** if there are only medium or low ones; **APPROVE** if there
      are none.
+   - The verdict line is the review's last line, with nothing after it: the fleet's merge
+     queue reads the verdict from it.
 
 This skill only reports. Do not edit files, commit, push, or post comments on the PR.
