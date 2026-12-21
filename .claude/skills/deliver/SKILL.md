@@ -110,9 +110,10 @@ entry with the fix.
    on. Watch CI again the same way after every later push.
 
 6. **Review: one round.** Run `/pr-review <n>` once, with the Skill tool, passing the
-   issue's invariants so the reviewers check them. Give every finding its disposition
-   and fix what "Fixing a finding" above allows; when a fix needs the user's answer, ask
-   and wait. Don't run the review again after the fixes: the final checks (step 7) test
+   issue's invariants so the reviewers check them. Its dialog asks the user which
+   findings to fix, and it fixes and commits the ones chosen; push them. Give every
+   finding its disposition: fixed (the commit), won't fix (not chosen: the user's
+   call), or dropped (why it is wrong). Don't run the review again after the fixes: the final checks (step 7) test
    the fixed code. After the fixes, run `/simplify` with the Skill tool on the branch's
    changes to fold the round's patches back into the fewest concepts, run the gate,
    commit as `Simplify <what> (WB-N)` and push (skip it when nothing was fixed). Post the

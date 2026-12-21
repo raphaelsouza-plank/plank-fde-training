@@ -851,7 +851,9 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   issue's invariants when given and the principles new code keeps, then writes one review
   grouped by severity, with duplicates merged, ending with the verdict line: APPROVE,
   APPROVE WITH SUGGESTIONS, REQUEST CHANGES, or NEEDS A PERSON when a finding is for a
-  person. It only reports.
+  person. In an interactive session it then asks, in a dialog, which findings to fix,
+  fixes those on the branch under review, runs the gate and commits; it never pushes.
+  In `claude -p` (the merge queue's reviews) it stops at the verdict line.
 
 In a skill's text, never write a dollar sign before a digit (`$200`): Claude Code
 replaces `$0`, `$1`, … with the skill's arguments. Write "200 dollars" instead.
