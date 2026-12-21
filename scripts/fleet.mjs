@@ -403,6 +403,8 @@ const queued = {
   reverted: z.array(z.int().positive()).optional(),
   /** Why a person must decide: the queue doesn't touch the task again. */
   person: z.string().min(1).optional(),
+  /** The head a person approved (`approve`): its guarded files may go to review. */
+  approved: SHA.optional(),
 };
 const Entry = z.discriminatedUnion("lane", [
   z.strictObject({
@@ -970,6 +972,20 @@ export async function mergeBatch(size, io) {
   }
   /** @typedef {(typeof tasks)[number]} Task */
 
+  /** A pull request's head as GitHub has it now. */
+  const headOf = (/** @type {number} */ number) =>
+    io
+      .gh([
+        "pr",
+        "view",
+        String(number),
+        "--json",
+        "headRefOid",
+        "--jq",
+        ".headRefOid",
+      ])
+      .trim();
+
   /** @param {Task} task @param {string} why */
   const toPerson = ({ issue, entry, pull }, why) => {
     entry.person = why;
@@ -1049,7 +1065,7 @@ export async function mergeBatch(size, io) {
       ])
       .split("\n")
       .filter((file) => file && guarded(file));
-    if (touched.length > 0) {
+    if (touched.length > 0 && entry.approved !== pull.headRefOid) {
       toPerson(
         task,
         `it changes ${touched.join(", ")}, which the queue never reviews or merges on its own`,
@@ -1157,100 +1173,104 @@ export async function mergeBatch(size, io) {
         ),
       ).commits;
     // main's rules want a pull request up to date with it, and each merge of the batch
-    // leaves the next one behind. The update is a merge of main on GitHub: its new head
-    // counts as reviewed only when its first parent is the head the review read, so
-    // nothing but main came in, and it merges only once its CI passes.
-    const now = z
-      .object({ headRefOid: SHA, mergeStateStatus: z.string() })
-      .parse(
-        JSON.parse(
-          io.gh([
-            "pr",
-            "view",
-            String(pull.number),
-            "--json",
-            "headRefOid,mergeStateStatus",
-          ]),
-        ),
-      );
+    // leaves the next one behind. How far behind comes from the compare API, which is
+    // always current (mergeStateStatus lags right after a merge). The update is a merge
+    // of main on GitHub: its new head counts as reviewed only when its first parent is
+    // the head the review read, so nothing but main came in, and it merges only once its
+    // CI passes. A merge refused as out of date updates and tries once more.
     let head = pull.headRefOid;
-    if (now.headRefOid !== head) {
-      io.log(
-        `PR #${pull.number} moved to ${now.headRefOid.slice(0, 7)} after its review: it will be reviewed again`,
-      );
-      return;
-    }
-    if (now.mergeStateStatus === "BEHIND") {
-      const updated = await io.update(pull.number, head);
-      if (updated.parent !== head) {
+    for (let attempt = 1; ; attempt++) {
+      const now = headOf(pull.number);
+      if (now !== head) {
         io.log(
-          `PR #${pull.number} moved to ${updated.head.slice(0, 7)} after its review, not only by main: it will be reviewed again`,
+          `PR #${pull.number} moved to ${now.slice(0, 7)} after its review: it will be reviewed again`,
         );
         return;
       }
-      io.log(
-        `PR #${pull.number}: brought up to date with main as ${updated.head.slice(0, 7)}, CI ${updated.ci}`,
+      const behind = Number(
+        io
+          .gh([
+            "api",
+            `repos/{owner}/{repo}/compare/main...${head}`,
+            "--jq",
+            ".behind_by",
+          ])
+          .trim(),
       );
-      if (updated.ci === "fail") {
-        // With main merged in, its own checks fail: its extra session, once.
-        entry.reviewed = updated.head;
-        save();
+      if (behind > 0) {
+        const updated = await io.update(pull.number, head);
+        if (updated.parent !== head) {
+          io.log(
+            `PR #${pull.number} moved to ${updated.head.slice(0, 7)} after its review, not only by main: it will be reviewed again`,
+          );
+          return;
+        }
+        io.log(
+          `PR #${pull.number}: brought up to date with main as ${updated.head.slice(0, 7)}, CI ${updated.ci}`,
+        );
+        if (updated.ci === "fail") {
+          // With main merged in, its own checks fail: its extra session, once.
+          entry.reviewed = updated.head;
+          save();
+          await again(
+            task,
+            "ci",
+            "Failed checks once the branch was brought up to date with main: check.",
+          );
+          return;
+        }
+        head = updated.head;
+      }
+      try {
+        // Only at the head the review read, or that head with main merged in.
+        io.gh([
+          "pr",
+          "merge",
+          String(pull.number),
+          "--squash",
+          "--subject",
+          subject,
+          "--body",
+          body,
+          "--match-head-commit",
+          head,
+        ]);
+        break;
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error);
+        if (attempt === 1 && /not up to date|is expected/i.test(why)) {
+          io.log(
+            `PR #${pull.number}: refused as out of date with main, updating`,
+          );
+          continue;
+        }
+        // GitHub's rules refusing the merge are no change's fault, and every merge
+        // would fail the same way: the queue stops instead of spending each task's
+        // extra session.
+        if (
+          /repository rule|protected branch|not authorized|bypass|not up to date|is expected/i.test(
+            why,
+          )
+        ) {
+          throw new Error(
+            `GitHub's rules for main refused the merge of PR #${pull.number}: a person must look (${why.trim().slice(0, 300)})`,
+          );
+        }
+        // A push since the head was read is a new head to review, not a failure.
+        const moved = headOf(pull.number);
+        if (moved !== head) {
+          io.log(
+            `PR #${pull.number} moved to ${moved.slice(0, 7)} after its review: it will be reviewed again`,
+          );
+          return;
+        }
         await again(
           task,
-          "ci",
-          "Failed checks once the branch was brought up to date with main: check.",
+          "review",
+          `${text}\n\nThe squash merge then failed: ${why}`,
         );
         return;
       }
-      head = updated.head;
-    }
-    try {
-      // Only at the head the review read, or that head with main merged in.
-      io.gh([
-        "pr",
-        "merge",
-        String(pull.number),
-        "--squash",
-        "--subject",
-        subject,
-        "--body",
-        body,
-        "--match-head-commit",
-        head,
-      ]);
-    } catch (error) {
-      const why = error instanceof Error ? error.message : String(error);
-      // GitHub's rules refusing the merge are no change's fault, and every merge would
-      // fail the same way: the queue stops instead of spending each task's extra session.
-      if (/repository rule|protected branch|not authorized|bypass/i.test(why)) {
-        throw new Error(
-          `GitHub's rules for main refused the merge of PR #${pull.number}: a person must look (${why.trim().slice(0, 300)})`,
-        );
-      }
-      // A push since the head was read is a new head to review, not a failure.
-      const moved = io
-        .gh([
-          "pr",
-          "view",
-          String(pull.number),
-          "--json",
-          "headRefOid",
-          "--jq",
-          ".headRefOid",
-        ])
-        .trim();
-      if (moved !== head) {
-        io.log(
-          `PR #${pull.number} moved to ${moved.slice(0, 7)} after its review: it will be reviewed again`,
-        );
-        return;
-      }
-      await again(
-        task,
-        "review",
-        `${text}\n\nThe squash merge then failed: ${why}`,
-      );
-      return;
     }
     const sha = SHA.parse(
       io
@@ -1305,6 +1325,30 @@ export async function mergeBatch(size, io) {
     // Main is green again: each reverted task gets its one extra session.
     for (const { task, log } of reverted) await again(task, "revert", log);
   }
+}
+
+/**
+ * A person's approval of a task waiting for them: its pull request's current head may
+ * go to review and merge, guarded files included, and the queue takes the task up
+ * again. A push after it needs a new approval. Run it while `run` isn't running, which
+ * would write its own copy of .fleet.json over it.
+ *
+ * @param {number} number the task's issue
+ * @param {Parameters<typeof board>[1] & { writeState: (state: FleetState) => void }} io
+ */
+export function approve(number, io) {
+  const state = io.readState();
+  const row = board(state, io).find((r) => r.issue.number === number);
+  if (!row?.entry || row.state !== "person" || !row.pull) {
+    throw new Error(
+      `#${number} isn't waiting for a person with a pull request`,
+    );
+  }
+  const { entry, pull } = row;
+  delete entry.person;
+  entry.approved = pull.headRefOid;
+  io.writeState(state);
+  return `#${number}: a person approved PR #${pull.number} at ${pull.headRefOid.slice(0, 7)}; the queue takes it up again`;
 }
 
 /** States `run` waits no longer for: what's left is a person's. */
@@ -1972,6 +2016,7 @@ const USAGE = [
   "       node scripts/fleet.mjs status",
   "       node scripts/fleet.mjs merge --batch <n>",
   "       node scripts/fleet.mjs run [--local <n>] [--cloud <n>] [--batch <n>]",
+  "       node scripts/fleet.mjs approve <issue>",
   "       node scripts/fleet.mjs report",
 ].join("\n");
 
@@ -1989,6 +2034,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       await dispatch(slots, io);
     } else if (command === "status" && args.length === 0) {
       for (const line of statusLines(board(readState(), io))) console.log(line);
+    } else if (command === "approve" && args.length === 1) {
+      console.log(approve(Number(args[0]), io));
     } else if (command === "report" && args.length === 0) {
       console.log(report(board(readState(), io)));
     } else if (command === "merge") {
