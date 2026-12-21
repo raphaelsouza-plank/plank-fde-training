@@ -40,10 +40,13 @@ const PURGE_EVERY = 50;
 /** The note version 1 gets when it is seeded from the code. */
 export const SEED_NOTE = "Seeded from the code.";
 
-/** A version's text and note: the text can't be empty, since the API rejects an empty block. */
+/**
+ * A version's text and note: the text can't be empty, since the API rejects an empty block;
+ * the note, trimmed, is 500 characters or fewer.
+ */
 const NewVersionSchema = z.object({
   text: z.string().trim().min(1, "The prompt's text can't be empty."),
-  note: z.string().trim().max(500, "Keep the note under 500 characters."),
+  note: z.string().trim().max(500, "Keep the note to 500 characters or fewer."),
 });
 
 /** A split: version → whole percent, each 0 to 100, adding up to 100. */
