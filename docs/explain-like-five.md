@@ -799,3 +799,8 @@ yet: that comes next.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**LangGraph Researcher (a bookmark in the homework).** The researcher will run on
+LangGraph, one of the agent frameworks being compared, with the shared toolbox. Each step
+is saved as it goes, so a run that is stopped halfway can pick up where it left off
+without looking up the same facts twice.

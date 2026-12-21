@@ -894,6 +894,22 @@ Invariants:
 - A run's dollars always come from costOf and the prices in src/lib/providers.ts, never from a framework's own figure; a model with no price is reported as such and never priced as 0 without being marked.
 - A run never makes more model steps than the step limit in researcher.ts.
 
+### LangGraph Researcher
+
+High · M · Feature
+
+1. As the developer, I can run the researcher as a LangGraph graph of 4 nodes on the shared research tools, with the findings kept in the graph's state, so a run that resumes after a stop still has the findings saved before it.
+2. The graph test passes: with a scripted model, the second research call throws, as a killed process would; getState then shows the findings saved before it, and invoke(null) finishes the run without redoing them. The graph compiles with PostgresSaver when DATABASE_URL is a postgres:// address, and MemorySaver otherwise.
+3. content/eval/topics.json gains a 6th topic, refunds, answered by the Refunds policy, and pnpm frameworks --only langgraph --topic refunds writes a sourced report: on Haiku 5.5, the report names the title of a document it read.
+4. When you kill a run midway and start it again with the same --topic and --thread <id>, it continues from the last node the checkpointer saved, without redoing the findings. (Tested manually.)
+
+Invariants:
+
+- Every model call's messages end with a user message, so the API never receives a prefill.
+- A resumed run never runs again a tool call the checkpointer saved before the stop, so no finding is saved twice.
+- A run makes at most 10 model calls (MAX_STEPS), counting those made before a resume.
+- --thread without a postgres:// DATABASE_URL, or with a thread id that belongs to another topic, stops before any model call with a message that says why.
+
 ## Backlog
 
 ### Detail Page
