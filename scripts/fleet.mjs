@@ -319,6 +319,28 @@ export const LOCAL_DENIED = [
 ].map((file) => `Edit(./${file})`);
 
 /**
+ * Files only a person merges: what the check after a batch runs with the eval key
+ * (package.json's scripts, the configs, pnpm's hooks), the agent CLIs' policies, skills
+ * and MCP servers, and CI. The queue sends a pull request that touches one to a person
+ * before any review or extra session.
+ */
+export const GUARDED = [
+  ...LOCAL_DENIED.map((rule) => rule.slice("Edit(./".length, -1)),
+  "**/.claude/**",
+  "**/CLAUDE.local.md",
+  "**/AGENTS.override.md",
+  ".mcp.json",
+  ".agents/**",
+  ".opencode/**",
+  ".github/**",
+  "vercel.json",
+];
+
+/** Whether a changed file is one only a person merges. */
+export const guarded = (/** @type {string} */ file) =>
+  GUARDED.some((pattern) => path.matchesGlob(file, pattern));
+
+/**
  * What a local agent may run without asking, besides editing files. The push is
  * pinned to its own branch on origin, and git diff to forms that write nothing.
  *
@@ -598,12 +620,13 @@ export function board(state, { gh: run, alive, now }) {
       "--state",
       "all",
       "--json",
-      "number,headRefName,headRefOid,state,mergedAt,isCrossRepository,statusCheckRollup,closingIssuesReferences",
+      "number,headRefName,headRefOid,baseRefName,state,mergedAt,isCrossRepository,statusCheckRollup,closingIssuesReferences",
     ],
     z.object({
       number: z.int(),
       headRefName: z.string(),
       headRefOid: SHA,
+      baseRefName: z.string(),
       state: z.enum(["OPEN", "CLOSED", "MERGED"]),
       mergedAt: z.iso.datetime().nullable(),
       isCrossRepository: z.boolean(),
@@ -619,19 +642,21 @@ export function board(state, { gh: run, alive, now }) {
     .map((issue) => {
       const entry = state[String(issue.number)];
       const branch = entry?.branch ?? branchOf(issue);
-      // The newest pull request on the task's branch, or one that closes its issue,
-      // never from a fork: anyone can open one, with any branch name and "Closes #n",
-      // and the queue would review and merge it.
-      const pull = pulls
-        .filter(
-          (pr) =>
-            !pr.isCrossRepository &&
-            (pr.headRefName === branch ||
-              pr.closingIssuesReferences.some(
-                (ref) => ref.number === issue.number,
-              )),
-        )
-        .sort((a, b) => b.number - a.number)[0];
+      // The newest pull request on the task's branch, else the newest that closes its
+      // issue, never from a fork: anyone can open one, with any branch name and
+      // "Closes #n", and the queue would review and merge it.
+      const own = pulls.filter((pr) => !pr.isCrossRepository);
+      const newest = (/** @type {typeof pulls} */ list) =>
+        list.sort((a, b) => b.number - a.number)[0];
+      const pull =
+        newest(own.filter((pr) => pr.headRefName === branch)) ??
+        newest(
+          own.filter((pr) =>
+            pr.closingIssuesReferences.some(
+              (ref) => ref.number === issue.number,
+            ),
+          ),
+        );
       const at = (/** @type {string} */ state, /** @type {string} */ text) => ({
         issue,
         entry,
@@ -820,7 +845,9 @@ export function verdictOf(review) {
  * @param {string} output
  */
 export function evalMean(output) {
-  const match = /Overall mean (\d+(?:\.\d+)?) over \d+ answers/.exec(output);
+  const match = [
+    ...output.matchAll(/^Overall mean (\d+(?:\.\d+)?) over \d+ answers?/gm),
+  ].at(-1);
   return match ? Number(match[1]) : null;
 }
 
@@ -912,6 +939,18 @@ export async function mergeBatch(size, io) {
       continue;
     }
     if (entry.person || busy(entry)) continue;
+    // Into main, and for a local agent from the branch it was given: another pull
+    // request that says "Closes #n" can't take the task over. (A cloud session names
+    // its own branch.)
+    const own = entry.lane === "cloud" || pull.headRefName === entry.branch;
+    if (!own || pull.baseRefName !== "main") {
+      if (pull.state === "OPEN") {
+        io.log(
+          `Skipping PR #${pull.number}: not ${entry.lane === "cloud" ? "" : `${entry.branch} `}into main, as #${issue.number} was given`,
+        );
+      }
+      continue;
+    }
     tasks.push({ issue, entry, pull, state: row.state });
   }
   /** @typedef {(typeof tasks)[number]} Task */
@@ -970,6 +1009,8 @@ export async function mergeBatch(size, io) {
 
   /** @type {Task[]} */
   const ready = [];
+  /** Reviews posted on their pull requests. */
+  let posted = 0;
   for (const task of tasks) {
     const { entry, pull, state: lane } = task;
     const fresh = pull.headRefOid !== entry.reviewed;
@@ -981,6 +1022,23 @@ export async function mergeBatch(size, io) {
     if (lane !== "pr" || !fresh) continue;
     const checks = pull.statusCheckRollup ?? [];
     const ci = ciOf(checks);
+    if (ci === "pending" || ci === "none") continue;
+    const touched = z
+      .object({ files: z.array(z.object({ path: z.string() })) })
+      .parse(
+        JSON.parse(
+          io.gh(["pr", "view", String(pull.number), "--json", "files"]),
+        ),
+      )
+      .files.map((file) => file.path)
+      .filter(guarded);
+    if (touched.length > 0) {
+      toPerson(
+        task,
+        `it changes ${touched.join(", ")}, which the queue never reviews or merges on its own`,
+      );
+      continue;
+    }
     if (ci === "pass") ready.push(task);
     if (ci !== "fail") continue;
     // A failed CI gets the extra session too; its head counts as reviewed, so once.
@@ -1000,8 +1058,12 @@ export async function mergeBatch(size, io) {
       io.review(task.pull.number, task.pull.headRefOid).then(
         (text) => ({ task, text }),
         (error) => {
-          io.log(
-            `Could not review PR #${task.pull.number}, retrying next round: ${error instanceof Error ? error.message : error}`,
+          // Never run again on the same head: a person looks at why.
+          task.entry.reviewed = task.pull.headRefOid;
+          save();
+          toPerson(
+            task,
+            `its review session failed (${error instanceof Error ? error.message.slice(0, 200) : error})`,
           );
           return null;
         },
@@ -1026,7 +1088,7 @@ export async function mergeBatch(size, io) {
   if (merged.length > 0) await checkMain();
   if (failure) throw failure;
   return {
-    reviewed: reviews.length,
+    reviewed: posted,
     merged: merged.length,
     reverted: reverted.length,
   };
@@ -1043,13 +1105,14 @@ export async function mergeBatch(size, io) {
     let verdict;
     try {
       verdict = verdictOf(text);
-    } catch (error) {
-      io.log(
-        `PR #${pull.number}: ${/** @type {Error} */ (error).message}, retrying next round`,
-      );
+    } catch {
+      entry.reviewed = pull.headRefOid;
+      save();
+      toPerson(task, "its review didn't end with a verdict line");
       return;
     }
     io.gh(["pr", "comment", String(pull.number), "--body-file", "-"], text);
+    posted++;
     entry.reviewed = pull.headRefOid;
     entry.verdicts = [...(entry.verdicts ?? []), verdict];
     save();
@@ -1154,20 +1217,20 @@ export async function mergeBatch(size, io) {
         last.sha,
         `Revert "${last.subject}"\n\nThe merge queue reverted it: main failed its checks after its batch (${check.file}).`,
       );
-      io.log(`Reverted ${last.sha.slice(0, 7)} (PR #${last.task.pull.number})`);
-      reverted.push({ task: last.task, log: check.log.slice(-LOG_TAIL) });
-    }
-    for (const { task, log } of reverted) {
-      const { issue, entry, pull } = task;
+      // Recorded as it happens, so a queue that stops still shows what it reverted.
+      const { issue, entry, pull } = last.task;
       entry.reverted = [...(entry.reverted ?? []), pull.number];
       save();
       io.gh(["issue", "reopen", String(issue.number)]);
       io.gh(
         ["pr", "comment", String(pull.number), "--body-file", "-"],
-        "Reverted: main failed its checks after this pull request's batch, and was green again once it was reverted. The failure may not be this change's.",
+        `Reverted: main failed its checks after this pull request's batch (${path.basename(check.file)}). The failure may not be this change's.`,
       );
-      await again(task, "revert", log);
+      io.log(`Reverted ${last.sha.slice(0, 7)} (PR #${pull.number})`);
+      reverted.push({ task: last.task, log: check.log.slice(-LOG_TAIL) });
     }
+    // Main is green again: each reverted task gets its one extra session.
+    for (const { task, log } of reverted) await again(task, "revert", log);
   }
 }
 
@@ -1432,11 +1495,10 @@ function spawnAgent(
  * id, since git fetch, diff, log and show all take options that run a command or write a
  * file, and the pull request the review reads can ask for anything.
  */
+// Read, Grep and Glob aren't allowed by name: left to Claude Code's default, they read
+// only inside the review's worktree, never the home folder's keys and tokens.
 export const REVIEW_TOOLS = [
   "Agent",
-  "Read",
-  "Grep",
-  "Glob",
   "Bash(gh pr view:*)",
   "Bash(gh pr diff:*)",
   "Bash(gh issue view:*)",
@@ -1466,12 +1528,14 @@ export const reviewArgs = (/** @type {number} */ pull) => [
  * @param {string} command
  * @param {string[]} args
  * @param {string} cwd
+ * @param {NodeJS.ProcessEnv} [env] the command's environment, the queue's own by default
  * @returns {Promise<{ code: number | null, stdout: string, output: string }>}
  */
-function exec(command, args, cwd) {
+function exec(command, args, cwd, env = process.env) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd,
+      env,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -1487,16 +1551,36 @@ function exec(command, args, cwd) {
 }
 
 /**
+ * The only variables a review session gets: gh and claude sign in from the keychain,
+ * so nothing of the queue's own environment can be printed (`gh --jq '$ENV'`) and
+ * posted in a review.
+ */
+export const REVIEW_ENV = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "TMPDIR",
+  "LANG",
+  "TERM",
+];
+
+/**
  * What steers a Claude Code session in its folder: skills, agents and settings (hooks
  * run commands), the guides it reads as instructions, and the MCP servers it may start.
  * A review takes them from the queue's own commit, never from the pull request it
  * reviews, which could otherwise rewrite its own reviewer.
  */
 export const REVIEW_SETUP = [
-  ".claude",
+  ":(glob)**/.claude/**",
   ".mcp.json",
+  ".agents",
+  ".codex",
+  ".opencode",
   ":(glob)**/CLAUDE.md",
+  ":(glob)**/CLAUDE.local.md",
   ":(glob)**/AGENTS.md",
+  ":(glob)**/AGENTS.override.md",
 ];
 
 /**
@@ -1529,16 +1613,29 @@ async function review(pull, head) {
     ...REVIEW_SETUP,
   ]);
   git(["-C", dir, "clean", "-fdq", "--", ...REVIEW_SETUP]);
-  git(["-C", dir, "checkout", own, "--", ...REVIEW_SETUP]);
+  // The queue's own files, named one by one: a pattern its commit has no file for
+  // (CLAUDE.local.md) would fail the whole checkout.
+  const empty = git(["hash-object", "-t", "tree", "/dev/null"]).trim();
+  const setup = git(["diff", "--name-only", empty, own, "--", ...REVIEW_SETUP])
+    .split("\n")
+    .filter(Boolean);
+  git(["-C", dir, "checkout", own, "--", ...setup]);
   try {
     const { code, stdout, output } = await exec(
       "claude",
       reviewArgs(pull),
       dir,
+      Object.fromEntries(
+        REVIEW_ENV.flatMap((name) =>
+          process.env[name] === undefined ? [] : [[name, process.env[name]]],
+        ),
+      ),
     );
     if (code !== 0)
       throw new Error(`claude exited (${code}): ${output.trim().slice(-300)}`);
-    return stdout;
+    // Only the review itself is posted: nothing the session printed before it.
+    const start = stdout.indexOf("## Review:");
+    return start === -1 ? stdout : stdout.slice(start);
   } finally {
     spawnSync("git", ["worktree", "remove", "--force", dir], { cwd: ROOT });
     spawnSync("git", ["update-ref", "-d", `refs/fleet/review/${pull}`], {

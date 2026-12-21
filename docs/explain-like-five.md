@@ -771,10 +771,16 @@ job. Then it checks main once for the whole batch: `pnpm check`, and the answer 
 the eval scoring at least 0.5. If that fails, it undoes the batch one change at a time,
 newest first, until main passes again, and it keeps the log of every check. A change that
 was asked to change, failed its checks or was undone gets one more helper on its branch.
-If it goes wrong a second time, it waits for a person, with a comment saying why.
-`node scripts/fleet.mjs run` repeats hand out, merge and board every 2 minutes until
-every job is merged or waiting for a person, then prints a report: each job's pull
-request, verdicts, helpers and undos. It hasn't been run on the real pull requests yet.
+If it goes wrong a second time, it waits for a person, with a comment saying why. A
+change to what the checks run or to the helpers' own rules, such as `package.json` or
+`.claude/`, always waits for a person, before any review. So does a pull request that
+isn't on its job's own branch, and one whose review couldn't be read, so no review is
+paid for twice. `node scripts/fleet.mjs run` repeats hand out, merge and board every 2
+minutes until every job is merged or waiting for a person, then prints the report.
+`node scripts/fleet.mjs report` prints it on its own: merges per hour, the changes undone,
+the middle and the slowest tenth of the time from a job's handout to its merge, then each
+job's pull request, verdicts, helpers and undos. It hasn't been run on the real pull
+requests yet.
 
 ## Not built yet
 

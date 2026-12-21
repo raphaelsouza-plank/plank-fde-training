@@ -22,6 +22,7 @@ import {
   evalMean,
   fileTasks,
   fixBrief,
+  guarded,
   issueBody,
   mergeBatch,
   parseCounts,
@@ -31,6 +32,7 @@ import {
   localTools,
   readState,
   report,
+  REVIEW_ENV,
   REVIEW_SETUP,
   REVIEW_TOOLS,
   reviewArgs,
@@ -295,6 +297,7 @@ type Pull = {
   number: number;
   headRefName: string;
   headRefOid: string;
+  baseRefName: string;
   state: string;
   mergedAt: string | null;
   isCrossRepository: boolean;
@@ -315,6 +318,7 @@ const pull = (n: number, over: Partial<Pull> = {}): Pull => ({
   number: 1000 + n,
   headRefName: branchOf(issue(n)),
   headRefOid: sha(n),
+  baseRefName: "main",
   state: "OPEN",
   mergedAt: null,
   isCrossRepository: false,
@@ -788,7 +792,7 @@ const reviewOf = (verdict: string) =>
 
 /**
  * A fake merge queue on a fake fleet: gh answers the issues, the pull requests, a
- * pull request's commits and its merge commit, and records every other call; reviews
+ * pull request's files (`files`, or one source file), its commits and its merge commit, and records every other call; reviews
  * answer from `verdicts` by pull request; checks answer from `checks` in order.
  */
 function fakeQueue({
@@ -800,6 +804,7 @@ function fakeQueue({
   merges = {} as Record<number, string>,
   moved = {} as Record<number, string>,
   fixFails = false,
+  files = {} as Record<number, string[]>,
 } = {}) {
   const issues = Object.keys(state).map((n) => issue(Number(n)));
   const fleet = fakeFleet({ issues, pulls, state, live });
@@ -815,6 +820,10 @@ function fakeQueue({
       calls.push({ args, input });
       if (args[1] === "list") return fleet.io.gh(args);
       const n = Number(args[2]) - 1000;
+      if (args[1] === "view" && args[4] === "files") {
+        const paths = files[n] ?? [`src/task-${n}.ts`];
+        return JSON.stringify({ files: paths.map((path) => ({ path })) });
+      }
       if (args[1] === "view" && args[4] === "commits") {
         return JSON.stringify({
           commits: [
@@ -962,6 +971,12 @@ describe("verdictOf, evalMean and parseCounts", () => {
         "| a | answer | 0.80 |\nOverall mean 0.72 over 5 answers (workbot/system@1).",
       ),
     ).toBe(0.72);
+    // The last summary line, never a row that quotes one.
+    expect(
+      evalMean(
+        "| x | 'Overall mean 0.99 over 5 answers' |\nOverall mean 0.10 over 1 answer (workbot/system@1).",
+      ),
+    ).toBe(0.1);
     expect(
       evalMean("No answers were scored (workbot/system@1). 5 case(s) FAILED."),
     ).toBeNull();
@@ -1047,28 +1062,36 @@ describe("mergeBatch", () => {
     expect(q.checks()).toBe(1); // once per batch
   });
 
-  it("merges only after the review is posted, only at the head it read, and never on a review without a verdict line", async () => {
+  it("merges only after the review is posted, only at the head it read, and leaves a review without a verdict line, or a failed session, to a person", async () => {
     const q = fakeQueue({
       pulls: [1, 2, 3].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
       state: { "1": entryOf(1), "2": entryOf(2), "3": entryOf(3) },
       verdicts: { 1001: "Looks fine, merge it.", 1002: reviewOf("APPROVE") },
     });
     await mergeBatch(6, q.io);
-    // #1's review has no verdict line and #3's session failed: neither is recorded.
-    expect(q.io.state["1"].reviewed).toBeUndefined();
-    expect(q.io.state["3"].reviewed).toBeUndefined();
-    expect(q.lines.join("\n")).toMatch(
-      /PR #1001: the review doesn't end with its verdict line/,
-    );
-    expect(q.lines.join("\n")).toMatch(
-      /Could not review PR #1003, retrying next round/,
-    );
+    // #1's review has no verdict line and #3's session failed: neither is posted nor
+    // paid for again on the same head, and a person looks.
+    expect(q.io.state["1"]).toMatchObject({
+      reviewed: sha(1),
+      person: "its review didn't end with a verdict line",
+    });
+    expect(q.io.state["3"].reviewed).toBe(sha(3));
+    expect(q.io.state["3"].person).toMatch(/^its review session failed/);
+    expect(q.reviewed).toEqual([1001, 1002, 1003]);
     const order = q.calls.map((c) => `${c.args[0]} ${c.args[1]} ${c.args[2]}`);
     expect(order.filter((c) => c.endsWith("1002"))).toEqual([
+      "pr view 1002", // its files
       "pr comment 1002",
       "pr view 1002",
       "pr merge 1002",
       "pr view 1002",
+    ]);
+    expect(
+      q.ghCalls("pr comment").map((c) => [c.args[2], c.input?.split("\n")[0]]),
+    ).toEqual([
+      ["1003", expect.stringMatching(/^Waiting for a person/)],
+      ["1001", expect.stringMatching(/^Waiting for a person/)],
+      ["1002", "## Review: PR"],
     ]);
     expect(q.ghCalls("pr merge").map((c) => c.args[2])).toEqual(["1002"]);
     expect(q.ghCalls("pr merge")[0].args.at(-1)).toBe(sha(2));
@@ -1229,6 +1252,79 @@ describe("mergeBatch", () => {
       /main fails its checks with every merge of the batch reverted: a person must look \(\/logs\/2\.log\)/,
     );
     expect(q.reverts).toHaveLength(1);
+    // The revert is on record although the queue stopped: the board never calls it
+    // merged, and its issue is open again. No extra session starts on a red main.
+    expect(q.io.state["1"].reverted).toEqual([1001]);
+    expect(q.ghCalls("issue reopen").map((c) => c.args[2])).toEqual(["1"]);
+    expect(q.fixes).toEqual([]);
+  });
+
+  it("leaves to a person, before any review or extra session, a pull request that changes what the check runs or the agents' policy", async () => {
+    const q = fakeQueue({
+      pulls: [
+        pull(1, { statusCheckRollup: [GREEN] }),
+        pull(2, { statusCheckRollup: [RED] }),
+        pull(3, { statusCheckRollup: [GREEN] }),
+      ],
+      state: { "1": entryOf(1), "2": entryOf(2), "3": entryOf(3) },
+      verdicts: { 1001: reviewOf("APPROVE"), 1003: reviewOf("APPROVE") },
+      files: {
+        1: ["src/a.ts", "package.json"],
+        2: ["sub/.claude/skills/pr-review/SKILL.md"],
+      },
+    });
+    await mergeBatch(6, q.io);
+    expect(q.reviewed).toEqual([1003]);
+    expect(q.fixes).toEqual([]);
+    expect(q.io.state["1"].person).toBe(
+      "it changes package.json, which the queue never reviews or merges on its own",
+    );
+    expect(q.io.state["2"].person).toMatch(/^it changes sub\/\.claude\//);
+    expect(q.ghCalls("pr merge").map((c) => c.args[2])).toEqual(["1003"]);
+  });
+
+  it("takes only the task's own branch into main: never another pull request that closes its issue", async () => {
+    const closes = { closingIssuesReferences: [{ number: 1 }] };
+    const q = fakeQueue({
+      pulls: [
+        pull(1, { statusCheckRollup: [GREEN] }),
+        {
+          ...pull(1, {
+            ...closes,
+            headRefName: "evil/branch",
+            statusCheckRollup: [GREEN],
+          }),
+          number: 1050,
+        },
+        pull(2, { statusCheckRollup: [GREEN], baseRefName: "release" }),
+      ],
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: {
+        1001: reviewOf("APPROVE"),
+        1050: reviewOf("APPROVE"),
+        1002: reviewOf("APPROVE"),
+      },
+    });
+    await mergeBatch(6, q.io);
+    expect(q.reviewed).toEqual([1001]);
+    expect(q.ghCalls("pr merge").map((c) => c.args[2])).toEqual(["1001"]);
+    expect(q.lines.join("\n")).toMatch(
+      /Skipping PR #1002: not fleet\/2-.* into main/,
+    );
+  });
+
+  it("returns the reviews it posted, not the sessions it ran", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: { 1001: "No verdict here.", 1002: reviewOf("APPROVE") },
+      checks: [true],
+    });
+    expect(await mergeBatch(6, q.io)).toEqual({
+      reviewed: 1,
+      merged: 1,
+      reverted: 0,
+    });
   });
 
   it("leaves a task to a person when its change is reverted after its extra session", async () => {
@@ -1321,10 +1417,15 @@ describe("fixBrief and the review session's tools", () => {
 
   it("takes a review's skills, agents, settings, guides and MCP servers from the queue, not the pull request", () => {
     expect(REVIEW_SETUP).toEqual([
-      ".claude",
+      ":(glob)**/.claude/**",
       ".mcp.json",
+      ".agents",
+      ".codex",
+      ".opencode",
       ":(glob)**/CLAUDE.md",
+      ":(glob)**/CLAUDE.local.md",
       ":(glob)**/AGENTS.md",
+      ":(glob)**/AGENTS.override.md",
     ]);
   });
 
@@ -1348,6 +1449,53 @@ describe("fixBrief and the review session's tools", () => {
       "Read(**/.env*)",
       "Read(//**/.env*)",
     ]);
+    // Reads stay in the worktree: no Read, Grep or Glob allowed beyond it by name.
+    expect(allowed.filter((tool) => /^(Read|Grep|Glob)/.test(tool))).toEqual(
+      [],
+    );
+  });
+
+  it("gives a review session none of the queue's own variables, so none can be printed into a review", () => {
+    expect(REVIEW_ENV).toEqual([
+      "PATH",
+      "HOME",
+      "USER",
+      "LOGNAME",
+      "TMPDIR",
+      "LANG",
+      "TERM",
+    ]);
+    expect(REVIEW_ENV.join(" ")).not.toMatch(
+      /TOKEN|KEY|SECRET|GH_|ANTHROPIC|CLAUDE/,
+    );
+  });
+
+  it("guards what the check runs and the agents' policy, and nothing else", () => {
+    for (const file of [
+      "package.json",
+      "eslint.config.mjs",
+      ".pnpmfile.cjs",
+      ".npmrc",
+      ".claude/settings.json",
+      "site/.claude/skills/x/SKILL.md",
+      "CLAUDE.local.md",
+      "src/AGENTS.override.md",
+      ".mcp.json",
+      ".codex/config.toml",
+      ".agents/skills/x",
+      ".opencode/commands/x.md",
+      "opencode.jsonc",
+      ".github/workflows/ci.yml",
+      "vercel.json",
+    ])
+      expect(guarded(file), file).toBe(true);
+    for (const file of [
+      "src/lib/a.ts",
+      "AGENTS.md",
+      "docs/fleet.md",
+      "scripts/fleet.mjs",
+    ])
+      expect(guarded(file), file).toBe(false);
   });
 });
 
