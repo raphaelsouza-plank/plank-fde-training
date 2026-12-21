@@ -153,6 +153,20 @@ describe("runOpenAI", () => {
     }
   });
 
+  it("refuses a tool call with a key the tool doesn't have, never dropping it", async () => {
+    const script = [
+      reply({ search: { query: "refund limit", limit: 50 } }),
+      reply({ [HANDOFF]: {} }),
+      reply({ write_report: { report: "Nothing found." } }),
+    ];
+    const { model } = scripted((_, call) => script[call]!);
+
+    const result = await run(refunds, model);
+
+    expect(result.toolCalls[0]).toMatchObject({ name: "search", failed: true });
+    expect(result.toolCalls[0]!.result).toContain("limit");
+  });
+
   it("stops at MAX_STEPS model calls, however long research goes on", async () => {
     const { model, requests } = scripted(() =>
       reply({ search: { query: "refund" } }),

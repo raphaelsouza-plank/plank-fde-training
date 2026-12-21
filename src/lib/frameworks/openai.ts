@@ -92,21 +92,34 @@ export function anthropicAgentModel(model: string, apiKey: string): Model {
   return aisdk(createAnthropic({ apiKey })(model));
 }
 
-/** A research tool as an Agents SDK tool, run through `runTool`, recording each call. */
+/** The JSON Schema shape the Agents SDK takes for a non-strict tool's parameters. */
+type NonStrictParameters = {
+  type: "object";
+  properties: Record<string, never>;
+  required: never[];
+  additionalProperties: true;
+};
+
+/**
+ * A research tool as an Agents SDK tool, run through `runTool`, recording each call.
+ * Non-strict, so the tool's Zod schema decides what is valid: the SDK passes JSON Schema
+ * arguments on unchecked, and wants `additionalProperties: true` there. The schema runs
+ * strict, so a key the tool doesn't have comes back as an error, never dropped.
+ */
 function asAgentTool(registered: Tool, toolCalls: ResearchToolCall[]) {
+  const strict: Tool = { ...registered, input: registered.input.strict() };
   return agentTool({
     name: registered.name,
     description: registered.description,
-    // Non-strict, so runTool's Zod schema, not the SDK, decides what is valid.
     parameters: {
       ...registered.inputSchema,
       additionalProperties: true,
-    } as never,
+    } as NonStrictParameters,
     strict: false,
     execute: async (input) =>
       (
         await runResearchTool(
-          [registered],
+          [strict],
           registered.name,
           input as Record<string, unknown>,
           toolCalls,
