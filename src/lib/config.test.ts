@@ -252,6 +252,35 @@ describe("config.agentEnv", () => {
   });
 });
 
+describe("config.agentKeyEnv", () => {
+  it("passes PATH, HOME, TMPDIR and ANTHROPIC_API_KEY, no sign-in token and no other secret", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat-test");
+    vi.stubEnv("CHAT_API_SECRET", "secret");
+    vi.stubEnv("DATABASE_URL", "postgres://user:pass@host/db");
+
+    const env = (await loadConfig()).agentKeyEnv;
+
+    expect(Object.keys(env).sort()).toEqual([
+      "ANTHROPIC_API_KEY",
+      "HOME",
+      "PATH",
+      "TMPDIR",
+    ]);
+    expect(env.ANTHROPIC_API_KEY).toBe("sk-ant-test");
+    expect(JSON.stringify(env)).not.toContain("sk-ant-oat-test");
+    expect(JSON.stringify(env)).not.toContain("secret");
+    expect(JSON.stringify(env)).not.toContain("postgres://");
+  });
+
+  it("throws without ANTHROPIC_API_KEY", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    await expect(loadConfig().then((c) => c.agentKeyEnv)).rejects.toThrow(
+      "needs ANTHROPIC_API_KEY",
+    );
+  });
+});
+
 describe("config.agentEnv, signed in with a token", () => {
   it("passes CLAUDE_CODE_OAUTH_TOKEN only when it is set", async () => {
     vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);

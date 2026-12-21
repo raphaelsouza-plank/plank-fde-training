@@ -910,6 +910,22 @@ Invariants:
 - A run makes at most 10 model calls (MAX_STEPS), counting those made before a resume.
 - --thread without a postgres:// DATABASE_URL, or with a thread id that belongs to another topic, stops before any model call with a message that says why.
 
+### Claude And OpenAI Researchers
+
+High · M · Feature
+
+1. As the developer, I can run the researcher on the Claude Agent SDK with only the 4 shared research tools, and no file or shell tools, and the run's result lists every tool call it made, with their count.
+2. As the developer, I can run the researcher on the OpenAI Agents SDK as a Researcher agent with search, read_url and save_finding that hands off to a Writer agent with write_report, on Claude Haiku 5.5 with no OpenAI key.
+3. The guardrail test passes: a question about the capital of France makes the OpenAI agent throw the guardrail's error, with tripwireTriggered set, and the scripted model is never called.
+4. pnpm frameworks --only claude --topic refunds and pnpm frameworks --only openai --topic refunds each write a sourced report on Haiku 5.5: the report names the title of a document it read. The live tests run each framework on the refunds topic.
+
+Invariants:
+
+- A topic that names none of the 20 subjects of the research desk's remit is refused by the OpenAI agent's input guardrail before any model call.
+- The Claude agent is offered no built-in tool: only the 4 research tools of its own MCP server are offered and allowed.
+- A run never makes more model steps than the shared step limit in researcher.ts, and its dollars always come from costOf, never from a framework's own figure.
+- Every framework's run returns the shared ResearchResult: the report, the findings with their sources, the tool calls, the steps, the usage and the dollars.
+
 ## Backlog
 
 ### Detail Page

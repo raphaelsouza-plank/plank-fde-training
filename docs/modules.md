@@ -420,7 +420,34 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   from a framework's own figure, and are null for a model with no price there; a run
   past `MAX_STEPS` throws. `readTopics()` reads the research questions in
   `content/eval/topics.json` and throws unless every source is a document that exists
-  and every fact is quoted from one of them (emphasis and line breaks aside); there are 6. `listFindings` numbers findings, each with its source, for prompts and reports
+  and every fact is quoted from one of them (emphasis and line breaks aside); there are 6. `listFindings` numbers findings, each with its source, for prompts and reports;
+  `runResearchTool` runs a tool and records the call, and `addUsage` adds two calls'
+  tokens, the same way for every framework
+- `src/lib/frameworks/claude.ts`: the researcher on the Claude Agent SDK, one agent.
+  `claudeOptions` serves the 4 research tools from an in-process MCP server
+  (`createSdkMcpServer`, named `research`), offers no built-in tool (`tools: []`, so no
+  files or shell), allows only those 4, uses `RESEARCHER_INSTRUCTIONS` as the whole
+  system prompt (a string replaces the SDK's default), sets `maxTurns` to `MAX_STEPS`,
+  loads no user or project settings and passes `config.agentKeyEnv`. `toolLog(log)` is the
+  PreToolUse hook: it logs every tool call and counts it in its closure, which
+  `runClaude` returns as `hookCalls` beside the shared result. `runClaude` refuses a run
+  the SDK bills to anything but ANTHROPIC_API_KEY (from the init message's
+  `apiKeySource`), fails on any result but success (the turn limit included), counts its steps as the
+  distinct API responses it streamed (the SDK's `num_turns` counts otherwise) and prices `usageOf(modelUsage)` with `costOf`; `usageOf` adds
+  the cache to the input, as `CallUsage` counts it, and refuses a model other than the
+  run's. Tests pass a scripted `query`
+- `src/lib/frameworks/openai.ts`: the researcher on the OpenAI Agents SDK, on Claude
+  through the AI SDK adapter (`anthropicAgentModel`, `@ai-sdk/anthropic` behind
+  `aisdk()`, beta), so it needs no OpenAI key; tracing is off, since its exporter needs
+  one. The run builds a Researcher (search, read_url, save_finding) that hands
+  off to a Writer with the `HANDOFF` tool, `transfer_to_writer`, which its instructions
+  name and tell it to use instead of writing; the Writer must call write_report, which
+  ends the run. `remitGuardrail`, a blocking input guardrail, holds the research desk's
+  remit as code: `REMIT`'s 20 subjects, and `inRemit` passes a topic when one of its
+  words starts with one. A topic that names none sets `tripwireTriggered`, and
+  `runOpenAI` throws `InputGuardrailTripwireTriggered` before any model call; past
+  `MAX_STEPS` model calls it throws `MaxTurnsExceededError`. Steps and usage come from
+  the raw responses, priced with `costOf`. Tests pass a scripted `Model`
 - `src/lib/frameworks/langgraph.ts`: the researcher on LangGraph. `researchGraph({ model,
 embedder, checkpointer })` compiles 4 nodes: `plan` (one call for a plan, folded into
   the question's message, since a state field can't share a node's name and the

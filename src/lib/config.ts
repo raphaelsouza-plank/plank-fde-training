@@ -126,6 +126,15 @@ function readLlmProvider(): LlmProvider {
 /** The day's model spend, in dollars, past which the hourly watch alerts ops. */
 export const DEFAULT_ALERT_DAILY_DOLLARS = 5;
 
+/** What every Agent SDK process needs to run, and nothing secret: PATH, HOME and TMPDIR. */
+function sdkProcessEnv(): Record<string, string | undefined> {
+  return {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    TMPDIR: process.env.TMPDIR,
+  };
+}
+
 export const config = {
   get environment(): Environment {
     return readEnvironment();
@@ -177,9 +186,7 @@ export const config = {
       );
     }
     return {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      TMPDIR: process.env.TMPDIR,
+      ...sdkProcessEnv(),
       // Claude Code finds the sign-in in the macOS keychain by the user's name.
       USER: process.env.USER,
       LOGNAME: process.env.LOGNAME,
@@ -188,6 +195,16 @@ export const config = {
         ? { CLAUDE_CODE_OAUTH_TOKEN: process.env.CLAUDE_CODE_OAUTH_TOKEN }
         : {}),
     };
+  },
+  /**
+   * The environment for an Agent SDK run billed to ANTHROPIC_API_KEY, not the sign-in:
+   * PATH, HOME and TMPDIR, and the key, which the SDK prefers to a sign-in. Throws
+   * without the key. No other secret reaches the SDK's process.
+   */
+  get agentKeyEnv(): Record<string, string | undefined> {
+    const apiKey = optional(process.env.ANTHROPIC_API_KEY);
+    if (!apiKey) throw new Error("This Agent SDK run needs ANTHROPIC_API_KEY.");
+    return { ...sdkProcessEnv(), ANTHROPIC_API_KEY: apiKey };
   },
   /**
    * The Voyage AI API key, or null: without it, knowledge search has no embedder and

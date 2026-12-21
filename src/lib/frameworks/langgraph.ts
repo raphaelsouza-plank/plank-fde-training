@@ -24,12 +24,15 @@ import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the scripts.
 import type { Embedder } from "../embeddings.ts";
 import type { Finding } from "../investigate.ts";
-import { parametersOf, runTool, type CallUsage } from "../providers.ts";
+import { parametersOf, type CallUsage } from "../providers.ts";
 import {
+  addUsage,
   listFindings,
+  MAX_OUTPUT_TOKENS,
   MAX_STEPS,
   RESEARCHER_INSTRUCTIONS,
   researchResult,
+  runResearchTool,
   type ResearchResult,
   type ResearchToolCall,
   type Topic,
@@ -49,9 +52,6 @@ import { Notebook, researchTools } from "./tools.ts";
  * each with a reducer, never in a notebook that outlives a node: the tools node runs
  * the tools against a notebook of its own and returns what they saved.
  */
-
-/** Output tokens one model call may spend at most, as in the agent loop. */
-const MAX_OUTPUT_TOKENS = 4_000;
 
 /** A tool as the model is told about it. */
 type ToolSpec = {
@@ -85,24 +85,6 @@ export function anthropicModel(model: string, apiKey: string): ResearchModel {
 }
 
 const concat = <T>(left: T[], right: T[]) => [...left, ...right];
-
-function addUsage(left: CallUsage, right: CallUsage): CallUsage {
-  const add = (a?: number, b?: number) => (a ?? 0) + (b ?? 0);
-  return {
-    inputTokens: add(left.inputTokens, right.inputTokens),
-    outputTokens: add(left.outputTokens, right.outputTokens),
-    inputTokenDetails: {
-      cacheReadTokens: add(
-        left.inputTokenDetails?.cacheReadTokens,
-        right.inputTokenDetails?.cacheReadTokens,
-      ),
-      cacheWriteTokens: add(
-        left.inputTokenDetails?.cacheWriteTokens,
-        right.inputTokenDetails?.cacheWriteTokens,
-      ),
-    },
-  };
-}
 
 /**
  * The graph's state. No field shares a node's name (LangGraph refuses that), so the
@@ -199,7 +181,12 @@ export function researchGraph({
     const messages: ToolMessage[] = [];
     const toolCalls: ResearchToolCall[] = [];
     for (const toolCall of reply.tool_calls ?? []) {
-      const ran = await runTool(tools, toolCall.name, toolCall.args);
+      const ran = await runResearchTool(
+        tools,
+        toolCall.name,
+        toolCall.args,
+        toolCalls,
+      );
       messages.push(
         new ToolMessage({
           tool_call_id: toolCall.id!,
@@ -207,12 +194,6 @@ export function researchGraph({
           status: ran.isError ? "error" : "success",
         }),
       );
-      toolCalls.push({
-        name: toolCall.name,
-        input: toolCall.args,
-        result: ran.result,
-        failed: ran.isError,
-      });
     }
     return {
       messages,

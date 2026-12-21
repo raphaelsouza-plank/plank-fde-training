@@ -812,6 +812,17 @@ When WorkBot's database is Postgres, a run that is stopped halfway can start aga
 same facts twice; it refuses a thread from another question. The live run and a real
 stop-and-resume are still to be checked.
 
+**Claude And OpenAI Researchers (two more builders on the same homework).** The same
+researcher now also runs on Anthropic's agent kit and on OpenAI's, both on Claude Haiku
+5.5 and paid from the same key, so all three frameworks answer the same questions with
+the same 4 tools and at most 10 steps. The Anthropic one gets only those 4 tools, no file
+or shell tools, and counts every tool it uses. The OpenAI one is two helpers: a
+researcher that digs up facts and then passes the job to a writer, which writes the
+report. A door in front turns away any question that names none of the research desk's
+20 subjects, such as refund, invoice or laptop, before it costs anything: "What is the
+capital of France?" never reaches the model. `pnpm frameworks --only claude` or
+`--only openai` runs one of them; their live runs are still to be checked.
+
 ## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to

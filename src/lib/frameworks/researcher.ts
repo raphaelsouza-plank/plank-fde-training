@@ -11,9 +11,11 @@ import {
   costOf,
   flatUsage,
   priceOf,
+  runTool,
   type CallUsage,
   type Usage,
 } from "../providers.ts";
+import type { Tool } from "../tool.ts";
 import { documentAt, type Notebook } from "./tools.ts";
 
 /**
@@ -24,6 +26,9 @@ import { documentAt, type Notebook } from "./tools.ts";
 
 /** Model calls a run makes at most, whatever the framework. */
 export const MAX_STEPS = 10;
+
+/** Output tokens a model call may write at most, the same for every framework. */
+export const MAX_OUTPUT_TOKENS = 4_000;
 
 export const RESEARCHER_INSTRUCTIONS = `You are WorkBot's researcher. You answer one question from the company's knowledge base, and only from the documents you read.
 
@@ -36,6 +41,41 @@ You have at most ${MAX_STEPS} steps. Never guess: if the documents don't cover s
 
 /** One tool call as it ran. */
 export type ResearchToolCall = Omit<AgentToolCall, "id">;
+
+/**
+ * Runs the tool `name` of `tools` through `runTool` and records the call in
+ * `toolCalls`, so every framework records its calls the same way. A failure comes back
+ * as an error result, as from `runTool`.
+ */
+export async function runResearchTool(
+  tools: readonly Tool[],
+  name: string,
+  input: Record<string, unknown>,
+  toolCalls: ResearchToolCall[],
+) {
+  const ran = await runTool(tools, name, input);
+  toolCalls.push({ name, input, result: ran.result, failed: ran.isError });
+  return ran;
+}
+
+/** Two calls' tokens added up, the cache included. */
+export function addUsage(left: CallUsage, right: CallUsage): CallUsage {
+  const add = (a?: number, b?: number) => (a ?? 0) + (b ?? 0);
+  return {
+    inputTokens: add(left.inputTokens, right.inputTokens),
+    outputTokens: add(left.outputTokens, right.outputTokens),
+    inputTokenDetails: {
+      cacheReadTokens: add(
+        left.inputTokenDetails?.cacheReadTokens,
+        right.inputTokenDetails?.cacheReadTokens,
+      ),
+      cacheWriteTokens: add(
+        left.inputTokenDetails?.cacheWriteTokens,
+        right.inputTokenDetails?.cacheWriteTokens,
+      ),
+    },
+  };
+}
 
 /** What every framework's run returns. */
 export type ResearchResult = {
