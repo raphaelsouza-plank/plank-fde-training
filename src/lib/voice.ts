@@ -3,7 +3,7 @@ import "server-only";
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
-import { intake } from "@/lib/intake";
+import { intake, MESSAGE_MAX_LENGTH } from "@/lib/intake";
 import { TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
 import { type Turn } from "@/lib/voice-model";
 
@@ -81,7 +81,7 @@ export function filingLine(request: WorkRequest): string {
  * WorkBot's next line in a call, from the `turns` so far, on `model` (the small one).
  * While it needs to know more it returns a question, with done false. Once the model
  * says it knows enough, or WorkBot has already asked MAX_QUESTIONS, the caller's words,
- * all their turns in order, go through intake on the same model, which files the request,
+ * all their turns in order and cut to MESSAGE_MAX_LENGTH characters, go through intake on the same model, which files the request,
  * and the line names its title and team. Throws what intake throws (InvalidTriageError)
  * and the AI SDK's NoObjectGeneratedError for a reply that doesn't fit NextLineSchema.
  */
@@ -104,10 +104,12 @@ export async function voiceTurn(
     done = true;
   }
 
+  // Cut to the longest message intake takes from POST /api/intake, keeping the earliest.
   const words = turns
     .filter((turn) => turn.speaker === "caller")
     .map((turn) => turn.text)
-    .join("\n");
+    .join("\n")
+    .slice(0, MESSAGE_MAX_LENGTH);
   const request = await intake(words, model);
   return { say: filingLine(request), done, request };
 }

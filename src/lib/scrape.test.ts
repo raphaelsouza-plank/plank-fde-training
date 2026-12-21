@@ -547,6 +547,35 @@ describe("scrape", () => {
     expect(pagesAsked).toEqual([]);
   });
 
+  it("stops when a next link redirects to a page already read", async () => {
+    const ROOT = "https://suppliers.example/";
+    const pages: Record<string, () => Response> = {
+      [ROOT]: () =>
+        new Response(
+          `<p>Acme Print</p><p>Bolt Couriers</p><a href="/?page=2">Next ›</a>`,
+          { headers: { "content-type": "text/html" } },
+        ),
+      [`${ROOT}?page=2`]: () =>
+        new Response(null, { status: 302, headers: { location: "/" } }),
+    };
+    const fetch = (async (input: RequestInfo | URL) =>
+      pages[String(input)]?.() ??
+      new Response("Not found", { status: 404 })) as typeof globalThis.fetch;
+    const { model } = modelByPage({
+      [ROOT]: [supplier("Acme Print"), supplier("Bolt Couriers")],
+    });
+
+    const items = await scrape(ROOT, SupplierSchema, model, {
+      fetch,
+      lookup: publicLookup,
+      wait: noWait,
+      pages: 3,
+    });
+
+    expect(items).toHaveLength(2);
+    expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
   it("keeps at most 500 pages in the cache, dropping the oldest", async () => {
     const fetch = (async () =>
       new Response("<p>One supplier</p>", {

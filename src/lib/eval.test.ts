@@ -467,7 +467,32 @@ describe("row and overall", () => {
     expect(
       overall([result([1]), result([], "Broke.")], "workbot/system@2"),
     ).toBe(
-      "Overall mean 1.00 over 1 answers (workbot/system@2). 1 case(s) FAILED.",
+      "Overall mean 1.00 over 1 answer (workbot/system@2). 1 case(s) FAILED.",
     );
   });
+
+  it("says 1 answer, and no answers when every case failed", () => {
+    expect(overall([result([0.5])], "workbot/system@1")).toContain(
+      "over 1 answer (",
+    );
+    const none = overall(
+      [result([], "Broke."), result([], "Broke too.")],
+      "workbot/system@1",
+    );
+    expect(none.startsWith("No answers were scored")).toBe(true);
+    expect(none).toBe(
+      "No answers were scored (workbot/system@1). 2 case(s) FAILED.",
+    );
+  });
+
+  it("cuts a reason over 200 characters to 200, ending in …", () => {
+    const reason = cellOf(row({ ...result([1]), reason: "a".repeat(250) }));
+    expect(reason).toHaveLength(200);
+    expect(reason.endsWith("…")).toBe(true);
+    const exact = cellOf(row({ ...result([1]), reason: "b".repeat(200) }));
+    expect(exact).toBe("b".repeat(200));
+  });
 });
+
+/** The last cell of a table row: its reason or error. */
+const cellOf = (line: string) => line.split(" | ").at(-1)!.replace(/ \|$/, "");

@@ -33,6 +33,13 @@ export function milliseconds(value: number | null): string {
     : `${Math.round(value).toLocaleString("en-US")} ms`;
 }
 
+/** Said in place of a table that has no rows. */
+export const NO_CALLS = "No calls in the last 24 hours.";
+
+function NoCalls() {
+  return <p className="mt-3 text-sm text-muted-foreground">{NO_CALLS}</p>;
+}
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border p-4">
@@ -62,128 +69,150 @@ export function TracesView({ summary }: { summary: TraceSummary }) {
         <h2 id="tenants-heading" className="text-lg font-medium">
           Spend by tenant
         </h2>
-        <Table className="mt-3">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Tenant</TableHead>
-              <TableHead className="text-right">Calls</TableHead>
-              <TableHead className="text-right">Dollars</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {/* Keyed by position: a key is sent to the browser, and the tenant is a
-                visitor's whole id. */}
-            {summary.byTenant.map((row, index) => (
-              <TableRow key={index}>
-                <TableCell className="font-mono">
-                  {shortTenant(row.tenant)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {row.calls}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {dollars(row.dollars)}
-                </TableCell>
+        {summary.byTenant.length === 0 ? (
+          <NoCalls />
+        ) : (
+          <Table className="mt-3">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tenant</TableHead>
+                <TableHead className="text-right">Calls</TableHead>
+                <TableHead className="text-right">Dollars</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {/* Keyed by position: a key is sent to the browser, and the tenant is a
+                visitor's whole id. */}
+              {summary.byTenant.map((row, index) => (
+                <TableRow key={index}>
+                  <TableCell className="font-mono">
+                    {shortTenant(row.tenant)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.calls}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {dollars(row.dollars)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </section>
 
       <section aria-labelledby="prompts-heading" className="mt-10">
         <h2 id="prompts-heading" className="text-lg font-medium">
           Spend and latency by prompt version
         </h2>
-        <Table className="mt-3">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Prompt</TableHead>
-              <TableHead className="text-right">Calls</TableHead>
-              <TableHead className="text-right">Dollars</TableHead>
-              <TableHead className="text-right">p50</TableHead>
-              <TableHead className="text-right">p95</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {summary.byPrompt.map((row) => (
-              <TableRow key={row.prompt}>
-                <TableCell className="font-mono">{row.prompt}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {row.calls}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {dollars(row.dollars)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {milliseconds(row.p50)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {milliseconds(row.p95)}
-                </TableCell>
+        {summary.byPrompt.length === 0 ? (
+          <NoCalls />
+        ) : (
+          <Table className="mt-3">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Prompt</TableHead>
+                <TableHead className="text-right">Calls</TableHead>
+                <TableHead className="text-right">Dollars</TableHead>
+                <TableHead className="text-right">p50</TableHead>
+                <TableHead className="text-right">p95</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {summary.byPrompt.map((row) => (
+                <TableRow key={row.prompt}>
+                  <TableCell className="font-mono">{row.prompt}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.calls}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {dollars(row.dollars)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {milliseconds(row.p50)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {milliseconds(row.p95)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </section>
 
       <section aria-labelledby="latest-heading" className="mt-10">
         <h2 id="latest-heading" className="text-lg font-medium">
           Latest calls
         </h2>
-        <Table className="mt-3">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Time (UTC)</TableHead>
-              <TableHead>Tenant</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Prompt</TableHead>
-              <TableHead>Model</TableHead>
-              <TableHead className="text-right">Input</TableHead>
-              <TableHead className="text-right">Output</TableHead>
-              <TableHead className="text-right">Cached</TableHead>
-              <TableHead className="text-right">Dollars</TableHead>
-              <TableHead className="text-right">Time taken</TableHead>
-              <TableHead>Result</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {summary.latest.map((row, index) => (
-              <TableRow key={index}>
-                <TableCell>{TIME.format(row.time)}</TableCell>
-                <TableCell className="font-mono">
-                  {shortTenant(row.tenant)}
-                </TableCell>
-                <TableCell>{row.name}</TableCell>
-                <TableCell className="font-mono">{row.prompt}</TableCell>
-                <TableCell className="font-mono">{row.model}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {row.input}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {row.output}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {row.cached}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {dollars(row.dollars)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {milliseconds(row.ms)}
-                </TableCell>
-                <TableCell>
-                  {row.ok ? (
-                    <Badge variant="secondary">OK</Badge>
-                  ) : (
-                    <Badge variant="destructive" title={row.error ?? undefined}>
-                      Failed
-                    </Badge>
-                  )}
-                </TableCell>
+        {summary.latest.length === 0 ? (
+          <NoCalls />
+        ) : (
+          <Table className="mt-3">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Time (UTC)</TableHead>
+                <TableHead>Tenant</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Prompt</TableHead>
+                <TableHead>Model</TableHead>
+                <TableHead className="text-right">Input</TableHead>
+                <TableHead className="text-right">Output</TableHead>
+                <TableHead className="text-right">Cached</TableHead>
+                <TableHead className="text-right">Dollars</TableHead>
+                <TableHead className="text-right">Time taken</TableHead>
+                <TableHead>Result</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {summary.latest.map((row, index) => (
+                <TableRow key={index}>
+                  <TableCell>{TIME.format(row.time)}</TableCell>
+                  <TableCell className="font-mono">
+                    {shortTenant(row.tenant)}
+                  </TableCell>
+                  <TableCell>{row.name}</TableCell>
+                  <TableCell className="font-mono">{row.prompt}</TableCell>
+                  <TableCell className="font-mono">{row.model}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.input}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.output}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.cached}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {dollars(row.dollars)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {milliseconds(row.ms)}
+                  </TableCell>
+                  <TableCell>
+                    {row.ok ? (
+                      <Badge variant="secondary">OK</Badge>
+                    ) : (
+                      <>
+                        <Badge
+                          variant="destructive"
+                          title={row.error ?? undefined}
+                        >
+                          Failed
+                        </Badge>
+                        {row.error ? (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            {row.error}
+                          </span>
+                        ) : null}
+                      </>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </section>
     </>
   );
