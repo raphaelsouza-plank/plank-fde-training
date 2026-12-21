@@ -1,7 +1,24 @@
 import { Workflow } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
 
+import { HeaderLink } from "@/components/header-link";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+/** The main navigation, in order. */
+const LINKS = [
+  { href: "/requests", label: "Requests" },
+  { href: "/chat", label: "Chat" },
+  { href: "/dashboards", label: "Dashboards" },
+  { href: "/policies", label: "Policies" },
+  { href: "/admin/settings", label: "Settings" },
+];
+
+const linkClass = cn(
+  buttonVariants({ variant: "ghost" }),
+  "aria-[current=page]:bg-muted aria-[current=page]:text-foreground",
+);
 
 /** Top bar on every page: the WorkBot mark linking home, and main navigation. */
 export function SiteHeader() {
@@ -16,33 +33,20 @@ export function SiteHeader() {
           WorkBot
         </Link>
         <nav aria-label="Main" className="flex items-center gap-1">
-          <Link
-            href="/requests"
-            className={buttonVariants({ variant: "ghost" })}
+          {/* usePathname suspends under dynamic segments; show the links unmarked meanwhile. */}
+          <Suspense
+            fallback={LINKS.map(({ href, label }) => (
+              <Link key={href} href={href} className={linkClass}>
+                {label}
+              </Link>
+            ))}
           >
-            Requests
-          </Link>
-          <Link href="/chat" className={buttonVariants({ variant: "ghost" })}>
-            Chat
-          </Link>
-          <Link
-            href="/dashboards"
-            className={buttonVariants({ variant: "ghost" })}
-          >
-            Dashboards
-          </Link>
-          <Link
-            href="/policies"
-            className={buttonVariants({ variant: "ghost" })}
-          >
-            Policies
-          </Link>
-          <Link
-            href="/admin/settings"
-            className={buttonVariants({ variant: "ghost" })}
-          >
-            Settings
-          </Link>
+            {LINKS.map(({ href, label }) => (
+              <HeaderLink key={href} href={href} className={linkClass}>
+                {label}
+              </HeaderLink>
+            ))}
+          </Suspense>
         </nav>
       </div>
     </header>
