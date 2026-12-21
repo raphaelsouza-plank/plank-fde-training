@@ -394,6 +394,9 @@ export async function scrape<Item extends z.ZodType>(
         `${requested} redirected to ${page.url}, which the site's robots.txt disallows, so it isn't read.`,
       );
     }
+    // A next link that redirects to a page already read ends the run: reading it again
+    // would cost a model call and repeat its records.
+    if (seen.has(page.url)) break;
     seen.add(page.url);
     const full = page.isHtml
       ? htmlToText(recordsSection(page.html)).text
