@@ -16,25 +16,11 @@ import { pageMetadata } from "@/lib/metadata";
 import { listRecordings } from "@/lib/recordings";
 import { type WorkRequest } from "@/lib/request-model";
 import { getRequest } from "@/lib/requests";
-import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
-import {
-  clock,
-  DESCRIBE_BATCH,
-  formatSpan,
-  FRAME_EVERY_SECONDS,
-} from "@/lib/video";
 
 import { DocumentsSection } from "./documents-section";
-import { RecordingQuestion } from "./recording-question";
 import { RecordingUpload } from "./recording-upload";
+import { RecordingsSection } from "./recordings-section";
 import { StatusButtons } from "./status-buttons";
-
-/**
- * The longest stretch of a recording an attach reads: 80 frames, 2 seconds apart (2:40),
- * as many as one hour's turns pay for (attachRecording's MAX_ATTACH_FRAMES).
- */
-const READ_SECONDS =
-  DESCRIBE_BATCH * CHAT_REQUESTS_PER_HOUR * FRAME_EVERY_SECONDS;
 
 /**
  * Attaching a recording waits for every model call on its frames: a 2-minute recording
@@ -173,46 +159,7 @@ async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
           WorkBot looks at a picture every 2 seconds and keeps its notes and a
           timeline, not the video. It doesn&apos;t hear the sound.
         </p>
-        {recordings.length > 0 ? (
-          <ul className="mt-4 flex flex-col gap-6">
-            {recordings.map((recording) => (
-              <li
-                key={recording.id}
-                className="flex flex-col gap-3 rounded-lg border border-border p-4"
-              >
-                <div>
-                  <p className="font-medium break-words">{recording.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {recording.seconds === null
-                      ? "Length unknown"
-                      : clock(recording.seconds)}{" "}
-                    · read{" "}
-                    <time dateTime={recording.createdAt.toISOString()}>
-                      {DATE_FORMAT.format(recording.createdAt)} UTC
-                    </time>
-                  </p>
-                </div>
-                {recording.seconds !== null &&
-                recording.seconds > READ_SECONDS ? (
-                  <p className="text-sm text-muted-foreground">
-                    WorkBot read only the first {clock(READ_SECONDS)}.
-                  </p>
-                ) : null}
-                <ol
-                  aria-label="Timeline"
-                  className="flex flex-col gap-1 text-sm"
-                >
-                  {recording.summary.map((span, index) => (
-                    <li key={index} className="font-mono text-xs leading-5">
-                      {formatSpan(span)}
-                    </li>
-                  ))}
-                </ol>
-                <RecordingQuestion recordingId={recording.id} />
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <RecordingsSection recordings={recordings} />
         <div className="mt-4">
           <RecordingUpload requestId={request.id} />
         </div>
