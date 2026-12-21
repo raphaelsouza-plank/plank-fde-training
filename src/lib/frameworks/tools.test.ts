@@ -114,7 +114,7 @@ describe("addresses", () => {
   it("are knowledge://section/slug, and lead back to their document", () => {
     const document = documentAt("knowledge://policies/refunds")!;
     expect(document.title).toBe("Refunds");
-    expect(addressOf(document)).toBe("knowledge://policies/refunds");
+    expect(addressOf("policies/refunds")).toBe("knowledge://policies/refunds");
     expect(documentAt("policies/refunds")).toBeNull();
   });
 });

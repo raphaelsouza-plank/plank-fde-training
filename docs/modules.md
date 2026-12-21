@@ -411,7 +411,7 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   replaces it). Findings and the report land in the run's `Notebook`. `read_url` reads
   only `knowledge://section/slug` addresses of documents that exist and fetches nothing:
   any other string throws the same "There is no document at". `documentAt(address)` and
-  `addressOf(document)` go between the two forms
+  `addressOf(path)` go between the two forms
 - `src/lib/frameworks/researcher.ts`: what every framework shares: `RESEARCHER_INSTRUCTIONS`,
   `MAX_STEPS` (10 model calls) and `researchResult(run)`, which turns a framework's run
   into one `ResearchResult` (model, report, findings, tool calls, steps, usage, dollars,

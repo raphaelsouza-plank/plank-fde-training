@@ -84,7 +84,7 @@ export function researchResult(run: {
 }
 
 /** The research questions, from the repository's root. */
-export const TOPICS_FILE = "content/eval/topics.json";
+const TOPICS_FILE = "content/eval/topics.json";
 
 /** Markdown emphasis left out and line breaks as spaces, so a fact matches the text a reader sees. */
 const plain = (text: string) => text.replace(/\*+/g, "").replace(/\s+/g, " ");
@@ -94,7 +94,7 @@ const plain = (text: string) => text.replace(/\*+/g, "").replace(/\s+/g, " ");
  * each source must exist and each fact must be in one of them, so every topic is one
  * the knowledge base answers.
  */
-export const TopicSchema = z
+const TopicSchema = z
   .strictObject({
     id: z.string().regex(/^[a-z0-9-]+$/),
     question: z.string().trim().min(1),

@@ -7,8 +7,11 @@ import type { Embedder } from "../embeddings.ts";
 import type { Finding } from "../investigate.ts";
 import {
   find,
+  FIND_LIMIT,
   getDocument,
-  pathOf,
+  MAX_QUERY_LENGTH,
+  SECTIONS,
+  SLUG_PATTERN,
   type KnowledgeDocument,
 } from "../knowledge.ts";
 import { tool, type Tool } from "../tool.ts";
@@ -29,17 +32,18 @@ export class Notebook {
   report: string | null = null;
 }
 
-/** Search results the search tool returns, and characters of each it shows. */
-export const SEARCH_RESULTS = 5;
+/** Characters of each search result the search tool shows. */
 const SEARCH_PREVIEW = 240;
 
-const ADDRESS = /^knowledge:\/\/([a-z]+\/[a-z0-9]+(?:-[a-z0-9]+)*)$/;
+const SCHEME = "knowledge://";
+/** `knowledge://<section>/<slug>`, with one of the sections and a valid slug. */
+const ADDRESS = new RegExp(
+  `^${SCHEME}((?:${SECTIONS.join("|")})/${SLUG_PATTERN.source.slice(1, -1)})$`,
+);
 
-/** A document's address: `knowledge://policies/refunds`. */
-export function addressOf(
-  document: Pick<KnowledgeDocument, "section" | "slug">,
-): string {
-  return `knowledge://${pathOf(document)}`;
+/** The address of the document at `path` (`<section>/<slug>`): `knowledge://policies/refunds`. */
+export function addressOf(path: string): string {
+  return `${SCHEME}${path}`;
 }
 
 /** The document at a `knowledge://section/slug` address, or null for any other string. */
@@ -57,7 +61,7 @@ export function researchTools(
     name: "search",
     description:
       "Searches the company's knowledge base for passages that answer a question. Call " +
-      `it first. Returns the ${SEARCH_RESULTS} best passages, each with its document's ` +
+      `it first. Returns the ${FIND_LIMIT} best passages, each with its document's ` +
       "title, its heading, its address (knowledge://section/slug) and its first lines. " +
       "Then read the addresses that look right with read_url.",
     input: z.object({
@@ -65,23 +69,18 @@ export function researchTools(
         .string()
         .trim()
         .min(1)
-        .max(500)
+        .max(MAX_QUERY_LENGTH)
         .describe("The question or its key words, in plain language"),
     }),
     run: async ({ query }) => {
-      const { results } = await find(
-        query,
-        embedder,
-        undefined,
-        SEARCH_RESULTS,
-      );
+      const { results } = await find(query, embedder);
       if (results.length === 0) return "Nothing matched. Try other words.";
       return results
         .map((found, index) => {
           const preview = found.content
             .replace(/\s+/g, " ")
             .slice(0, SEARCH_PREVIEW);
-          return `${index + 1}. ${found.title} > ${found.heading} (knowledge://${found.path})\n   ${preview}`;
+          return `${index + 1}. ${found.title} > ${found.heading} (${addressOf(found.path)})\n   ${preview}`;
         })
         .join("\n");
     },
