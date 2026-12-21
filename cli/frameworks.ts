@@ -1,6 +1,7 @@
 /**
  * Runs the researcher on the agent frameworks: `pnpm frameworks --topic <id>
- * [--only langgraph|claude|openai] [--thread <id>]`, all three in turn without --only.
+ * [--only langgraph|claude|openai] [--thread <id>]`, one framework a run, LangGraph
+ * without --only.
  *
  * Researches one topic from content/eval/topics.json on claude-haiku-5-5 and prints,
  * for each framework, the report, its findings with their sources, and the run's steps,
@@ -36,7 +37,7 @@ import {
 } from "../src/lib/frameworks/researcher.ts";
 import { ANTHROPIC_MODELS } from "../src/lib/providers.ts";
 
-/** The frameworks this command runs, in this order; --only picks one. */
+/** The frameworks this command can run; --only picks one. */
 const FRAMEWORKS = ["langgraph", "claude", "openai"] as const;
 type Framework = (typeof FRAMEWORKS)[number];
 const MODEL = ANTHROPIC_MODELS[0].id;
@@ -71,9 +72,10 @@ if (!topic) {
     `${values.topic === undefined ? "Give --topic" : `Unknown topic "${values.topic}"`}. The topics: ${topics.map((entry) => entry.id).join(", ")}.`,
   );
 }
-const frameworks: readonly Framework[] = values.only
-  ? [values.only as Framework]
-  : FRAMEWORKS;
+// One framework a run, so one command spends one run's credit: LangGraph by default.
+const frameworks: readonly Framework[] = [
+  (values.only as Framework | undefined) ?? "langgraph",
+];
 if (values.thread !== undefined && !frameworks.includes("langgraph")) {
   fail("--thread resumes a LangGraph run: use it with --only langgraph.");
 }

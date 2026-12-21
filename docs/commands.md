@@ -80,7 +80,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   ANTHROPIC_API_KEY credit (about $0.06 a run): ask before running it
 - `pnpm frameworks --topic <id> [--only langgraph|claude|openai] [--thread <id>]`: runs
   the researcher (`cli/frameworks.ts`) on one topic of `content/eval/topics.json` on
-  claude-haiku-5-5, on each agent framework in turn, or the one `--only` names: LangGraph
+  claude-haiku-5-5, on the agent framework `--only` names, LangGraph without it: LangGraph
   (`src/lib/frameworks/langgraph.ts`), the Claude Agent SDK
   (`src/lib/frameworks/claude.ts`, which prints each tool call as it happens and the
   PreToolUse hook's count) and the OpenAI Agents SDK (`src/lib/frameworks/openai.ts`, on
@@ -95,8 +95,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `--only openai`, stops before any model call. So do an unknown topic or framework,
   and, for the OpenAI agents, a topic outside the research desk's remit. Each run makes
   10 model calls at most: it spends ANTHROPIC_API_KEY credit (the Claude Agent SDK's
-  run too, never the Claude Code sign-in), about $0.01 a run and $0.05 at most, three
-  times that without `--only`, plus VOYAGE_API_KEY's for each search when that key is
+  run too, never the Claude Code sign-in), about $0.01 a run and $0.05 at most, plus VOYAGE_API_KEY's for each search when that key is
   set: ask before running it
 - `pnpm scrape <url> [--pages n]`: prints the suppliers a web page states as JSON
   (`cli/scrape.ts`), with `scrape` and `SupplierSchema` from `src/lib/scrape.ts`: name,
