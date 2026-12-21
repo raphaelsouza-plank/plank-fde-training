@@ -8,12 +8,14 @@
  * ratio and whether the run confirms the expected trade. `--save` also writes the list
  * to docs/retrieval-comparison.md.
  *
- * Every run makes 10 calls plus 10 investigations (each capped at $0.10) with
- * ANTHROPIC_API_KEY, which spends that key's credit. With VOYAGE_API_KEY, `find` searches
- * by meaning; without it, by words.
+ * Every run makes 10 calls plus 10 investigations with ANTHROPIC_API_KEY, which spends
+ * that key's credit; in each investigation, the analyst and each specialist call are
+ * capped at $0.10 apiece. With VOYAGE_API_KEY, `find` searches by meaning; without it,
+ * by words.
  */
 import { writeFileSync } from "node:fs";
 import { stderr, stdout } from "node:process";
+import { parseArgs } from "node:util";
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 
@@ -32,7 +34,21 @@ import { getEmbedder } from "../src/lib/embeddings.ts";
 
 const REPORT_PATH = "docs/retrieval-comparison.md";
 
-const save = process.argv.slice(2).includes("--save");
+let save: boolean;
+try {
+  ({
+    values: { save },
+  } = parseArgs({
+    options: { save: { type: "boolean", default: false } },
+    strict: true,
+  }));
+} catch (error) {
+  stderr.write(
+    `${error instanceof Error ? error.message : String(error)}\n` +
+      "Usage: pnpm compare:retrieval [--save]\n",
+  );
+  process.exit(1);
+}
 if (!config.anthropicApiKey) {
   stderr.write("compare:retrieval needs ANTHROPIC_API_KEY in .env.local.\n");
   process.exit(1);
