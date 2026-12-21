@@ -3,8 +3,8 @@
  * [--only langgraph|claude|openai] [--thread <id>]`, one framework a run, LangGraph
  * without --only.
  *
- * Researches one topic from content/eval/topics.json on claude-haiku-5-5 and prints,
- * for each framework, the report, its findings with their sources, and the run's steps,
+ * Researches one topic from content/eval/topics.json on claude-haiku-5-5 and prints
+ * the report, its findings with their sources, and the run's steps,
  * tool calls, dollars (costOf) and time. Every model call spends ANTHROPIC_API_KEY
  * credit, 10 calls a run at most. With VOYAGE_API_KEY, search goes by meaning; without
  * it, by words.
@@ -73,16 +73,14 @@ if (!topic) {
   );
 }
 // One framework a run, so one command spends one run's credit: LangGraph by default.
-const frameworks: readonly Framework[] = [
-  (values.only as Framework | undefined) ?? "langgraph",
-];
-if (values.thread !== undefined && !frameworks.includes("langgraph")) {
+const framework = (values.only as Framework | undefined) ?? "langgraph";
+if (values.thread !== undefined && framework !== "langgraph") {
   fail("--thread resumes a LangGraph run: use it with --only langgraph.");
 }
 // Only LangGraph checkpoints; built here so a bad --thread stops before any model call.
 let checkpoints: Checkpoints | null = null;
 try {
-  if (frameworks.includes("langgraph")) {
+  if (framework === "langgraph") {
     checkpoints = checkpointsFor(config.databaseUrl, values.thread);
   }
 } catch (error) {
@@ -129,26 +127,20 @@ const runs: Record<Framework, () => Promise<ResearchResult>> = {
 };
 
 let failed = false;
+stdout.write(`\n${framework} · ${topic.id}\n`);
 try {
-  for (const framework of frameworks) {
-    stdout.write(`\n${framework} · ${topic.id}\n`);
-    try {
-      const result = await runs[framework]();
-      stdout.write(
-        `\n${result.report ?? "(no report)"}\n\nFindings:\n${listFindings(result.findings) || "None."}\n`,
-      );
-      const dollars =
-        result.dollars === null ? "no price" : `$${result.dollars.toFixed(4)}`;
-      stdout.write(
-        `\n${result.model} · ${result.steps} steps · ${result.toolCalls.length} tool calls · ${dollars} · ${(result.milliseconds / 1000).toFixed(1)} s\n`,
-      );
-    } catch (error) {
-      failed = true;
-      stderr.write(
-        `The ${framework} run failed: ${(error as Error).message}\n`,
-      );
-    }
-  }
+  const result = await runs[framework]();
+  stdout.write(
+    `\n${result.report ?? "(no report)"}\n\nFindings:\n${listFindings(result.findings) || "None."}\n`,
+  );
+  const dollars =
+    result.dollars === null ? "no price" : `$${result.dollars.toFixed(4)}`;
+  stdout.write(
+    `\n${result.model} · ${result.steps} steps · ${result.toolCalls.length} tool calls · ${dollars} · ${(result.milliseconds / 1000).toFixed(1)} s\n`,
+  );
+} catch (error) {
+  failed = true;
+  stderr.write(`The ${framework} run failed: ${(error as Error).message}\n`);
 } finally {
   await checkpoints?.close();
 }

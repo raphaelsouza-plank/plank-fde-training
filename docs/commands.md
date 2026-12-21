@@ -80,13 +80,13 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   ANTHROPIC_API_KEY credit (about $0.06 a run): ask before running it
 - `pnpm frameworks --topic <id> [--only langgraph|claude|openai] [--thread <id>]`: runs
   the researcher (`cli/frameworks.ts`) on one topic of `content/eval/topics.json` on
-  claude-haiku-5-5, on the agent framework `--only` names, LangGraph without it: LangGraph
-  (`src/lib/frameworks/langgraph.ts`), the Claude Agent SDK
+  claude-haiku-5-5, on the one agent framework `--only` names (LangGraph without it):
+  LangGraph (`src/lib/frameworks/langgraph.ts`), the Claude Agent SDK
   (`src/lib/frameworks/claude.ts`, which prints each tool call as it happens and the
   PreToolUse hook's count) and the OpenAI Agents SDK (`src/lib/frameworks/openai.ts`, on
-  Claude through the AI SDK adapter, no OpenAI key). For each it prints the report, its
+  Claude through the AI SDK adapter, no OpenAI key). It prints the report, its
   findings with their sources, then the steps, tool calls, dollars (`costOf`) and
-  seconds; a framework that fails says why and the command exits with 1. LangGraph
+  seconds; a run that fails says why and the command exits with 1. LangGraph
   prints its thread first and checkpoints every node: to Postgres when DATABASE_URL is a
   postgres:// URL (the first run creates its 4 checkpoint tables there), in memory
   otherwise. With Postgres, kill a run and start it again with the same `--topic` and
