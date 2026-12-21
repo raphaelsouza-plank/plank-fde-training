@@ -319,26 +319,39 @@ export const LOCAL_DENIED = [
 ].map((file) => `Edit(./${file})`);
 
 /**
- * Files only a person merges: what the check after a batch runs with the eval key
- * (package.json's scripts, the configs, pnpm's hooks), the agent CLIs' policies, skills
- * and MCP servers, and CI. The queue sends a pull request that touches one to a person
- * before any review or extra session.
+ * Files only a person merges, at any depth (`site/` has its own): what the check after
+ * a batch runs with the eval key (package.json's scripts, the lockfile, the configs
+ * that load code, pnpm's hooks), the agent CLIs' policies, skills and MCP servers, and
+ * CI. The queue sends a pull request that touches one to a person before any review or
+ * extra session.
  */
 export const GUARDED = [
-  ...LOCAL_DENIED.map((rule) => rule.slice("Edit(./".length, -1)),
-  "**/.claude/**",
+  ...LOCAL_DENIED.map((rule) => `**/${rule.slice("Edit(./".length, -1)}`),
+  "**/pnpm-lock.yaml",
+  "**/tsconfig*.json",
+  "**/.prettierrc*",
+  "**/prettier.config.*",
+  "**/postcss.config.*",
   "**/CLAUDE.local.md",
   "**/AGENTS.override.md",
-  ".mcp.json",
-  ".agents/**",
-  ".opencode/**",
+  "**/.mcp.json",
+  "**/.agents/**",
+  "**/.opencode/**",
   ".github/**",
-  "vercel.json",
+  "**/vercel.json",
 ];
 
-/** Whether a changed file is one only a person merges. */
+/**
+ * Whether a changed file is one only a person merges: in any letter case, since the
+ * queue's disk (macOS) puts `.Claude/x` in `.claude/`, and a folder pattern also
+ * matches the folder's own name (a link put in its place).
+ */
 export const guarded = (/** @type {string} */ file) =>
-  GUARDED.some((pattern) => path.matchesGlob(file, pattern));
+  GUARDED.some((pattern) =>
+    [pattern, pattern.replace(/\/\*\*$/, "")].some((glob) =>
+      path.matchesGlob(file.toLowerCase(), glob.toLowerCase()),
+    ),
+  );
 
 /**
  * What a local agent may run without asking, besides editing files. The push is
@@ -1023,15 +1036,17 @@ export async function mergeBatch(size, io) {
     const checks = pull.statusCheckRollup ?? [];
     const ci = ciOf(checks);
     if (ci === "pending" || ci === "none") continue;
-    const touched = z
-      .object({ files: z.array(z.object({ path: z.string() })) })
-      .parse(
-        JSON.parse(
-          io.gh(["pr", "view", String(pull.number), "--json", "files"]),
-        ),
-      )
-      .files.map((file) => file.path)
-      .filter(guarded);
+    // Each changed file's path, and a renamed one's old path too.
+    const touched = io
+      .gh([
+        "api",
+        "--paginate",
+        `repos/{owner}/{repo}/pulls/${pull.number}/files`,
+        "--jq",
+        ".[] | .filename, (.previous_filename // empty)",
+      ])
+      .split("\n")
+      .filter((file) => file && guarded(file));
     if (touched.length > 0) {
       toPerson(
         task,
@@ -1572,16 +1587,17 @@ export const REVIEW_ENV = [
  * reviews, which could otherwise rewrite its own reviewer.
  */
 export const REVIEW_SETUP = [
-  ":(glob)**/.claude/**",
-  ".mcp.json",
-  ".agents",
-  ".codex",
-  ".opencode",
-  ":(glob)**/CLAUDE.md",
-  ":(glob)**/CLAUDE.local.md",
-  ":(glob)**/AGENTS.md",
-  ":(glob)**/AGENTS.override.md",
-];
+  "**/.claude/**",
+  "**/.mcp.json",
+  "**/.agents/**",
+  "**/.codex/**",
+  "**/.opencode/**",
+  "**/CLAUDE.md",
+  "**/CLAUDE.local.md",
+  "**/AGENTS.md",
+  "**/AGENTS.override.md",
+  // In any letter case, as the queue's disk reads them.
+].map((pattern) => `:(icase,glob)${pattern}`);
 
 /**
  * `/pr-review <n>` in `claude -p`, in a worktree of its own checked out at the head the
@@ -1612,7 +1628,8 @@ async function review(pull, head) {
     "--",
     ...REVIEW_SETUP,
   ]);
-  git(["-C", dir, "clean", "-fdq", "--", ...REVIEW_SETUP]);
+  // -x too: a pull request can force-add a file .gitignore names (settings.local.json).
+  git(["-C", dir, "clean", "-fdqx", "--", ...REVIEW_SETUP]);
   // The queue's own files, named one by one: a pattern its commit has no file for
   // (CLAUDE.local.md) would fail the whole checkout.
   const empty = git(["hash-object", "-t", "tree", "/dev/null"]).trim();

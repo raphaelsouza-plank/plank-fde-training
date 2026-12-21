@@ -819,11 +819,11 @@ function fakeQueue({
     gh(args: string[], input?: string) {
       calls.push({ args, input });
       if (args[1] === "list") return fleet.io.gh(args);
-      const n = Number(args[2]) - 1000;
-      if (args[1] === "view" && args[4] === "files") {
-        const paths = files[n] ?? [`src/task-${n}.ts`];
-        return JSON.stringify({ files: paths.map((path) => ({ path })) });
+      if (args[0] === "api") {
+        const n = Number(/pulls\/(\d+)\/files/.exec(args[2])?.[1]) - 1000;
+        return `${(files[n] ?? [`src/task-${n}.ts`]).join("\n")}\n`;
       }
+      const n = Number(args[2]) - 1000;
       if (args[1] === "view" && args[4] === "commits") {
         return JSON.stringify({
           commits: [
@@ -1080,7 +1080,6 @@ describe("mergeBatch", () => {
     expect(q.reviewed).toEqual([1001, 1002, 1003]);
     const order = q.calls.map((c) => `${c.args[0]} ${c.args[1]} ${c.args[2]}`);
     expect(order.filter((c) => c.endsWith("1002"))).toEqual([
-      "pr view 1002", // its files
       "pr comment 1002",
       "pr view 1002",
       "pr merge 1002",
@@ -1270,7 +1269,8 @@ describe("mergeBatch", () => {
       verdicts: { 1001: reviewOf("APPROVE"), 1003: reviewOf("APPROVE") },
       files: {
         1: ["src/a.ts", "package.json"],
-        2: ["sub/.claude/skills/pr-review/SKILL.md"],
+        // A rename lists its new path, then its old one.
+        2: ["docs/x.md", "sub/.claude/skills/pr-review/SKILL.md"],
       },
     });
     await mergeBatch(6, q.io);
@@ -1416,17 +1416,19 @@ describe("fixBrief and the review session's tools", () => {
   });
 
   it("takes a review's skills, agents, settings, guides and MCP servers from the queue, not the pull request", () => {
-    expect(REVIEW_SETUP).toEqual([
-      ":(glob)**/.claude/**",
-      ".mcp.json",
-      ".agents",
-      ".codex",
-      ".opencode",
-      ":(glob)**/CLAUDE.md",
-      ":(glob)**/CLAUDE.local.md",
-      ":(glob)**/AGENTS.md",
-      ":(glob)**/AGENTS.override.md",
-    ]);
+    expect(REVIEW_SETUP).toEqual(
+      [
+        "**/.claude/**",
+        "**/.mcp.json",
+        "**/.agents/**",
+        "**/.codex/**",
+        "**/.opencode/**",
+        "**/CLAUDE.md",
+        "**/CLAUDE.local.md",
+        "**/AGENTS.md",
+        "**/AGENTS.override.md",
+      ].map((pattern) => `:(icase,glob)${pattern}`),
+    );
   });
 
   it("lets a review fan out to its reviewers and read, and nothing that edits, pushes, runs a command through git or reads an env file", () => {
@@ -1487,6 +1489,23 @@ describe("fixBrief and the review session's tools", () => {
       "opencode.jsonc",
       ".github/workflows/ci.yml",
       "vercel.json",
+      // Any letter case, as macOS reads it, a nested app's own, and a folder's link.
+      ".Claude/settings.local.json",
+      "site/.Claude/settings.local.json",
+      "claude.local.md",
+      "AGENTS.OVERRIDE.md",
+      ".Codex/config.toml",
+      "Package.json",
+      "site/package.json",
+      "site/eslint.config.mjs",
+      "site/next.config.ts",
+      ".prettierrc.json",
+      "tsconfig.json",
+      "postcss.config.mjs",
+      "pnpm-lock.yaml",
+      ".claude",
+      "site/.claude",
+      ".agents",
     ])
       expect(guarded(file), file).toBe(true);
     for (const file of [
