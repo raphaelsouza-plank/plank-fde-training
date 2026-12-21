@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   agentArgs,
+  approve,
   CHECKS,
   EVAL_BAR,
   FIELDS,
@@ -821,6 +822,12 @@ function fakeQueue({
     gh(args: string[], input?: string) {
       calls.push({ args, input });
       if (args[1] === "list") return fleet.io.gh(args);
+      if (args[0] === "api" && args[1].includes("/compare/main...")) {
+        const head = args[1].split("...")[1];
+        const k =
+          (pulls.find((p) => p.headRefOid === head)?.number ?? 0) - 1000;
+        return behind[k] && !updated.includes(k + 1000) ? "3\n" : "0\n";
+      }
       if (args[0] === "api") {
         const n = Number(/pulls\/(\d+)\/files/.exec(args[2])?.[1]) - 1000;
         return `${(files[n] ?? [`src/task-${n}.ts`]).join("\n")}\n`;
@@ -837,7 +844,13 @@ function fakeQueue({
           ],
         });
       }
-      if (args[1] === "merge" && merges[n]) throw new Error(merges[n]);
+      if (args[1] === "merge" && merges[n]) {
+        // "once:" refuses only the first merge.
+        const once = merges[n].startsWith("once:");
+        const message = merges[n].replace(/^once:/, "");
+        if (once) delete merges[n];
+        throw new Error(message);
+      }
       const headOf = (k: number) =>
         moved[k] ?? pulls.find((p) => p.number === k + 1000)?.headRefOid;
       if (args[1] === "view" && args[4] === "headRefOid,mergeStateStatus") {
@@ -1384,6 +1397,85 @@ describe("mergeBatch", () => {
     expect(q.ghCalls("pr merge")).toHaveLength(1);
   });
 
+  it("updates and tries once more when a merge is refused as out of date, without an extra session", async () => {
+    const q = fakeQueue({
+      pulls: [pull(1, { statusCheckRollup: [GREEN] })],
+      state: { "1": entryOf(1) },
+      verdicts: { 1001: reviewOf("APPROVE") },
+      merges: {
+        1: "once:Pull request is not mergeable: the head branch is not up to date with the base branch.",
+      },
+      behind: { 1: {} },
+    });
+    // The compare API says it's behind only after the refusal, as when GitHub lags.
+    const gh = q.io.gh.bind(q.io);
+    let refused = false;
+    q.io.gh = (args: string[], input?: string) => {
+      if (args[0] === "api" && args[1].includes("/compare/") && !refused)
+        return "0\n";
+      try {
+        return gh(args, input);
+      } catch (error) {
+        refused = true;
+        throw error;
+      }
+    };
+    await mergeBatch(6, q.io);
+    expect(q.updated).toEqual([1001]);
+    expect(q.fixes).toEqual([]);
+    expect(q.ghCalls("pr merge").map((c) => c.args.at(-1))).toEqual([
+      sha(1),
+      sha(701),
+    ]);
+  });
+
+  it("lets a person's approval of a head past the guarded files, and never another head", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: {
+        "1": entryOf(1, {
+          person: "it changes .github/x",
+          approved: undefined,
+        }),
+        "2": entryOf(2, { person: "it changes .github/x" }),
+      },
+      verdicts: { 1001: reviewOf("APPROVE"), 1002: reviewOf("APPROVE") },
+      files: {
+        1: [".github/pull_request_template.md"],
+        2: [".github/pull_request_template.md"],
+      },
+    });
+    expect(approve(1, q.io)).toBe(
+      `#1: a person approved PR #1001 at ${sha(1).slice(0, 7)}; the queue takes it up again`,
+    );
+    expect(() => approve(1, q.io)).toThrow(/isn't waiting for a person/);
+    // #2 was approved at an older head: its new one waits again.
+    q.io.state["2"].person = undefined;
+    q.io.state["2"].approved = sha(99);
+    await mergeBatch(6, q.io);
+    expect(q.reviewed).toEqual([1001]);
+    expect(q.ghCalls("pr merge").map((c) => c.args[2])).toEqual(["1001"]);
+    expect(q.io.state["2"].person).toMatch(/^it changes \.github/);
+  });
+
+  it("stops at the usage limit, leaving every task as it was, never to a person", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+    });
+    q.io.review = async () => {
+      throw new Error(
+        "claude exited (1): You've hit your 5-hour limit · resets 1:20pm",
+      );
+    };
+    await expect(mergeBatch(6, q.io)).rejects.toThrow(
+      /Claude's usage limit stopped the reviews: run the queue again once it resets/,
+    );
+    expect(q.io.state["1"]).toEqual(entryOf(1));
+    expect(q.io.state["2"]).toEqual(entryOf(2));
+    expect(q.ghCalls("pr comment")).toEqual([]);
+  });
+
   it("returns the reviews it posted, not the sessions it ran", async () => {
     const q = fakeQueue({
       pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
@@ -1505,6 +1597,12 @@ describe("fixBrief and the review session's tools", () => {
   it("lets a review fan out to its reviewers and read, and nothing that edits, pushes, runs a command through git or reads an env file", () => {
     const args = reviewArgs(1004);
     expect(args.slice(0, 2)).toEqual(["-p", "/pr-review 1004"]);
+    // The orchestrator on Sonnet, with no MCP server or connector.
+    expect(args.slice(2, 5)).toEqual([
+      "--model",
+      "sonnet",
+      "--strict-mcp-config",
+    ]);
     expect(args).toContain("Agent");
     const allowed = args.slice(
       args.indexOf("--allowedTools") + 1,
