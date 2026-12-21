@@ -76,20 +76,29 @@ export function Conversations() {
         <Button variant="outline" className="w-full" onClick={newChat}>
           <Plus aria-hidden /> New chat
         </Button>
-        <ul className="mt-4 flex flex-col gap-1">
-          {conversations.map((conversation) => (
-            <li key={conversation.id}>
-              <button
-                type="button"
-                onClick={() => openConversation(conversation.id)}
-                aria-current={conversation.id === activeId ? "page" : undefined}
-                className="w-full truncate rounded-md px-3 py-2 text-left text-sm hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:font-medium"
-              >
-                {conversation.title}
-              </button>
-            </li>
-          ))}
-        </ul>
+        {conversations.length === 0 ? (
+          <p className="mt-4 px-3 text-sm text-muted-foreground">
+            No saved chats yet.
+          </p>
+        ) : (
+          <ul className="mt-4 flex flex-col gap-1">
+            {conversations.map((conversation) => (
+              <li key={conversation.id}>
+                <button
+                  type="button"
+                  onClick={() => openConversation(conversation.id)}
+                  // A button within this page, so the current item, not a page.
+                  aria-current={
+                    conversation.id === activeId ? "true" : undefined
+                  }
+                  className="w-full truncate rounded-md px-3 py-2 text-left text-sm hover:bg-muted aria-[current=true]:bg-muted aria-[current=true]:font-medium"
+                >
+                  {conversation.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </aside>
 
       <div className="min-w-0 flex-1">
