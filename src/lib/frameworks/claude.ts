@@ -155,6 +155,9 @@ export async function runClaude({
   });
 
   let result: Extract<SDKMessage, { type: "result" }> | undefined;
+  // Model calls: the distinct API responses the run streamed. A response's blocks, its
+  // parallel tool calls among them, share one id. The SDK's num_turns counts otherwise.
+  const responses = new Set<string>();
   for await (const message of run({ prompt: topic.question, options })) {
     if (
       message.type === "system" &&
@@ -165,6 +168,7 @@ export async function runClaude({
         `The Claude researcher bills ANTHROPIC_API_KEY, but the SDK is using ${message.apiKeySource}.`,
       );
     }
+    if (message.type === "assistant") responses.add(message.message.id);
     if (message.type === "result") result = message;
   }
   if (!result) throw new Error("The Claude researcher ended without a result.");
@@ -177,7 +181,7 @@ export async function runClaude({
       model,
       notebook,
       toolCalls,
-      steps: result.num_turns,
+      steps: responses.size,
       usage: usageOf(result.modelUsage, model),
       milliseconds: Date.now() - started,
     }),

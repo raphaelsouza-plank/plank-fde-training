@@ -51,7 +51,13 @@ function scripted(
   {
     apiKeySource = "ANTHROPIC_API_KEY",
     result = {},
-  }: { apiKeySource?: string; result?: Record<string, unknown> } = {},
+    answers = 1,
+  }: {
+    apiKeySource?: string;
+    result?: Record<string, unknown>;
+    /** Responses after the tool calls: the final answer, by default. */
+    answers?: number;
+  } = {},
 ) {
   const seen: Options[] = [];
   const run: ClaudeQuery = async function* ({ options }) {
@@ -65,7 +71,14 @@ function scripted(
     const client = new Client({ name: "test", version: "0.0.0" });
     await client.connect(clientSide);
     const hook = options.hooks!.PreToolUse![0]!.hooks[0]!;
-    for (const [name, args] of calls) {
+    for (const [index, [name, args]] of calls.entries()) {
+      // One API response per call, sent as two streamed messages with the same id.
+      for (let block = 0; block < 2; block += 1) {
+        yield {
+          type: "assistant",
+          message: { id: `msg-${index}` },
+        } as unknown as SDKMessage;
+      }
       const tool = `mcp__${RESEARCH_SERVER}__${name}`;
       await hook(
         {
@@ -80,6 +93,12 @@ function scripted(
       await client.callTool({ name, arguments: args });
     }
     await client.close();
+    for (let answer = 0; answer < answers; answer += 1) {
+      yield {
+        type: "assistant",
+        message: { id: `answer-${answer}` },
+      } as unknown as SDKMessage;
+    }
     yield {
       type: "result",
       subtype: "success",
@@ -195,6 +214,18 @@ describe("runClaude", () => {
     );
   });
 
+  it("counts model calls as the API responses streamed, not the SDK's num_turns", async () => {
+    // The live run that found it: 4 responses, num_turns 12.
+    const { run } = scripted(researchCalls, { result: { num_turns: 12 } });
+    const result = await runClaude({
+      topic: refunds,
+      model: HAIKU,
+      embedder: null,
+      run,
+    });
+    expect(result.steps).toBe(4);
+  });
+
   it("refuses a run the SDK bills to anything but ANTHROPIC_API_KEY", async () => {
     const { run } = scripted(researchCalls, { apiKeySource: "oauth" });
     await expect(
@@ -210,7 +241,7 @@ describe("runClaude", () => {
   });
 
   it("refuses a run that reports more than MAX_STEPS turns", async () => {
-    const { run } = scripted([], { result: { num_turns: MAX_STEPS + 1 } });
+    const { run } = scripted([], { answers: MAX_STEPS + 1 });
     await expect(
       runClaude({ topic: refunds, model: HAIKU, embedder: null, run }),
     ).rejects.toThrow(`A run makes 0 to ${MAX_STEPS} model calls`);

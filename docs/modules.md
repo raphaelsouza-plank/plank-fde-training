@@ -432,8 +432,8 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   PreToolUse hook: it logs every tool call and counts it in its closure, which
   `runClaude` returns as `hookCalls` beside the shared result. `runClaude` refuses a run
   the SDK bills to anything but ANTHROPIC_API_KEY (from the init message's
-  `apiKeySource`), fails on any result but success (the turn limit included), takes the
-  steps from `num_turns` and prices `usageOf(modelUsage)` with `costOf`; `usageOf` adds
+  `apiKeySource`), fails on any result but success (the turn limit included), counts its steps as the
+  distinct API responses it streamed (the SDK's `num_turns` counts otherwise) and prices `usageOf(modelUsage)` with `costOf`; `usageOf` adds
   the cache to the input, as `CallUsage` counts it, and refuses a model other than the
   run's. Tests pass a scripted `query`
 - `src/lib/frameworks/openai.ts`: the researcher on the OpenAI Agents SDK, on Claude
