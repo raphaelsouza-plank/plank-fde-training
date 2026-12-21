@@ -92,3 +92,5 @@ try {
 } finally {
   await checkpoints.close();
 }
+// The knowledge search keeps its database connection open, as in the other commands.
+process.exit(0);
