@@ -904,14 +904,16 @@ function checkBatch(/** @type {number} */ size) {
 }
 
 /**
- * The queue's io: the fleet's, plus the review, the check of main, a revert pushed to
- * main and the extra session.
+ * The queue's io: the fleet's, plus the review, bringing a pull request up to date with
+ * main (its new head, that head's first parent and its CI), the check of main, a revert
+ * merged through a pull request of its own, and the extra session.
  *
  * @typedef {Parameters<typeof dispatchRound>[1] & {
  *   gh: (args: string[], input?: string) => string,
  *   review: (pull: number, head: string) => Promise<string>,
+ *   update: (pull: number, head: string) => Promise<{ head: string, parent: string, ci: "pass" | "fail" }>,
  *   check: () => Promise<{ ok: boolean, log: string, file: string }>,
- *   revert: (sha: string, message: string) => void,
+ *   revert: (sha: string, message: string) => Promise<void>,
  *   startFix: (number: number, branch: string, prompt: string) => Promise<{ pid: number, session: string }>,
  * }} QueueIo
  */
@@ -1154,8 +1156,56 @@ export async function mergeBatch(size, io) {
           io.gh(["pr", "view", String(pull.number), "--json", "commits"]),
         ),
       ).commits;
+    // main's rules want a pull request up to date with it, and each merge of the batch
+    // leaves the next one behind. The update is a merge of main on GitHub: its new head
+    // counts as reviewed only when its first parent is the head the review read, so
+    // nothing but main came in, and it merges only once its CI passes.
+    const now = z
+      .object({ headRefOid: SHA, mergeStateStatus: z.string() })
+      .parse(
+        JSON.parse(
+          io.gh([
+            "pr",
+            "view",
+            String(pull.number),
+            "--json",
+            "headRefOid,mergeStateStatus",
+          ]),
+        ),
+      );
+    let head = pull.headRefOid;
+    if (now.headRefOid !== head) {
+      io.log(
+        `PR #${pull.number} moved to ${now.headRefOid.slice(0, 7)} after its review: it will be reviewed again`,
+      );
+      return;
+    }
+    if (now.mergeStateStatus === "BEHIND") {
+      const updated = await io.update(pull.number, head);
+      if (updated.parent !== head) {
+        io.log(
+          `PR #${pull.number} moved to ${updated.head.slice(0, 7)} after its review, not only by main: it will be reviewed again`,
+        );
+        return;
+      }
+      io.log(
+        `PR #${pull.number}: brought up to date with main as ${updated.head.slice(0, 7)}, CI ${updated.ci}`,
+      );
+      if (updated.ci === "fail") {
+        // With main merged in, its own checks fail: its extra session, once.
+        entry.reviewed = updated.head;
+        save();
+        await again(
+          task,
+          "ci",
+          "Failed checks once the branch was brought up to date with main: check.",
+        );
+        return;
+      }
+      head = updated.head;
+    }
     try {
-      // Only at the head the review read: a push since means a new review.
+      // Only at the head the review read, or that head with main merged in.
       io.gh([
         "pr",
         "merge",
@@ -1166,11 +1216,19 @@ export async function mergeBatch(size, io) {
         "--body",
         body,
         "--match-head-commit",
-        pull.headRefOid,
+        head,
       ]);
     } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      // GitHub's rules refusing the merge are no change's fault, and every merge would
+      // fail the same way: the queue stops instead of spending each task's extra session.
+      if (/repository rule|protected branch|not authorized|bypass/i.test(why)) {
+        throw new Error(
+          `GitHub's rules for main refused the merge of PR #${pull.number}: a person must look (${why.trim().slice(0, 300)})`,
+        );
+      }
       // A push since the head was read is a new head to review, not a failure.
-      const head = io
+      const moved = io
         .gh([
           "pr",
           "view",
@@ -1181,16 +1239,16 @@ export async function mergeBatch(size, io) {
           ".headRefOid",
         ])
         .trim();
-      if (head !== pull.headRefOid) {
+      if (moved !== head) {
         io.log(
-          `PR #${pull.number} moved to ${head.slice(0, 7)} after its review: it will be reviewed again`,
+          `PR #${pull.number} moved to ${moved.slice(0, 7)} after its review: it will be reviewed again`,
         );
         return;
       }
       await again(
         task,
         "review",
-        `${text}\n\nThe squash merge then failed: ${error instanceof Error ? error.message : error}`,
+        `${text}\n\nThe squash merge then failed: ${why}`,
       );
       return;
     }
@@ -1228,7 +1286,7 @@ export async function mergeBatch(size, io) {
           `main fails its checks with every merge of the batch reverted: a person must look (${check.file})`,
         );
       }
-      io.revert(
+      await io.revert(
         last.sha,
         `Revert "${last.subject}"\n\nThe merge queue reverted it: main failed its checks after its batch (${check.file}).`,
       );
@@ -1711,12 +1769,113 @@ async function check() {
   return { ok, log, file };
 }
 
-/** Reverts a merge on main and pushes the revert, from the check worktree. */
-function revert(/** @type {string} */ sha, /** @type {string} */ message) {
+/** How often, and how long at most, the queue waits for a pull request's CI. */
+const CI_POLL_MS = 15_000;
+const CI_WAIT_MS = 20 * 60_000;
+
+/**
+ * Waits until a pull request's head has moved off `old` (when given) and its CI has
+ * finished, then gives that head and its CI. A head with no checks yet counts as
+ * pending for the first 2 minutes, since GitHub takes a moment to start them.
+ *
+ * @param {number} pull
+ * @param {string} [old] the head before an update
+ */
+async function waitForChecks(pull, old) {
+  const started = Date.now();
+  for (;;) {
+    const { headRefOid, statusCheckRollup } = z
+      .object({ headRefOid: SHA, statusCheckRollup: z.array(Check).nullable() })
+      .parse(
+        JSON.parse(
+          gh([
+            "pr",
+            "view",
+            String(pull),
+            "--json",
+            "headRefOid,statusCheckRollup",
+          ]),
+        ),
+      );
+    const ci = ciOf(statusCheckRollup ?? []);
+    const waited = Date.now() - started;
+    if (headRefOid !== old && (ci === "pass" || ci === "fail")) {
+      return { head: headRefOid, ci };
+    }
+    if (headRefOid !== old && ci === "none" && waited > 2 * 60_000) {
+      throw new Error(`PR #${pull} has no checks on ${headRefOid.slice(0, 7)}`);
+    }
+    if (waited > CI_WAIT_MS) {
+      throw new Error(`PR #${pull}'s checks didn't finish in 20 minutes`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, CI_POLL_MS));
+  }
+}
+
+/**
+ * Brings a pull request up to date with main on GitHub (a merge of main into its
+ * branch), then waits for its CI.
+ *
+ * @type {QueueIo["update"]}
+ */
+async function update(pull, head) {
+  gh(["pr", "update-branch", String(pull)]);
+  const now = await waitForChecks(pull, head);
+  const parent = gh([
+    "api",
+    `repos/{owner}/{repo}/commits/${now.head}`,
+    "--jq",
+    ".parents[0].sha",
+  ]).trim();
+  return { ...now, parent };
+}
+
+/**
+ * Reverts a merge through a pull request of its own, since main's rules take changes
+ * only that way: a branch off the latest main, its CI, then a squash merge. A revert
+ * whose CI fails, or that GitHub refuses, throws: the queue stops.
+ *
+ * @type {QueueIo["revert"]}
+ */
+async function revert(sha, message) {
   checkout();
+  const branch = `fleet/revert-${sha.slice(0, 7)}`;
   git(["-C", CHECK_DIR, "revert", "--no-commit", sha]);
   git(["-C", CHECK_DIR, "commit", "--quiet", "-F", "-"], message);
-  git(["-C", CHECK_DIR, "push", "--quiet", "origin", "HEAD:main"]);
+  git([
+    "-C",
+    CHECK_DIR,
+    "push",
+    "--quiet",
+    "--force",
+    "origin",
+    `HEAD:refs/heads/${branch}`,
+  ]);
+  const [title, ...rest] = message.split("\n");
+  const url = gh(
+    [
+      "pr",
+      "create",
+      "--base",
+      "main",
+      "--head",
+      branch,
+      "--title",
+      title,
+      "--body-file",
+      "-",
+    ],
+    rest.join("\n").trim(),
+  ).trim();
+  const pull = Number(url.split("/").at(-1));
+  const { head, ci } = await waitForChecks(pull);
+  if (ci !== "pass") {
+    throw new Error(
+      `the revert's own checks failed (${url}): a person must look`,
+    );
+  }
+  gh(["pr", "merge", String(pull), "--squash", "--match-head-commit", head]);
+  git(["push", "--quiet", "origin", "--delete", branch]);
 }
 
 /**
@@ -1798,6 +1957,7 @@ const io = {
   startCloud,
   startFix,
   review,
+  update,
   check,
   revert,
   viewer: () => (login ??= gh(["api", "user", "--jq", ".login"]).trim()),

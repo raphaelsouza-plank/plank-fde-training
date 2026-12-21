@@ -805,12 +805,14 @@ function fakeQueue({
   moved = {} as Record<number, string>,
   fixFails = false,
   files = {} as Record<number, string[]>,
+  behind = {} as Record<number, { ci?: "pass" | "fail"; parent?: string }>,
 } = {}) {
   const issues = Object.keys(state).map((n) => issue(Number(n)));
   const fleet = fakeFleet({ issues, pulls, state, live });
   const calls: { args: string[]; input?: string }[] = [];
   const reviewed: number[] = [];
   const reverts: { sha: string; message: string }[] = [];
+  const updated: number[] = [];
   const fixes: { number: number; branch: string; brief: string }[] = [];
   let checked = 0;
   let pid = 7000;
@@ -836,6 +838,14 @@ function fakeQueue({
         });
       }
       if (args[1] === "merge" && merges[n]) throw new Error(merges[n]);
+      const headOf = (k: number) =>
+        moved[k] ?? pulls.find((p) => p.number === k + 1000)?.headRefOid;
+      if (args[1] === "view" && args[4] === "headRefOid,mergeStateStatus") {
+        return JSON.stringify({
+          headRefOid: headOf(n),
+          mergeStateStatus: behind[n] ? "BEHIND" : "CLEAN",
+        });
+      }
       if (args[1] === "view" && args[4] === "headRefOid") {
         return `${moved[n] ?? pulls.find((p) => p.number === n + 1000)?.headRefOid}\n`;
       }
@@ -858,8 +868,17 @@ function fakeQueue({
         file: `/logs/${checked}.log`,
       };
     },
-    revert(s: string, message: string) {
+    async revert(s: string, message: string) {
       reverts.push({ sha: s, message });
+    },
+    async update(p: number, head: string) {
+      const n = p - 1000;
+      updated.push(p);
+      return {
+        head: sha(n + 700),
+        parent: behind[n]?.parent ?? head,
+        ci: behind[n]?.ci ?? ("pass" as const),
+      };
     },
     async startFix(number: number, branch: string, brief: string) {
       if (fixFails) throw new Error("its branch conflicts with main");
@@ -876,6 +895,7 @@ function fakeQueue({
     ghCalls,
     reviewed,
     reverts,
+    updated,
     fixes,
     lines: fleet.lines,
     checks: () => checked,
@@ -1081,7 +1101,8 @@ describe("mergeBatch", () => {
     const order = q.calls.map((c) => `${c.args[0]} ${c.args[1]} ${c.args[2]}`);
     expect(order.filter((c) => c.endsWith("1002"))).toEqual([
       "pr comment 1002",
-      "pr view 1002",
+      "pr view 1002", // its commits
+      "pr view 1002", // its head and whether it's behind main
       "pr merge 1002",
       "pr view 1002",
     ]);
@@ -1311,6 +1332,56 @@ describe("mergeBatch", () => {
     expect(q.lines.join("\n")).toMatch(
       /Skipping PR #1002: not fleet\/2-.* into main/,
     );
+  });
+
+  it("brings a pull request behind main up to date and merges it at the new head once its CI passes", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: { 1001: reviewOf("APPROVE"), 1002: reviewOf("APPROVE") },
+      behind: { 2: {} },
+    });
+    await mergeBatch(6, q.io);
+    expect(q.updated).toEqual([1002]);
+    expect(
+      q.ghCalls("pr merge").map((c) => [c.args[2], c.args.at(-1)]),
+    ).toEqual([
+      ["1001", sha(1)],
+      ["1002", sha(702)],
+    ]);
+  });
+
+  it("never merges an update that brought in more than main, and gives one whose CI fails with main its extra session", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: { 1001: reviewOf("APPROVE"), 1002: reviewOf("APPROVE") },
+      behind: { 1: { parent: sha(99) }, 2: { ci: "fail" } },
+    });
+    await mergeBatch(6, q.io);
+    expect(q.ghCalls("pr merge")).toEqual([]);
+    expect(q.lines.join("\n")).toMatch(
+      /PR #1001 moved to .* not only by main: it will be reviewed again/,
+    );
+    expect(q.io.state["1"].fix).toBeUndefined();
+    expect(q.fixes.map((f) => [f.number, f.brief.includes("<ci>")])).toEqual([
+      [2, true],
+    ]);
+    expect(q.io.state["2"].reviewed).toBe(sha(702));
+  });
+
+  it("stops, without spending an extra session, when GitHub's rules refuse a merge", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: { 1001: reviewOf("APPROVE"), 1002: reviewOf("APPROVE") },
+      merges: { 1: "GraphQL: Repository rule violations found" },
+    });
+    await expect(mergeBatch(6, q.io)).rejects.toThrow(
+      /GitHub's rules for main refused the merge of PR #1001: a person must look/,
+    );
+    expect(q.fixes).toEqual([]);
+    expect(q.ghCalls("pr merge")).toHaveLength(1);
   });
 
   it("returns the reviews it posted, not the sessions it ran", async () => {
