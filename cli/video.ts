@@ -8,7 +8,7 @@
  * timeline and 1 for the answer. Only the pictures are read; the audio isn't
  * transcribed. Needs ffmpeg and ffprobe (`brew install ffmpeg`).
  */
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { basename } from "node:path";
 import { stderr, stdout } from "node:process";
 
@@ -36,11 +36,20 @@ const DIM = "\u001b[2m";
 const UNDIM = "\u001b[22m";
 const USAGE = 'Usage: pnpm video <file> [--every n] [--ask "<question>"]\n';
 
+/** A regular file, not a directory, which ffmpeg can't read. */
+const isFile = (path: string) =>
+  statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+
 const ArgsSchema = z.object({
   file: z
     .string()
     .min(1, "Give a recording.")
-    .refine(existsSync, "There is no file there."),
+    .refine(isFile, {
+      error: (issue) => `${String(issue.input)} isn't a file.`,
+    }),
+  rest: z
+    .array(z.string())
+    .max(0, 'Give one recording; a question goes after --ask "…".'),
   every: z.coerce.number().min(0.5).max(600).default(FRAME_EVERY_SECONDS),
   ask: z.string().trim().min(1).max(500).optional(),
 });
@@ -56,11 +65,12 @@ const flagValues = new Set(
     .map((name) => args.indexOf(name) + 1)
     .filter((at) => at > 0),
 );
+const [first = "", ...rest] = args.filter(
+  (arg, index) => !arg.startsWith("--") && !flagValues.has(index),
+);
 const parsed = ArgsSchema.safeParse({
-  file:
-    args.find(
-      (arg, index) => !arg.startsWith("--") && !flagValues.has(index),
-    ) ?? "",
+  file: first,
+  rest,
   every: option(args, "--every"),
   ask: option(args, "--ask"),
 });

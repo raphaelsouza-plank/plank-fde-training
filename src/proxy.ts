@@ -84,7 +84,8 @@ export const config = {
   matcher: [
     "/ingest/:path*",
     {
-      source: "/((?!api|_next/|ingest|opengraph-image|apple-icon|.*\\..*).*)",
+      source:
+        "/((?!api(?:/|$)|_next/|ingest(?:/|$)|opengraph-image|apple-icon|.*\\..*).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

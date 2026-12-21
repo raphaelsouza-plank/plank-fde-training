@@ -13,6 +13,7 @@
  * content isn't in the HTML this reads.
  */
 import { stderr, stdout } from "node:process";
+import { parseArgs } from "node:util";
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
@@ -39,17 +40,38 @@ const ArgsSchema = z.object({
   pages: z.coerce.number().int().min(1).max(MAX_PAGES).default(1),
 });
 
-const args = process.argv.slice(2);
-const at = args.indexOf("--pages");
+/** Prints the usage and why the arguments were refused, then exits 1. */
+function usage(why: string): never {
+  stderr.write(`${USAGE}  ${why}\n`);
+  process.exit(1);
+}
+
+/** The arguments as given: strict, so an unknown option or a --pages with no value throws. */
+function readArgs() {
+  try {
+    return parseArgs({
+      options: { pages: { type: "string" } },
+      allowPositionals: true,
+    });
+  } catch (error) {
+    return usage(error instanceof Error ? error.message : String(error));
+  }
+}
+
+const args = readArgs();
+if (args.positionals.length !== 1) {
+  usage(`url: expected one, got ${args.positionals.length}`);
+}
 const parsed = ArgsSchema.safeParse({
-  url: args.find((arg, index) => !arg.startsWith("--") && index !== at + 1),
-  pages: at === -1 ? undefined : args[at + 1],
+  url: args.positionals[0],
+  pages: args.values.pages,
 });
 if (!parsed.success) {
-  stderr.write(
-    `${USAGE}${parsed.error.issues.map((issue) => `  ${issue.path.join(".")}: ${issue.message}`).join("\n")}\n`,
+  usage(
+    parsed.error.issues
+      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .join("\n  "),
   );
-  process.exit(1);
 }
 if (!config.anthropicApiKey) {
   stderr.write("pnpm scrape needs ANTHROPIC_API_KEY in .env.local.\n");
