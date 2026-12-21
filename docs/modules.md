@@ -402,6 +402,24 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   the golden file and the version's text from the `prompts` table, version 1 seeded from
   the code. `src/lib/chat.ts` and `src/lib/prompts.ts` import with relative
   paths, so `pnpm eval` can load them
+- `src/lib/frameworks/tools.ts`: `researchTools(notebook, embedder)`, the four tools
+  every agent framework researches with, so a comparison compares the frameworks and not
+  their tools: `search` (the 5 best chunks, each with its document's title, heading and
+  `knowledge://section/slug` address), `read_url` (a whole document by that address, as
+  `# <title>` then its body, so the model cites the title), `save_finding` (one fact and
+  its source, the document's title) and `write_report` (the report; a second call
+  replaces it). Findings and the report land in the run's `Notebook`. `read_url` reads
+  only `knowledge://section/slug` addresses of documents that exist and fetches nothing:
+  any other string throws the same "There is no document at". `documentAt(address)` and
+  `addressOf(document)` go between the two forms
+- `src/lib/frameworks/researcher.ts`: what every framework shares: `RESEARCHER_INSTRUCTIONS`,
+  `MAX_STEPS` (10 model calls) and `researchResult(run)`, which turns a framework's run
+  into one `ResearchResult` (model, report, findings, tool calls, steps, usage, dollars,
+  milliseconds). The dollars always come from `costOf` in `src/lib/providers.ts`, never
+  from a framework's own figure, and are null for a model with no price there; a run
+  past `MAX_STEPS` throws. `readTopics()` reads the research questions in
+  `content/eval/topics.json` and throws unless every source is a document that exists
+  and every fact is quoted from one of them (emphasis and line breaks aside)
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

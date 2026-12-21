@@ -1,0 +1,52 @@
+[
+  {
+    "id": "learning-budget",
+    "question": "How much is my learning budget, does unused budget carry over, and how do I get back what I spend?",
+    "sources": ["knowledge://people/learning-budget"],
+    "facts": [
+      "learning budget of $1,000 a year",
+      "Unused budget does not carry over.",
+      "Claim it in the expenses tool within 30 days"
+    ]
+  },
+  {
+    "id": "stolen-laptop",
+    "question": "My work laptop was stolen. What do I have to do, and how fast?",
+    "sources": ["knowledge://it/lost-or-stolen-devices"],
+    "facts": [
+      "Report a lost or stolen device within 1 hour",
+      "Post in `#security-incidents` and in `#it-help`",
+      "IT locks the device and wipes it remotely"
+    ]
+  },
+  {
+    "id": "expense-payment",
+    "question": "Once I submit an expense claim, how long does approval take and when is it paid?",
+    "sources": [
+      "knowledge://manuals/submitting-an-expense-claim",
+      "knowledge://faq/when-is-payday"
+    ],
+    "facts": [
+      "within 5 working days",
+      "paid with the next payroll, on the last working day of the month"
+    ]
+  },
+  {
+    "id": "working-abroad",
+    "question": "Can I work remotely from another country, and which hours do I need to be available?",
+    "sources": ["knowledge://policies/remote-work"],
+    "facts": [
+      "more than 30 days a year needs approval from the People team",
+      "between 10:00 and 15:00"
+    ]
+  },
+  {
+    "id": "hardware-key",
+    "question": "Which of my work accounts need a hardware security key, and what do the others use?",
+    "sources": ["knowledge://it/multi-factor-authentication"],
+    "facts": [
+      "hardware key for email, source control and cloud consoles",
+      "use an authenticator app on your phone"
+    ]
+  }
+]
