@@ -31,6 +31,7 @@ import {
   localTools,
   readState,
   report,
+  REVIEW_SETUP,
   REVIEW_TOOLS,
   reviewArgs,
   run,
@@ -295,6 +296,8 @@ type Pull = {
   headRefName: string;
   headRefOid: string;
   state: string;
+  mergedAt: string | null;
+  isCrossRepository: boolean;
   statusCheckRollup: object[] | null;
   closingIssuesReferences: { number: number }[];
 };
@@ -313,6 +316,8 @@ const pull = (n: number, over: Partial<Pull> = {}): Pull => ({
   headRefName: branchOf(issue(n)),
   headRefOid: sha(n),
   state: "OPEN",
+  mergedAt: null,
+  isCrossRepository: false,
   statusCheckRollup: [],
   closingIssuesReferences: [],
   ...over,
@@ -796,12 +801,7 @@ function fakeQueue({
   moved = {} as Record<number, string>,
   fixFails = false,
 } = {}) {
-  const issues = [
-    ...new Set([
-      ...pulls.map((p) => p.number - 1000),
-      ...Object.keys(state).map(Number),
-    ]),
-  ].map((n) => issue(n));
+  const issues = Object.keys(state).map((n) => issue(Number(n)));
   const fleet = fakeFleet({ issues, pulls, state, live });
   const calls: { args: string[]; input?: string }[] = [];
   const reviewed: number[] = [];
@@ -1319,6 +1319,15 @@ describe("fixBrief and the review session's tools", () => {
     );
   });
 
+  it("takes a review's skills, agents, settings, guides and MCP servers from the queue, not the pull request", () => {
+    expect(REVIEW_SETUP).toEqual([
+      ".claude",
+      ".mcp.json",
+      ":(glob)**/CLAUDE.md",
+      ":(glob)**/AGENTS.md",
+    ]);
+  });
+
   it("lets a review fan out to its reviewers and read, and nothing that edits, pushes, runs a command through git or reads an env file", () => {
     const args = reviewArgs(1004);
     expect(args.slice(0, 2)).toEqual(["-p", "/pr-review 1004"]);
@@ -1396,5 +1405,82 @@ describe("run", () => {
       "#2\tPR #1002\tverdicts: NEEDS A PERSON\tsessions: 1\treverts: 0\twaiting for a person",
     );
     expect(q.lines.at(-1)).toBe(text);
+  });
+});
+
+describe("board and the queue, with a fork's pull request", () => {
+  it("never takes a fork's pull request for a task, even on its branch or closing its issue", async () => {
+    const forked = { isCrossRepository: true, statusCheckRollup: [GREEN] };
+    const q = fakeQueue({
+      pulls: [
+        pull(1, { statusCheckRollup: [GREEN] }),
+        {
+          ...pull(1, forked),
+          number: 2001,
+          headRefName: "fix/other",
+          closingIssuesReferences: [{ number: 1 }],
+        },
+        { ...pull(2, forked), number: 2002 }, // on the task's own branch name
+      ],
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: {
+        1001: reviewOf("APPROVE"),
+        2001: reviewOf("APPROVE"),
+        2002: reviewOf("APPROVE"),
+      },
+    });
+    expect(
+      board(q.io.state as never, q.io).map(
+        (row) => `#${row.issue.number} ${row.text}`,
+      ),
+    ).toEqual([
+      "#1 PR #1001, CI pass",
+      "#2 failed (local agent stopped without a pull request)",
+    ]);
+    await mergeBatch(6, q.io);
+    expect(q.reviewed).toEqual([1001]);
+    expect(q.ghCalls("pr merge").map((c) => c.args[2])).toEqual(["1001"]);
+  });
+});
+
+describe("report", () => {
+  it("prints merges per hour, the reverts, and the median and p90 of brief to merge", () => {
+    const at = (minutes: number) =>
+      new Date(NOW.getTime() + minutes * 60_000).toISOString();
+    const minutes = [30, 40, 50, 60, 70, 80, 90, 100, 110, 200];
+    const fleet = fakeFleet({
+      issues: [...minutes.map((_, i) => issue(i + 1)), issue(11)],
+      pulls: [
+        ...minutes.map((m, i) =>
+          pull(i + 1, { state: "MERGED", mergedAt: at(m) }),
+        ),
+        pull(11, { state: "MERGED", mergedAt: at(20) }), // reverted: not a merge
+      ],
+      state: Object.fromEntries([
+        ...minutes.map((_, i) => [
+          String(i + 1),
+          { ...entryOf(i + 1), started: at(0) },
+        ]),
+        ["11", { ...entryOf(11), started: at(0), reverted: [1011] }],
+      ]),
+    });
+    const lines = report(board(fleet.io.state as never, fleet.io)).split("\n");
+    expect(lines.slice(0, 4)).toEqual([
+      "Fleet report: 11 tasks, 10 merged, 0 waiting for a person, 0 failed, 0 closed.",
+      "Merges per hour: 3.0 (10 in 3h 20m, from the first brief to the last merge).",
+      "Reverts: 1 (#11).",
+      "Brief to merge: median 1h 10m, p90 1h 50m, over 10 merges.",
+    ]);
+
+    const none = fakeFleet({ issues: [issue(1)], state: { "1": entryOf(1) } });
+    expect(
+      report(board(none.io.state as never, none.io))
+        .split("\n")
+        .slice(1, 4),
+    ).toEqual([
+      "Merges per hour: none merged yet.",
+      "Reverts: 0.",
+      "Brief to merge: no merges yet.",
+    ]);
   });
 });

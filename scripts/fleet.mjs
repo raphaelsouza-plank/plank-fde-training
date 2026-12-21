@@ -32,6 +32,11 @@
 // dispatch, merge and status every 2 minutes until every task is merged or waits for a
 // person (or failed), then the report.
 //
+//   node scripts/fleet.mjs report
+//
+// the report: merges per hour, reverts, and the median and p90 of the time from a
+// task's brief to its merge, then a row per task.
+//
 // The fleet's state is GitHub's issues and pull requests, plus .fleet.json (ignored by
 // git): the agent each task was given, by process id and session id or by cloud id,
 // and later what the queue did: the head it reviewed, its verdicts, the extra session,
@@ -593,13 +598,15 @@ export function board(state, { gh: run, alive, now }) {
       "--state",
       "all",
       "--json",
-      "number,headRefName,headRefOid,state,statusCheckRollup,closingIssuesReferences",
+      "number,headRefName,headRefOid,state,mergedAt,isCrossRepository,statusCheckRollup,closingIssuesReferences",
     ],
     z.object({
       number: z.int(),
       headRefName: z.string(),
       headRefOid: SHA,
       state: z.enum(["OPEN", "CLOSED", "MERGED"]),
+      mergedAt: z.iso.datetime().nullable(),
+      isCrossRepository: z.boolean(),
       statusCheckRollup: z.array(Check).nullable(),
       closingIssuesReferences: z.array(z.object({ number: z.int() })),
     }),
@@ -612,14 +619,17 @@ export function board(state, { gh: run, alive, now }) {
     .map((issue) => {
       const entry = state[String(issue.number)];
       const branch = entry?.branch ?? branchOf(issue);
-      // The newest pull request on the task's branch, or one that closes its issue.
+      // The newest pull request on the task's branch, or one that closes its issue,
+      // never from a fork: anyone can open one, with any branch name and "Closes #n",
+      // and the queue would review and merge it.
       const pull = pulls
         .filter(
           (pr) =>
-            pr.headRefName === branch ||
-            pr.closingIssuesReferences.some(
-              (ref) => ref.number === issue.number,
-            ),
+            !pr.isCrossRepository &&
+            (pr.headRefName === branch ||
+              pr.closingIssuesReferences.some(
+                (ref) => ref.number === issue.number,
+              )),
         )
         .sort((a, b) => b.number - a.number)[0];
       const at = (/** @type {string} */ state, /** @type {string} */ text) => ({
@@ -1164,18 +1174,57 @@ export async function mergeBatch(size, io) {
 /** States `run` waits no longer for: what's left is a person's. */
 const SETTLED = ["merged", "closed", "failed", "person"];
 
+/** The nearest-rank percentile of some numbers, `p` from 0 to 1. */
+function percentile(/** @type {number[]} */ values, /** @type {number} */ p) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
+}
+
+/** Minutes as "2h 05m", or "45m" under an hour. */
+const duration = (/** @type {number} */ minutes) => {
+  const m = Math.round(minutes);
+  return m < 60
+    ? `${m}m`
+    : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+};
+
 /**
- * The report `run` ends with: a count by outcome, then a row per task with its pull
- * request, the queue's verdicts, its sessions (the agent's, plus the extra one), its
- * reverts and how it ended.
+ * The fleet's report, as `report` prints it and `run` ends with: the count by outcome;
+ * merges per hour, from the first brief to the last merge; the reverts; the median and
+ * p90 of the time from a task's brief (its agent's start) to its merge; then a row per
+ * task with its pull request, the queue's verdicts, its sessions (the agent's, plus the
+ * extra one), its reverts and how it ended.
  *
  * @param {ReturnType<typeof board>} rows
  */
 export function report(rows) {
   const count = (/** @type {string} */ state) =>
     rows.filter((row) => row.state === state).length;
+  const at = (/** @type {string} */ time) => Date.parse(time) / 60_000;
+  const merges = rows.flatMap(({ state, entry, pull }) =>
+    state === "merged" && entry && pull?.mergedAt
+      ? [{ started: at(entry.started), merged: at(pull.mergedAt) }]
+      : [],
+  );
+  const reverted = rows.filter((row) => row.entry?.reverted?.length);
+  const reverts = reverted.reduce(
+    (sum, row) => sum + (row.entry?.reverted?.length ?? 0),
+    0,
+  );
+  const waits = merges.map(({ started, merged }) => merged - started);
+  const first = Math.min(
+    ...rows.flatMap((row) => (row.entry ? [at(row.entry.started)] : [])),
+  );
+  const last = Math.max(...merges.map(({ merged }) => merged));
   return [
     `Fleet report: ${rows.length} tasks, ${count("merged")} merged, ${count("person")} waiting for a person, ${count("failed")} failed, ${count("closed")} closed.`,
+    merges.length === 0
+      ? "Merges per hour: none merged yet."
+      : `Merges per hour: ${(merges.length / Math.max((last - first) / 60, 1 / 60)).toFixed(1)} (${merges.length} in ${duration(last - first)}, from the first brief to the last merge).`,
+    `Reverts: ${reverts}${reverts ? ` (${reverted.map((row) => `#${row.issue.number}`).join(", ")})` : ""}.`,
+    waits.length === 0
+      ? "Brief to merge: no merges yet."
+      : `Brief to merge: median ${duration(percentile(waits, 0.5))}, p90 ${duration(percentile(waits, 0.9))}, over ${waits.length} merges.`,
     ...rows.map(({ issue, entry, pull, text }) =>
       [
         `#${issue.number}`,
@@ -1438,8 +1487,23 @@ function exec(command, args, cwd) {
 }
 
 /**
+ * What steers a Claude Code session in its folder: skills, agents and settings (hooks
+ * run commands), the guides it reads as instructions, and the MCP servers it may start.
+ * A review takes them from the queue's own commit, never from the pull request it
+ * reviews, which could otherwise rewrite its own reviewer.
+ */
+export const REVIEW_SETUP = [
+  ".claude",
+  ".mcp.json",
+  ":(glob)**/CLAUDE.md",
+  ":(glob)**/AGENTS.md",
+];
+
+/**
  * `/pr-review <n>` in `claude -p`, in a worktree of its own checked out at the head the
- * queue read, which holds no env file: its final message, on stdout, is the review.
+ * queue read, which holds no env file, with REVIEW_SETUP from the queue's own commit:
+ * its final message, on stdout, is the review. The pull request's own changes to those
+ * files are still in its diff.
  *
  * @type {QueueIo["review"]}
  */
@@ -1452,6 +1516,20 @@ async function review(pull, head) {
     `+pull/${pull}/head:refs/fleet/review/${pull}`,
   ]);
   git(["worktree", "add", "--quiet", "--force", "--detach", dir, head]);
+  const own = git(["rev-parse", "HEAD"]).trim();
+  git([
+    "-C",
+    dir,
+    "rm",
+    "-r",
+    "--quiet",
+    "--cached",
+    "--ignore-unmatch",
+    "--",
+    ...REVIEW_SETUP,
+  ]);
+  git(["-C", dir, "clean", "-fdq", "--", ...REVIEW_SETUP]);
+  git(["-C", dir, "checkout", own, "--", ...REVIEW_SETUP]);
   try {
     const { code, stdout, output } = await exec(
       "claude",
@@ -1463,6 +1541,9 @@ async function review(pull, head) {
     return stdout;
   } finally {
     spawnSync("git", ["worktree", "remove", "--force", dir], { cwd: ROOT });
+    spawnSync("git", ["update-ref", "-d", `refs/fleet/review/${pull}`], {
+      cwd: ROOT,
+    });
   }
 }
 
@@ -1617,6 +1698,7 @@ const USAGE = [
   "       node scripts/fleet.mjs status",
   "       node scripts/fleet.mjs merge --batch <n>",
   "       node scripts/fleet.mjs run [--local <n>] [--cloud <n>] [--batch <n>]",
+  "       node scripts/fleet.mjs report",
 ].join("\n");
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -1633,6 +1715,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       await dispatch(slots, io);
     } else if (command === "status" && args.length === 0) {
       for (const line of statusLines(board(readState(), io))) console.log(line);
+    } else if (command === "report" && args.length === 0) {
+      console.log(report(board(readState(), io)));
     } else if (command === "merge") {
       const { batch } = parseCounts(args, { batch: undefined });
       readState();
