@@ -114,6 +114,14 @@ describe("read_url", () => {
       expect(fetch).not.toHaveBeenCalled();
     },
   );
+
+  it("never repeats the address it rejected", async () => {
+    const call = await runTool(setup().tools, "read_url", {
+      url: "knowledge://policies/a-secret-plan",
+    });
+    expect(call.isError).toBe(true);
+    expect(call.result).not.toContain("a-secret-plan");
+  });
 });
 
 describe("addresses", () => {

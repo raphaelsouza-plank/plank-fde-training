@@ -41,7 +41,10 @@ const ADDRESS = new RegExp(
   `^${SCHEME}((?:${SECTIONS.join("|")})/${SLUG_PATTERN.source.slice(1, -1)})$`,
 );
 
-/** read_url's error for any address it can't read, whatever the reason. */
+/**
+ * read_url's one error for every address it can't read, malformed or missing: it never
+ * repeats the address or tells the two apart.
+ */
 export const NO_DOCUMENT =
   "There is no document at that address. Read an address search gave, in the form knowledge://section/slug, such as knowledge://policies/refunds.";
 
@@ -105,8 +108,6 @@ export function researchTools(
     }),
     run: ({ url }) => {
       const document = documentAt(url);
-      // One fixed message for every rejected address, malformed or missing, so the
-      // error never repeats the input or tells the two apart.
       if (!document) throw new Error(NO_DOCUMENT);
       return `# ${document.title}\n\n${document.body.trim()}`;
     },
