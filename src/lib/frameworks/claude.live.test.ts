@@ -5,7 +5,6 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { config } from "@/lib/config";
 import { getEmbedder } from "@/lib/embeddings";
 import { runClaude } from "@/lib/frameworks/claude";
 import { readTopics } from "@/lib/frameworks/researcher";
@@ -13,7 +12,6 @@ import { ANTHROPIC_MODELS } from "@/lib/providers";
 
 describe("claude researcher (live)", () => {
   it("writes a report on refunds that names a document it read", async () => {
-    expect(config.anthropicApiKey).not.toBeNull();
     const topic = readTopics().find((entry) => entry.id === "refunds")!;
 
     const result = await runClaude({

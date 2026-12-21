@@ -77,9 +77,12 @@ const frameworks: readonly Framework[] = values.only
 if (values.thread !== undefined && !frameworks.includes("langgraph")) {
   fail("--thread resumes a LangGraph run: use it with --only langgraph.");
 }
-let checkpoints: Checkpoints;
+// Only LangGraph checkpoints; built here so a bad --thread stops before any model call.
+let checkpoints: Checkpoints | null = null;
 try {
-  checkpoints = checkpointsFor(config.databaseUrl, values.thread);
+  if (frameworks.includes("langgraph")) {
+    checkpoints = checkpointsFor(config.databaseUrl, values.thread);
+  }
 } catch (error) {
   fail((error as Error).message);
 }
@@ -90,14 +93,16 @@ const embedder = getEmbedder();
 /** Each framework's run of the topic. */
 const runs: Record<Framework, () => Promise<ResearchResult>> = {
   langgraph: async () => {
-    await checkpoints.setup();
+    const { setup, thread, checkpointer } = checkpoints!;
+    stdout.write(`  thread ${thread}\n`);
+    await setup();
     return runLangGraph({
       topic,
-      thread: checkpoints.thread,
+      thread,
       model: anthropicModel(MODEL, apiKey),
       modelId: MODEL,
       embedder,
-      checkpointer: checkpoints.checkpointer,
+      checkpointer,
     });
   },
   claude: async () => {
@@ -124,9 +129,7 @@ const runs: Record<Framework, () => Promise<ResearchResult>> = {
 let failed = false;
 try {
   for (const framework of frameworks) {
-    stdout.write(
-      `\n${framework} · ${topic.id}${framework === "langgraph" ? ` · thread ${checkpoints.thread}` : ""}\n`,
-    );
+    stdout.write(`\n${framework} · ${topic.id}\n`);
     try {
       const result = await runs[framework]();
       stdout.write(
@@ -145,7 +148,7 @@ try {
     }
   }
 } finally {
-  await checkpoints.close();
+  await checkpoints?.close();
 }
 // The knowledge search keeps its database connection open, as in the other commands.
 process.exit(failed ? 1 : 0);

@@ -13,12 +13,14 @@ import { aisdk } from "@openai/agents-extensions/ai-sdk";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the scripts.
 import type { Embedder } from "../embeddings.ts";
-import { runTool, type CallUsage } from "../providers.ts";
+import type { CallUsage } from "../providers.ts";
 import type { Tool } from "../tool.ts";
 import {
+  addUsage,
   MAX_STEPS,
   RESEARCHER_INSTRUCTIONS,
   researchResult,
+  runResearchTool,
   type ResearchResult,
   type ResearchToolCall,
   type Topic,
@@ -66,7 +68,7 @@ export function inRemit(text: string): boolean {
 }
 
 /** Refuses a topic outside the remit. It blocks: the agent's first call waits for it. */
-export const remitGuardrail: InputGuardrail = {
+const remitGuardrail: InputGuardrail = {
   name: "research desk remit",
   runInParallel: false,
   execute: async ({ input }) => {
@@ -100,24 +102,22 @@ function asAgentTool(registered: Tool, toolCalls: ResearchToolCall[]) {
       additionalProperties: true,
     } as never,
     strict: false,
-    execute: async (input) => {
-      const ran = await runTool([registered], registered.name, input);
-      toolCalls.push({
-        name: registered.name,
-        input,
-        result: ran.result,
-        failed: ran.isError,
-      });
-      return ran.result;
-    },
+    execute: async (input) =>
+      (
+        await runResearchTool(
+          [registered],
+          registered.name,
+          input as Record<string, unknown>,
+          toolCalls,
+        )
+      ).result,
   });
 }
-
 /**
- * The two agents: the Researcher, with search, read_url, save_finding and the handoff
- * to the Writer, which only writes the report and ends the run when it has.
+ * The Researcher, with search, read_url, save_finding and the handoff to the Writer,
+ * which only writes the report and ends the run when it has.
  */
-export function researchAgents({
+function researcherAgent({
   model,
   tools,
   toolCalls,
@@ -126,18 +126,15 @@ export function researchAgents({
   tools: Tool[];
   toolCalls: ResearchToolCall[];
 }) {
-  const named = (name: string) => {
-    const found = tools.find((tool) => tool.name === name);
-    if (!found) throw new Error(`No research tool named ${name}.`);
-    return asAgentTool(found, toolCalls);
-  };
+  const agentTools = tools.map((tool) => asAgentTool(tool, toolCalls));
+  const writes = (tool: { name: string }) => tool.name === "write_report";
   const writer = new Agent({
     name: "Writer",
     instructions: `${RESEARCHER_INSTRUCTIONS}
 
 You are the writer. The researcher has saved the findings. Write the report with write_report from those findings only.`,
     model,
-    tools: [named("write_report")],
+    tools: agentTools.filter(writes),
     modelSettings: { toolChoice: "write_report" },
     toolUseBehavior: { stopAtToolNames: ["write_report"] },
   });
@@ -147,11 +144,11 @@ You are the writer. The researcher has saved the findings. Write the report with
 
 You are the researcher. Do steps 1 to 3, then transfer to the writer with ${HANDOFF}: never write the report yourself.`,
     model,
-    tools: [named("search"), named("read_url"), named("save_finding")],
+    tools: agentTools.filter((tool) => !writes(tool)),
     handoffs: [handoff(writer, { toolNameOverride: HANDOFF })],
     inputGuardrails: [remitGuardrail],
   });
-  return { researcher, writer };
+  return researcher;
 }
 
 /**
@@ -173,7 +170,7 @@ export async function runOpenAI({
   const started = Date.now();
   const notebook = new Notebook();
   const toolCalls: ResearchToolCall[] = [];
-  const { researcher } = researchAgents({
+  const researcher = researcherAgent({
     model,
     tools: researchTools(notebook, embedder),
     toolCalls,
@@ -185,18 +182,16 @@ export async function runOpenAI({
     { maxTurns: MAX_STEPS },
   );
 
-  const usage: CallUsage = { inputTokens: 0, outputTokens: 0 };
-  let cacheReadTokens = 0;
-  let cacheWriteTokens = 0;
-  for (const response of result.rawResponses) {
-    usage.inputTokens! += response.usage.inputTokens;
-    usage.outputTokens! += response.usage.outputTokens;
-    for (const details of response.usage.inputTokensDetails) {
-      cacheReadTokens += Number(details?.cached_tokens ?? 0);
-      cacheWriteTokens += Number(details?.cache_write_tokens ?? 0);
-    }
-  }
-  usage.inputTokenDetails = { cacheReadTokens, cacheWriteTokens };
+  const usage = result.rawResponses
+    .map(({ usage: used }): CallUsage => ({
+      inputTokens: used.inputTokens,
+      outputTokens: used.outputTokens,
+      inputTokenDetails: {
+        cacheReadTokens: sum(used.inputTokensDetails, "cached_tokens"),
+        cacheWriteTokens: sum(used.inputTokensDetails, "cache_write_tokens"),
+      },
+    }))
+    .reduce(addUsage, {});
 
   return researchResult({
     model: modelId,
@@ -206,4 +201,9 @@ export async function runOpenAI({
     usage,
     milliseconds: Date.now() - started,
   });
+}
+
+/** One count summed over a response's token details, the AI SDK adapter's cache counts. */
+function sum(details: readonly Record<string, unknown>[], key: string): number {
+  return details.reduce((total, entry) => total + Number(entry?.[key] ?? 0), 0);
 }

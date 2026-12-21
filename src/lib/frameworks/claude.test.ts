@@ -137,7 +137,10 @@ describe("toolLog", () => {
     }
 
     expect(log.count()).toBe(2);
-    expect(log.calls()).toEqual(logged);
+    expect(logged).toEqual([
+      "mcp__research__search",
+      "mcp__research__read_url",
+    ]);
   });
 });
 

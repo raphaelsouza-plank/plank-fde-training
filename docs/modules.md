@@ -420,7 +420,9 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   from a framework's own figure, and are null for a model with no price there; a run
   past `MAX_STEPS` throws. `readTopics()` reads the research questions in
   `content/eval/topics.json` and throws unless every source is a document that exists
-  and every fact is quoted from one of them (emphasis and line breaks aside); there are 6. `listFindings` numbers findings, each with its source, for prompts and reports
+  and every fact is quoted from one of them (emphasis and line breaks aside); there are 6. `listFindings` numbers findings, each with its source, for prompts and reports;
+  `runResearchTool` runs a tool and records the call, and `addUsage` adds two calls'
+  tokens, the same way for every framework
 - `src/lib/frameworks/claude.ts`: the researcher on the Claude Agent SDK, one agent.
   `claudeOptions` serves the 4 research tools from an in-process MCP server
   (`createSdkMcpServer`, named `research`), offers no built-in tool (`tools: []`, so no
@@ -437,7 +439,7 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
 - `src/lib/frameworks/openai.ts`: the researcher on the OpenAI Agents SDK, on Claude
   through the AI SDK adapter (`anthropicAgentModel`, `@ai-sdk/anthropic` behind
   `aisdk()`, beta), so it needs no OpenAI key; tracing is off, since its exporter needs
-  one. `researchAgents` builds a Researcher (search, read_url, save_finding) that hands
+  one. The run builds a Researcher (search, read_url, save_finding) that hands
   off to a Writer with the `HANDOFF` tool, `transfer_to_writer`, which its instructions
   name and tell it to use instead of writing; the Writer must call write_report, which
   ends the run. `remitGuardrail`, a blocking input guardrail, holds the research desk's

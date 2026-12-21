@@ -12,12 +12,13 @@ import {
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the scripts.
 import { config } from "../config.ts";
 import type { Embedder } from "../embeddings.ts";
-import { runTool, type CallUsage } from "../providers.ts";
+import type { CallUsage } from "../providers.ts";
 import type { Tool } from "../tool.ts";
 import {
   MAX_STEPS,
   RESEARCHER_INSTRUCTIONS,
   researchResult,
+  runResearchTool,
   type ResearchResult,
   type ResearchToolCall,
   type Topic,
@@ -34,26 +35,21 @@ import { Notebook, researchTools } from "./tools.ts";
 /** The in-process MCP server the research tools are served from, by this name. */
 export const RESEARCH_SERVER = "research";
 
-/** What the PreToolUse hook saw: every tool call, in order, and their count. */
-export type ToolLog = {
-  hook: HookCallback;
-  calls(): string[];
-  count(): number;
-};
+/** The PreToolUse hook, and how many tool calls it saw. */
+export type ToolLog = { hook: HookCallback; count(): number };
 
 /** A PreToolUse hook that logs every tool call with `log` and counts it, in its closure. */
 export function toolLog(log: (tool: string) => void = () => {}): ToolLog {
-  const calls: string[] = [];
+  let count = 0;
   return {
     hook: async (input) => {
       if (input.hook_event_name === "PreToolUse") {
-        calls.push(input.tool_name);
+        count += 1;
         log(input.tool_name);
       }
       return { continue: true };
     },
-    calls: () => [...calls],
-    count: () => calls.length,
+    count: () => count,
   };
 }
 
@@ -64,13 +60,12 @@ function asSdkTool(registered: Tool, toolCalls: ResearchToolCall[]) {
     registered.description,
     registered.input.shape,
     async (args) => {
-      const ran = await runTool([registered], registered.name, args);
-      toolCalls.push({
-        name: registered.name,
-        input: args,
-        result: ran.result,
-        failed: ran.isError,
-      });
+      const ran = await runResearchTool(
+        [registered],
+        registered.name,
+        args,
+        toolCalls,
+      );
       return {
         content: [{ type: "text" as const, text: ran.result }],
         isError: ran.isError,
