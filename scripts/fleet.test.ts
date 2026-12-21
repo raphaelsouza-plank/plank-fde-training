@@ -1458,6 +1458,24 @@ describe("mergeBatch", () => {
     expect(q.io.state["2"].person).toMatch(/^it changes \.github/);
   });
 
+  it("stops at the usage limit, leaving every task as it was, never to a person", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+    });
+    q.io.review = async () => {
+      throw new Error(
+        "claude exited (1): You've hit your 5-hour limit · resets 1:20pm",
+      );
+    };
+    await expect(mergeBatch(6, q.io)).rejects.toThrow(
+      /Claude's usage limit stopped the reviews: run the queue again once it resets/,
+    );
+    expect(q.io.state["1"]).toEqual(entryOf(1));
+    expect(q.io.state["2"]).toEqual(entryOf(2));
+    expect(q.ghCalls("pr comment")).toEqual([]);
+  });
+
   it("returns the reviews it posted, not the sessions it ran", async () => {
     const q = fakeQueue({
       pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
@@ -1579,6 +1597,12 @@ describe("fixBrief and the review session's tools", () => {
   it("lets a review fan out to its reviewers and read, and nothing that edits, pushes, runs a command through git or reads an env file", () => {
     const args = reviewArgs(1004);
     expect(args.slice(0, 2)).toEqual(["-p", "/pr-review 1004"]);
+    // The orchestrator on Sonnet, with no MCP server or connector.
+    expect(args.slice(2, 5)).toEqual([
+      "--model",
+      "sonnet",
+      "--strict-mcp-config",
+    ]);
     expect(args).toContain("Agent");
     const allowed = args.slice(
       args.indexOf("--allowedTools") + 1,

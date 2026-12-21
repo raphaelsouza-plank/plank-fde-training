@@ -1091,6 +1091,13 @@ export async function mergeBatch(size, io) {
       io.review(task.pull.number, task.pull.headRefOid).then(
         (text) => ({ task, text }),
         (error) => {
+          // The subscription's limit is no change's fault, and every review would fail
+          // the same way until it resets: the queue stops.
+          if (LIMIT.test(String(error))) {
+            throw new Error(
+              `Claude's usage limit stopped the reviews: run the queue again once it resets (${String(error).trim().slice(-200)})`,
+            );
+          }
           // Never run again on the same head: a person looks at why.
           task.entry.reviewed = task.pull.headRefOid;
           save();
@@ -1350,6 +1357,9 @@ export function approve(number, io) {
   io.writeState(state);
   return `#${number}: a person approved PR #${pull.number} at ${pull.headRefOid.slice(0, 7)}; the queue takes it up again`;
 }
+
+/** What claude prints when the subscription's usage limit stops a session. */
+export const LIMIT = /hit your .*limit|usage limit|limit reached|rate.?limit/i;
 
 /** States `run` waits no longer for: what's left is a person's. */
 const SETTLED = ["merged", "closed", "failed", "person"];
@@ -1632,6 +1642,12 @@ export const REVIEW_DENIED = ["Read(**/.env*)", "Read(//**/.env*)"];
 export const reviewArgs = (/** @type {number} */ pull) => [
   "-p",
   `/pr-review ${pull}`,
+  // The orchestrator only fans out to the four reviewers and merges what they find.
+  "--model",
+  "sonnet",
+  // No MCP server or connector: a review never calls one, and each one's tools would
+  // be read into the context of the session and of every reviewer.
+  "--strict-mcp-config",
   "--allowedTools",
   ...REVIEW_TOOLS,
   "--disallowedTools",
