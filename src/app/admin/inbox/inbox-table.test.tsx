@@ -81,6 +81,28 @@ describe("InboxTable", () => {
     expect(html).not.toContain(">Approve<");
   });
 
+  it("groups a waiting document's review buttons under its name", () => {
+    const waiting = renderToStaticMarkup(
+      <InboxTable
+        items={[item({ status: "awaiting_review", name: "invoice-6.pdf" })]}
+      />,
+    );
+    const stored = renderToStaticMarkup(
+      <InboxTable
+        items={[
+          item({
+            status: "stored",
+            name: "invoice-6.pdf",
+            requestId: "5b1f0f7e-0000-4000-8000-0000000000aa",
+          }),
+        ]}
+      />,
+    );
+
+    expect(waiting).toContain('role="group" aria-label="Review invoice-6.pdf"');
+    expect(stored).not.toContain('role="group"');
+  });
+
   it("says so when the inbox is empty", () => {
     expect(renderToStaticMarkup(<InboxTable items={[]} />)).toContain(
       "No documents yet.",

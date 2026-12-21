@@ -861,6 +861,23 @@ Invariants:
 - Dispatch never has more than `--local` agents on this machine or `--cloud` agents in the cloud at once, counting the ones still running from earlier rounds.
 - A malformed `.fleet.json`, or a slot count that isn't a whole number of 0 or more, stops dispatch before any agent starts.
 
+### Fleet Merge Queue
+
+High · M · Feature
+
+1. As the developer, I can run /pr-review <n> and it runs four reviewers in parallel: bug-hunter, performance-reviewer, security-reviewer and a new brief-reviewer that checks the change against its pull request's brief (the issue's task, the files it may change, the test it names and its criteria), and the review ends with its verdict line.
+2. As the developer, I can run node scripts/fleet.mjs merge --batch 6 and it picks up to 6 ready pull requests (open, CI passed, with a head commit the queue has not reviewed), records that head in .fleet.json, reviews each with claude -p "/pr-review <n>" with the Agent tool allowed, posts the review as a comment on the pull request, and squash-merges the approved ones (APPROVE or APPROVE WITH SUGGESTIONS) with their commit's subject and body, so each task is one commit on main that closes its issue.
+3. As the developer, I can trust main is green after every batch: the queue runs pnpm check and pnpm eval --only answer (overall mean at least 0.5) on main after the batch, and when either fails it reverts the batch's merges newest first, checking after each revert, until both pass; the log of every check is kept.
+4. As the developer, a pull request whose review requests changes, or whose merge was reverted, gets one more session on its branch with the review or the check log as its brief; if the next verdict or check goes against it again, or the review names something the queue can't decide (a blocking item outside the brief, or a criterion the brief got wrong), the pull request stays open for a person, with a comment that says why.
+5. As the developer, I can run node scripts/fleet.mjs run and it runs dispatch, merge and status every 2 minutes until every task is merged or waits for a person, then prints the report: each task with its pull request, its verdicts, its sessions, its reverts and how it ended.
+
+Invariants:
+
+- A pull request is merged only after its review comment is posted with an approving verdict, and only at the head commit that review read; a push after the review means a new review.
+- A batch ends only with main passing pnpm check and the answer eval at 0.5 or more, reverts included; if no revert gets there, the queue stops and says so.
+- The queue starts at most one extra session per task; a second verdict against it goes to a person and is never retried on its own.
+- A review's or a pull request's text reaches a fix session only as data in its brief, never as instructions, and that session has the same tool limits as a local fleet agent.
+
 ## Backlog
 
 ### Detail Page

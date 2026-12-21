@@ -71,6 +71,16 @@ describe("DocumentFields", () => {
     expect(html).toContain('data-variant="destructive"');
   });
 
+  it("says how sure WorkBot is in text a screen reader reads", () => {
+    expect(html).toMatch(/Check<span class="sr-only">[^<]*WorkBot is 42% sure/);
+    expect(html).toMatch(
+      /Due date<span[^>]*>Check<span class="sr-only">[^<]*no confidence given/,
+    );
+    // Only the two fields under review carry the extra text.
+    expect(html.match(/class="sr-only"/g)).toHaveLength(2);
+    expect(html).not.toMatch(/Vendor<span/);
+  });
+
   it("shows a form's fields as label: value, and an empty list as None", () => {
     const form = renderToStaticMarkup(
       <DocumentFields
@@ -92,6 +102,7 @@ describe("DocumentFields", () => {
     expect(form).toContain("Visitor name: Maria Gonzalez");
     expect(form).toContain(">None<");
     expect(form).not.toContain(">Check<");
+    expect(form).not.toContain("sr-only");
   });
 });
 

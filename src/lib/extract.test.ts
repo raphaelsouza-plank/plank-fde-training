@@ -228,6 +228,25 @@ describe("extract", () => {
     expect(result.review).toEqual(["total"]);
   });
 
+  it("drops confidence for inherited names like toString", async () => {
+    const { model } = scripted({
+      data: RECORD.data,
+      confidence: [
+        { field: "vendor", score: 0.9 },
+        { field: "toString", score: 0.9 },
+        { field: "constructor", score: 0.9 },
+      ],
+    });
+
+    const result = await extract(
+      { kind: "text", text: "x" },
+      TotalSchema,
+      model,
+    );
+
+    expect(Object.keys(result.confidence)).toEqual(["vendor"]);
+  });
+
   it("flags a low score at the default threshold of 0.8", async () => {
     const { model } = scripted({
       data: RECORD.data,

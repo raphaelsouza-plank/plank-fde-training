@@ -64,12 +64,9 @@ export function parseRobots(text: string, agent = SCRAPER_AGENT): Robots {
         current.robots.crawlDelay = seconds;
     }
   }
-  const token = agent.toLowerCase();
-  const own = groups.filter((group) =>
-    group.agents.some(
-      (name) => name !== "" && name !== "*" && token.startsWith(name),
-    ),
-  );
+  // RFC 9309 matches the product token whole (any case): "W" or "Work" isn't ours.
+  const token = agent.split("/")[0]!.toLowerCase();
+  const own = groups.filter((group) => group.agents.includes(token));
   const chosen = own.length
     ? own
     : groups.filter((group) => group.agents.includes("*"));

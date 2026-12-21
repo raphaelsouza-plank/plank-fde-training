@@ -58,13 +58,25 @@ export function commands() {
   );
 }
 
+/**
+ * Writes each command to `dir` as `<name>.md`, then removes the `.md` files whose name
+ * isn't in `written`, so a removed skill's command goes too. The writes come first, so a
+ * run that fails midway never leaves the folder empty; files that aren't `.md` stay.
+ */
+export function sync(dir, written) {
+  mkdirSync(dir, { recursive: true });
+  for (const [name, command] of written) {
+    writeFileSync(path.join(dir, `${name}.md`), command);
+  }
+  for (const file of readdirSync(dir)) {
+    if (file.endsWith(".md") && !written.has(file.slice(0, -3))) {
+      rmSync(path.join(dir, file), { force: true });
+    }
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const written = commands();
-  // Rewrites the directory, so a removed skill's command goes too.
-  rmSync(COMMANDS_DIR, { recursive: true, force: true });
-  mkdirSync(COMMANDS_DIR, { recursive: true });
-  for (const [name, command] of written) {
-    writeFileSync(path.join(COMMANDS_DIR, `${name}.md`), command);
-  }
+  sync(COMMANDS_DIR, written);
   console.log(`Wrote ${written.size} commands to .opencode/commands.`);
 }

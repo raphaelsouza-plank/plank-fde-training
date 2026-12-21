@@ -146,7 +146,8 @@ describe("Chat status", () => {
     const dot = await screen.findByRole("status", {
       name: "WorkBot is thinking",
     });
-    expect(dot.className).toContain("animate-pulse");
+    expect(dot.className).toContain("motion-safe:animate-pulse");
+    expect(dot.className).not.toMatch(/(^|\s)animate-pulse/);
     expect(screen.queryByRole("button", { name: /stop/i })).toBeNull();
   });
 
@@ -238,6 +239,37 @@ describe("Chat access key", () => {
     await user.type(box(), "Hi{Enter}");
 
     expect((await screen.findByRole("alert")).textContent).toBe(error);
+  });
+
+  it("gives each chat's key field its own id", async () => {
+    fetch.mockImplementation(async () =>
+      Response.json(
+        { error: "Send the chat's secret", issues: [] },
+        { status: 401 },
+      ),
+    );
+    const user = userEvent.setup();
+    render(
+      <>
+        <Chat id="one" />
+        <Chat id="two" />
+      </>,
+    );
+
+    for (const message of screen.getAllByRole("textbox", { name: "Message" })) {
+      await user.type(message, "Hello{Enter}");
+    }
+    await waitFor(() =>
+      expect(
+        screen.getAllByLabelText("This chat needs its access key."),
+      ).toHaveLength(2),
+    );
+
+    const [first, second] = screen.getAllByLabelText(
+      "This chat needs its access key.",
+    );
+    expect(first!.id).not.toBe("");
+    expect(first!.id).not.toBe(second!.id);
   });
 
   it("Cancel closes the key form and puts the refused message back in the box", async () => {
