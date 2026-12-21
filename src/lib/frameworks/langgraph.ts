@@ -26,6 +26,7 @@ import type { Embedder } from "../embeddings.ts";
 import type { Finding } from "../investigate.ts";
 import { parametersOf, runTool, type CallUsage } from "../providers.ts";
 import {
+  listFindings,
   MAX_STEPS,
   RESEARCHER_INSTRUCTIONS,
   researchResult,
@@ -53,7 +54,7 @@ import { Notebook, researchTools } from "./tools.ts";
 const MAX_OUTPUT_TOKENS = 4_000;
 
 /** A tool as the model is told about it. */
-export type ToolSpec = {
+type ToolSpec = {
   name: string;
   description: string;
   input_schema: Record<string, unknown>;
@@ -107,7 +108,7 @@ function addUsage(left: CallUsage, right: CallUsage): CallUsage {
  * The graph's state. No field shares a node's name (LangGraph refuses that), so the
  * plan has no field: the plan node folds it into the question's message.
  */
-export const ResearchState = Annotation.Root({
+const ResearchState = Annotation.Root({
   /** The topic's id, so a thread can't be resumed for another topic. */
   topic: Annotation<string>,
   messages: Annotation<BaseMessage[]>({
@@ -161,14 +162,6 @@ function usageOf(reply: AIMessage): CallUsage {
   };
 }
 
-/** The findings, numbered, each with its source, for the write node's message. */
-const listFindings = (findings: Finding[]) =>
-  findings.length === 0
-    ? "None."
-    : findings
-        .map((finding, i) => `${i + 1}. ${finding.text} (${finding.source})`)
-        .join("\n");
-
 /**
  * The compiled graph: plan, research, tools and write, with one conditional edge out of
  * research. `embedder` is the search tool's (null searches by words).
@@ -196,7 +189,7 @@ export function researchGraph({
   ) => {
     assertEndsWithUser(messages);
     const reply = await model({ messages, tools, force });
-    return { reply, steps: 1, usage: usageOf(reply) };
+    return { reply, usage: usageOf(reply) };
   };
 
   /** Runs a reply's tool calls on a notebook of their own and returns what they saved. */
@@ -232,7 +225,7 @@ export function researchGraph({
   return new StateGraph(ResearchState)
     .addNode("plan", async (state: State) => {
       const question = state.messages[0]!;
-      const { reply, steps, usage } = await call(
+      const { reply, usage } = await call(
         [new SystemMessage(PLAN_PROMPT), question],
         [],
       );
@@ -244,14 +237,14 @@ export function researchGraph({
         id: question.id,
         content: `${question.text}\n\nYour plan:\n${plan}`,
       });
-      return { messages: [withPlan], steps, usage };
+      return { messages: [withPlan], steps: 1, usage };
     })
     .addNode("research", async (state: State) => {
-      const { reply, steps, usage } = await call(
+      const { reply, usage } = await call(
         [new SystemMessage(RESEARCHER_INSTRUCTIONS), ...state.messages],
         specs,
       );
-      return { messages: [reply], steps, usage };
+      return { messages: [reply], steps: 1, usage };
     })
     .addNode("tools", async (state: State) =>
       runCalls(state.messages.at(-1) as AIMessage),
@@ -259,11 +252,11 @@ export function researchGraph({
     .addNode("write", async (state: State) => {
       // Its own two messages, not the conversation, which may end on tool calls the
       // step limit left unrun.
-      const { reply, steps, usage } = await call(
+      const { reply, usage } = await call(
         [
           new SystemMessage(RESEARCHER_INSTRUCTIONS),
           new HumanMessage(
-            `${state.messages[0]!.text}\n\nYour findings:\n${listFindings(state.findings)}\n\n` +
+            `${state.messages[0]!.text}\n\nYour findings:\n${listFindings(state.findings) || "None."}\n\n` +
               "Write the report now with write_report, from these findings only.",
           ),
         ],
@@ -274,7 +267,12 @@ export function researchGraph({
       if (ran.report === undefined) {
         throw new Error("The write call didn't write a report.");
       }
-      return { report: ran.report, toolCalls: ran.toolCalls, steps, usage };
+      return {
+        report: ran.report,
+        toolCalls: ran.toolCalls,
+        steps: 1,
+        usage,
+      };
     })
     .addEdge(START, "plan")
     .addEdge("plan", "research")
@@ -295,34 +293,46 @@ export function researchGraph({
     .compile({ checkpointer });
 }
 
-const isPostgres = (url: string | null): url is string =>
-  url !== null && /^postgres(ql)?:\/\//.test(url);
-
-/** PostgresSaver for a postgres:// DATABASE_URL, so runs outlive the process; else MemorySaver. */
-export function checkpointerFor(
-  databaseUrl: string | null,
-): BaseCheckpointSaver {
-  return isPostgres(databaseUrl)
-    ? PostgresSaver.fromConnString(databaseUrl)
-    : new MemorySaver();
-}
+/** Where a run's checkpoints go, on which thread, and the saver's setup and close. */
+export type Checkpoints = {
+  checkpointer: BaseCheckpointSaver;
+  thread: string;
+  /** Creates the Postgres checkpoint tables the first time; nothing for MemorySaver. */
+  setup(): Promise<void>;
+  /** Closes the Postgres pool, so the process can exit. */
+  close(): Promise<void>;
+};
 
 /**
- * The run's thread: `thread` to resume one, which needs a Postgres checkpointer, or a
- * new id. Throws for a thread without a postgres:// DATABASE_URL, whose checkpoints
- * would be gone with the process.
+ * PostgresSaver for a postgres:// DATABASE_URL, so runs outlive the process, else
+ * MemorySaver; `thread` to resume a run, or a new id. Throws for a thread without a
+ * postgres:// DATABASE_URL, whose checkpoints would end with the process.
  */
-export function threadFor(
-  thread: string | undefined,
+export function checkpointsFor(
   databaseUrl: string | null,
-): string {
-  if (thread === undefined) return randomUUID();
-  if (!isPostgres(databaseUrl)) {
+  thread?: string,
+): Checkpoints {
+  if (databaseUrl !== null && /^postgres(ql)?:\/\//.test(databaseUrl)) {
+    const saver = PostgresSaver.fromConnString(databaseUrl);
+    return {
+      checkpointer: saver,
+      thread: thread ?? randomUUID(),
+      setup: () => saver.setup(),
+      close: () => saver.end(),
+    };
+  }
+  if (thread !== undefined) {
     throw new Error(
       "--thread resumes a run from Postgres: set DATABASE_URL to a postgres:// URL. Without it, checkpoints are kept in memory and end with the process.",
     );
   }
-  return thread;
+  const none = async () => {};
+  return {
+    checkpointer: new MemorySaver(),
+    thread: randomUUID(),
+    setup: none,
+    close: none,
+  };
 }
 
 /**
@@ -346,8 +356,6 @@ export async function runLangGraph({
   checkpointer: BaseCheckpointSaver;
 }): Promise<ResearchResult> {
   const started = Date.now();
-  // Creates the checkpoint tables the first time; MemorySaver has no setup().
-  if (checkpointer instanceof PostgresSaver) await checkpointer.setup();
   const graph = researchGraph({ model, embedder, checkpointer });
   const config = { configurable: { thread_id: thread } };
 
@@ -364,12 +372,9 @@ export async function runLangGraph({
     config,
   )) as State;
 
-  const notebook = new Notebook();
-  notebook.findings = state.findings;
-  notebook.report = state.report;
   return researchResult({
     model: modelId,
-    notebook,
+    notebook: { findings: state.findings, report: state.report },
     toolCalls: state.toolCalls,
     steps: state.steps,
     usage: state.usage,

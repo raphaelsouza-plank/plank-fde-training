@@ -420,7 +420,7 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   from a framework's own figure, and are null for a model with no price there; a run
   past `MAX_STEPS` throws. `readTopics()` reads the research questions in
   `content/eval/topics.json` and throws unless every source is a document that exists
-  and every fact is quoted from one of them (emphasis and line breaks aside)
+  and every fact is quoted from one of them (emphasis and line breaks aside); there are 6. `listFindings` numbers findings, each with its source, for prompts and reports
 - `src/lib/frameworks/langgraph.ts`: the researcher on LangGraph. `researchGraph({ model,
 embedder, checkpointer })` compiles 4 nodes: `plan` (one call for a plan, folded into
   the question's message, since a state field can't share a node's name and the
@@ -435,10 +435,11 @@ embedder, checkpointer })` compiles 4 nodes: `plan` (one call for a plan, folded
   most `MAX_STEPS` calls. `assertEndsWithUser` refuses any call that would end on the
   assistant's turn, a prefill, which Haiku 5.5 rejects with a 400. `anthropicModel`
   calls Claude through `@langchain/anthropic`; tests pass a scripted model.
-  `checkpointerFor(databaseUrl)` is PostgresSaver for a postgres:// URL and MemorySaver
-  otherwise; `runLangGraph` calls PostgresSaver's `setup()`, which creates its 4 tables.
-  `threadFor(thread, databaseUrl)` refuses `--thread` without Postgres, and `runLangGraph`
-  refuses a thread saved for another topic, both before any model call
+  `checkpointsFor(databaseUrl, thread?)` holds the whole checkpoint rule: PostgresSaver
+  for a postgres:// URL, on the thread given or a new one, with `setup()` (which creates
+  its 4 tables) and `close()` (which ends its pool); MemorySaver otherwise, where a
+  thread to resume is refused. `runLangGraph` refuses a thread saved for another topic;
+  both refusals come before any model call
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

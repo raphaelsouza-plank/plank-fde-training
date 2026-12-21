@@ -1,18 +1,17 @@
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
-import { MemorySaver } from "@langchain/langgraph";
+import { MemorySaver, type BaseCheckpointSaver } from "@langchain/langgraph";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { describe, expect, it } from "vitest";
 
 import { costOf } from "../providers";
 import {
   assertEndsWithUser,
-  checkpointerFor,
+  checkpointsFor,
   researchGraph,
   runLangGraph,
-  threadFor,
   type ResearchModel,
 } from "./langgraph";
-import { MAX_STEPS, readTopics } from "./researcher";
+import { MAX_STEPS, readTopics, type Topic } from "./researcher";
 
 const HAIKU = "claude-haiku-5-5";
 const refunds = readTopics().find((topic) => topic.id === "refunds")!;
@@ -60,6 +59,26 @@ const input = {
   messages: [new HumanMessage(refunds.question)],
 };
 
+/** The graph on a scripted model, checkpointed in memory. */
+const graphOf = (model: ResearchModel) =>
+  researchGraph({ model, embedder: null, checkpointer: new MemorySaver() });
+
+/** runLangGraph on a scripted model, searching by words. */
+const run = (
+  topic: Topic,
+  thread: string,
+  model: ResearchModel,
+  checkpointer: BaseCheckpointSaver = new MemorySaver(),
+) =>
+  runLangGraph({
+    topic,
+    thread,
+    model,
+    modelId: HAIKU,
+    embedder: null,
+    checkpointer,
+  });
+
 describe("researchGraph", () => {
   it("resumes after the second research call throws, without redoing the findings", async () => {
     const { model, requests } = scripted([
@@ -74,11 +93,7 @@ describe("researchGraph", () => {
       }),
       reply("Done."),
     ]);
-    const graph = researchGraph({
-      model,
-      embedder: null,
-      checkpointer: new MemorySaver(),
-    });
+    const graph = graphOf(model);
     const config = { configurable: { thread_id: "kill-and-resume" } };
 
     await expect(graph.invoke(input, config)).rejects.toThrow("killed");
@@ -101,17 +116,13 @@ describe("researchGraph", () => {
     }
   });
 
-  it("folds the plan into the question's message, which stays a user turn, and keeps no plan field", async () => {
+  it("folds the plan into the question's message, which stays a user turn", async () => {
     const { model, requests } = scripted([
       reply("Search the refunds policy."),
       reply("", { write_report: { report: "Up to $200 (Refunds)." } }),
       reply("Done."),
     ]);
-    const graph = researchGraph({
-      model,
-      embedder: null,
-      checkpointer: new MemorySaver(),
-    });
+    const graph = graphOf(model);
     const done = await graph.invoke(input, {
       configurable: { thread_id: "plan" },
     });
@@ -120,7 +131,6 @@ describe("researchGraph", () => {
     expect(done.messages[0].text).toBe(
       `${refunds.question}\n\nYour plan:\nSearch the refunds policy.`,
     );
-    expect(Object.keys(done)).not.toContain("plan");
     // The research call sees the plan in the user message it ends on.
     expect(requests[1]!.messages.at(-1)!.text).toContain("Your plan:");
   });
@@ -131,11 +141,7 @@ describe("researchGraph", () => {
       reply("I have what I need."),
       reply("", { write_report: { report: "Up to $200 (Refunds)." } }),
     ]);
-    const graph = researchGraph({
-      model,
-      embedder: null,
-      checkpointer: new MemorySaver(),
-    });
+    const graph = graphOf(model);
     const done = await graph.invoke(input, {
       configurable: { thread_id: "write" },
     });
@@ -157,11 +163,7 @@ describe("researchGraph", () => {
       if (request.tools.length === 0) return reply("Search forever.");
       return reply("", { search: { query: "refund" } });
     };
-    const graph = researchGraph({
-      model,
-      embedder: null,
-      checkpointer: new MemorySaver(),
-    });
+    const graph = graphOf(model);
     const done = await graph.invoke(input, {
       configurable: { thread_id: "steps" },
     });
@@ -190,14 +192,7 @@ describe("runLangGraph", () => {
       reply("", { write_report: { report: "Up to $200 (Refunds)." } }),
       reply("Done."),
     ]);
-    const result = await runLangGraph({
-      topic: refunds,
-      thread: "result",
-      model,
-      modelId: HAIKU,
-      embedder: null,
-      checkpointer: new MemorySaver(),
-    });
+    const result = await run(refunds, "result", model);
 
     expect(result).toMatchObject({
       model: HAIKU,
@@ -220,26 +215,12 @@ describe("runLangGraph", () => {
       reply("", { write_report: { report: "Up to $200 (Refunds)." } }),
       reply("Done."),
     ]);
-    await runLangGraph({
-      topic: refunds,
-      thread: "shared",
-      model: first.model,
-      modelId: HAIKU,
-      embedder: null,
-      checkpointer,
-    });
+    await run(refunds, "shared", first.model, checkpointer);
 
     const second = scripted([reply("never")]);
     const other = readTopics().find((topic) => topic.id === "stolen-laptop")!;
     await expect(
-      runLangGraph({
-        topic: other,
-        thread: "shared",
-        model: second.model,
-        modelId: HAIKU,
-        embedder: null,
-        checkpointer,
-      }),
+      run(other, "shared", second.model, checkpointer),
     ).rejects.toThrow(
       'The thread "shared" is for the topic "refunds", not "stolen-laptop".',
     );
@@ -247,22 +228,26 @@ describe("runLangGraph", () => {
   });
 });
 
-describe("threadFor and checkpointerFor", () => {
-  it("resumes a thread only from Postgres, and makes a new one otherwise", () => {
+describe("checkpointsFor", () => {
+  it("checkpoints to Postgres for a postgres:// DATABASE_URL, on the thread given or a new one", async () => {
+    const resumed = checkpointsFor("postgresql://u@127.0.0.1:1/db", "abc");
+    expect(resumed.checkpointer).toBeInstanceOf(PostgresSaver);
+    expect(resumed.thread).toBe("abc");
+    await resumed.close();
+    const fresh = checkpointsFor("postgres://u@localhost/db");
+    expect(fresh.thread).toMatch(/^[0-9a-f-]{36}$/);
+    await fresh.close();
+  });
+
+  it("checkpoints in memory otherwise, and refuses a thread to resume there", async () => {
     for (const url of [null, "memory://"]) {
-      expect(() => threadFor("abc", url)).toThrow(
+      const memory = checkpointsFor(url);
+      expect(memory.checkpointer).toBeInstanceOf(MemorySaver);
+      await memory.setup();
+      await memory.close();
+      expect(() => checkpointsFor(url, "abc")).toThrow(
         "--thread resumes a run from Postgres",
       );
     }
-    expect(threadFor("abc", "postgres://u@localhost/db")).toBe("abc");
-    expect(threadFor(undefined, null)).toMatch(/^[0-9a-f-]{36}$/);
-  });
-
-  it("checkpoints to Postgres for a postgres:// DATABASE_URL, and in memory otherwise", async () => {
-    const postgres = checkpointerFor("postgresql://u@127.0.0.1:1/db");
-    expect(postgres).toBeInstanceOf(PostgresSaver);
-    await (postgres as PostgresSaver).end();
-    expect(checkpointerFor("memory://")).toBeInstanceOf(MemorySaver);
-    expect(checkpointerFor(null)).toBeInstanceOf(MemorySaver);
   });
 });

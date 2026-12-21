@@ -14,17 +14,15 @@
 import { stderr, stdout } from "node:process";
 import { parseArgs } from "node:util";
 
-import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
-
 import { config } from "../src/lib/config.ts";
 import { getEmbedder } from "../src/lib/embeddings.ts";
 import {
   anthropicModel,
-  checkpointerFor,
+  checkpointsFor,
   runLangGraph,
-  threadFor,
+  type Checkpoints,
 } from "../src/lib/frameworks/langgraph.ts";
-import { readTopics } from "../src/lib/frameworks/researcher.ts";
+import { listFindings, readTopics } from "../src/lib/frameworks/researcher.ts";
 import { ANTHROPIC_MODELS } from "../src/lib/providers.ts";
 
 /** The frameworks this command runs; --only picks one. */
@@ -61,30 +59,29 @@ if (!topic) {
     `${values.topic === undefined ? "Give --topic" : `Unknown topic "${values.topic}"`}. The topics: ${topics.map((entry) => entry.id).join(", ")}.`,
   );
 }
-let thread: string;
+let checkpoints: Checkpoints;
 try {
-  thread = threadFor(values.thread, config.databaseUrl);
+  checkpoints = checkpointsFor(config.databaseUrl, values.thread);
 } catch (error) {
   fail((error as Error).message);
 }
 const apiKey = config.anthropicApiKey;
 if (!apiKey) fail("pnpm frameworks needs ANTHROPIC_API_KEY.");
 
-stdout.write(`langgraph · ${topic.id} · thread ${thread}\n`);
-const checkpointer = checkpointerFor(config.databaseUrl);
+stdout.write(`langgraph · ${topic.id} · thread ${checkpoints.thread}\n`);
 try {
+  await checkpoints.setup();
   const result = await runLangGraph({
     topic,
-    thread,
+    thread: checkpoints.thread,
     model: anthropicModel(MODEL, apiKey),
     modelId: MODEL,
     embedder: getEmbedder(),
-    checkpointer,
+    checkpointer: checkpoints.checkpointer,
   });
-  stdout.write(`\n${result.report ?? "(no report)"}\n\nFindings:\n`);
-  for (const [index, finding] of result.findings.entries()) {
-    stdout.write(`${index + 1}. ${finding.text} (${finding.source})\n`);
-  }
+  stdout.write(
+    `\n${result.report ?? "(no report)"}\n\nFindings:\n${listFindings(result.findings) || "None."}\n`,
+  );
   const dollars =
     result.dollars === null ? "no price" : `$${result.dollars.toFixed(4)}`;
   stdout.write(
@@ -93,6 +90,5 @@ try {
 } catch (error) {
   fail(`The run failed: ${(error as Error).message}`);
 } finally {
-  // Closes the Postgres pool, so the process can exit.
-  if (checkpointer instanceof PostgresSaver) await checkpointer.end();
+  await checkpoints.close();
 }
