@@ -496,8 +496,8 @@ export function formatPair(pair: Pair, index: number): string {
 export type Summary = {
   topFive: { correct: number; tokens: number };
   agent: { correct: number; tokens: number };
-  /** Agent tokens per top-5 token, over the whole run. */
-  ratio: number;
+  /** Agent tokens per top-5 token, over the whole run; null when top-5 spent none. */
+  ratio: number | null;
   /** Questions only the agent got right. */
   onlyAgent: Pair[];
   /** Questions only top-5 got right. */
@@ -532,7 +532,7 @@ export function summarize(pairs: Pair[]): Summary {
   return {
     topFive,
     agent,
-    ratio: topFive.tokens ? agent.tokens / topFive.tokens : 0,
+    ratio: topFive.tokens ? agent.tokens / topFive.tokens : null,
     onlyAgent: pairs.filter(
       (pair) => pair.agent.grade.correct && !pair.topFive.grade.correct,
     ),
@@ -591,7 +591,11 @@ export function formatReport(pairs: Pair[], ranOn: string): string {
 export function formatSummary(pairs: Pair[]): string {
   const summary = summarize(pairs);
   const n = pairs.length;
-  const ratio = summary.ratio.toFixed(1);
+  const { ratio } = summary;
+  const spent =
+    ratio === null
+      ? "the ratio is unknown: top-5 spent no tokens"
+      : `it spent ${ratio.toFixed(1)} times`;
   const spans = pairs.filter((pair) => pair.question.kind === "spans");
   const oneSection = pairs.filter(
     (pair) => pair.question.kind === "one section",
@@ -610,7 +614,9 @@ export function formatSummary(pairs: Pair[]): string {
     `| Investigation agent | ${summary.agent.correct}/${n} | ${count(summary.agent.tokens)} |`,
     `| Hybrid (judged, not run) | ${summary.hybrid.correct}/${n} | ${count(summary.hybrid.tokens)} |`,
     ``,
-    `The agent spent ${ratio} times the tokens of top-5.`,
+    ratio === null
+      ? `The token ratio is unknown: top-5 spent no tokens.`
+      : `The agent spent ${ratio.toFixed(1)} times the tokens of top-5.`,
     ``,
     `## Questions one approach got wrong`,
     ``,
@@ -629,8 +635,8 @@ export function formatSummary(pairs: Pair[]): string {
     `## The expected trade`,
     ``,
     check(
-      summary.ratio >= 10 && summary.ratio <= 20,
-      `the agent spends 10 to 20 times the tokens (it spent ${ratio} times).`,
+      ratio !== null && ratio >= 10 && ratio <= 20,
+      `the agent spends 10 to 20 times the tokens (${spent}).`,
     ),
     check(
       correctOn(spans, (pair) => pair.agent) >
