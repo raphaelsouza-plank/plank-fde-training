@@ -36,6 +36,7 @@ the entry up to date when you change the command.
 - `pnpm browse --start <url> "<task>" [--steps n]`: a browser agent (15 steps by default, 50 at most); spends credit: ask first, sandbox only
 - `pnpm video <file> [--every n] [--ask "<question>"]`: notes on a recording, a frame every n seconds (2 by default, 90 at most); spends credit: ask first
 - `pnpm compare:retrieval`: retrieval two ways on Haiku; spends credit: ask first
+- `pnpm frameworks --topic <id> [--only langgraph] [--thread <id>]`: the researcher on an agent framework (LangGraph today), on Haiku; spends credit: ask first
 - `pnpm knowledge:index`: rebuild the knowledge search index (embeddings spend Voyage AI credit)
 - `pnpm inngest`: Inngest's dev server, beside `pnpm dev`
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg`

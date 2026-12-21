@@ -137,7 +137,7 @@ export async function runTool(
 }
 
 /** A tool's JSON Schema without the `$schema` key, which tool definitions don't need. */
-function parametersOf(tool: Tool): Record<string, unknown> {
+export function parametersOf(tool: Tool): Record<string, unknown> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { $schema, ...schema } = tool.inputSchema;
   return schema;
