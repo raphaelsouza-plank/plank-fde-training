@@ -1,7 +1,7 @@
-// Keeps the chat eval's answer cases honest: every figure they expect ($N, N days or N
-// working days) is stated in a document the web chat reads (faq and policies), as
-// src/lib/compare-retrieval.test.ts does for the retrieval questions. A policy change
-// that leaves golden.json behind fails here, naming the case.
+// Keeps the chat eval's answer cases honest: every figure they expect ($N, N days, N
+// working days or N unused days) is stated in a document the web chat reads (faq and
+// policies), as src/lib/compare-retrieval.test.ts does for the retrieval questions. A
+// policy change that leaves golden.json behind fails here, naming the case.
 
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -11,8 +11,8 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.join(import.meta.dirname, "..");
 const SECTIONS = ["faq", "policies"];
 
-/** A dollar amount, or a count of days or working days. */
-const FIGURE = /\$\d+(?:,\d{3})*(?:\.\d+)?|\b\d+ (?:working )?days\b/g;
+/** A dollar amount, or a count of days, working days or unused days. */
+const FIGURE = /\$\d+(?:,\d{3})*(?:\.\d+)?|\b\d+ (?:unused |working )?days?\b/g;
 
 type Missing = { id: string; figure: string };
 
@@ -85,6 +85,18 @@ describe("missingFigures", () => {
     ]);
   });
 
+  it("finds unused days and a single day", () => {
+    expect(
+      missingFigures(
+        { e: ["Says 5 unused days carry over, and 1 day."] },
+        docs,
+      ),
+    ).toEqual([
+      { id: "e", figure: "5 unused days" },
+      { id: "e", figure: "1 day" },
+    ]);
+  });
+
   it("doesn't take a figure for part of a longer one", () => {
     expect(
       missingFigures({ c: ["Says $30 and 5 days."] }, docs).map(
@@ -123,6 +135,18 @@ describe("the golden set's answer cases", () => {
     };
     expect(missingFigures(changed, knowledge)).toEqual([
       { id: "hotel-limit", figure: "$350" },
+    ]);
+  });
+
+  it("checks the vacation case's carry-over figure too", () => {
+    const changed = {
+      ...answerCriteria,
+      "vacation-days": answerCriteria["vacation-days"]!.map((line) =>
+        line.replace("5 unused days", "7 unused days"),
+      ),
+    };
+    expect(missingFigures(changed, knowledge)).toEqual([
+      { id: "vacation-days", figure: "7 unused days" },
     ]);
   });
 });
