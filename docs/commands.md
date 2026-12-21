@@ -1,0 +1,175 @@
+# Commands
+
+Every command in full: what it does, what it prints, its limits and what it costs. `AGENTS.md`
+lists them in one line each.
+
+Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageManager` in
+`package.json` pins the pnpm version. Install with `pnpm install`.
+
+- `pnpm dev`: start the dev server
+- `pnpm build`: production build
+- `pnpm lint`: ESLint
+- `pnpm format`: format all files with Prettier (`format:check` only checks)
+- `pnpm typecheck`: generate Next.js route types, then `tsc --noEmit`
+- `pnpm test`: every test (`vitest run`): unit and e2e. Run `pnpm build` first, since e2e tests use the production build
+- `pnpm test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed.
+  They run in worker threads, and each file's in-memory database loads one empty
+  database `vitest.global-setup.ts` saves before the run instead of running initdb
+  (`docs/unit-test-speed.md` has where the time went)
+  Components render to static HTML (`renderToStaticMarkup`); a test that clicks or types
+  starts with `// @vitest-environment jsdom` and uses Testing Library, as
+  `src/components/chat.test.tsx` does
+- `pnpm test:e2e`: end-to-end tests in `e2e/` against the production build (run `pnpm build` first)
+- `pnpm test:live`: tests that call real, paid APIs (`src/**/*.live.test.ts`, with the keys
+  in `.env.local`). `pnpm test`, the gate and CI never run them. Run them only when a change
+  touches a provider's request path or an acceptance criterion needs a live reply, and only
+  after the key owner agrees to the cost. `LIVE_PROVIDER=claude pnpm test:live` runs it
+  through the Claude CLI on your own subscription instead; `pnpm test:live -t calculator`
+  runs only the tool-loop checks (Haiku, and a local Ollama model when one is running),
+  `-t research` only the research chain on Haiku, and `-t "web chat"` only `POST /api/chat`
+  on Haiku (`CHAT_MODEL`), `-t "generated view"` only `POST /api/generate` on Haiku, `-t memory` only
+  the chat memory's extraction and round trip on Haiku, and `-t compaction` only the
+  long-chat summary and a chat past the context budget on Haiku, `-t investigation` a
+  policy investigation with the analyst and its knowledge base specialist both on Haiku
+  and no web (the analyst 10 steps, $0.10 and 150 seconds; at most about $0.30), and `-t intake` the
+  triage of a real printer message on Haiku (nothing stored), `-t scrape` the first 2
+  pages of Hacker News on Haiku (more than 30 stories; about $0.002, and 30 seconds of the
+  site's Crawl-delay between the pages), `-t browser` the real browser against its
+  bounds (no paid API: Chrome, or Playwright's Chromium, and two servers on 127.0.0.1),
+  `-t "browser agent"` the browser agent on Haiku through the legacy invoice portal fixture
+  (about 5 steps with a screenshot each, $0.002), `-t "voice call"` a voice call on Haiku
+  that files a printer report (at most 2 questions, then intake; about $0.001, stored in
+  an in-memory database), `recordings.live -t "request recordings"` a 9-second, 3-scene recording
+  attached to a request and asked about, through the Server Actions, on Haiku (needs
+  Chrome and ffmpeg; 3 calls, about $0.001, stored in an in-memory database), `-t "video notes"` the video notes on Haiku over a 9-second
+  recording of 3 labeled scenes that Chrome draws and ffmpeg stitches (needs Chrome and
+  ffmpeg; 3 calls, about $0.002), `src/lib/extract.live.test.ts` the extraction on Haiku of
+  an invoice Chrome prints to PDF, a visitor form it screenshots and the damaged-delivery
+  email (needs Chrome; 3 calls, about $0.002, at most 9 with corrections, about $0.02),
+  `-t "chat eval"` three golden cases of the chat eval, one of each kind, answered by
+  the chat model and graded by Haiku, each at 0.7 or more (6 calls, about $0.006, at most
+  about $0.05), and `-t explainer` the
+  whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
+  not ANTHROPIC_API_KEY).
+  Their output is printed
+- `pnpm explain "<question>"`: the explainer in the terminal (`cli/explain.ts`): the
+  researcher, writer and editor answer from the policies, each tool call and handoff
+  prints dimmed as it happens, then the verdict, the reply, the turns and the cost. It
+  runs on this machine's Claude Code sign-in, not ANTHROPIC_API_KEY, so it spends your
+  subscription's usage; local use only, like the `claude` provider. Without a sign-in it
+  says to run `claude` and use /login, or to set CLAUDE_CODE_OAUTH_TOKEN
+- `pnpm knowledge:index`: rebuilds the knowledge search index (`cli/knowledge-index.ts`)
+  in the app's database and reports the documents and their chunk count. Only changed
+  documents are rewritten. With `VOYAGE_API_KEY` set, chunks also get voyage-3.5
+  embeddings, which spends Voyage AI credit; without it, search matches words only. The
+  database needs pgvector: PGlite and Neon have it, a local Postgres needs
+  `brew install pgvector`
+- `pnpm compare:retrieval`: asks the 10 questions in `src/lib/compare-retrieval.ts` two
+  ways on claude-haiku-5-5 (`cli/compare-retrieval.ts`): from the 5 best chunks pasted into
+  one call, and by the investigation, its analyst and knowledge base specialist both on
+  Haiku, exploring with the knowledge tools (no web; the analyst and each specialist call $0.10 at most per question). Each pair prints with both answers' tokens and grades, its first line ending with
+  both answers' dollars (`costOf`; the agent's is the investigation's total) (an
+  answer is correct when it states the figure or rule each question expects and cites a
+  document that holds it; a failed call, or an investigation a limit stopped, counts as FAILED and the
+  run goes on), then the list: the questions one approach got wrong, the
+  token ratio, a hybrid judged from both runs, and whether the expected trade holds.
+  `--save` writes the list to `docs/retrieval-comparison.md` (run `pnpm format` after). It spends
+  ANTHROPIC_API_KEY credit (about $0.06 a run): ask before running it
+- `pnpm scrape <url> [--pages n]`: prints the suppliers a web page states as JSON
+  (`cli/scrape.ts`), with `scrape` and `SupplierSchema` from `src/lib/scrape.ts`: name,
+  hours, services, prices and contact, each copied as the page writes it, null for what
+  the page doesn't state. `--pages n` (1 by default, 20 at most) follows each page's next
+  link. One claude-haiku-5-5 call per page with ANTHROPIC_API_KEY, which spends that key's
+  credit: ask before running it. Before scraping a site you don't own, read its terms of
+  use (what it allows) and its robots.txt (what it asks crawlers to skip). Content a page
+  draws with JavaScript isn't in its HTML, so the scraper doesn't see it: a JavaScript
+  page gives few or no records. Firecrawl, a paid service that fetches, renders and cleans
+  pages for a model, would close that gap; it isn't used here
+- `pnpm browse --start <url> "<task>" [--steps n]`: a browser agent in the terminal
+  (`cli/browse.ts`): `browse` from `src/lib/browse.ts` drives `chromeBrowser(start)` one
+  action at a time and prints each action with its reason, then the answer, the reason it
+  gave up, or "Stopped after N steps" (15 steps by default, 50 at most). Each step is one
+  claude-haiku-5-5 call with a screenshot on ANTHROPIC_API_KEY: ask before running it. Try
+  it on `file://$PWD/src/lib/fixtures/legacy-portal.html`. Run it only on sites you may
+  automate, in a sandbox, never against production systems
+- `pnpm video <file> [--every n] [--ask "<question>"]`: notes on a recording in the
+  terminal (`cli/video.ts`): a frame every n seconds (2 by default, 90 at most) described
+  by claude-haiku-5-5, 8 frames a call, then the frame count, a timeline with time spans
+  and, with --ask, an answer from the notes with its time. It spends ANTHROPIC_API_KEY
+  credit (90 frames are 12 image calls, plus 1 for the timeline and 1 for the answer): ask
+  before running it. Only the pictures are read; the audio isn't transcribed, which would
+  need a hosted speech-to-text provider. Needs ffmpeg and ffprobe (`brew install ffmpeg`)
+- `pnpm extract <file or url> [--as invoice|email|letter|job]`: a document's record in the
+  terminal (`cli/extract.ts`): a PDF or an image read whole, HTML as its text, anything
+  else as text, or a public web page; claude-haiku-5-5 fills in the kind's schema
+  (`src/lib/document-model.ts`), classifying the document first without --as (one more
+  call). Prints the kind and how it was chosen, the record as JSON, the confidence in
+  each field and the fields to check (under 0.8). It spends ANTHROPIC_API_KEY credit, a
+  PDF or an image by the token: ask before running it. Try it on
+  `content/eval/documents/email-1.txt`, the damaged-delivery email
+- `pnpm extract:eval`: the extraction eval (`cli/extract-eval.ts`): the 19 documents in
+  `content/eval/documents` (6 invoices, 5 emails, 5 job postings, 3 letters and forms),
+  each drawn by Chrome (an invoice printed to PDF, anything else a PNG screenshot),
+  classified and then extracted on claude-haiku-5-5 with its expected kind's schema
+  (`expected.json` holds each document's kind and 5 fields to check). Prints a Markdown
+  row per document, with each wrong field as expected → extracted, then the kinds right
+  and the fields right with the percentage, and exits 1 under 90%. 38 calls, one after
+  another, about $0.01, on ANTHROPIC_API_KEY: ask before running it. CI doesn't run it.
+  A wrong field is a question, not a verdict: the expected value may be the one to fix.
+  Add every corrected document, with its expected fields, so the number shows when a
+  prompt or model change made extraction worse
+- `pnpm eval [--prompt name@version] [--runs n] [--only answer|escalation|refusal]`: the
+  chat eval (`cli/eval.ts`): each case of `content/eval/golden.json` answered by the chat
+  model (CHAT_MODEL) with the prompt version (`workbot/system@1` by default, read from the
+  app's database, `DATABASE_URL` or `.data/pg`) and graded by the small model, a row per
+  case (mean, spread, forbidden phrases found, last reason), then the overall mean; it
+  exits 1 when a case failed. Every call is traced under the tenant `eval`. Run it before
+  giving a prompt version traffic and compare its mean with the live version's. It spends
+  ANTHROPIC_API_KEY credit (about $0.03 a run of the 12 cases on Haiku, at most about
+  $0.20): ask before running it
+- `pnpm inngest`: Inngest's dev server (`inngest-cli`, its binary fetched by its install
+  script, allowed under `allowBuilds` in `pnpm-workspace.yaml`), pointed at
+  `http://localhost:3000/api/inngest`: run it beside `pnpm dev`, and its dashboard at
+  localhost:8288 lists the functions (`/functions`) and their runs
+- `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
+- `pnpm check`: the fast gate: lint, format check and typecheck.
+- `pnpm sync:commands`: rewrites `.opencode/commands/` from the skills in `.claude/skills/`
+  (`scripts/sync-commands.mjs`): one command per skill, its description as the only front
+  matter OpenCode documents, then the skill's body. Run it whenever a skill changes
+- `pnpm test scripts`: `scripts/agent-config.test.ts` alone, which keeps the three agent
+  CLIs' configurations in step (see "Where each CLI reads its policy") and checks the
+  GitHub issue form and pull request template (`docs/agentic-development.md`); `pnpm test`
+  runs it with the rest
+- `pnpm try:anthropic "<prompt>"`: stream a real reply from the default model of
+  `anthropic()` in `src/lib/providers.ts`, with WorkBot's system prompt from
+  `src/lib/system-prompt.ts` (needs `ANTHROPIC_API_KEY` in `.env.local`). Put
+  `--provider claude` first to go through the Claude CLI on your own subscription
+- `pnpm chat [--provider anthropic|ollama|claude] [--model <id>] [--effort <level>] [--temperature <n>] [--max-tokens <n>]`:
+  WorkBot in the terminal (`cli/chat.ts`), a conversation with the system prompt that
+  can switch models mid-way. `/help` lists its commands (`/model`, `/system`, `/cost`,
+  `/exit`), and `/research <question>` runs the research chain in `src/lib/research.ts`
+  (plan on the small model, extract and write on the large one, with numbered citations);
+  its calls count in `/cost`. `/investigate <question>` runs `investigate()` in
+  `src/lib/investigate.ts`: the analyst on the current Anthropic model and the specialists
+  on the provider's small one (other providers are refused), printing each log entry on one
+  line as it happens (`formatEntry`): the clock (HH:MM:SS) and the agent, then `·` and
+  the text for a thought, `⚙` and the call for a tool (input and result cut to 160
+  characters, so the report isn't printed twice) or `✓` with the outcome, steps and
+  dollars when a run ends; then the report and a last line with the cost by agent and
+  in all; every agent's model calls count in `/cost` too. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
+  Ollama server with a pulled model (`ollama pull <model>`); `claude` runs `claude -p` on
+  your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only.
+  The model gets `employeeTools` from `src/lib/tools.ts` (the Claude CLI gets none): the
+  knowledge tools over all 5 sections, the calculator, `read_url`, `save_note` and, with a
+  Brave key, `web_search`; each call shows dimmed, as it happens. Notes go to the app's database (`DATABASE_URL`, or
+  `.data/pg`), owned by your username; with the embedded `.data/pg`, don't run `pnpm chat`
+  while `pnpm dev` has it open
+
+Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
+runs the same four steps in that order, with `pnpm test scripts` after the unit tests, so
+unit tests fail fast before the slow build, and also builds `site/`
+(`pnpm --filter workbot-site build`) after the app's build; run that
+too when you change `site/`. The video tests (`src/lib/video.test.ts`) need ffmpeg: CI
+runs them in a `video` job of its own, which installs it, beside the main job, which sets
+`SKIP_VIDEO_TESTS` to leave them out. Locally, `pnpm test:unit` runs them, so install
+ffmpeg (`brew install ffmpeg`).

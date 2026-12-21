@@ -35,7 +35,9 @@ export const ADMIN_LINKS: NavLink[] = [
 export function AdminNav() {
   const pathname = usePathname();
   const current = ADMIN_LINKS.find(({ href }) =>
-    href === "/admin" ? pathname === href : pathname.startsWith(href),
+    href === "/admin"
+      ? pathname === href
+      : pathname === href || pathname.startsWith(`${href}/`),
   );
 
   return <AdminNavList current={current?.href} />;

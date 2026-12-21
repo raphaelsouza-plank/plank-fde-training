@@ -247,7 +247,8 @@ export async function extractMemories(
         ? `Already known, so leave these out:\n${known.map((memory) => `- ${oneLine(memory.text)}`).join("\n")}`
         : "Nothing is known about the person yet.",
     ].join("\n\n"),
-    prompt: `<exchange>\nThe person: ${clip(exchange.user)}\nWorkBot: ${clip(exchange.assistant)}\n</exchange>`,
+    // Angle brackets are escaped, so no tag in the exchange, nested or not, can close it.
+    prompt: `<exchange>\nThe person: ${escape(clip(exchange.user))}\nWorkBot: ${escape(clip(exchange.assistant))}\n</exchange>`,
     output: Output.object({ schema: ExtractionSchema }),
     maxOutputTokens: EXTRACTION_MAX_OUTPUT_TOKENS,
   });
@@ -280,6 +281,10 @@ export async function rememberExchange(options: {
 /** One line, without angle brackets, so a memory can't close the <memories> block. */
 function oneLine(text: string): string {
   return text.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+}
+
+function escape(text: string): string {
+  return text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function clip(text: string): string {

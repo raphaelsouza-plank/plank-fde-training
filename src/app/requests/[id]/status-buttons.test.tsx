@@ -1,9 +1,18 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StatusButtons } from "./status-buttons";
 
-vi.mock("next/cache", () => ({ refresh: vi.fn() }));
+// The Server Action is tested in actions.test.ts; here only what the buttons do with it.
+const actions = vi.hoisted(() => ({ changeStatus: vi.fn() }));
+vi.mock("./actions", () => actions);
+
+afterEach(() => {
+  cleanup();
+});
 
 /** The text of each button, in order. */
 function buttons(html: string) {
@@ -46,5 +55,24 @@ describe("StatusButtons", () => {
 
     expect(html.match(/<form/g)).toHaveLength(2);
     expect(html.match(/<button[^>]*type="submit"/g)).toHaveLength(2);
+  });
+
+  it("disables the pressed button and says it is moving while the change runs", async () => {
+    actions.changeStatus.mockImplementation(() => new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<StatusButtons request={{ id, status: "open" }} />);
+
+    await user.click(screen.getByRole("button", { name: "Move to Done" }));
+
+    const busy = await screen.findByRole("button", { name: /Moving/ });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect(busy.getAttribute("aria-busy")).toBe("true");
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Move to In progress",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
   });
 });

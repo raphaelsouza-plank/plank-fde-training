@@ -476,6 +476,41 @@ describe("a run that goes wrong", () => {
     expect(formatReport(pairs, "2026-12-14")).toContain("| failed, 0 |");
   });
 
+  it("doesn't invent a ratio when top-5 spent no tokens", async () => {
+    const fake = answerers({}, { [REFUND.question]: RIGHT_REFUND });
+    const pairs = await compareRetrieval([REFUND, SOFTWARE], {
+      ...fake,
+      topFive: async () => {
+        throw new Error("529 overloaded");
+      },
+    });
+
+    expect(summarize(pairs).ratio).toBeNull();
+    const list = formatSummary(pairs);
+    expect(list).not.toContain("0.0 times");
+    expect(list).toContain("unknown");
+    expect(list).toContain(
+      "- Not confirmed: the agent spends 10 to 20 times the tokens (the ratio is unknown: top-5 spent no tokens).",
+    );
+  });
+
+  it("escapes a pipe in a question, so every row keeps its cells", async () => {
+    const piped = { ...REFUND, question: "Refunds | credits: what's the cap?" };
+    const report = formatReport(
+      await compareRetrieval([piped, SOFTWARE], answerers({}, {})),
+      "2026-12-14",
+    );
+
+    expect(report).toContain("Refunds \\| credits: what's the cap?");
+    // Cells split on pipes that aren't escaped; every row of the table has the same count.
+    const rows = report
+      .split("\n")
+      .filter((line) => /^\| (\d+|#|-) \|/.test(line));
+    expect(rows).toHaveLength(4);
+    const cells = rows.map((row) => row.split(/(?<!\\)\|/).length);
+    expect(new Set(cells).size).toBe(1);
+  });
+
   it("grades an investigation a limit stopped as failed, even when its findings would pass", async () => {
     // The specialist saves the right finding, then the analyst never writes the
     // report: its step limit stops it.
