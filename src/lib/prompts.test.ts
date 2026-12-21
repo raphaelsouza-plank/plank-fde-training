@@ -206,6 +206,30 @@ describe("addVersion", () => {
     },
   );
 
+  it("refuses a note over 500 characters and stores nothing", async () => {
+    await versions(NAME, SEED);
+    await expect(addVersion(NAME, "Two.", "x".repeat(501))).rejects.toThrow(
+      /500 characters or fewer/,
+    );
+    await expect(addVersion(NAME, "Two.", "x".repeat(501))).rejects.toThrow(
+      PromptError,
+    );
+    expect(await versions(NAME, SEED)).toHaveLength(1);
+  });
+
+  it("stores a note of exactly 500 characters", async () => {
+    await versions(NAME, SEED);
+    expect(await addVersion(NAME, "Two.", "x".repeat(500))).toBe(2);
+    expect((await versions(NAME, SEED))[1]!.note).toBe("x".repeat(500));
+  });
+
+  it("stores a note trimmed, its spaces not counted", async () => {
+    await versions(NAME, SEED);
+    const note = "y".repeat(500);
+    expect(await addVersion(NAME, "Two.", `  ${note} \n`)).toBe(2);
+    expect((await versions(NAME, SEED))[1]!.note).toBe(note);
+  });
+
   it("refuses a prompt with no version 1 yet", async () => {
     await expect(addVersion(NAME, "Two.", "")).rejects.toThrow(/no version 1/);
     expect(await query("SELECT * FROM prompts")).toEqual([]);

@@ -75,6 +75,30 @@ describe("TracesView", () => {
     expect(html).toContain(">385 ms<");
     expect(html).toContain(">chat-v1<");
   });
+
+  it("says when there are no calls, and shows a failed call's error as text", () => {
+    const empty: TraceSummary = {
+      ...SUMMARY,
+      calls: 0,
+      errors: 0,
+      dollars: 0,
+      cached: 0,
+      p50: null,
+      p95: null,
+      byTenant: [],
+      byPrompt: [],
+      latest: [],
+    };
+    const emptyHtml = renderToStaticMarkup(<TracesView summary={empty} />);
+
+    expect(emptyHtml.split("No calls in the last 24 hours.")).toHaveLength(4);
+    expect(emptyHtml).not.toContain("<table");
+
+    const html = renderToStaticMarkup(<TracesView summary={SUMMARY} />);
+
+    expect(html).toContain(">overloaded<");
+    expect(html).not.toContain("No calls in the last 24 hours.");
+  });
 });
 
 /** Every React key in an element tree, as the page's data sends them to the browser. */

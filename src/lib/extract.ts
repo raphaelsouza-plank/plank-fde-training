@@ -271,7 +271,7 @@ export async function extract<T extends z.ZodObject>(
       const data = answer.data;
       const confidence: Record<string, number> = {};
       for (const { field, score } of answer.confidence) {
-        if (field in schema.shape) {
+        if (Object.hasOwn(schema.shape, field)) {
           confidence[field] = Math.min(1, Math.max(0, score));
         }
       }
