@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // config.ts reads process.env each time a value is accessed, so the tests stub the
@@ -181,6 +183,44 @@ describe("config.isLocalDevelopment", () => {
   });
 });
 
+describe("config.inngestDevAllowed", () => {
+  it("allows Inngest's dev mode only on a local dev server or in tests", async () => {
+    const cases: [string | undefined, string | undefined, boolean][] = [
+      ["development", undefined, true],
+      ["test", undefined, true],
+      ["development", "development", true],
+      ["test", "development", true],
+      ["development", "preview", false],
+      ["test", "preview", false],
+      ["development", "production", false],
+      ["production", undefined, false],
+      ["production", "preview", false],
+      ["production", "production", false],
+      [undefined, undefined, false],
+      [undefined, "development", false],
+    ];
+    const config = await loadConfig();
+
+    for (const [node, vercel, allowed] of cases) {
+      vi.stubEnv("NODE_ENV", node);
+      vi.stubEnv("VERCEL_ENV", vercel);
+      expect(
+        config.inngestDevAllowed,
+        `NODE_ENV=${node} VERCEL_ENV=${vercel}`,
+      ).toBe(allowed);
+    }
+  });
+
+  it("gives each function in config.ts only its own doc comment", () => {
+    const source = readFileSync(
+      new URL("./config.ts", import.meta.url),
+      "utf8",
+    );
+
+    expect(source).not.toMatch(/\*\/\s*\n\s*\/\*\*/);
+  });
+});
+
 describe("config.anthropicApiKey", () => {
   it("is the ANTHROPIC_API_KEY value, or null when unset or blank", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
@@ -192,7 +232,7 @@ describe("config.anthropicApiKey", () => {
 });
 
 describe("config.agentEnv", () => {
-  it("passes only PATH, HOME and TMPDIR: no API key, so the SDK uses the Claude Code sign-in, and no other secret", async () => {
+  it("passes only PATH, HOME, TMPDIR, USER and LOGNAME: no API key, so the SDK uses the Claude Code sign-in, and no other secret", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
     vi.stubEnv("CHAT_API_SECRET", "secret");
     vi.stubEnv("DATABASE_URL", "postgres://user:pass@host/db");

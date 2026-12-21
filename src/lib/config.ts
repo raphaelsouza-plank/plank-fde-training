@@ -86,12 +86,6 @@ export const LLM_PROVIDERS = ["anthropic", "claude-cli"] as const;
 export type LlmProvider = (typeof LLM_PROVIDERS)[number];
 
 /**
- * Which provider the server's model calls use: `anthropic` (the default, with
- * ANTHROPIC_API_KEY) or `claude-cli`, the Claude CLI on the developer's own subscription.
- * A subscription covers one person's own use, so `claude-cli` is refused outside the
- * development environment: it can never run on Vercel or serve other people.
- */
-/**
  * True only on a local development server: NODE_ENV is `development` and Vercel, if
  * present, says so too. Not readEnvironment(), which falls back to "development" when
  * NODE_ENV is unset: a server started without NODE_ENV must not count as development.
@@ -102,6 +96,12 @@ function isLocalDevelopment(): boolean {
   return node === "development" && (!vercel || vercel === "development");
 }
 
+/**
+ * Which provider the server's model calls use: `anthropic` (the default, with
+ * ANTHROPIC_API_KEY) or `claude-cli`, the Claude CLI on the developer's own subscription.
+ * A subscription covers one person's own use, so `claude-cli` is refused outside the
+ * development environment: it can never run on Vercel or serve other people.
+ */
 function readLlmProvider(): LlmProvider {
   const value = optional(process.env.LLM_PROVIDER) ?? "anthropic";
   if (!(LLM_PROVIDERS as readonly string[]).includes(value)) {

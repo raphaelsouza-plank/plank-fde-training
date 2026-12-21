@@ -145,7 +145,7 @@ export function knowledgeTools(
         ),
     }),
     run: ({ path }) => {
-      const wanted = path.replace(/^\/+|\/+$/g, "");
+      const wanted = splitPath(path).document;
       const documents = listDocuments().filter((document) =>
         visible(document.section),
       );
@@ -235,7 +235,8 @@ export function knowledgeTools(
         .optional()
         .describe("A section/document path to search only that document"),
     }),
-    run: ({ pattern, path }) => {
+    run: ({ pattern, path: given }) => {
+      const path = given ? splitPath(given).document : undefined;
       let matches;
       try {
         matches = grepLines(pattern, path || undefined, [...allowed]);
