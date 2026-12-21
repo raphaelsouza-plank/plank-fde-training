@@ -248,6 +248,24 @@ describe("knowledgeTools, over the indexed corpus", () => {
     );
   });
 
+  it("ls and grep accept the path spellings cat accepts", async () => {
+    const ls = named(employee, "ls");
+    const grep = named(employee, "grep");
+
+    expect(await ls.run({ path: "faq/when-is-payday.md" })).toBe(
+      await ls.run({ path: "faq/when-is-payday" }),
+    );
+    expect(
+      await grep.run({ pattern: "payday", path: "/faq/when-is-payday/" }),
+    ).toBe(await grep.run({ pattern: "payday", path: "faq/when-is-payday" }));
+    await expect(
+      named(customer, "grep").run({
+        pattern: "payday",
+        path: "/people/anything/",
+      }),
+    ).rejects.toThrow(/There is no document at/);
+  });
+
   it("applies the schema's defaults through run, for every caller", async () => {
     // ls's path defaults to "": run parses its input, so {} lists the sections.
     expect(await named(employee, "ls").run({})).toContain("people/");

@@ -20,8 +20,8 @@ Every number here comes from the code. Read these four files beside the page:
 flowchart LR
   subgraph entry["Entry points"]
     web["Web app<br/>pages, chat, voice, inbox, admin"]
-    term["Terminal<br/>pnpm chat, explain, eval, scrape, browse"]
-    api["API clients<br/>/api/chat, requests, intake, documents, voice<br/>Bearer CHAT_API_SECRET"]
+    term["Terminal<br/>pnpm chat, explain, eval, scrape, browse,<br/>extract, extract:eval, video,<br/>compare:retrieval, knowledge:index"]
+    api["API clients<br/>/api/chat, generate, requests, intake, documents, voice<br/>Bearer CHAT_API_SECRET"]
   end
 
   subgraph app["WorkBot app: Next.js on Vercel"]
