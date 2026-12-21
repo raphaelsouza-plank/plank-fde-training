@@ -108,6 +108,8 @@ export function claudeOptions({
     hooks: { PreToolUse: [{ hooks: [hook] }] },
     maxTurns: MAX_STEPS,
     settingSources: [],
+    // Only the research server: no MCP server from .mcp.json, user settings or plugins.
+    strictMcpConfig: true,
     env: {
       ...config.agentKeyEnv,
       // Claude Code's cap on each call's output, the same as the other frameworks'.
@@ -168,7 +170,15 @@ export async function runClaude({
         `The Claude researcher bills ANTHROPIC_API_KEY, but the SDK is using ${message.apiKeySource}.`,
       );
     }
-    if (message.type === "assistant") responses.add(message.message.id);
+    if (message.type === "assistant") {
+      responses.add(message.message.id);
+      // Stop the SDK at once: leaving the loop ends the query before another paid call.
+      if (responses.size > MAX_STEPS) {
+        throw new Error(
+          `The Claude researcher made more than ${MAX_STEPS} model calls.`,
+        );
+      }
+    }
     if (message.type === "result") result = message;
   }
   if (!result) throw new Error("The Claude researcher ended without a result.");
@@ -192,7 +202,7 @@ export async function runClaude({
 /**
  * The run's tokens from the SDK's per-model usage, for costOf. The SDK counts input
  * without the cache, which CallUsage includes. Throws for a model other than `model`,
- * so no call is left unpriced.
+ * and when `model` has no usage, so no call is left unpriced.
  */
 export function usageOf(
   modelUsage: Record<
@@ -211,7 +221,7 @@ export function usageOf(
     throw new Error(`The run used ${other} as well as ${model}.`);
   }
   const usage = modelUsage[model];
-  if (!usage) return { inputTokens: 0, outputTokens: 0 };
+  if (!usage) throw new Error(`The run reported no usage for ${model}.`);
   return {
     inputTokens:
       usage.inputTokens +

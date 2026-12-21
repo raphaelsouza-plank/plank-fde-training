@@ -137,6 +137,7 @@ describe("claudeOptions", () => {
     expect(options.systemPrompt).toBe(RESEARCHER_INSTRUCTIONS);
     expect(options.maxTurns).toBe(MAX_STEPS);
     expect(options.settingSources).toEqual([]);
+    expect(options.strictMcpConfig).toBe(true);
     expect(options.hooks?.PreToolUse?.[0]?.hooks).toEqual([hook]);
     expect(Object.keys(options.env!).sort()).toEqual([
       "ANTHROPIC_API_KEY",
@@ -240,11 +241,19 @@ describe("runClaude", () => {
     ).rejects.toThrow("The Claude researcher failed: error_max_turns.");
   });
 
-  it("refuses a run that reports more than MAX_STEPS turns", async () => {
-    const { run } = scripted([], { answers: MAX_STEPS + 1 });
+  it("stops the SDK on the model call past MAX_STEPS, before any more", async () => {
+    const { run } = scripted([], { answers: MAX_STEPS + 5 });
+    let streamed = 0;
+    const counted: ClaudeQuery = async function* (params) {
+      for await (const message of run(params)) {
+        if (message.type === "assistant") streamed += 1;
+        yield message;
+      }
+    };
     await expect(
-      runClaude({ topic: refunds, model: HAIKU, embedder: null, run }),
-    ).rejects.toThrow(`A run makes 0 to ${MAX_STEPS} model calls`);
+      runClaude({ topic: refunds, model: HAIKU, embedder: null, run: counted }),
+    ).rejects.toThrow(`made more than ${MAX_STEPS} model calls`);
+    expect(streamed).toBe(MAX_STEPS + 1);
   });
 });
 
@@ -258,5 +267,8 @@ describe("usageOf", () => {
     expect(() =>
       usageOf({ [HAIKU]: USAGE, "claude-sonnet-5-5": USAGE }, HAIKU),
     ).toThrow("The run used claude-sonnet-5-5 as well as claude-haiku-5-5.");
+    expect(() => usageOf({}, HAIKU)).toThrow(
+      "The run reported no usage for claude-haiku-5-5.",
+    );
   });
 });
