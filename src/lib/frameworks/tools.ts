@@ -41,6 +41,10 @@ const ADDRESS = new RegExp(
   `^${SCHEME}((?:${SECTIONS.join("|")})/${SLUG_PATTERN.source.slice(1, -1)})$`,
 );
 
+/** read_url's error for any address it can't read, whatever the reason. */
+export const NO_DOCUMENT =
+  "There is no document at that address. Read an address search gave, in the form knowledge://section/slug, such as knowledge://policies/refunds.";
+
 /** The address of the document at `path` (`<section>/<slug>`): `knowledge://policies/refunds`. */
 export function addressOf(path: string): string {
   return `${SCHEME}${path}`;
@@ -101,11 +105,9 @@ export function researchTools(
     }),
     run: ({ url }) => {
       const document = documentAt(url);
-      if (!document) {
-        throw new Error(
-          `There is no document at "${url}". Read an address search gave, such as knowledge://policies/refunds.`,
-        );
-      }
+      // One fixed message for every rejected address, malformed or missing, so the
+      // error never repeats the input or tells the two apart.
+      if (!document) throw new Error(NO_DOCUMENT);
       return `# ${document.title}\n\n${document.body.trim()}`;
     },
   });

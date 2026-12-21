@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runTool } from "../providers";
-import { addressOf, documentAt, Notebook, researchTools } from "./tools";
+import {
+  addressOf,
+  documentAt,
+  NO_DOCUMENT,
+  Notebook,
+  researchTools,
+} from "./tools";
 
 // No embedder, as with no key: search goes by words, and the first search builds the index.
 const setup = () => {
@@ -103,7 +109,7 @@ describe("read_url", () => {
 
       expect(call).toMatchObject({
         isError: true,
-        result: `read_url failed: There is no document at "${url}". Read an address search gave, such as knowledge://policies/refunds.`,
+        result: `read_url failed: ${NO_DOCUMENT}`,
       });
       expect(fetch).not.toHaveBeenCalled();
     },
