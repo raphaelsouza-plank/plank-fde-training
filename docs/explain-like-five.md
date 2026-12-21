@@ -782,13 +782,20 @@ the middle and the slowest tenth of the time from a job's handout to its merge, 
 job's pull request, verdicts, helpers and undos. It hasn't been run on the real pull
 requests yet.
 
+## Comparing agent frameworks
+
+**Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
+agent frameworks, each one gets the same kit: 4 tools to search the company's documents,
+read one, jot down a fact and write the report, and one notebook where those facts and the
+report land. A document has an address like `knowledge://policies/refunds`, and reading it
+shows its title on top, so the report can name that title as its source. Each run hands
+back the same sheet: the report, the facts, every tool used, the tokens, the dollars and
+the milliseconds, with the dollars always priced from WorkBot's own price list, at most 10
+steps a run. There are 5 practice questions, such as what to do when a laptop is stolen,
+and each is checked against the documents that answer it. No framework runs on this kit
+yet: that comes next.
+
 ## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Research Framework Tools (the same toolbox for every builder).** Before comparing agent
-frameworks, every one of them gets the same 4 tools, the same notebook for its findings
-and report, and the same 5 questions the knowledge base can answer. Each run will report
-what it found, what it cost in dollars and how long it took, all priced the same way, so
-the comparison is fair.
