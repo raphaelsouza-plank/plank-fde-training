@@ -35,10 +35,16 @@ export function RequestForm({
     submitRequest,
     INITIAL_STATE,
   );
-  const { errors, values } = state;
+  const { errors, values, formError } = state;
 
   return (
     <form action={formAction} noValidate className="flex flex-col gap-6">
+      {formError && (
+        <p role="alert" className="text-sm text-destructive">
+          {formError}
+        </p>
+      )}
+
       <Field id="title" label="Title" errors={errors.title}>
         <Input
           id="title"
@@ -118,7 +124,7 @@ function Field({
       <Label htmlFor={id}>{label}</Label>
       {children}
       {errors?.[0] && (
-        <p id={`${id}-error`} className="text-sm text-destructive">
+        <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
           {errors[0]}
         </p>
       )}
