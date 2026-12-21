@@ -136,6 +136,13 @@ describe("Conversations", () => {
     ).toBeDefined();
   });
 
+  it("says there are no saved chats yet in an empty sidebar", async () => {
+    await renderConversations();
+
+    expect(sidebar().textContent).toContain("No saved chats yet.");
+    expect(within(sidebar()).queryAllByRole("listitem")).toHaveLength(0);
+  });
+
   it("opens a conversation with its messages, and switching shows only the other one's", async () => {
     saveConversations([REFUNDS, TRAVEL]);
     const user = userEvent.setup();
@@ -145,11 +152,16 @@ describe("Conversations", () => {
       within(sidebar()).getByRole("button", { name: "Refund limit" }),
     );
     expect(await screen.findByText("Up to two hundred dollars.")).toBeDefined();
+    const current = within(sidebar()).getByRole("button", {
+      name: "Refund limit",
+    });
+    expect(current.getAttribute("aria-current")).toBe("true");
+    expect(current.className).toContain("aria-[current=true]:bg-muted");
     expect(
       within(sidebar())
-        .getByRole("button", { name: "Refund limit" })
+        .getByRole("button", { name: "Travel class" })
         .getAttribute("aria-current"),
-    ).toBe("page");
+    ).toBeNull();
     expect(select().value).toBe(REFUNDS.id);
 
     await user.selectOptions(select(), TRAVEL.id);

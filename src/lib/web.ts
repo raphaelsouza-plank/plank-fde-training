@@ -93,10 +93,13 @@ export function isPrivateAddress(address: string): boolean {
   }
   const lower = address.toLowerCase();
   // An IPv4 address written as IPv6 is judged as IPv4, in either spelling:
-  // ::ffff:10.0.0.1, or ::ffff:a00:1 as the URL parser rewrites it.
-  const dotted = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  // ::ffff:10.0.0.1, or ::ffff:a00:1 as the URL parser rewrites it. So is one in the
+  // NAT64 well-known prefix (64:ff9b::/96), which a NAT64 gateway connects to.
+  const dotted = lower.match(/^(?:::ffff:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/);
   if (dotted?.[1]) return isPrivateAddress(dotted[1]);
-  const hex = lower.match(/^::ffff:([\da-f]{1,4}):([\da-f]{1,4})$/);
+  const hex = lower.match(
+    /^(?:::ffff:|64:ff9b::)([\da-f]{1,4}):([\da-f]{1,4})$/,
+  );
   if (hex?.[1] && hex[2]) {
     const high = parseInt(hex[1], 16);
     const low = parseInt(hex[2], 16);
@@ -380,7 +383,11 @@ export async function fetchPage(
     if (hops >= MAX_REDIRECTS) {
       throw new ReadPageError(`More than ${MAX_REDIRECTS} redirects.`);
     }
-    url = new URL(location, url);
+    try {
+      url = new URL(location, url);
+    } catch {
+      throw new ReadPageError("The page redirected to an invalid URL.");
+    }
   }
 
   if (!response.ok) {
