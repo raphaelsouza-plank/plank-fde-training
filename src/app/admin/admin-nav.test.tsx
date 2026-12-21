@@ -49,6 +49,7 @@ describe("AdminNav", () => {
     ["/admin/settings", "Settings"],
     ["/admin/assistant", "Assistant"],
     ["/admin/inbox", "Inbox"],
+    ["/admin/inbox/x", "Inbox"],
     ["/admin/prompts", "Prompts"],
     ["/admin/traces", "Traces"],
   ])("marks the current section on %s", (pathname, label) => {
@@ -63,6 +64,12 @@ describe("AdminNav", () => {
 
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(current(html)).toBe("Settings");
+  });
+
+  it("marks nothing on a path that only starts like a section", () => {
+    navigation.pathname = "/admin/inboxes";
+
+    expect(renderToStaticMarkup(<AdminNav />)).not.toContain("aria-current");
   });
 });
 
