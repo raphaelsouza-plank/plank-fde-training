@@ -816,3 +816,9 @@ stop-and-resume are still to be checked.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Claude And OpenAI Researchers (two more builders on the same homework).** The researcher
+will also run on Anthropic's and OpenAI's agent kits, both on Claude, with the same 4 tools,
+so the three frameworks can be compared on the same questions. The OpenAI one will be two
+helpers, one that digs up facts and one that writes, behind a door that turns away any
+question outside the research desk's 20 subjects before it costs anything.
