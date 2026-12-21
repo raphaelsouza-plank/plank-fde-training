@@ -11,6 +11,15 @@
 import { getEmbedder } from "../src/lib/embeddings.ts";
 import { indexKnowledge } from "../src/lib/knowledge.ts";
 
+// It takes no arguments: refuse any, `--help` included, before anything is indexed.
+if (process.argv.length > 2) {
+  console.error(
+    "Usage: pnpm knowledge:index\n" +
+      "Rebuilds the knowledge search index; it takes no arguments.",
+  );
+  process.exit(1);
+}
+
 const embedder = getEmbedder();
 let report;
 try {

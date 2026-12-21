@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
+import { listRequests } from "@/lib/requests";
 
 import { GET, POST } from "./route";
 import {
   ErrorResponseSchema,
+  MAX_BODY_BYTES,
   GetResponseSchema,
   PostResponseSchema,
 } from "./types";
@@ -133,6 +135,20 @@ describe("POST /api/requests", () => {
 
     const list = GetResponseSchema.parse(await (await get()).json());
     expect(list.requests).toEqual([]);
+  });
+
+  it("answers 400 for a body over the limit, and stores nothing", async () => {
+    // Valid fields plus an unknown one the schema would strip, so only the size refuses it.
+    const response = await post({
+      title: "Fix the login page",
+      team: "engineering",
+      padding: "x".repeat(MAX_BODY_BYTES),
+    });
+    const body = ErrorResponseSchema.parse(await response.json());
+
+    expect(response.status).toBe(400);
+    expect(body.issues[0]).toMatchObject({ code: "too_big", path: [] });
+    expect(await listRequests()).toEqual([]);
   });
 
   it("answers 400, not 500, when the body is not JSON", async () => {
