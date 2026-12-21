@@ -30,16 +30,21 @@ const FIELDS = ["title", "details", "team", "priority"] as const;
 
 type Field = (typeof FIELDS)[number];
 
-/** What the form shows after a failed submit: errors per field, and what was typed. */
+/**
+ * What the form shows after a failed submit: errors per field, what was typed, and an
+ * error for the whole form when a valid request couldn't be saved.
+ */
 export type RequestFormState = {
   errors: Partial<Record<Field, string[]>>;
   values: Record<Field, string>;
+  formError?: string;
 };
 
 /**
  * Server Action for the intake form. Validates the submitted fields with
  * NewRequestSchema: on failure it returns the field errors (and the submitted values,
  * so the form keeps them); on success it stores the request and redirects to the list.
+ * A request that can't be stored returns the values with a formError instead.
  */
 export async function submitRequest(
   _previous: RequestFormState,
@@ -59,7 +64,17 @@ export async function submitRequest(
     return { errors: z.flattenError(result.error).fieldErrors, values };
   }
 
-  const request = await createRequest(result.data);
+  let request: WorkRequest;
+  try {
+    request = await createRequest(result.data);
+  } catch (error) {
+    console.error(`submitRequest: the request couldn't be saved: ${error}`);
+    return {
+      errors: {},
+      values,
+      formError: "The request couldn't be saved. Try again.",
+    };
+  }
   await track("request_submitted", {
     requestId: request.id,
     team: request.team,

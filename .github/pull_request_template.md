@@ -18,4 +18,5 @@ Closes #
 - [ ] `pnpm test:unit`
 - [ ] `pnpm test scripts`
 - [ ] `pnpm build`
+- [ ] `pnpm --filter workbot-site build`
 - [ ] `pnpm test:e2e`

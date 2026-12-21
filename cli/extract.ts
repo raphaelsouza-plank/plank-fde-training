@@ -8,7 +8,7 @@
  * 0.8. Each call spends ANTHROPIC_API_KEY credit, and a PDF or an image is billed whole,
  * by the token.
  */
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { basename } from "node:path";
 import { stderr, stdout } from "node:process";
 
@@ -38,14 +38,19 @@ const EXTRACT_MODEL = "claude-haiku-5-5";
 const USAGE =
   "Usage: pnpm extract <file or url> [--as invoice|email|letter|job]\n";
 
+/** A regular file, not a directory: `fromPath` can only read a file. */
+const isFile = (path: string) =>
+  statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+
 const ArgsSchema = z.object({
   target: z
     .string()
     .min(1, "Give a file or a URL.")
-    .refine(
-      (target) => /^https?:\/\//i.test(target) || existsSync(target),
-      "There is no file there, and it isn't an http(s) URL.",
-    ),
+    .refine((target) => /^https?:\/\//i.test(target) || isFile(target), {
+      error: (issue) =>
+        `${String(issue.input)} isn't a file, and it isn't an http(s) URL.`,
+    }),
+  rest: z.array(z.string()).max(0, "Give one file or URL, no more."),
   as: z
     .enum(Object.keys(KIND_NAMES) as [string, ...string[]], {
       error: "Use --as invoice, email, letter or job.",
@@ -55,12 +60,12 @@ const ArgsSchema = z.object({
 
 const args = process.argv.slice(2);
 const asAt = args.indexOf("--as");
+const [first = "", ...rest] = args.filter(
+  (arg, index) => !arg.startsWith("--") && (asAt === -1 || index !== asAt + 1),
+);
 const parsed = ArgsSchema.safeParse({
-  target:
-    args.find(
-      (arg, index) =>
-        !arg.startsWith("--") && (asAt === -1 || index !== asAt + 1),
-    ) ?? "",
+  target: first,
+  rest,
   as: asAt === -1 ? undefined : (args[asAt + 1] ?? ""),
 });
 if (!parsed.success) {
