@@ -135,19 +135,38 @@ function Bars({ data, unit }: { data: Point[]; unit: string | null }) {
   );
 }
 
-/** A line through the points, in a 100×40 box, with the first and last labels. */
-function Line({ points, unit }: { points: Point[]; unit: string | null }) {
-  if (points.length < 2) return null;
+/**
+ * A line through the points, in a 100×40 box, named by the title, with the first and
+ * last labels on screen and every point in a list for screen readers. One point is a
+ * dot in the middle; none says "No data".
+ */
+function Line({
+  title,
+  points,
+  unit,
+}: {
+  title: string | null;
+  points: Point[];
+  unit: string | null;
+}) {
+  if (points.length === 0) {
+    return <p className="text-sm text-muted-foreground">No data</p>;
+  }
   const values = points.map((point) => point.value);
   const min = Math.min(...values);
   const span = Math.max(1, Math.max(...values) - min);
   const path = points
     .map((point, index) => {
-      const x = (index / (points.length - 1)) * 100;
+      // Unused for one point, which is drawn as a dot (and would divide by zero).
+      const x = (index / Math.max(1, points.length - 1)) * 100;
       const y = 38 - ((point.value - min) / span) * 36;
       return `${x.toFixed(2)},${y.toFixed(2)}`;
     })
     .join(" ");
+  const shown = (point: Point) =>
+    `${point.label}: ${formatNumber(point.value)}${unit ? ` ${unit}` : ""}`;
+  const ends =
+    points.length === 1 ? [points[0]!] : [points[0]!, points.at(-1)!];
   return (
     <figure className="flex flex-col gap-1">
       <svg
@@ -155,26 +174,43 @@ function Line({ points, unit }: { points: Point[]; unit: string | null }) {
         preserveAspectRatio="none"
         className="h-40 w-full"
         role="img"
-        aria-label="Line chart"
+        aria-label={title || "Line chart"}
       >
-        <polyline
-          points={path}
-          fill="none"
-          stroke={CHART_COLORS[0]}
-          strokeWidth={1.5}
-          vectorEffect="non-scaling-stroke"
-        />
+        {points.length === 1 ? (
+          // A zero-length line with round caps: a dot that stays round when stretched.
+          <line
+            x1={50}
+            y1={20}
+            x2={50}
+            y2={20}
+            stroke={CHART_COLORS[0]}
+            strokeWidth={8}
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        ) : (
+          <polyline
+            points={path}
+            fill="none"
+            stroke={CHART_COLORS[0]}
+            strokeWidth={1.5}
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
       </svg>
-      <figcaption className="flex justify-between text-xs text-muted-foreground">
-        <span>
-          {points[0]!.label}: {formatNumber(points[0]!.value)}
-          {unit ? ` ${unit}` : ""}
-        </span>
-        <span>
-          {points.at(-1)!.label}: {formatNumber(points.at(-1)!.value)}
-          {unit ? ` ${unit}` : ""}
-        </span>
+      <figcaption
+        className="flex justify-between text-xs text-muted-foreground"
+        aria-hidden="true"
+      >
+        {ends.map((point, index) => (
+          <span key={index}>{shown(point)}</span>
+        ))}
       </figcaption>
+      <ul className="sr-only">
+        {points.map((point, index) => (
+          <li key={`${point.label}-${index}`}>{shown(point)}</li>
+        ))}
+      </ul>
     </figure>
   );
 }
@@ -508,7 +544,11 @@ export const { registry } = defineRegistry(catalog, {
     LineChart: ({ props }) => (
       <div className="flex flex-col gap-3">
         {props.title && <p className="text-sm font-medium">{props.title}</p>}
-        <Line points={list(props.points)} unit={props.unit ?? null} />
+        <Line
+          title={props.title ?? null}
+          points={list(props.points)}
+          unit={props.unit ?? null}
+        />
       </div>
     ),
     PieChart: ({ props }) => (

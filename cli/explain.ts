@@ -21,8 +21,10 @@ import {
 const DIM = "\u001b[2m";
 const UNDIM = "\u001b[22m";
 
-const question = process.argv.slice(2).join(" ").trim();
-if (!question) {
+// A flag such as --help is a mistake, not a question: a question would start a paid run.
+const args = process.argv.slice(2);
+const question = args.join(" ").trim();
+if (!question || args.some((arg) => arg.startsWith("--"))) {
   stderr.write('Usage: pnpm explain "<question>"\n');
   process.exit(1);
 }

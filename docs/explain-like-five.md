@@ -761,6 +761,27 @@ stops and asks you to check, rather than risk two helpers on one job. `node scri
 per job: waiting, working here or in the cloud and for how many minutes, a pull request
 with its checks passing or failing, merged, or failed.
 
+**Fleet Merge Queue (a teacher marking the homework pile).** `/pr-review` now has four
+reviewers: the new one, the brief reviewer, checks a change against the job it was given
+and points out what only a person can settle, such as a job whose instructions were
+wrong. `node scripts/fleet.mjs merge --batch 6` takes up to 6 pull requests whose checks
+passed and that it hasn't read yet. It reviews them side by side, posts each review on
+its pull request, and squashes each approved one into a single commit that closes its
+job. Then it checks main once for the whole batch: `pnpm check`, and the answer part of
+the eval scoring at least 0.5. If that fails, it undoes the batch one change at a time,
+newest first, until main passes again, and it keeps the log of every check. A change that
+was asked to change, failed its checks or was undone gets one more helper on its branch.
+If it goes wrong a second time, it waits for a person, with a comment saying why. A
+change to what the checks run or to the helpers' own rules, such as `package.json` or
+`.claude/`, always waits for a person, before any review. So does a pull request that
+isn't on its job's own branch, and one whose review couldn't be read, so no review is
+paid for twice. `node scripts/fleet.mjs run` repeats hand out, merge and board every 2
+minutes until every job is merged or waiting for a person, then prints the report.
+`node scripts/fleet.mjs report` prints it on its own: merges per hour, the changes undone,
+the middle and the slowest tenth of the time from a job's handout to its merge, then each
+job's pull request, verdicts, helpers and undos. It hasn't been run on the real pull
+requests yet.
+
 ## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to

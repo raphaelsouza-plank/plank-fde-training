@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import { useRef, useState, type ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,12 +11,17 @@ import { Button } from "@/components/ui/button";
  */
 export function CodeBlock({ children, ...props }: ComponentProps<"pre">) {
   const pre = useRef<HTMLPreElement>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"Copied" | "Copy failed" | null>(null);
 
   async function copy() {
-    await navigator.clipboard.writeText(pre.current?.textContent ?? "");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2_000);
+    try {
+      // navigator.clipboard is undefined outside a secure context, so this throws too.
+      await navigator.clipboard.writeText(pre.current?.textContent ?? "");
+      setCopied("Copied");
+    } catch {
+      setCopied("Copy failed");
+    }
+    setTimeout(() => setCopied(null), 2_000);
   }
 
   return (
@@ -33,10 +38,16 @@ export function CodeBlock({ children, ...props }: ComponentProps<"pre">) {
         variant="outline"
         size="icon-sm"
         onClick={copy}
-        aria-label={copied ? "Copied" : "Copy code"}
+        aria-label={copied ?? "Copy code"}
         className="absolute top-2 right-2 bg-background"
       >
-        {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+        {copied === "Copied" ? (
+          <Check aria-hidden />
+        ) : copied === "Copy failed" ? (
+          <X aria-hidden />
+        ) : (
+          <Copy aria-hidden />
+        )}
       </Button>
     </div>
   );

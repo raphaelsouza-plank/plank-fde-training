@@ -214,7 +214,7 @@ export function Generator() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap gap-2" aria-label="Examples">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Examples">
         {EXAMPLES.map((example) => (
           <Button
             key={example.label}
