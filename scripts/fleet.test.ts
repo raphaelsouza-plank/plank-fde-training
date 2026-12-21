@@ -36,6 +36,7 @@ import {
   startCloud,
   UncertainStartError,
   verdictOf,
+  VERDICTS,
 } from "./fleet.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
@@ -880,6 +881,56 @@ const entryOf = (n: number, over: object = {}) => ({
   ...localEntry(40 + n),
   branch: branchOf(issue(n)),
   ...over,
+});
+
+describe("/pr-review", () => {
+  const skill = readFileSync(
+    path.join(ROOT, ".claude/skills/pr-review/SKILL.md"),
+    "utf8",
+  );
+
+  it("runs four reviewers, the brief reviewer among them, each an agent in .claude/agents", () => {
+    const step =
+      /\*\*Run all four reviewers in parallel\.\*\*([\s\S]*?)subagents/.exec(
+        skill,
+      )?.[1];
+    const names = [...(step ?? "").matchAll(/`([a-z-]+)`/g)].map(
+      ([, name]) => name,
+    );
+    expect(names).toEqual([
+      "bug-hunter",
+      "performance-reviewer",
+      "security-reviewer",
+      "brief-reviewer",
+    ]);
+    for (const name of names) {
+      const agent = readFileSync(
+        path.join(ROOT, `.claude/agents/${name}.md`),
+        "utf8",
+      );
+      expect(agent).toMatch(new RegExp(`^---\nname: ${name}\n`));
+    }
+    expect(
+      readFileSync(path.join(ROOT, ".claude/agents/brief-reviewer.md"), "utf8"),
+    ).toMatch(/`\[severity, for a person\] file:line: problem\. Decide: /);
+  });
+
+  it("ends with the verdict line the merge queue reads, its verdicts the queue's own", () => {
+    const template = /\*\*Verdict: <([^>]+)>\*\*: one sentence why\./.exec(
+      skill,
+    )?.[1];
+    expect(template?.split(" | ")).toEqual([...VERDICTS]);
+    expect(skill).toContain(
+      "The verdict line is the review's last line, with nothing after it",
+    );
+    for (const verdict of VERDICTS) {
+      expect(
+        verdictOf(
+          `## Review\n\nNo findings.\n\n**Verdict: ${verdict}**: one sentence why.`,
+        ),
+      ).toBe(verdict);
+    }
+  });
 });
 
 describe("verdictOf, evalMean and parseCounts", () => {
