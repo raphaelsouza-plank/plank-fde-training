@@ -285,10 +285,13 @@ export function summary(
   const share = fields === 0 ? 0 : fieldsRight / fields;
   const passed = share >= threshold;
   const percent = (value: number) => `${Math.round(value * 100)}%`;
-  // A failed run rounds down, so its share never reads as the threshold it missed.
+  // A failed run rounds its share down and the threshold up, so the share always reads
+  // under the threshold it missed, whole percent or not (the epsilon absorbs 0.9 * 100
+  // being 90.00000000000001).
   const shown = passed
     ? percent(share)
     : `${fields === 0 ? 0 : Math.floor((fieldsRight * 100) / fields)}%`;
+  const missed = `${Math.ceil(threshold * 100 - 1e-9)}%`;
   return {
     documents: results.length,
     kindsRight,
@@ -301,6 +304,6 @@ export function summary(
       `Fields right: ${fieldsRight} of ${fields} (${shown}). ` +
       (passed
         ? `Passed (at least ${percent(threshold)}).`
-        : `FAILED: under ${percent(threshold)}.`),
+        : `FAILED: under ${missed}.`),
   };
 }

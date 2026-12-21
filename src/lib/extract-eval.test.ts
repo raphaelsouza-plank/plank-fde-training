@@ -433,6 +433,13 @@ describe("summary", () => {
     expect(total.text).toContain("(89%). FAILED");
     expect(total.text).not.toMatch(/\(90%\)\. FAILED/);
   });
+
+  it("shows a failed share under a threshold that isn't a whole percent", () => {
+    const total = summary([doc(true, 1807, 2000)], 0.904);
+
+    expect(total.passed).toBe(false);
+    expect(total.text).toContain("(90%). FAILED: under 91%.");
+  });
 });
 
 describe("the eval over every document, with a scripted model", () => {
