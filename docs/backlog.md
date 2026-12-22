@@ -975,6 +975,22 @@ Invariants:
 - OUTAGE holds only "anthropic" or a model id from the price list, and anything else throws when it is read; it is refused outside development and test.
 - A model OUTAGE names makes no network request: it fails with a 503 before the call leaves.
 
+### Routing Measurements
+
+High · M · Feature
+
+1. As the developer, I can run pnpm routes [--task chat|extract|triage] [--provider anthropic|openai] [--runs n] and get one Markdown table of each measured task by provider by size, with its score, dollars a case and p95; a provider with no key, or none configured yet, as OpenAI today, gets a row that reads "no key", and any other failure fails the run.
+2. pnpm routes --runs 2 prints the table and exits 0 on ANTHROPIC_API_KEY and DATABASE_URL, with the OpenAI rows reading "no key", and /admin/traces shows the run's bill under the routes tenant, beside the visitors' bills, with the judge's calls under a name of their own.
+3. docs/routing.md holds the differences table, the layer, what the person sees and the measured table, with a row per task in routes and the reason it is routed as it is, and says what an OpenAI provider and its key would change; brain/architecture/decisions.md gains D17, one routing table per task, and marks D4 superseded in part; docs/architecture.md's models and reliability sections are updated.
+4. pnpm test shows IntakeCase validating content/eval/intake.json (id, message, team, priority), triageScore giving 0.5 for the right team and 0.5 for the right priority, spend(ctx, since) returning the calls, dollars and p95 under a context since a moment, and pnpm extract:eval keeping its output on the document loading and scoring shared in src/lib/eval-documents.ts.
+
+Invariants:
+
+- A provider without its key gets a "no key" row and makes no call; any other failure fails the run with a non-zero exit, never an empty or partial row.
+- The judge's calls are traced under a name of their own, never on the bill of the model it judges.
+- Every intake case is validated by IntakeCase before any model call; a malformed case stops the run.
+- spend counts only the calls under the given context since the given moment, a null prompt matching only a null prompt.
+
 ## Backlog
 
 ### Detail Page

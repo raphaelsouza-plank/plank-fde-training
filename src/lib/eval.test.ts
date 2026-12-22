@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -11,13 +12,17 @@ import {
   EvalError,
   evalOptions,
   GOLDEN_FILE,
+  INTAKE_FILE,
+  IntakeCaseSchema,
   loadEval,
   judge,
   overall,
   parseGolden,
+  parseIntake,
   row,
   runCase,
   stats,
+  triageScore,
   violation,
   type Golden,
 } from "./eval";
@@ -393,7 +398,7 @@ describe("runCase", () => {
       },
       {
         tenant: "eval",
-        name: "eval/hotel-limit",
+        name: "eval/judge",
         prompt: "eval/judge",
         model: "claude-haiku-5-5",
       },
@@ -405,7 +410,7 @@ describe("runCase", () => {
       },
       {
         tenant: "eval",
-        name: "eval/hotel-limit",
+        name: "eval/judge",
         prompt: "eval/judge",
         model: "claude-haiku-5-5",
       },
@@ -496,3 +501,57 @@ describe("row and overall", () => {
 
 /** The last cell of a table row: its reason or error. */
 const cellOf = (line: string) => line.split(" | ").at(-1)!.replace(/ \|$/, "");
+
+describe("the triage cases", () => {
+  const valid = {
+    id: "printer",
+    message: "The third-floor printer jams on every label.",
+    team: "operations",
+    priority: "medium",
+  };
+
+  it("checks every case in content/eval/intake.json, across the teams and priorities", async () => {
+    const cases = parseIntake(await readFile(INTAKE_FILE, "utf8"));
+    expect(cases.length).toBeGreaterThanOrEqual(10);
+    expect(new Set(cases.map((c) => c.team)).size).toBeGreaterThanOrEqual(5);
+    expect(new Set(cases.map((c) => c.priority))).toEqual(
+      new Set(["low", "medium", "high", "urgent"]),
+    );
+  });
+
+  it("refuses a case that doesn't fit, before any model reads it", () => {
+    for (const bad of [
+      { ...valid, team: "legal" },
+      { ...valid, priority: "normal" },
+      { ...valid, message: "short" },
+      { ...valid, id: "Has Spaces" },
+      { ...valid, extra: true },
+      { id: "printer", message: valid.message, team: "operations" },
+    ]) {
+      expect(
+        () => parseIntake(JSON.stringify([bad])),
+        JSON.stringify(bad),
+      ).toThrow(EvalError);
+    }
+    expect(() => parseIntake("[")).toThrow("isn't valid JSON");
+    expect(() => parseIntake("[]")).toThrow(EvalError);
+    expect(() => parseIntake(JSON.stringify([valid, valid]))).toThrow(
+      'has the id "printer" twice',
+    );
+    expect(IntakeCaseSchema.parse(valid)).toEqual(valid);
+  });
+
+  it("scores a triage 0.5 for the right team and 0.5 for the right priority", () => {
+    const expected = { team: "finance", priority: "high" } as const;
+    expect(triageScore(expected, { team: "finance", priority: "high" })).toBe(
+      1,
+    );
+    expect(triageScore(expected, { team: "finance", priority: "low" })).toBe(
+      0.5,
+    );
+    expect(triageScore(expected, { team: "support", priority: "high" })).toBe(
+      0.5,
+    );
+    expect(triageScore(expected, { team: "support", priority: "low" })).toBe(0);
+  });
+});

@@ -322,6 +322,31 @@ export async function traceTotals(
   );
 }
 
+const SpendSchema = z.object({
+  calls: z.coerce.number(),
+  dollars: z.coerce.number(),
+  p95: z.coerce.number().nullable(),
+});
+
+/**
+ * What the calls under one context cost since `since`: their count, dollars and 95th
+ * percentile latency in ms (null with no calls). A null prompt matches only a null
+ * prompt.
+ */
+export async function spend(
+  ctx: { tenant: string; name: string; prompt: string | null },
+  since: Date,
+): Promise<z.infer<typeof SpendSchema>> {
+  const [row] = await query(
+    `SELECT count(*) AS calls, coalesce(sum(dollars), 0) AS dollars,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95
+     FROM traces
+     WHERE tenant = $1 AND name = $2 AND prompt IS NOT DISTINCT FROM $3 AND time >= $4`,
+    [ctx.tenant, ctx.name, ctx.prompt, since.toISOString()],
+  );
+  return SpendSchema.parse(row);
+}
+
 /** Calls shown under "latest" in a summary. */
 export const LATEST_CALLS = 20;
 

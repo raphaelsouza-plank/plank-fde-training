@@ -803,6 +803,16 @@ machine with `OUTAGE`, such as `OUTAGE=claude-haiku-5-5`, and see each failed tr
 the traces with its reason. WorkBot still has only one provider, Anthropic, so if all
 of it is down, every model is down.
 
+**Routing Measurements (a taste test for the brains).** `pnpm routes` now gives the
+same homework to both brains, the quick Claude Haiku 5.5 and the larger Claude Sonnet
+5.5: 12 chat questions, 19 documents to read and 12 requests to sort. It grades each
+answer and prints one table of the score, the cost of each case and how long the slow
+ones took. In its first measurement, two rounds for 78 cents, Haiku scored as well as Sonnet on all
+three, 0.95 against 0.92 on the chat, for a fourteenth to a twentieth of the price, so
+Haiku stays first with Sonnet as its backup. The bill shows on `/admin/traces` under
+its own name, `routes`, with the grader's calls kept apart from the brains it grades. The
+rows for a second company, OpenAI, read "no key": WorkBot can't talk to it yet.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares

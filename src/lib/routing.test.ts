@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -77,6 +79,23 @@ describe("the route table", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", undefined);
     expect(() => modelFor("chat")).toThrow(ModelError);
     expect(() => modelFor("chat")).toThrow("ANTHROPIC_API_KEY");
+  });
+});
+
+describe("docs/routing.md", () => {
+  const doc = readFileSync("docs/routing.md", "utf8");
+
+  it("has a row per task, with its routes in the table's order", () => {
+    for (const task of TASKS) {
+      const row = doc
+        .split("\n")
+        .find((line) => line.startsWith(`| \`${task}\``));
+      expect(row, `no row for ${task}`).toBeDefined();
+      const cells = row!.split("|").map((cell) => cell.trim());
+      expect(cells.slice(2, 4)).toEqual(
+        ROUTE_TABLE[task].map((route) => `\`${route}\``),
+      );
+    }
   });
 });
 
