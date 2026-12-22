@@ -41,9 +41,9 @@ vi.mock("@/lib/video", async (importOriginal) => {
   return { ...actual, extractFrames: vi.fn(), duration: vi.fn() };
 });
 const model = vi.hoisted(() => ({ current: null as unknown }));
-vi.mock("@/lib/chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/chat")>();
-  return { ...actual, chatModel: () => model.current };
+vi.mock("@/lib/routing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/routing")>();
+  return { ...actual, modelFor: () => model.current };
 });
 // The real reads, wrapped so a test can make one fail like a database would.
 vi.mock("@/lib/recordings", async (importOriginal) => {

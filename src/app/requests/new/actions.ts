@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { type UploadState } from "@/components/file-upload";
 import { track } from "@/lib/analytics";
-import { ChatModelError, chatModel } from "@/lib/chat";
+import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
   chatRequestsLeft,
@@ -178,7 +178,7 @@ async function fileDocument(
         mediaType: mediaType as MediaType,
       },
       file.name,
-      chatModel("small"),
+      modelFor("extract"),
     );
     filed = request;
   } catch (error) {
@@ -189,7 +189,7 @@ async function fileDocument(
           "WorkBot couldn't read that document. Try a clearer copy, or fill in the form.",
       };
     }
-    if (error instanceof ChatModelError) {
+    if (error instanceof ModelError) {
       console.error(`submitDocument: ${error.message}`);
       return { error: "WorkBot can't read documents right now." };
     }

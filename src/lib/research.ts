@@ -18,7 +18,12 @@
 import { z } from "zod";
 
 import { readPolicies } from "./policies.ts";
-import type { Model, Provider, Usage } from "./providers.ts";
+import {
+  findModel,
+  type Model,
+  type Provider,
+  type Usage,
+} from "./providers.ts";
 import { readPage, searchWeb } from "./web.ts";
 
 export const MAX_POLICIES = 3;
@@ -130,12 +135,7 @@ function modelOf(
   id: string | undefined,
   fallback: Model,
 ): Model {
-  if (id === undefined) return fallback;
-  const model = provider.models.find((known) => known.id === id);
-  if (!model) {
-    throw new Error(`Unknown ${provider.name} model "${id}".`);
-  }
-  return model;
+  return id === undefined ? fallback : findModel(provider, id);
 }
 
 /** Runs the four-step research chain for `question` on `provider`. */

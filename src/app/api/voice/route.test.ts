@@ -2,7 +2,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
-import { ChatModelError } from "@/lib/chat";
+import { ModelError } from "@/lib/routing";
 import { query } from "@/lib/db";
 import { listRequests } from "@/lib/requests";
 
@@ -18,12 +18,12 @@ const model = vi.hoisted(() => ({
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }));
-vi.mock("@/lib/chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/chat")>();
+vi.mock("@/lib/routing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/routing")>();
   return {
     ...actual,
-    chatModel: (options: unknown) => {
-      model.asked.push(options);
+    modelFor: (task: string) => {
+      model.asked.push(task);
       if (model.current instanceof Error) throw model.current;
       return model.current;
     },
@@ -117,7 +117,7 @@ describe("POST /api/voice", () => {
       done: false,
       request: null,
     });
-    expect(model.asked).toEqual(["small"]);
+    expect(model.asked).toEqual(["chat"]);
     expect(await listRequests()).toEqual([]);
     expect(track).not.toHaveBeenCalled();
   });
@@ -192,7 +192,7 @@ describe("POST /api/voice", () => {
   });
 
   it("answers 503 when the model can't be used or fails", async () => {
-    model.current = new ChatModelError("The web chat needs ANTHROPIC_API_KEY.");
+    model.current = new ModelError("The web chat needs ANTHROPIC_API_KEY.");
     expect((await post({ turns: [CALLER] })).status).toBe(503);
 
     model.current = new MockLanguageModelV4({

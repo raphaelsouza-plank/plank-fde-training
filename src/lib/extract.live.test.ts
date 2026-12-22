@@ -10,7 +10,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "./chat";
+import { modelFor } from "./routing";
 import { EmailSchema, InvoiceSchema, LetterSchema } from "./document-model";
 import { extract, fromPath } from "./extract";
 import {
@@ -36,7 +36,7 @@ describe.skipIf(viaCli)("document extraction", () => {
     const result = await extract(
       { kind: "file", data: await invoicePdf(), mediaType: "application/pdf" },
       InvoiceSchema,
-      chatModel("small"),
+      modelFor("extract"),
     );
     report("invoice.pdf", result);
 
@@ -51,7 +51,7 @@ describe.skipIf(viaCli)("document extraction", () => {
     const result = await extract(
       { kind: "file", data: await visitorFormPng(), mediaType: "image/png" },
       LetterSchema,
-      chatModel("small"),
+      modelFor("extract"),
     );
     report("visitor-form.png", result);
 
@@ -65,7 +65,7 @@ describe.skipIf(viaCli)("document extraction", () => {
     const result = await extract(
       await fromPath("content/eval/documents/email-1.txt"),
       EmailSchema,
-      chatModel("small"),
+      modelFor("extract"),
     );
     report("email-1.txt", result);
 

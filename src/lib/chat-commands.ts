@@ -14,11 +14,13 @@ import {
   anthropic,
   claudeCli,
   EFFORTS,
+  findModel,
   ollama,
   type Provider,
   type ToolCall,
 } from "./providers.ts";
 import { research } from "./research.ts";
+import { modelIdFor } from "./routing.ts";
 import { formatCost, type Session } from "./session.ts";
 
 /** Builds each provider by name; async because Ollama lists its models first. */
@@ -263,7 +265,17 @@ export class ChatCommands {
             // Each call goes into the session, so /cost counts the whole chain.
             spend: (model, usage) => this.session.record(model, usage),
           },
-          { braveSearchApiKey: this.braveSearchApiKey },
+          {
+            braveSearchApiKey: this.braveSearchApiKey,
+            // On Anthropic, the route table's models: research's for the extract and
+            // the report, summarize's for the plan. Other providers keep their list.
+            ...(this.session.provider.name === "anthropic"
+              ? {
+                  large: modelIdFor("research"),
+                  small: modelIdFor("summarize"),
+                }
+              : {}),
+          },
         );
         return { output: "" };
       }
@@ -296,13 +308,15 @@ export class ChatCommands {
     if (this.session.provider.name !== "anthropic" || !this.agentModel) {
       return "/investigate runs on Anthropic models only. Switch with /model anthropic.";
     }
+    // The analyst on the /model choice; the specialists on the read task's model,
+    // priced from the provider's list for /cost (an id it lacks throws).
     const analyst = this.session.model;
-    const small = this.session.provider.models[0] ?? analyst;
+    const specialist = findModel(this.session.provider, modelIdFor("read"));
     const result = await investigate(
       question,
       {
         analyst: this.agentModel(analyst.id),
-        specialist: this.agentModel(small.id),
+        specialist: this.agentModel(specialist.id),
       },
       {
         braveSearchApiKey: this.braveSearchApiKey,
@@ -311,7 +325,7 @@ export class ChatCommands {
           // may have steered) can't swallow the lines after it, or the report.
           log: (entry) => write(`${formatEntry(entry)}\n`),
           usage: (agent, usage) =>
-            this.session.record(agent === "analyst" ? analyst : small, {
+            this.session.record(agent === "analyst" ? analyst : specialist, {
               inputTokens: usage.inputTokens ?? 0,
               outputTokens: usage.outputTokens ?? 0,
               // The loop caches the prompt; /cost prices cached input at its own rate.

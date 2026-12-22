@@ -13,7 +13,6 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stderr, stdout } from "node:process";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { chromium, type Browser } from "playwright-core";
 
 import { terminalText } from "../src/lib/chat-commands.ts";
@@ -32,16 +31,16 @@ import {
   type Expected,
 } from "../src/lib/extract-eval.ts";
 import { type Source } from "../src/lib/extract.ts";
+import { modelFor, modelIdFor } from "../src/lib/routing.ts";
 
-/** The model under test: the small one, as `pnpm extract` uses. */
-const EVAL_MODEL = "claude-haiku-5-5";
+const EVAL_MODEL = modelIdFor("extract");
 
 if (!config.anthropicApiKey) {
   stderr.write("pnpm extract:eval needs ANTHROPIC_API_KEY in .env.local.\n");
   process.exit(1);
 }
 
-const model = createAnthropic({ apiKey: config.anthropicApiKey })(EVAL_MODEL);
+const model = modelFor("extract");
 // Rows hold the model's words: cleaned like a chat reply before they reach the terminal.
 const clean = (text: string) => terminalText()(text);
 

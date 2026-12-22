@@ -32,12 +32,13 @@ const model = vi.hoisted(() => ({
   current: null as unknown,
   small: null as unknown,
 }));
-vi.mock("@/lib/chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/chat")>();
+vi.mock("@/lib/routing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/routing")>();
   return {
     ...actual,
-    chatModel: (options?: unknown) => {
-      if (options === "small") return model.small;
+    modelFor: (task: string) => {
+      // The answer on the chat route; the summary and the memory on the small side jobs.
+      if (task !== "chat") return model.small;
       if (model.current instanceof Error) throw model.current;
       return model.current;
     },
@@ -412,8 +413,8 @@ describe("POST /api/chat", () => {
   });
 
   it("answers 503 when the configured provider can't serve the web chat", async () => {
-    const { ChatModelError } = await import("@/lib/chat");
-    model.current = new ChatModelError("no AI SDK adapter");
+    const { ModelError } = await import("@/lib/routing");
+    model.current = new ModelError("no AI SDK adapter");
     const response = await post({ id: "chat-1", messages: [userMessage] });
 
     expect(response.status).toBe(503);

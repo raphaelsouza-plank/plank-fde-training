@@ -1,5 +1,5 @@
 import { catalog, withLeftOutProps } from "@/lib/catalog";
-import { ChatModelError, chatModel } from "@/lib/chat";
+import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
   checkChatAccess,
@@ -104,9 +104,9 @@ async function post(request: Request) {
 
   let model;
   try {
-    model = chatModel();
+    model = modelFor("generate");
   } catch (error) {
-    if (!(error instanceof ChatModelError)) throw error;
+    if (!(error instanceof ModelError)) throw error;
     console.error(`/api/generate: ${error.message}`);
     return unavailable();
   }

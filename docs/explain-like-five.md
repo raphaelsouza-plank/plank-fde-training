@@ -351,7 +351,7 @@ extra.
 has a line the website can call: `/api/chat`. It checks every message is well formed
 first, and turns a broken one away with a clear reason. Then WorkBot answers word by word,
 with the same rulebook and the same tools as in the terminal, and up to 8 rounds of tool
-use. It uses the same brain as the terminal, Haiku unless `CHAT_MODEL` picks another. To
+use. It uses the same brain as the terminal, Haiku unless `ROUTES` picks another. To
 keep the bill small, a chat can send at most 50 messages, each answer step is kept short
 (at most 4,000 tokens), and if you hang up, WorkBot stops working too. There is no web
 chat page yet, and no login: notes saved from the web all go in one shared pile, and
@@ -781,6 +781,17 @@ minutes until every job is merged or waiting for a person, then prints the repor
 the middle and the slowest tenth of the time from a job's handout to its merge, then each
 job's pull request, verdicts, helpers and undos. It hasn't been run on the real pull
 requests yet.
+
+**Model Routing (a seating chart for the brains).** Every job WorkBot gives a model now
+says what kind of job it is, one of 8: chatting, building a dashboard, research,
+summing up, pulling facts out, sorting requests, reading files and pictures, and
+grading answers. A table gives each kind its models in order: the quick, cheap one,
+Claude Haiku 5.5, for most jobs, and the larger Claude Sonnet 5.5 first for building
+dashboards and research. A developer can move a job with one setting, `ROUTES`, such
+as `ROUTES=generate=anthropic/small`, and a typo there stops the first request that
+needs a model with a list of every job and model it accepts, instead of quietly
+guessing. The other models in each list are a backup for later: the part that falls
+back to them when the first one fails isn't built yet.
 
 ## Comparing agent frameworks
 

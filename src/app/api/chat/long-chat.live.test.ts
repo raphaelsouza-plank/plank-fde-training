@@ -3,14 +3,13 @@
  * test:live -t compaction`). The person names a project codename, then WorkBot reads 3
  * long pages, which pushes the history past its 24,000-token budget; the last question
  * asks for the codename. The middle is summarized on the small model and the reply,
- * on the small model too (CHAT_MODEL), must still give it. It needs ANTHROPIC_API_KEY
+ * on the small model too (the chat task's route), must still give it. It needs ANTHROPIC_API_KEY
  * in `.env.local` and spends the key owner's credit, about $0.0025 (2 Haiku calls).
  * Skipped with LIVE_PROVIDER=claude.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CONTEXT_BUDGET, sizeOf } from "@/lib/context";
-import { ANTHROPIC_MODELS } from "@/lib/providers";
 
 import { POST } from "./route";
 
@@ -39,7 +38,6 @@ const page = (topic: string) =>
 
 describe.skipIf(viaCli)("compaction: a chat past the budget", () => {
   it("still answers, and remembers what was said at the start", async () => {
-    vi.stubEnv("CHAT_MODEL", process.env.CHAT_MODEL ?? ANTHROPIC_MODELS[0].id);
     vi.stubEnv("LLM_PROVIDER", "anthropic");
     vi.stubEnv("CHAT_API_SECRET", "live-test-secret");
 

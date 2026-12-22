@@ -35,9 +35,24 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   load `config`, the database and the tools; client components still can't. Every module
   on that path imports the others with relative `./x.ts` paths, not `@/`, which plain
   Node can't resolve
-- `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK: `chatModel()`
-  picks the configured provider's model from the same lists as `pnpm chat` (or
-  `CHAT_MODEL`), and `chatTools()` wraps `customerTools` from the same registry: the
+- `src/lib/routing.ts`: which model each task runs on. `TASKS` (chat, generate,
+  research, summarize, extract, triage, read, judge), and `ROUTE_TABLE`, each task's
+  routes in order: a route is `${ProviderName}/${Size}`, `anthropic/small` (Haiku 5.5)
+  or `anthropic/large` (Sonnet 5.5), and the compiler checks the table. `modelFor(task)`
+  is the model of the task's first route; `modelOf(route)` and `aiModel(provider, id)`
+  make it, traced, and throw a `ModelError` (the routes answer 503) unless LLM_PROVIDER
+  is `anthropic`, the only provider with an AI SDK adapter here, or without its key.
+  `parseRoutes` reads ROUTES, `task=provider/size` pairs, and throws for a pair that
+  names no task or no route, or a task twice, listing `TASKS` and `allRoutes` (built
+  from the 2 lists); `withOverrides` puts each override first and keeps the task's
+  other routes behind it. `routes()` applies ROUTES on every model asked for, so a bad pair fails the first
+  request that needs a model with a ModelError.
+  The rest of a task's routes are its chain, for the fallback that comes next; today
+  only the first answers. Not routed: the explainer on the Claude Agent SDK and the
+  framework comparison
+- `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK: the route takes
+  its models from `src/lib/routing.ts` (the chat, summarize and extract tasks), and
+  `chatTools()` wraps `customerTools` from the same registry: the
   knowledge tools scoped to `customerSections` (faq and policies), the calculator and
   `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` guards the route: callers send
   `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
@@ -63,11 +78,11 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `MockLanguageModelV4`
 - `src/lib/investigate.ts`: `investigate(question, { analyst, specialist }, { on, limits,
 browser, web })`, an investigation by three agents, each a `runAgent` loop with its own
-  prompt, so a test scripts every one. The **analyst** (`analyst`, the large model:
-  `chatModel()`) decides and writes: it asks the knowledge base first, the web only for
+  prompt, so a test scripts every one. The **analyst** (`analyst`, the model its
+  caller passes: `pnpm chat` keeps the /model choice) decides and writes: it asks the knowledge base first, the web only for
   what the documents don't cover or when the question names a site, and ends with
   `write_report`; 15 steps, $0.50 and 300 seconds (`ANALYST_LIMITS`). Its other tools
-  are the two specialists, both on `specialist`, the small model (`chatModel("small")`):
+  are the two specialists, both on `specialist`, the read task's model:
   `ask_knowledge_base` (find, ls, cat, grep over every section; sources are document
   paths such as `policies/refunds`) and, unless `web: false`, `ask_web` (`read_url`,
   `browse_site`, and `web_search` with `BRAVE_SEARCH_API_KEY`; sources are URLs).
@@ -344,7 +359,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   goes under the tenant `unknown`. Dollars come from `costOf` (a cache read at the
   model's `cacheReadRate` in `ANTHROPIC_MODELS`: a tenth of input on Haiku 5.5, a
   twentieth on Sonnet 5.5 and Opus 5.5; a write at 1.25 times). `recordTrace` never
-  throws: it logs a failure and the call goes on. `chatModel` returns traced models.
+  throws: it logs a failure and the call goes on. `aiModel` in `src/lib/routing.ts` returns traced models.
   Routes trace as `requestTenant(request)` (the visitor cookie, else `api`; the chat,
   voice and generate routes) or `api` (intake, documents), request-page actions as
   `visitorTenant()`, admin actions as `admin` and the document workflow's model steps
@@ -534,7 +549,7 @@ text)` writes into `dir` and refuses a name that would land outside it.
   `intake(message, model)` parses the triage through `NewRequestSchema` (a title over 120
   characters throws `InvalidTriageError` and stores nothing) and creates the request.
   `POST /api/intake` takes `{ message }` (10 to 10,000 characters) and triages on the
-  small model (`chatModel("small")`), behind the same key and hourly budget as
+  small model (`modelFor("triage")`), behind the same key and hourly budget as
   `/api/requests`; each served message counts too, since it spends model credit. It
   answers 201 with `{ request }`, 502 when the model's reply isn't a valid request
   (it doesn't fit the triage, or the request schema rejects it), 503 when the triage
@@ -594,7 +609,7 @@ text)` writes into `dir` and refuses a name that would land outside it.
 - `src/lib/memory.ts`: what the web chat remembers about a visitor, in the `memories`
   table: `listMemories`, `remember` (a sentence a visitor already has is skipped),
   `forget`, `forgetAll`, `memoryNote` for the instructions, and `extractMemories`, which
-  asks the provider's small model (`chatModel("small")`) for up to 3 new facts per
+  asks the small model (`modelFor("extract")`) for up to 3 new facts per
   exchange. `/api/chat` reads them before the reply and extracts in `after()`, once the
   reply has gone out. Each chat's note is rendered once and kept in `chat_notes`
   (`chatMemoryNote`): a system prompt that changes mid-chat voids the model's signed

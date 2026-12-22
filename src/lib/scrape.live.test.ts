@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { chatModel } from "./chat";
+import { modelFor } from "./routing";
 import { scrape, type ScrapedPage } from "./scrape";
 
 const viaCli = process.env.LIVE_PROVIDER === "claude";
@@ -37,7 +37,7 @@ describe.skipIf(viaCli)("scrape Hacker News", () => {
     const stories = await scrape(
       "https://news.ycombinator.com/",
       StorySchema,
-      chatModel("small"),
+      modelFor("extract"),
       { pages: 2, onPage: (page) => pages.push(page) },
     );
     console.info(

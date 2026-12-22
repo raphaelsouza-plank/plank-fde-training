@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "./chat";
+import { modelFor } from "./routing";
 import { sceneVideo } from "./fixtures/scene-video";
 import {
   askRecording,
@@ -43,7 +43,7 @@ describe.skipIf(viaCli)("video notes", () => {
     try {
       const file = join(dir, "walk.mp4");
       await sceneVideo(LABELS, file);
-      const model = chatModel("small");
+      const model = modelFor("read");
 
       const frames = await extractFrames(file);
       expect(frames.map((frame) => frame.at)).toEqual([0, 2, 4, 6, 8]);

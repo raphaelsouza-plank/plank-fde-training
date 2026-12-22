@@ -8,7 +8,7 @@
 import type { UIMessage } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "./chat";
+import { modelFor } from "./routing";
 import { summarize, SUMMARY_WORDS } from "./context";
 
 const viaCli = process.env.LIVE_PROVIDER === "claude";
@@ -27,7 +27,7 @@ describe.skipIf(viaCli)("compaction summary", () => {
   it("summarizes 3 real messages on the small model", async () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
 
-    const summary = await summarize(chatModel("small"), [
+    const summary = await summarize(modelFor("summarize"), [
       message(
         "m1",
         "user",

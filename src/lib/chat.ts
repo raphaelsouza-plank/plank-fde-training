@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -14,10 +13,8 @@ import {
   type UIMessage,
 } from "ai";
 
-import { config, type LlmProvider } from "./config.ts";
 import { summaryNote } from "./context.ts";
-import { ANTHROPIC_MODELS, MAX_TOOL_ROUNDS, runTool } from "./providers.ts";
-import { traced } from "./tracing.ts";
+import { MAX_TOOL_ROUNDS, runTool } from "./providers.ts";
 import { customerTools, type Tool } from "./tools.ts";
 
 /**
@@ -36,60 +33,6 @@ export function webTools(): Tool[] {
 
 /** Output tokens per step at most, so one request can't run up a large bill. */
 export const CHAT_MAX_OUTPUT_TOKENS = 4_000;
-
-/**
- * The web chat can't run: the provider has no AI SDK adapter, the model is unknown, or
- * the API key is missing. The message is for the server log, not for callers.
- */
-export class ChatModelError extends Error {
-  override name = "ChatModelError";
-}
-
-/**
- * The AI SDK model for the configured provider (LLM_PROVIDER): its default model, the
- * first in its list, or the id in CHAT_MODEL, with ANTHROPIC_API_KEY from config. Throws
- * a ChatModelError for an id that isn't in the provider's list, for a missing key, and
- * for `claude-cli`, which has no AI SDK adapter. `chatModel("small")` is the provider's
- * small model, for side jobs such as remembering facts, while replies keep theirs.
- * Every call it makes is recorded in the traces table (`traced`).
- */
-export function chatModel(
-  options:
-    | {
-        provider?: LlmProvider;
-        model?: string | null;
-      }
-    | "small" = {},
-): LanguageModel {
-  // "small": the provider's small model, the first in its list, whatever CHAT_MODEL says.
-  if (options === "small") {
-    return chatModel({ model: ANTHROPIC_MODELS[0].id });
-  }
-  let provider: LlmProvider;
-  try {
-    provider = options.provider ?? config.llmProvider;
-  } catch (error) {
-    // An invalid LLM_PROVIDER, or claude-cli outside development.
-    throw new ChatModelError((error as Error).message);
-  }
-  if (provider !== "anthropic") {
-    throw new ChatModelError(
-      `The web chat has no AI SDK adapter for LLM_PROVIDER=${provider}; use anthropic.`,
-    );
-  }
-  const id = options.model ?? config.chatModel ?? ANTHROPIC_MODELS[0].id;
-  if (!ANTHROPIC_MODELS.some((model) => model.id === id)) {
-    throw new ChatModelError(
-      `Unknown anthropic model "${id}" in CHAT_MODEL. Expected one of: ` +
-        `${ANTHROPIC_MODELS.map((model) => model.id).join(", ")}.`,
-    );
-  }
-  const apiKey = config.anthropicApiKey;
-  if (!apiKey) {
-    throw new ChatModelError("The web chat needs ANTHROPIC_API_KEY.");
-  }
-  return traced(createAnthropic({ apiKey })(id));
-}
 
 /**
  * The registry's tools in the AI SDK's `tool()` shape: the same description and Zod

@@ -8,6 +8,7 @@ import type { Embedder } from "./embeddings.ts";
 import { investigate } from "./investigate.ts";
 import { find, SECTIONS, type Found } from "./knowledge.ts";
 import { costOf } from "./providers.ts";
+import { modelIdOf, type Route } from "./routing.ts";
 import type { Tool } from "./tools.ts";
 
 /**
@@ -22,8 +23,11 @@ import type { Tool } from "./tools.ts";
  * document that holds it; the tokens it spends are its price.
  */
 
+/** The route both approaches run on: one model on purpose, so a task's route can't move it. */
+export const COMPARISON_ROUTE = "anthropic/small" satisfies Route;
+
 /** The model both approaches run on. */
-export const COMPARISON_MODEL = "claude-haiku-5-5";
+export const COMPARISON_MODEL = modelIdOf(COMPARISON_ROUTE);
 
 /** Chunks the top-5 approach pastes into its one call. */
 export const TOP_K = 5;

@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { browse, describeAction } from "./browse";
 import { chromeBrowser } from "./browser-agent";
-import { chatModel } from "./chat";
+import { modelFor } from "./routing";
 
 const viaCli = process.env.LIVE_PROVIDER === "claude";
 
@@ -37,7 +37,7 @@ describe.skipIf(viaCli)("browser agent", () => {
       result = await browse(
         "Find the payment status of invoice INV-4411 and report it word for word.",
         start,
-        chatModel("small"),
+        modelFor("read"),
         browser,
         {
           maxSteps: 10,

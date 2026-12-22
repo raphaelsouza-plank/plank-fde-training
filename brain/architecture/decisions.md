@@ -21,12 +21,12 @@ holds the system as a whole; this note is the why.
 ## D2. One model provider: Anthropic
 
 - **Decision:** every model call in production goes to Anthropic, chosen through
-  `getProvider()` and `chatModel()`, never a factory directly
+  `getProvider()` and `modelFor(task)` (`src/lib/routing.ts`), never a factory directly
   ([src/lib/llm.ts](../../src/lib/llm.ts), [src/lib/providers.ts](../../src/lib/providers.ts)).
 - **Ticket:** LLM Providers.
 - **Turned down:** a gateway with a second provider behind it.
 - **Price:** when Anthropic is down, every model feature is down.
-- **To reverse:** a gateway or a second provider behind `chatModel()`, its prices in the
+- **To reverse:** a gateway or a second provider in the route table, its prices in the
   price table so `costOf` and the traces stay right, and the fallback chain in the
   proposed backlog of [docs/architecture.md](../../docs/architecture.md).
 
@@ -43,13 +43,14 @@ holds the system as a whole; this note is the why.
 
 ## D4. Haiku as the default chat model
 
-- **Decision:** the web chat answers on Haiku 5.5 unless `CHAT_MODEL` names another
-  ([src/lib/chat.ts](../../src/lib/chat.ts)).
+- **Decision:** the web chat answers on Haiku 5.5: the chat task's first route in the
+  route table ([src/lib/routing.ts](../../src/lib/routing.ts)).
 - **Ticket:** Chat API Route.
 - **Turned down:** Sonnet by default.
 - **Price:** weaker answers on hard questions, for about a twentieth of the cost
   ([src/lib/providers.ts](../../src/lib/providers.ts), `ANTHROPIC_MODELS`).
-- **To reverse:** set `CHAT_MODEL`, after `pnpm eval` shows the gain is worth about 20
+- **To reverse:** put `anthropic/large` first for chat, in the table or with
+  `ROUTES=chat=anthropic/large`, after `pnpm eval` shows the gain is worth about 20
   times the spend ([src/lib/eval.ts](../../src/lib/eval.ts)).
 
 ## D5. A shared access key and an hourly budget per IP

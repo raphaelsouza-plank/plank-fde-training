@@ -12,7 +12,6 @@ import { statSync } from "node:fs";
 import { basename } from "node:path";
 import { stderr, stdout } from "node:process";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
 import { terminalText } from "../src/lib/chat-commands.ts";
@@ -31,9 +30,9 @@ import {
   type Source,
 } from "../src/lib/extract.ts";
 import { ReadPageError } from "../src/lib/web.ts";
+import { modelFor, modelIdFor } from "../src/lib/routing.ts";
 
-/** The model that reads: the small one, since a PDF or an image is billed by the token. */
-const EXTRACT_MODEL = "claude-haiku-5-5";
+const EXTRACT_MODEL = modelIdFor("extract");
 
 const USAGE =
   "Usage: pnpm extract <file or url> [--as invoice|email|letter|job]\n";
@@ -83,9 +82,7 @@ const { target, as } = parsed.data;
 const isUrl = /^https?:\/\//i.test(target);
 // The model's words reach the terminal: cleaned like a chat reply.
 const clean = (text: string) => terminalText()(text);
-const model = createAnthropic({ apiKey: config.anthropicApiKey })(
-  EXTRACT_MODEL,
-);
+const model = modelFor("extract");
 
 try {
   const source: Source = isUrl

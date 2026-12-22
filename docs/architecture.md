@@ -65,8 +65,12 @@ flowchart LR
 
 ## Agents
 
-Each row is one kind of model use. "Small" is `chatModel("small")`, always Haiku 5.5;
-"chat model" is `CHAT_MODEL`, Haiku 5.5 when unset.
+Each row is one kind of model use. Every call in the app and the CLIs names its task, and
+the route table in `src/lib/routing.ts` picks its model: "small" is `anthropic/small`,
+Haiku 5.5, and "large" is `anthropic/large`, Sonnet 5.5. The chat, summaries, extraction,
+triage, reading and the eval judge run small first; generation and research run large
+first. `ROUTES` (`task=provider/size` pairs) puts another route first for a task. Not
+routed: the explainer on the Claude Agent SDK and the framework comparison.
 
 | Agent                                               | Pattern                                                  | Model                                                                                   | Tools                                                                                                                  | What ends a run                                                                                      |
 | --------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -141,11 +145,11 @@ Prices are in dollars per million tokens, from `ANTHROPIC_MODELS` in `src/lib/pr
 A cache read costs the input price times its rate; a cache write costs 1.25 times the input
 price.
 
-| Model             | Input | Output | Cache read | Answers                                                                                                                                                                      |
-| ----------------- | ----- | ------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| claude-haiku-5-5  | 0.10  | 0.50   | 1/10 input | Default chat model; every small-model call: memory, summary, intake, voice, document classify and extract, recordings, browser agent, specialists, eval judge, research plan |
-| claude-sonnet-5-5 | 2     | 10     | 1/20 input | Research extract and write; explainer writer and editor; the chat when `CHAT_MODEL` names it                                                                                 |
-| claude-opus-5-5   | 4     | 20     | 1/20 input | Only when `CHAT_MODEL` or `--model` names it                                                                                                                                 |
+| Model             | Input | Output | Cache read | Answers                                                                                                                                                       |
+| ----------------- | ----- | ------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| claude-haiku-5-5  | 0.10  | 0.50   | 1/10 input | `anthropic/small`: the chat, memory, summary, intake, voice, document classify and extract, recordings, browser agent, specialists, eval judge, research plan |
+| claude-sonnet-5-5 | 2     | 10     | 1/20 input | `anthropic/large`: generated dashboards; research extract and write; explainer writer and editor; a task `ROUTES` moves to it                                 |
+| claude-opus-5-5   | 4     | 20     | 1/20 input | Only when `--model` names it; no route uses it                                                                                                                |
 
 What one call costs is its input tokens times the input price plus its output tokens times
 the output price. Each call caps its output, so the output part has a ceiling. On Haiku:
@@ -159,7 +163,7 @@ the output price. Each call caps its output, so the output part has a ceiling. O
 | Voice line                           | Small      | 400 tokens         | 0.0002 dollars                |
 | Document classify                    | Small      | 1,000 tokens       | 0.0005 dollars                |
 | Document extract, up to 3 attempts   | Small      | 4,000 tokens each  | 0.002 dollars (0.006 for 3)   |
-| Generated view                       | Chat model | 8,000 tokens       | 0.004 dollars                 |
+| Generated view                       | Large      | 4,000 tokens       | 0.04 dollars                  |
 | Browser agent step                   | Small      | 600 tokens         | 0.0003 dollars                |
 | Recording notes, 8 frames a call     | Small      | 2,000 tokens       | 0.001 dollars                 |
 | Agents (investigation, explainer)    | See Agents | Their dollar limit | 0.10 to 0.50 dollars a run    |
@@ -201,7 +205,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 - **No stored transcripts.** The alternative is saving every conversation. The price: a bad answer can't be replayed from the server, only from traces' numbers and the person's own copy; the gain is nothing to leak or erase.
 - **Postgres for everything, vectors included.** The alternative is a dedicated vector store. The price: vector search scales with one Postgres, but it is one fewer service to run and to keep in sync.
 - **Inngest for the document workflow and the scheduled jobs only.** The alternative is a queue and cron of our own, or no engine at all. The price: another vendor and 2 keys per environment, paid for by retries per step and waits of 3 days that survive a deploy.
-- **Haiku as the default chat model.** The alternative is Sonnet. The price: weaker answers on hard questions, for about a twentieth of the cost; `CHAT_MODEL` changes it, and the eval measures the difference.
+- **Haiku as the default chat model.** The alternative is Sonnet. The price: weaker answers on hard questions, for about a twentieth of the cost; `ROUTES=chat=anthropic/large` changes it, and the eval measures the difference.
 - **Our own agent loop, beside three frameworks.** The alternative is moving the product's agents onto LangGraph.js, the Claude Agent SDK or the OpenAI Agents SDK. The price: we keep our loop's code; per D16 the Claude Agent SDK stays on the explainer, LangGraph.js waits for the first agent that pauses for a person, and the OpenAI Agents SDK is a pattern, not a dependency. The 18 runs behind it are in [docs/frameworks.md](frameworks.md).
 - **Summaries instead of full history.** The alternative is a larger context. The price: a long chat's older turns survive only as a small model's summary.
 

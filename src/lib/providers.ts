@@ -238,6 +238,18 @@ export const ANTHROPIC_MODELS = [
   },
 ] as const satisfies readonly [Model, ...Model[]];
 
+/** `provider`'s model `id`, its first without one; throws for an id it doesn't offer. */
+export function findModel(provider: Provider, id: string | undefined): Model {
+  if (id === undefined) return provider.models[0];
+  const model = provider.models.find((known) => known.id === id);
+  if (!model) {
+    throw new Error(
+      `Unknown ${provider.name} model "${id}". Expected one of: ${provider.models.map((known) => known.id).join(", ")}.`,
+    );
+  }
+  return model;
+}
+
 /** A model's price from ANTHROPIC_MODELS, or undefined for a model the list doesn't have. */
 export function priceOf(modelId: string): Price | undefined {
   const model = ANTHROPIC_MODELS.find((entry) => entry.id === modelId);

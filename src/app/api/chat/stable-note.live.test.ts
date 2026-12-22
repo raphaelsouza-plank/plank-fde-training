@@ -11,7 +11,6 @@ import { readUIMessageStream, type UIMessage, type UIMessageChunk } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { listMemories } from "@/lib/memory";
-import { ANTHROPIC_MODELS } from "@/lib/providers";
 
 import { POST } from "./route";
 
@@ -77,7 +76,6 @@ const said = (id: string, text: string) => ({
 
 describe.skipIf(viaCli)("memory: a chat that learns a fact", () => {
   it("answers the next message in the same chat", async () => {
-    vi.stubEnv("CHAT_MODEL", process.env.CHAT_MODEL ?? ANTHROPIC_MODELS[0].id);
     vi.stubEnv("LLM_PROVIDER", "anthropic");
     vi.stubEnv("CHAT_API_SECRET", "live-test-secret");
 
