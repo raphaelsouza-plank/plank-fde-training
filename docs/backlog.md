@@ -959,6 +959,22 @@ Invariants:
 - Every routed model call is still recorded in the traces table, with the model it used.
 - CHAT_MODEL is gone: no code reads it, and a task's model changes only through the routes table or ROUTES.
 
+### Model Fallback Chain
+
+High · M · Feature
+
+1. As a visitor, I still get an answer when the small model is down: with OUTAGE=claude-haiku-5-5 pnpm dev, a chat turn is answered, and /admin/traces shows a failed call on claude-haiku-5-5 with "Simulated outage of claude-haiku-5-5" as its reason, then the call on claude-sonnet-5-5 that answered.
+2. As a visitor, when every model is down (OUTAGE=anthropic pnpm dev), the chat shows "WorkBot cannot reach its model right now. Try again in a minute." and a Retry button, with my message still on the page, and never the provider's error.
+3. pnpm test shows the chain falling back on a 503 and a 429 but not on a 400, a stream falling back before it starts, the outage traced with its reason and the chain recovering, and the chat route sending the sentence, not the provider's error, and calling no memory extraction.
+4. When the model can't write a chat's summary, the turn goes on without it instead of failing, and a turn that ends with no reply is never sent to memory extraction.
+
+Invariants:
+
+- A failure that isn't transient, such as a 400, never falls back to the next model: it fails the call as before.
+- Every model in a chain writes its own trace row, a failed one with its reason, and the chat never shows the browser a provider's error text.
+- OUTAGE holds only "anthropic" or a model id from the price list, and anything else throws when it is read; it is refused outside development and test.
+- A model OUTAGE names makes no network request: it fails with a 503 before the call leaves.
+
 ## Backlog
 
 ### Detail Page

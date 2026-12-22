@@ -848,3 +848,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Model Fallback Chain (a spare tyre for the brain).** When the model a job runs on is
+down, WorkBot will try the next one on its list instead of failing, so the chat still
+answers. When every model is down, the chat will say plainly that WorkBot can't reach
+its model, with a button to try again. A switch will let a developer fake an outage on
+their own machine to rehearse it.
