@@ -45,8 +45,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `parseRoutes` reads ROUTES, `task=provider/size` pairs, and throws for a pair that
   names no task or no route, or a task twice, listing `TASKS` and `allRoutes` (built
   from the 2 lists); `withOverrides` puts each override first and keeps the task's
-  other routes behind it. `routes()` applies ROUTES on the first model asked for, and
-  again only when ROUTES changes, so a bad pair fails that request with a ModelError.
+  other routes behind it. `routes()` applies ROUTES on every model asked for, so a bad pair fails the first
+  request that needs a model with a ModelError.
   The rest of a task's routes are its chain, for the fallback that comes next; today
   only the first answers. Not routed: the explainer on the Claude Agent SDK and the
   framework comparison

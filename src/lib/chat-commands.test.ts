@@ -302,7 +302,7 @@ describe("/research", () => {
           cacheReadRate: 0.1,
         },
         {
-          id: "claude-opus-5-5",
+          id: "claude-sonnet-5-5",
           inputPrice: 2,
           outputPrice: 10,
           cacheReadRate: 0.1,
@@ -341,7 +341,7 @@ describe("/research", () => {
     expect(shown).toContain(
       "\u001b[2m· Planning on claude-haiku-5-5\u001b[22m\n",
     );
-    expect(shown).toContain("· Writing the answer on claude-opus-5-5");
+    expect(shown).toContain("· Writing the answer on claude-sonnet-5-5");
     expect(shown).toContain(
       "Up to $200 [1].\n\nSources\n[1] Refunds policy (content/knowledge/policies/refunds.md)",
     );
@@ -350,26 +350,16 @@ describe("/research", () => {
     expect((await commands.run("/cost"))?.output).toBe(
       [
         "anthropic/claude-haiku-5-5: 1000 input, 100 output tokens, $0.000150",
-        "anthropic/claude-opus-5-5: 2000 input, 200 output tokens, $0.006000",
+        "anthropic/claude-sonnet-5-5: 2000 input, 200 output tokens, $0.006000",
         "Total: 3000 input, 300 output tokens, $0.006150",
       ].join("\n"),
     );
   });
 
-  it("runs on the route table's models when the provider offers them, and ROUTES moves them", async () => {
+  it("runs on the route table's models, and ROUTES moves them", async () => {
     const run = async () => {
-      // A fresh script each run; the provider offers both routed models: Haiku
-      // (summarize) and Sonnet (research).
+      // A fresh script each run, on the provider's Haiku and Sonnet.
       const provider = chainProvider();
-      provider.models = [
-        provider.models[0]!,
-        {
-          id: "claude-sonnet-5-5",
-          inputPrice: 2,
-          outputPrice: 10,
-          cacheReadRate: 0.05,
-        },
-      ];
       const commands = new ChatCommands(new Session({ provider }), {
         anthropic: async () => provider,
       });
@@ -385,11 +375,8 @@ describe("/research", () => {
     expect(routed).toContain("Writing the answer on claude-sonnet-5-5");
 
     vi.stubEnv("ROUTES", "research=anthropic/small");
-    try {
-      expect(await run()).toContain("Writing the answer on claude-haiku-5-5");
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    expect(await run()).toContain("Writing the answer on claude-haiku-5-5");
+    vi.unstubAllEnvs();
   });
 
   it("asks for a question when there is none", async () => {
@@ -432,13 +419,23 @@ describe("terminalText", () => {
     const provider: Provider = {
       name: "anthropic",
       models: [
-        { id: "small", inputPrice: 0.1, outputPrice: 0.5, cacheReadRate: 0.1 },
-        { id: "large", inputPrice: 2, outputPrice: 10, cacheReadRate: 0.1 },
+        {
+          id: "claude-haiku-5-5",
+          inputPrice: 0.1,
+          outputPrice: 0.5,
+          cacheReadRate: 0.1,
+        },
+        {
+          id: "claude-sonnet-5-5",
+          inputPrice: 2,
+          outputPrice: 10,
+          cacheReadRate: 0.1,
+        },
       ],
       accepts: [],
       async stream(completion, events) {
         events.text(
-          completion.model === "small"
+          completion.model === "claude-haiku-5-5"
             ? '{"policies": ["refunds"], "searches": []}'
             : "Up to $200\u001b[2J [1].",
         );

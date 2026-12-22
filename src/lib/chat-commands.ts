@@ -14,6 +14,7 @@ import {
   anthropic,
   claudeCli,
   EFFORTS,
+  findModel,
   ollama,
   type Provider,
   type ToolCall,
@@ -230,19 +231,6 @@ export class ChatCommands {
   }
 
   /**
-   * The route table's model ids for a chain on the session's provider, only those it
-   * offers: an Anthropic session takes them, another provider keeps its own list.
-   */
-  private routedModels(ids: { large: string; small: string }) {
-    const offers = (id: string) =>
-      this.session.provider.models.some((model) => model.id === id);
-    return {
-      large: offers(ids.large) ? ids.large : undefined,
-      small: offers(ids.small) ? ids.small : undefined,
-    };
-  }
-
-  /**
    * Runs `line` when it is a `/` command; returns null for a message to send. Commands
    * that stream, such as /research, write their progress and answer to `write` as they go.
    */
@@ -281,10 +269,12 @@ export class ChatCommands {
             braveSearchApiKey: this.braveSearchApiKey,
             // On Anthropic, the route table's models: research's for the extract and
             // the report, summarize's for the plan. Other providers keep their list.
-            ...this.routedModels({
-              large: modelIdFor("research"),
-              small: modelIdFor("summarize"),
-            }),
+            ...(this.session.provider.name === "anthropic"
+              ? {
+                  large: modelIdFor("research"),
+                  small: modelIdFor("summarize"),
+                }
+              : {}),
           },
         );
         return { output: "" };
@@ -319,17 +309,14 @@ export class ChatCommands {
       return "/investigate runs on Anthropic models only. Switch with /model anthropic.";
     }
     // The analyst on the /model choice; the specialists on the read task's model,
-    // priced from the provider's list for /cost.
+    // priced from the provider's list for /cost (an id it lacks throws).
     const analyst = this.session.model;
-    const readId = modelIdFor("read");
-    const small =
-      this.session.provider.models.find((model) => model.id === readId) ??
-      analyst;
+    const specialist = findModel(this.session.provider, modelIdFor("read"));
     const result = await investigate(
       question,
       {
         analyst: this.agentModel(analyst.id),
-        specialist: this.agentModel(small.id),
+        specialist: this.agentModel(specialist.id),
       },
       {
         braveSearchApiKey: this.braveSearchApiKey,
@@ -338,7 +325,7 @@ export class ChatCommands {
           // may have steered) can't swallow the lines after it, or the report.
           log: (entry) => write(`${formatEntry(entry)}\n`),
           usage: (agent, usage) =>
-            this.session.record(agent === "analyst" ? analyst : small, {
+            this.session.record(agent === "analyst" ? analyst : specialist, {
               inputTokens: usage.inputTokens ?? 0,
               outputTokens: usage.outputTokens ?? 0,
               // The loop caches the prompt; /cost prices cached input at its own rate.

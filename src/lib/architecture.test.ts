@@ -36,7 +36,9 @@ import {
   CACHE_WRITE_RATE,
   MAX_RETRIES,
   MAX_TOOL_ROUNDS,
+  priceOf,
 } from "@/lib/providers";
+import { modelIdFor, type Task } from "@/lib/routing";
 import { SCHEMA } from "@/lib/schema";
 import { customerTools, employeeTools } from "@/lib/tools";
 
@@ -223,33 +225,41 @@ describe("docs/architecture.md", () => {
       expect(mentions(built, capability), capability).toBe(false);
     }
   });
-  it("states each call's output cap, and its cost on its route's model, as the code sets them", () => {
+  it("states each call's output cap, and its cost on its task's model, as the code sets them", () => {
     const models = section("## Models and what they cost");
-    const caps: [string, number][] = [
-      ["Web chat reply, each tool round", CHAT_MAX_OUTPUT_TOKENS],
-      ["Memory extraction after a reply", EXTRACTION_MAX_OUTPUT_TOKENS],
-      ["Chat summary past the context budget", SUMMARY_MAX_OUTPUT_TOKENS],
-      ["Intake triage", TRIAGE_MAX_OUTPUT_TOKENS],
-      ["Voice line", LINE_MAX_OUTPUT_TOKENS],
-      ["Document classify", CLASSIFY_MAX_OUTPUT_TOKENS],
-      ["Document extract", EXTRACT_MAX_OUTPUT_TOKENS],
-      ["Generated view", GENERATE_MAX_OUTPUT_TOKENS],
-      ["Browser agent step", BROWSE_MAX_OUTPUT_TOKENS],
+    // Each call's row, its cap, and the task it names, whose model prices it.
+    const caps: [string, number, Task][] = [
+      ["Web chat reply, each tool round", CHAT_MAX_OUTPUT_TOKENS, "chat"],
+      [
+        "Memory extraction after a reply",
+        EXTRACTION_MAX_OUTPUT_TOKENS,
+        "extract",
+      ],
+      [
+        "Chat summary past the context budget",
+        SUMMARY_MAX_OUTPUT_TOKENS,
+        "summarize",
+      ],
+      ["Intake triage", TRIAGE_MAX_OUTPUT_TOKENS, "triage"],
+      ["Voice line", LINE_MAX_OUTPUT_TOKENS, "chat"],
+      ["Document classify", CLASSIFY_MAX_OUTPUT_TOKENS, "triage"],
+      ["Document extract", EXTRACT_MAX_OUTPUT_TOKENS, "extract"],
+      ["Generated view", GENERATE_MAX_OUTPUT_TOKENS, "generate"],
+      ["Browser agent step", BROWSE_MAX_OUTPUT_TOKENS, "read"],
       [
         `Recording notes, ${DESCRIBE_BATCH} frames a call`,
         DESCRIBE_MAX_OUTPUT_TOKENS,
+        "read",
       ],
     ];
-    // The generated view runs on the large route, Sonnet; every other call on Haiku.
-    const priceOf = (call: string) =>
-      ANTHROPIC_MODELS[call === "Generated view" ? 1 : 0].outputPrice;
-    for (const [call, cap] of caps) {
+    for (const [call, cap, task] of caps) {
+      const { outputPrice } = priceOf(modelIdFor(task))!;
       const cells = row(models, call)
         .split("|")
         .map((cell) => cell.trim());
       expect(cells[3], call).toMatch(new RegExp(`^${escape(num(cap))} tokens`));
       expect(Number(/^[\d.]+/.exec(cells[4] ?? "")?.[0]), call).toBeCloseTo(
-        (cap * priceOf(call)) / 1_000_000,
+        (cap * outputPrice) / 1_000_000,
         10,
       );
     }

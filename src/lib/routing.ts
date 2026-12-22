@@ -120,23 +120,21 @@ export class ModelError extends Error {
   override name = "ModelError";
 }
 
-/** The routes last parsed, and the ROUTES text they came from. */
-let parsed: { text: string | null; routes: Record<Task, Chain> } | undefined;
+/** `read()`, with what it throws as a ModelError, so the routes answer 503. */
+function asModelError<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    throw new ModelError((error as Error).message);
+  }
+}
 
 /**
- * Each task's routes, with ROUTES applied, parsed again only when ROUTES changes.
- * Throws a ModelError for a pair that names no task or no route.
+ * Each task's routes, with ROUTES applied, read on every model asked for: a pair that
+ * names no task or no route throws a ModelError.
  */
 export function routes(): Record<Task, Chain> {
-  const text = config.routes;
-  if (parsed?.text !== text) {
-    try {
-      parsed = { text, routes: withOverrides(parseRoutes(text)) };
-    } catch (error) {
-      throw new ModelError((error as Error).message);
-    }
-  }
-  return parsed.routes;
+  return asModelError(() => withOverrides(parseRoutes(config.routes)));
 }
 
 /**
@@ -145,13 +143,8 @@ export function routes(): Record<Task, Chain> {
  * is `anthropic`, the only provider with an AI SDK adapter here, or without the key.
  */
 export function aiModel(provider: ProviderName, id: string): LanguageModel {
-  let llmProvider: string;
-  try {
-    llmProvider = config.llmProvider;
-  } catch (error) {
-    // An invalid LLM_PROVIDER, or claude-cli outside development.
-    throw new ModelError((error as Error).message);
-  }
+  // An invalid LLM_PROVIDER, or claude-cli outside development, throws here too.
+  const llmProvider = asModelError(() => config.llmProvider);
   if (llmProvider !== "anthropic") {
     throw new ModelError(
       `The routed models have no AI SDK adapter for LLM_PROVIDER=${llmProvider}; use anthropic.`,
@@ -167,7 +160,7 @@ export function aiModel(provider: ProviderName, id: string): LanguageModel {
 /** The model behind `route`. */
 export function modelOf(route: Route): LanguageModel {
   const [provider] = route.split("/") as [ProviderName];
-  return aiModel(provider, MODEL_IDS[route]);
+  return aiModel(provider, modelIdOf(route));
 }
 
 /** The id of the model behind `route`, as the traces show it. */

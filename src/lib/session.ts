@@ -16,7 +16,7 @@ import type {
   StreamEvents,
   Usage,
 } from "./providers.ts";
-import { dollarsOf } from "./providers.ts";
+import { dollarsOf, findModel } from "./providers.ts";
 import { recordTrace } from "./tracing.ts";
 import type { Tool } from "./tools.ts";
 
@@ -252,17 +252,6 @@ export function formatCost(cost: Cost): string {
     lines.push(`Unpriced, so not in the total: ${cost.unpriced.join(", ")}`);
   }
   return lines.join("\n");
-}
-
-function findModel(provider: Provider, id: string | undefined): Model {
-  if (id === undefined) return provider.models[0];
-  const model = provider.models.find((known) => known.id === id);
-  if (!model) {
-    throw new Error(
-      `Unknown ${provider.name} model "${id}". Expected one of: ${provider.models.map((known) => known.id).join(", ")}.`,
-    );
-  }
-  return model;
 }
 
 /** The options set in `options` that `provider` doesn't accept. */
