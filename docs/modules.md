@@ -55,7 +55,12 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   answered, and each model writes its own trace row. OUTAGE (`config.outage`, a
   provider or a model id, development and test only) makes `aiModel` wrap that model in
   middleware that throws a 503 `APICallError` ("Simulated outage of <id>") before the
-  network, inside the tracing, so the trace keeps the reason. Not routed: the explainer on the Claude Agent SDK and the
+  network, inside the tracing, so the trace keeps the reason. A fallback bills the next
+  model's price under the same request limits, with no spend check of its own: during a
+  Haiku outage every chat turn costs Sonnet's price, and the hourly spend watch is the
+  backstop. When every model is down, the SDK's own retries (2, the default) run the
+  whole chain again, so the sentence comes after about 6 seconds and each model writes
+  3 failed rows Not routed: the explainer on the Claude Agent SDK and the
   framework comparison
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK: the route takes
   its models from `src/lib/routing.ts` (the chat, summarize and extract tasks); when no
