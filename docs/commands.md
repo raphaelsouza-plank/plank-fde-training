@@ -171,15 +171,37 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   A wrong field is a question, not a verdict: the expected value may be the one to fix.
   Add every corrected document, with its expected fields, so the number shows when a
   prompt or model change made extraction worse
-- `pnpm eval [--prompt name@version] [--runs n] [--only answer|escalation|refusal]`: the
-  chat eval (`cli/eval.ts`): each case of `content/eval/golden.json` answered by the chat
-  task's model (Haiku 5.5, or the route `ROUTES` puts first) with the prompt version (`workbot/system@1` by default, read from the
-  app's database, `DATABASE_URL` or `.data/pg`) and graded by the judge task's model, a row per
-  case (mean, spread, forbidden phrases found, last reason), then the overall mean; it
-  exits 1 when a case failed. Every call is traced under the tenant `eval`. Run it before
-  giving a prompt version traffic and compare its mean with the live version's. It spends
-  ANTHROPIC_API_KEY credit (about $0.03 a run of the 12 cases on Haiku, at most about
-  $0.20): ask before running it
+- `pnpm eval [--task chat|extract|triage|all] [--prompt name@version] [--runs n] [--only <id>|<kind>] [--smoke]`:
+  the eval suite (`cli/eval.ts`, cases in `src/lib/eval-suite.ts`), each task on its
+  production route (`modelFor`, so `ROUTES` can move it), the chat by default: the chat's
+  cases of `content/eval/golden.json` answered with the prompt version
+  (`workbot/system@1` by default, read from the app's database, `DATABASE_URL` or
+  `.data/pg`) and graded by the judge task's model, an action case scoring 0 without the
+  judge when the answer didn't call every tool its `mustCall` names; the documents of
+  `content/eval/documents/expected.json`, drawn by Chrome, classified and extracted; the
+  messages of `content/eval/intake.json`, triaged. Every case of the 3 files is checked
+  (a source of golden, trace or synthetic, no unknown field, no id twice) before the
+  first call. `--only` runs one case by its id, or every case of a kind (a chat kind such
+  as `action`, a document kind such as `letter`, or `triage`); `--smoke` runs the smoke
+  subset only: 10 chat cases, 2 of each kind, 4 documents and 4 triage messages. A row
+  per case (mean, spread, last note), then each task's overall mean; it exits 1 when a
+  case failed. Every call is traced under the tenant `eval`. `read-example-page` reaches
+  https://example.com, on purpose. It spends ANTHROPIC_API_KEY credit: about $0.12 for
+  `--task all --runs 1` on Haiku (about $0.09 of it the chat), about $0.03 with
+  `--smoke`, at most about $1 at every call's max tokens: ask before running it
+- `pnpm eval:generate --task chat|triage|extract --count n`: candidate eval cases on the
+  small model (`cli/eval-generate.ts`, `src/lib/eval-generate.ts`), written only into
+  `content/eval/candidates/`, which git ignores: `<task>.json`, and each document's file
+  beside it. `--count` is 1 to 30. chat: one answer case per document the web chat reads
+  (faq and policies, 20, in path order), source synthetic; triage: one message per recent
+  request with a body (from `DATABASE_URL` or `.data/pg`), labelled with the teams and
+  the priorities in turn, source trace; extract: invoices, emails, letters and job
+  postings in turn, each with its record, source synthetic. Review every candidate
+  before keeping it: a criterion only if the question asks for its fact, a forbidden
+  phrase only if no correct answer could say it, a label only if
+  `brain/customers/fieldstone-supply.md` agrees, a record cut to the fields the kind's
+  existing cases use. One call a candidate: about $0.02 for 20 of each task, at most
+  about $0.05: ask before running it
 - `pnpm inngest`: Inngest's dev server (`inngest-cli`, its binary fetched by its install
   script, allowed under `allowBuilds` in `pnpm-workspace.yaml`), pointed at
   `http://localhost:3000/api/inngest`: run it beside `pnpm dev`, and its dashboard at

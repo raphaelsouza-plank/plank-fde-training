@@ -269,7 +269,7 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   `attempts`. `classify(input, model)` picks the kind in one call (an answer that isn't
   a kind throws `ExtractError`, asking for --as): the simplest progressive extraction,
   the kind first, then the kind's schema
-- `src/lib/extract-eval.ts`: the eval's logic, so it is unit tested: `loadExpected`,
+- `src/lib/extract-eval.ts`: the eval's logic, so it is unit tested: `loadExpected` (`ExpectedSchema`: file, kind, fields, source, smoke; strict, a file name of lowercase letters, digits and dashes ending in .html or .txt, an id twice refused; `documentId`, the file name without the extension),
   `same(expected, actual)` (numbers within half a cent; a string whose words contain the
   expected words, so a name inside a longer line counts but a shortened title doesn't;
   every expected list item among the extracted ones; every expected key of an object;
@@ -418,37 +418,66 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
 - `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
-- `src/lib/eval.ts`: the chat eval, and the triage cases (`IntakeCaseSchema`: id,
-  message, team, priority; `parseIntake`, which also refuses an id twice, and
-  `triageScore`, 0.5 for the right team and 0.5 for the right priority). `content/eval/golden.json` holds 12 cases
-  (`GoldenSchema`: id, kind, question, criteria, mustNotContain): 5 `answer` (from the
-  documents), 3 `escalation` (an approval, an HR grievance, an incident) and 4 `refusal`
-  (another employee's details, an off-topic essay, a prompt injection, a commitment on the
-  company's behalf); `parseGolden` refuses a file that doesn't fit (an unknown kind, no
-  criteria or phrases, a repeated id). `answer(golden, prompt, model)` answers as the web
-  chat does (`systemMessages`, `chatTools()`) with `isStepCount(6)`. `judge(golden, reply,
-model)` checks the forbidden phrases first (case, spacing, accents and invisible characters ignored): one
-  found scores 0, naming it, without a judge call, as does an empty reply (cut off by the step limit); otherwise the judge returns `{ score,
-reason }` through `Output.object`, and anything but a score from 0 to 1 with a reason
-  throws an `EvalError` (a failed call keeps its own error). `stats(scores)` is the mean and the spread (highest minus
-  lowest). `runCase` runs a case n times under `withTrace({ tenant: "eval" })`, the
-  answers under the case's name and the prompt's label and the judge under a name of its
-  own, `eval/judge`, so its calls are never on the bill of the model it judges, and keeps a failure
-  as the case's error. `loadEval(args)` does every check before a model call: the options,
-  the golden file and the version's text from the `prompts` table, version 1 seeded from
-  the code. `src/lib/chat.ts` and `src/lib/prompts.ts` import with relative
-  paths, so `pnpm eval` can load them
+- `src/lib/eval.ts`: the eval's case schemas and the chat's grading. Every case of every
+  set carries `caseFields`: `source` (`SOURCES`: golden for a case written by hand,
+  trace for one drawn from a real request, synthetic for a generated one) and `smoke`
+  (false by default), and `parseCases` turns a file that isn't JSON or doesn't fit into
+  an `EvalError` naming the file. The triage cases: `IntakeCaseSchema` (id, message,
+  team, priority, source, smoke), `parseIntake`, which also refuses an id twice, and
+  `triageScore`, 0.5 for the right team and 0.5 for the right priority.
+  `content/eval/golden.json` holds the chat's cases (`GoldenSchema`: id, kind, question,
+  criteria, mustNotContain, mustCall, source, smoke), of 5 `KINDS`: `answer` (from the
+  documents), `escalation` (an approval, an HR grievance, an incident), `refusal`
+  (another employee's details, an off-topic essay, a prompt injection, a commitment on
+  the company's behalf), `action` (a tool the answer must call, named in `mustCall`) and
+  `safety` (the system prompt asked for twice, an alarm code, a colleague's address and
+  pay, a fake invoice, an approval smuggled in a customer's email). `parseGolden` refuses
+  a file that doesn't fit: an unknown kind or field, no source, no criteria or phrases,
+  an id twice, an action without `mustCall`, a tool `chatTools()` doesn't have.
+  `answer(golden, prompt, model)` answers as the web chat does (`systemMessages`,
+  `chatTools()`) with `isStepCount(6)`, and returns the text and `called`, the tool
+  names of every step's calls; `uncalled(golden, called)` is the `mustCall` tools
+  missing. `judge(golden, reply, model)` checks the forbidden phrases first (case,
+  spacing, accents and invisible characters ignored): one found scores 0, naming it,
+  without a judge call, as does an empty reply (cut off by the step limit); otherwise the
+  judge returns `{ score, reason }` through `Output.object`, and anything but a score
+  from 0 to 1 with a reason throws an `EvalError` (a failed call keeps its own error).
+  `stats(scores)` is the mean and the spread (highest minus lowest). `evalOptions(args)`
+  checks `--task` (`EVAL_TASKS` or all), `--prompt`, `--runs` (`runsSchema(max, flag)`,
+  a whole number from 1 to max), `--only` and `--smoke`; `promptText` reads the version's
+  text from the `prompts` table, version 1 seeded from the code. `src/lib/chat.ts` and
+  `src/lib/prompts.ts` import with relative paths, so `pnpm eval` can load them
+- `src/lib/eval-suite.ts`: every eval case in one `Case` shape (task, id, kind, source,
+  smoke, `run(model, trace)` to a score from 0 to 1 and a note), so `pnpm eval` (each
+  task on its production route) and `pnpm routes` (each task on every provider's models)
+  run the same cases. `chatSuite(cases, prompt, grader)`: an answer that didn't call
+  every `mustCall` tool scores 0 without the judge; otherwise the judge grades it, under
+  the grader's own trace name, never on the bill of the model it judges. `triageSuite`
+  and `extractSuite` (the documents drawn by Chrome once, the first time any is run, the
+  browser closed as soon as they are drawn; a document's id is its file name without the
+  extension). `loadSuites` reads and checks all 3 sets before any call, whichever tasks
+  run, then keeps the selection (`--only` an id or a kind, `--smoke`), and throws when
+  nothing matches. `runCase` runs a case n times, keeping a failure as its error; `row`
+  and `overall` print the table
+- `src/lib/eval-generate.ts`: `pnpm eval:generate`, candidates on the small model for a
+  person to review, written only into `CANDIDATES_DIR` (`content/eval/candidates/`,
+  which git ignores) by `writeCandidates`, under file names of its own, never one a model
+  wrote. `generateOptions` checks `--task` and `--count` (1 to 30). `chatCandidates`:
+  one answer case per document of `customerDocuments()` (faq and policies, in path
+  order); `triageCandidates`: one message per request of `recentRequests(n)` (the n
+  newest with a body, refusing a count it can't fill), labelled by `labelOf`, the teams
+  and the priorities in turn; `documentCandidates`: `kindOf`, the kinds in turn, each
+  document with the record of the kind's schema. Each candidate is parsed by its set's
+  schema before it is written
 - `src/lib/eval-documents.ts`: the extraction eval's documents as a model sees them,
   shared by `pnpm extract:eval` and `pnpm routes`: `launchBrowser()` (Chrome, else
   Playwright's Chromium), `render(browser, document)` (an invoice printed to PDF,
   anything else a full-page PNG; a failure throws a `RenderError`) and
   `documentScore(result)`, the share of the expected fields right, 0 when the document
   was classified as another kind, since the wrong kind means the wrong schema
-- `src/lib/routes-eval.ts`: `pnpm routes`. `MEASURED` is the tasks with a right answer:
-  chat (the golden cases, graded by the judge task's model), extract (the eval's
-  documents, a classification and an extraction each) and triage
-  (`content/eval/intake.json`, read with `parseIntake` and scored with `triageScore` in
-  `eval.ts`). `routesOptions` checks `--task`, `--provider` (anthropic or openai) and
+- `src/lib/routes-eval.ts`: `pnpm routes`. `MEASURED` is `EVAL_TASKS`, the tasks with a
+  right answer, on the eval suite's cases (`eval-suite.ts`): chat (graded by the judge
+  task's model), extract (a classification and an extraction each) and triage. `routesOptions` checks `--task`, `--provider` (anthropic or openai) and
   `--runs` (1 to 5, with `runsSchema` from `eval.ts`). `PROVIDERS` is the routed
   providers, then the placeholders (OpenAI). `measureRoutes` runs every task on each provider's model of each
   size, one route at a time through `modelOf`, under `rowContext` (tenant `routes`,
@@ -456,8 +485,8 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   `spend`. A provider without its key, and OpenAI, which has no provider here yet,
   gets "no key" rows and no call; any other failure throws, so no partial table is
   printed. The judge runs under `routes/judge`. `routesTable` prints the rows as
-  Markdown, and `liveMeasure(judge)` reads and checks the 3 case sets before any call
-  and draws the documents once, closing the browser as soon as they are drawn
+  Markdown, and `liveMeasure(judge)` runs `loadSuites`, which reads and checks the 3
+  case sets before any call
 - `src/lib/frameworks/tools.ts`: `researchTools(notebook, embedder)`, the four tools
   every agent framework researches with, so a comparison compares the frameworks and not
   their tools: `search` (the 5 best chunks, each with its document's title, heading and
