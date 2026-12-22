@@ -6,6 +6,7 @@ import {
   handoff,
   Runner,
   tool as agentTool,
+  type HandoffInputData,
   type InputGuardrail,
   type Model,
 } from "@openai/agents";
@@ -128,6 +129,22 @@ function asAgentTool(registered: Tool, toolCalls: ResearchToolCall[]) {
   });
 }
 /**
+ * The handoff's history without the Researcher's thinking: Anthropic binds each thinking
+ * block to the system prompt and tools it was made under, and refuses it in the Writer's
+ * call, which has its own. The findings reach the Writer through the shared notebook.
+ */
+const withoutThinking = (input: HandoffInputData): HandoffInputData => ({
+  ...input,
+  inputHistory: Array.isArray(input.inputHistory)
+    ? input.inputHistory.filter((item) => item.type !== "reasoning")
+    : input.inputHistory,
+  preHandoffItems: input.preHandoffItems.filter(
+    (item) => item.type !== "reasoning_item",
+  ),
+  newItems: input.newItems.filter((item) => item.type !== "reasoning_item"),
+});
+
+/**
  * The Researcher, with search, read_url, save_finding and the handoff to the Writer,
  * which only writes the report and ends the run when it has.
  */
@@ -160,7 +177,12 @@ You are the researcher. Do steps 1 to 3, then transfer to the writer with ${HAND
     model,
     tools: agentTools.filter((tool) => !writes(tool)),
     modelSettings: { maxTokens: MAX_OUTPUT_TOKENS },
-    handoffs: [handoff(writer, { toolNameOverride: HANDOFF })],
+    handoffs: [
+      handoff(writer, {
+        toolNameOverride: HANDOFF,
+        inputFilter: withoutThinking,
+      }),
+    ],
     inputGuardrails: [remitGuardrail],
   });
   return researcher;

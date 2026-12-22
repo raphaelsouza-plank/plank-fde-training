@@ -177,20 +177,21 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 
 ## Technology
 
-| Need                         | Choice                                                                   | Reason                                                                           |
-| ---------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Web app and API in one place | Next.js App Router, TypeScript, on Vercel                                | Pages, Server Actions and route handlers share one codebase and one deploy       |
-| UI                           | Tailwind CSS and shadcn/ui                                               | Components copied into the repo, so they can be read and changed                 |
-| Model calls in the app       | AI SDK 7 with `@ai-sdk/anthropic`                                        | Streaming, tool loops, structured output and a mock model for tests in one API   |
-| Model calls in the terminal  | `@anthropic-ai/sdk` behind a `Provider` interface                        | The same terminal runs Anthropic, a local Ollama or the Claude CLI               |
-| Multi-agent explainer        | Claude Agent SDK                                                         | Subagents, hooks and a turn budget without writing the orchestration             |
-| Database                     | Postgres with pgvector; Neon in production, PGlite locally and in tests  | One store for rows, word search and vectors; tests run a real Postgres in memory |
-| Durable jobs                 | Inngest                                                                  | Steps that retry alone, waits of days, cron, and a dashboard of every run        |
-| Search by meaning            | Voyage AI voyage-3.5                                                     | Optional: without the key, search falls back to words                            |
-| Web search and pages         | Brave Search, `fetch` with SSRF checks, Chrome through `playwright-core` | Public pages only, checked after DNS and on every redirect                       |
-| Validation                   | Zod                                                                      | One schema checks a request, a model's reply and a database row                  |
-| Product analytics            | PostHog                                                                  | Funnels from ids, with no content                                                |
-| Tests                        | Vitest, Testing Library, Playwright against the production build         | Fast unit tests, and e2e tests on what deploys                                   |
+| Need                              | Choice                                                                   | Reason                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Web app and API in one place      | Next.js App Router, TypeScript, on Vercel                                | Pages, Server Actions and route handlers share one codebase and one deploy                      |
+| UI                                | Tailwind CSS and shadcn/ui                                               | Components copied into the repo, so they can be read and changed                                |
+| Model calls in the app            | AI SDK 7 with `@ai-sdk/anthropic`                                        | Streaming, tool loops, structured output and a mock model for tests in one API                  |
+| Model calls in the terminal       | `@anthropic-ai/sdk` behind a `Provider` interface                        | The same terminal runs Anthropic, a local Ollama or the Claude CLI                              |
+| Multi-agent explainer             | Claude Agent SDK                                                         | Subagents, hooks and a turn budget without writing the orchestration                            |
+| An agent that pauses for a person | LangGraph.js, when the first one is built (D16)                          | Checkpoints in the Postgres the app already has; a graph drawn and tested with a scripted model |
+| Database                          | Postgres with pgvector; Neon in production, PGlite locally and in tests  | One store for rows, word search and vectors; tests run a real Postgres in memory                |
+| Durable jobs                      | Inngest                                                                  | Steps that retry alone, waits of days, cron, and a dashboard of every run                       |
+| Search by meaning                 | Voyage AI voyage-3.5                                                     | Optional: without the key, search falls back to words                                           |
+| Web search and pages              | Brave Search, `fetch` with SSRF checks, Chrome through `playwright-core` | Public pages only, checked after DNS and on every redirect                                      |
+| Validation                        | Zod                                                                      | One schema checks a request, a model's reply and a database row                                 |
+| Product analytics                 | PostHog                                                                  | Funnels from ids, with no content                                                               |
+| Tests                             | Vitest, Testing Library, Playwright against the production build         | Fast unit tests, and e2e tests on what deploys                                                  |
 
 ## Tradeoffs
 
@@ -201,6 +202,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 - **Postgres for everything, vectors included.** The alternative is a dedicated vector store. The price: vector search scales with one Postgres, but it is one fewer service to run and to keep in sync.
 - **Inngest for the document workflow and the scheduled jobs only.** The alternative is a queue and cron of our own, or no engine at all. The price: another vendor and 2 keys per environment, paid for by retries per step and waits of 3 days that survive a deploy.
 - **Haiku as the default chat model.** The alternative is Sonnet. The price: weaker answers on hard questions, for about a twentieth of the cost; `CHAT_MODEL` changes it, and the eval measures the difference.
+- **Our own agent loop, beside three frameworks.** The alternative is moving the product's agents onto LangGraph.js, the Claude Agent SDK or the OpenAI Agents SDK. The price: we keep our loop's code; per D16 the Claude Agent SDK stays on the explainer, LangGraph.js waits for the first agent that pauses for a person, and the OpenAI Agents SDK is a pattern, not a dependency. The 18 runs behind it are in [docs/frameworks.md](frameworks.md).
 - **Summaries instead of full history.** The alternative is a larger context. The price: a long chat's older turns survive only as a small model's summary.
 
 ## Reliability

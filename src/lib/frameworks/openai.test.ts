@@ -153,6 +153,36 @@ describe("runOpenAI", () => {
     }
   });
 
+  it("hands the Writer no thinking block, which the API refuses in another agent's call", async () => {
+    const thinking = {
+      type: "reasoning" as const,
+      content: [{ type: "input_text" as const, text: "Search first." }],
+      providerData: { signature: "bound-to-the-researcher" },
+    };
+    const withThinking = (response: ModelResponse): ModelResponse => ({
+      ...response,
+      output: [thinking, ...response.output],
+    });
+    const script = [
+      withThinking(reply({ search: { query: "refund limit" } })),
+      withThinking(reply({ save_finding: FINDING })),
+      withThinking(reply({ [HANDOFF]: {} })),
+      reply({ write_report: { report: "Up to $200 alone (Refunds)." } }),
+    ];
+    const { model, requests } = scripted((_, call) => script[call]!);
+
+    const result = await run(refunds, model);
+
+    expect(result.report).toBe("Up to $200 alone (Refunds).");
+    const sent = (index: number) => JSON.stringify(requests[index]!.input);
+    // The Researcher keeps its own thinking; the Writer gets none of it.
+    expect(sent(1)).toContain("bound-to-the-researcher");
+    expect(sent(3)).not.toContain("bound-to-the-researcher");
+    expect(sent(3)).not.toContain('"type":"reasoning"');
+    // The rest of the research still reaches the Writer.
+    expect(sent(3)).toContain("refund limit");
+  });
+
   it("refuses a tool call with a key the tool doesn't have, never dropping it", async () => {
     const script = [
       reply({ search: { query: "refund limit", limit: 50 } }),

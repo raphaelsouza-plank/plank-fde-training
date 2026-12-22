@@ -447,7 +447,9 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   words starts with one. A topic that names none sets `tripwireTriggered`, and
   `runOpenAI` throws `InputGuardrailTripwireTriggered` before any model call; past
   `MAX_STEPS` model calls it throws `MaxTurnsExceededError`. Steps and usage come from
-  the raw responses, priced with `costOf`. Tests pass a scripted `Model`
+  the raw responses, priced with `costOf`. Tests pass a scripted `Model`. The handoff drops the Researcher's thinking blocks from the history the Writer
+  gets: Anthropic binds each one to the system prompt and tools it was made under, and
+  refuses it in the Writer's call
 - `src/lib/frameworks/langgraph.ts`: the researcher on LangGraph. `researchGraph({ model,
 embedder, checkpointer })` compiles 4 nodes: `plan` (one call for a plan, folded into
   the question's message, since a state field can't share a node's name and the
@@ -467,6 +469,20 @@ embedder, checkpointer })` compiles 4 nodes: `plan` (one call for a plan, folded
   its 4 tables) and `close()` (which ends its pool); MemorySaver otherwise, where a
   thread to resume is refused. `runLangGraph` refuses a thread saved for another topic;
   both refusals come before any model call
+- `src/lib/frameworks/comparison.ts`: the framework comparison. `compareFrameworks(runs,
+topics, onRow?)` runs every framework on every topic, one run at a time, and returns a
+  row per run: its `ResearchResult`, or, when the run threw, the reason, so a failed run
+  keeps its row and never stops the others. `frameworkTotals` sums each framework's
+  runs (time, tool calls, findings, input, cached and output tokens, and the dollars
+  each run's `costOf` priced; no total price when a run had none). `formatRow` and
+  `formatTotals` print them, `comparisonMarkdown` makes the table (a failure's reason
+  kept to one line, with no pipe) and `reportMarkdown` a run's report. `saveIn(dir, name,
+text)` writes into `dir` and refuses a name that would land outside it.
+  `runComparison(runs, topics, dir)` is what the command runs: the comparison, each
+  run's report saved to `<framework>-<topic>.md` as it ends, then the table to
+  `comparison.md`, in `COMPARISON_DIR`, `.data/frameworks`. A file it can't save never
+  stops the runs: it comes back in `unsaved`, with the reason. A failed run's spend is in
+  no row, and its framework's totals say so
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

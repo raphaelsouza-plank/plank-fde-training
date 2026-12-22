@@ -821,7 +821,17 @@ researcher that digs up facts and then passes the job to a writer, which writes 
 report. A door in front turns away any question that names none of the research desk's
 20 subjects, such as refund, invoice or laptop, before it costs anything: "What is the
 capital of France?" never reaches the model. `pnpm frameworks --only claude` or
-`--only openai` runs one of them; their live runs are still to be checked.
+`--only openai` runs one of them, and each live run wrote a sourced report.
+
+**Framework Comparison (a bake-off).** `pnpm frameworks` now runs all three builders on
+all 6 practice questions, 18 runs in a row, and prints one line per run: how long it
+took, how many tools it used, the words it read and wrote, what it cost and how many
+facts it found. On the real run every one wrote a report naming its documents, for
+about 4 cents in all; the Anthropic kit cost half as much as LangGraph because most of
+what it reads is cached. The write-up in `docs/frameworks.md` says WorkBot keeps its own
+loop, keeps Anthropic's kit for the explainer, and picks LangGraph for the first helper
+that has to stop, wait for a person and carry on, because it saves its place in the
+database WorkBot already has and can be tested without paying for a model.
 
 ## Not built yet
 
