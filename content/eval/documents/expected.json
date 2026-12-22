@@ -8,7 +8,9 @@
       "dueDate": "2026-12-03",
       "currency": "USD",
       "total": 2592
-    }
+    },
+    "source": "golden",
+    "smoke": true
   },
   {
     "file": "invoice-2.html",
@@ -19,7 +21,8 @@
       "dueDate": "2026-11-26",
       "currency": "EUR",
       "total": 3570
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "invoice-3.html",
@@ -30,7 +33,8 @@
       "issueDate": "2026-10-30",
       "dueDate": "2026-11-29",
       "total": 1260
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "invoice-4.html",
@@ -41,7 +45,8 @@
       "issueDate": "2026-12-02",
       "currency": "USD",
       "total": 486.5
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "invoice-5.html",
@@ -52,7 +57,8 @@
       "dueDate": "2026-12-20",
       "currency": "BRL",
       "total": 7850
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "invoice-6.html",
@@ -63,7 +69,8 @@
       "dueDate": "2026-12-31",
       "currency": "USD",
       "total": 1551.35
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "email-1.txt",
@@ -74,7 +81,9 @@
       "subject": "Order 5521 arrived damaged",
       "intent": "complaint",
       "urgency": "high"
-    }
+    },
+    "source": "golden",
+    "smoke": true
   },
   {
     "file": "email-2.txt",
@@ -85,7 +94,8 @@
       "subject": "Office closed Friday for floor cleaning",
       "intent": "update",
       "urgency": "low"
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "email-3.txt",
@@ -96,7 +106,8 @@
       "subject": "Question about parental leave policy",
       "intent": "question",
       "urgency": "low"
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "email-4.txt",
@@ -107,7 +118,8 @@
       "subject": "Reminder: invoice FH-3391 is 15 days past due",
       "intent": "complaint",
       "urgency": "medium"
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "email-5.txt",
@@ -118,7 +130,8 @@
       "subject": "Leave request: January 4-8",
       "intent": "request",
       "urgency": "low"
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "job-1.html",
@@ -134,7 +147,9 @@
         "currency": "USD",
         "period": "year"
       }
-    }
+    },
+    "source": "golden",
+    "smoke": true
   },
   {
     "file": "job-2.html",
@@ -150,7 +165,8 @@
         "currency": "USD",
         "period": "hour"
       }
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "job-3.html",
@@ -166,7 +182,8 @@
         "currency": "BRL",
         "period": "month"
       }
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "job-4.html",
@@ -182,7 +199,8 @@
         "currency": "USD",
         "period": "hour"
       }
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "job-5.html",
@@ -198,7 +216,8 @@
         "currency": "GBP",
         "period": "year"
       }
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "letter-1.html",
@@ -209,7 +228,9 @@
       "date": "2026-11-20",
       "subject": "Heating not working in unit 4B",
       "requested": ["repair the heating"]
-    }
+    },
+    "source": "golden",
+    "smoke": true
   },
   {
     "file": "letter-2.html",
@@ -229,7 +250,8 @@
         }
       ],
       "requested": ["return your badge"]
-    }
+    },
+    "source": "golden"
   },
   {
     "file": "letter-3.html",
@@ -249,6 +271,169 @@
           "value": "Client lunch"
         }
       ]
-    }
+    },
+    "source": "golden"
+  },
+  {
+    "file": "invoice-7.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Northwind Office Supply Co.",
+      "number": "INV-2026-0412",
+      "dueDate": null,
+      "currency": "USD",
+      "total": 1713.06
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "invoice-8.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Brightline Print Co.",
+      "number": "INV-2026-0412",
+      "dueDate": "2026-10-31",
+      "currency": "USD",
+      "total": 1075.35
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "invoice-9.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Brightline Print Co.",
+      "number": "INV-2026-0412",
+      "dueDate": "2026-10-31",
+      "currency": "USD",
+      "total": 923.4
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "email-6.txt",
+    "kind": "email",
+    "fields": {
+      "from": "Dana Whitfield",
+      "to": ["ops@corvidsupply.com", "mfeld@corvidsupply.com"],
+      "subject": "Damaged pallet shipment PO-44817",
+      "intent": "complaint",
+      "urgency": "urgent"
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "email-7.txt",
+    "kind": "email",
+    "fields": {
+      "from": "Marcus Ortega",
+      "to": [
+        "dana.whitfield@brightlane-logistics.com",
+        "t.reyes@brightlane-logistics.com"
+      ],
+      "subject": "Pallet damage on order 48213",
+      "intent": "complaint",
+      "urgency": "urgent"
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "email-8.txt",
+    "kind": "email",
+    "fields": {
+      "from": "Dana Whitfield",
+      "to": ["m.ortiz@harborfurnishings.com"],
+      "subject": "Damaged chair delivery for Saturday event",
+      "intent": "complaint",
+      "urgency": "high"
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "letter-4.html",
+    "kind": "letter",
+    "fields": {
+      "from": "Margaret Ellison",
+      "to": "Daniel Okafor",
+      "date": "2026-03-12",
+      "subject": "Notice of Rent Adjustment",
+      "requested": ["sign and return the addendum", "confirm in writing"]
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "letter-5.html",
+    "kind": "letter",
+    "fields": {
+      "from": "Maria Lindqvist",
+      "to": "Daniel Okafor",
+      "date": "2026-03-03",
+      "subject": "Notice of Scheduled Water Shutoff",
+      "requested": ["sign the enclosed access form"]
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "letter-6.html",
+    "kind": "letter",
+    "fields": {
+      "from": "Daniel Okafor",
+      "to": "Helen Marsh",
+      "date": "2026-03-03",
+      "subject": "Meter Reading Discrepancy",
+      "requested": ["arrange a meter inspection"]
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "job-6.html",
+    "kind": "job_posting",
+    "fields": {
+      "title": "Senior Data Engineer",
+      "company": "Brightwater Logistics",
+      "location": "Berlin, Germany",
+      "workplace": "hybrid",
+      "salary": {
+        "min": 75000,
+        "max": 90000,
+        "currency": "EUR",
+        "period": "year"
+      }
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "job-7.html",
+    "kind": "job_posting",
+    "fields": {
+      "title": "Senior Data Engineer",
+      "company": "Brightwave Analytics",
+      "location": "Lisbon, Portugal",
+      "workplace": "hybrid",
+      "salary": {
+        "min": 52000,
+        "max": 64000,
+        "currency": "EUR",
+        "period": "year"
+      }
+    },
+    "source": "synthetic"
+  },
+  {
+    "file": "job-8.html",
+    "kind": "job_posting",
+    "fields": {
+      "title": "Senior Data Engineer",
+      "company": "Northwind Analytics",
+      "location": "Lisbon, Portugal",
+      "workplace": "hybrid",
+      "salary": {
+        "min": 65000,
+        "max": 80000,
+        "currency": "EUR",
+        "period": "year"
+      }
+    },
+    "source": "synthetic"
   }
 ]

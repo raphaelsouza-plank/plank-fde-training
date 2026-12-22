@@ -1,27 +1,14 @@
 import "server-only";
 
-import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the CLI.
-import {
-  answer,
-  EvalError,
-  GOLDEN_FILE,
-  INTAKE_FILE,
-  judge,
-  parseGolden,
-  parseIntake,
-  runsSchema,
-  triageScore,
-} from "./eval.ts";
-import { documentScore, launchBrowser, render } from "./eval-documents.ts";
-import type { Source } from "./extract.ts";
-import { evaluate, loadExpected, type Expected } from "./extract-eval.ts";
-import { triage } from "./intake.ts";
+import { EvalError } from "./eval-cases.ts";
+import { EVAL_TASKS, runsSchema } from "./eval.ts";
+import { loadSuites } from "./eval-suite.ts";
 import {
   modelIdOf,
   PROVIDER_NAMES,
@@ -31,7 +18,7 @@ import {
   type Size,
 } from "./routing.ts";
 import { SYSTEM_PROMPT } from "./system-prompt.ts";
-import { spend, withTrace, type TraceContext } from "./tracing.ts";
+import { spend, type TraceContext } from "./tracing.ts";
 
 /**
  * `pnpm routes`: each measured task on each provider's model of each size, with its
@@ -41,8 +28,8 @@ import { spend, withTrace, type TraceContext } from "./tracing.ts";
  * judges.
  */
 
-/** The tasks the routes table measures: each has a set of cases with a right answer. */
-export const MEASURED = ["chat", "extract", "triage"] as const;
+/** The tasks the routes table measures: pnpm eval's, on the same cases. */
+export const MEASURED = EVAL_TASKS;
 export type Measured = (typeof MEASURED)[number];
 
 /** Providers the table has rows for but WorkBot has no provider for yet: they read "no key". */
@@ -227,56 +214,21 @@ export function routesTable(rows: readonly RouteRow[]): string {
 }
 
 /**
- * The real measures: the chat's golden cases graded by `judge`, under ROUTES_JUDGE;
- * the extraction eval's documents, drawn once, the first time extract is measured, by a
- * browser closed as soon as they are drawn; and the triage cases. Every set is read and
- * checked before the first call.
+ * The real measures: every case of the eval suite, the chat's graded by `judge` under
+ * ROUTES_JUDGE, the documents drawn once. Every set is read and checked before the first
+ * call.
  */
 export async function liveMeasure(judgeModel: LanguageModel): Promise<Measure> {
-  const golden = parseGolden(await readFile(GOLDEN_FILE, "utf8"));
-  const intake = parseIntake(await readFile(INTAKE_FILE, "utf8"));
-  const documents = await loadExpected();
-  let drawn: Promise<{ expected: Expected; source: Source }[]> | undefined;
-  const draw = () =>
-    (drawn ??= (async () => {
-      const browser = await launchBrowser();
-      try {
-        const sources = [];
-        for (const expected of documents) {
-          sources.push({ expected, source: await render(browser, expected) });
-        }
-        return sources;
-      } finally {
-        await browser.close();
-      }
-    })());
-
+  const suites = await loadSuites({
+    tasks: MEASURED,
+    selection: { only: null, smoke: false },
+    prompt: SYSTEM_PROMPT,
+    grader: { model: judgeModel, name: ROUTES_JUDGE },
+  });
   return async (task, model, ctx) => {
     const scores: number[] = [];
-    if (task === "chat") {
-      for (const golden_ of golden) {
-        const reply = await withTrace(ctx, () =>
-          answer(golden_, SYSTEM_PROMPT, model),
-        );
-        const verdict = await withTrace({ ...ctx, name: ROUTES_JUDGE }, () =>
-          judge(golden_, reply, judgeModel),
-        );
-        scores.push(verdict.score);
-      }
-    } else if (task === "triage") {
-      for (const intakeCase of intake) {
-        const triaged = await withTrace(ctx, () =>
-          triage(intakeCase.message, model),
-        );
-        scores.push(triageScore(intakeCase, triaged));
-      }
-    } else {
-      for (const { expected, source } of await draw()) {
-        const result = await withTrace(ctx, () =>
-          evaluate(expected, source, model),
-        );
-        scores.push(documentScore(result));
-      }
+    for (const c of suites[task] ?? []) {
+      scores.push((await c.run(model, ctx)).score);
     }
     return scores;
   };

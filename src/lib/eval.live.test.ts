@@ -14,7 +14,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { modelFor } from "./routing";
-import { GOLDEN_FILE, parseGolden, runCase } from "./eval";
+import { GOLDEN_FILE, JUDGE_LABEL, parseGolden } from "./eval";
+import { chatSuite, runCase } from "./eval-suite";
 import { SYSTEM_PROMPT } from "./system-prompt";
 
 const viaCli = process.env.LIVE_PROVIDER === "claude";
@@ -46,17 +47,24 @@ describe.skipIf(viaCli)("chat eval", () => {
     `scores %s at ${FLOOR} or more`,
     async (_, golden) => {
       vi.stubEnv("LLM_PROVIDER", "anthropic");
+      const [chat] = chatSuite([golden], SYSTEM_PROMPT, {
+        model: modelFor("judge"),
+        name: JUDGE_LABEL,
+      });
       const result = await runCase(
-        golden,
-        { text: SYSTEM_PROMPT, label: "workbot/system@1" },
-        { answer: modelFor("chat"), judge: modelFor("judge") },
+        chat!,
+        modelFor("chat"),
+        {
+          tenant: "eval",
+          name: `eval/${golden.id}`,
+          prompt: "workbot/system@1",
+        },
         1,
       );
       console.info(
-        `chat eval ${golden.id} (${golden.kind}): ${JSON.stringify(result.scores)}, ${result.violations} violation(s): ${result.error ?? result.reason}`,
+        `chat eval ${golden.id} (${golden.kind}): ${JSON.stringify(result.scores)}: ${result.error ?? result.note}`,
       );
       expect(result.error).toBeNull();
-      expect(result.violations).toBe(0);
       expect(result.scores[0]).toBeGreaterThanOrEqual(FLOOR);
     },
   );

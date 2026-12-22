@@ -9,6 +9,7 @@ import {
   documentSchemas,
   type DocumentKind,
 } from "./document-model.ts";
+import { caseFields, EvalError, parseCases } from "./eval-cases.ts";
 import {
   classify,
   content,
@@ -32,20 +33,38 @@ export const EVAL_DIR = "content/eval/documents";
 /** The share of fields right under which the eval fails. */
 export const EVAL_THRESHOLD = 0.9;
 
-export const ExpectedSchema = z.array(
-  z.object({
-    file: z.string().min(1),
-    kind: z.enum(DOCUMENT_KINDS),
-    fields: z.record(z.string(), z.unknown()),
-  }),
-);
+export const ExpectedSchema = z
+  .array(
+    z.strictObject({
+      // A file beside expected.json; its name without the extension is the case's id.
+      file: z.string().regex(/^[a-z0-9-]+\.(html|txt)$/),
+      kind: z.enum(DOCUMENT_KINDS),
+      fields: z.record(z.string(), z.unknown()),
+      ...caseFields,
+    }),
+  )
+  .min(1);
 export type Expected = z.infer<typeof ExpectedSchema>[number];
 
-/** The expected kinds and fields, from `expected.json` in `dir`. */
+/** A document's case id: its file name without the extension. */
+export const documentId = (expected: Pick<Expected, "file">) =>
+  expected.file.replace(/\.[a-z]+$/, "");
+
+/**
+ * The expected kinds and fields, from `expected.json` in `dir`, checked; a document that
+ * doesn't fit, or an id twice, throws an EvalError.
+ */
 export async function loadExpected(dir = EVAL_DIR): Promise<Expected[]> {
-  return ExpectedSchema.parse(
-    JSON.parse(await readFile(join(dir, "expected.json"), "utf8")),
+  const file = join(dir, "expected.json");
+  const documents = parseCases(
+    await readFile(file, "utf8"),
+    file,
+    ExpectedSchema,
   );
+  const ids = documents.map(documentId);
+  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+  if (twice) throw new EvalError(`${file} has the id "${twice}" twice.`);
+  return documents;
 }
 
 /**
