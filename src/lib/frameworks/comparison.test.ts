@@ -12,6 +12,7 @@ import {
   formatTotals,
   frameworkTotals,
   reportMarkdown,
+  runComparison,
   saveIn,
   type Run,
 } from "./comparison";
@@ -153,11 +154,51 @@ describe("reportMarkdown", () => {
       { claude: steady },
       topics.slice(0, 1),
     );
-    const text = reportMarkdown(row!, topics[0]!.question);
+    const text = reportMarkdown(row!, topics[0]!);
     expect(text).toContain(`# claude · ${topics[0]!.id}`);
     expect(text).toContain(topics[0]!.question);
     expect(text).toContain("Up to $200 alone (Refunds).");
     expect(text).toContain("1. Fact 1. (Refunds)");
+  });
+});
+
+describe("runComparison", () => {
+  let dir: string | undefined;
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("saves a report per run and the table, a failed run's reason included", async () => {
+    dir = join(mkdtempSync(join(tmpdir(), "comparison-")), "frameworks");
+    const broken: Run = async () => {
+      throw new Error("Overloaded | try\nlater");
+    };
+    const rows = await runComparison(
+      { claude: steady, openai: broken },
+      topics.slice(0, 2),
+      dir,
+    );
+
+    expect(rows.map((row) => row.ok)).toEqual([true, true, false, false]);
+    expect(readdirSync(dir).sort()).toEqual(
+      [
+        "comparison.md",
+        ...["claude", "openai"].flatMap((framework) =>
+          topics.slice(0, 2).map((topic) => `${framework}-${topic.id}.md`),
+        ),
+      ].sort(),
+    );
+    expect(
+      readFileSync(join(dir, `openai-${topics[0]!.id}.md`), "utf8"),
+    ).toContain("The run failed: Overloaded | try\nlater");
+    // The table keeps one line a row: the reason's pipe and line break can't split it.
+    const table = readFileSync(join(dir, "comparison.md"), "utf8");
+    expect(table).toContain(
+      `| openai | ${topics[0]!.id} | failed: Overloaded / try later |`,
+    );
+    expect(
+      table.split("\n").filter((line) => line.startsWith("| ")),
+    ).toHaveLength(2 + 4);
   });
 });
 

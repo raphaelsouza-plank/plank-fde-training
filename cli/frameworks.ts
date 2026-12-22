@@ -38,20 +38,15 @@ import {
 } from "../src/lib/frameworks/openai.ts";
 import {
   COMPARISON_DIR,
-  compareFrameworks,
-  comparisonMarkdown,
   formatRow,
   formatTotals,
   frameworkTotals,
-  reportMarkdown,
-  saveIn,
+  money,
+  runComparison,
+  seconds,
   type Run,
 } from "../src/lib/frameworks/comparison.ts";
-import {
-  listFindings,
-  readTopics,
-  type Topic,
-} from "../src/lib/frameworks/researcher.ts";
+import { listFindings, readTopics } from "../src/lib/frameworks/researcher.ts";
 import { ANTHROPIC_MODELS } from "../src/lib/providers.ts";
 
 /** The frameworks this command can run; --only picks one. */
@@ -86,12 +81,10 @@ const topics = readTopics();
 const topic =
   values.topic === undefined
     ? undefined
-    : topics.find((entry) => entry.id === values.topic);
-if (values.topic !== undefined && !topic) {
-  fail(
-    `Unknown topic "${values.topic}". The topics: ${topics.map((entry) => entry.id).join(", ")}.`,
-  );
-}
+    : (topics.find((entry) => entry.id === values.topic) ??
+      fail(
+        `Unknown topic "${values.topic}". The topics: ${topics.map((entry) => entry.id).join(", ")}.`,
+      ));
 if (values.thread !== undefined && !topic) {
   fail("--thread resumes one LangGraph run: give its --topic too.");
 }
@@ -101,81 +94,70 @@ const framework = only ?? "langgraph";
 if (values.thread !== undefined && framework !== "langgraph") {
   fail("--thread resumes a LangGraph run: use it with --only langgraph.");
 }
-// One LangGraph run's checkpoints; built here so a bad --thread stops before any call.
-let checkpoints: Checkpoints | null = null;
+// One run's LangGraph checkpoints, built here so a bad --thread stops before any call;
+// each comparison run keeps its own in memory.
+let single: Checkpoints | null = null;
 try {
   if (topic && framework === "langgraph") {
-    checkpoints = checkpointsFor(config.databaseUrl, values.thread);
+    single = checkpointsFor(config.databaseUrl, values.thread);
   }
 } catch (error) {
   fail((error as Error).message);
 }
+const checkpoints = () => single ?? checkpointsFor(null);
+// One run prints its progress; the comparison prints a row per run instead.
+const progress = (line: string) => {
+  if (topic) stdout.write(`  ${line}\n`);
+};
 const apiKey: string =
   config.anthropicApiKey ?? fail("pnpm frameworks needs ANTHROPIC_API_KEY.");
 const embedder = getEmbedder();
 
-/**
- * Each framework's run of a topic. LangGraph's comparison runs keep their checkpoints in
- * memory, each on a thread of its own; `log` prints the Claude run's tool calls as they
- * happen.
- */
-function runsOf(log: boolean): Record<Framework, Run> {
-  return {
-    langgraph: async (subject: Topic) => {
-      const { setup, thread, checkpointer } =
-        checkpoints ?? checkpointsFor(null);
-      if (log) stdout.write(`  thread ${thread}\n`);
-      await setup();
-      return runLangGraph({
-        topic: subject,
-        thread,
-        model: anthropicModel(MODEL, apiKey),
-        modelId: MODEL,
-        embedder,
-        checkpointer,
-      });
-    },
-    claude: async (subject: Topic) => {
-      const result = await runClaude({
-        topic: subject,
-        model: MODEL,
-        embedder,
-        log: log ? (tool) => stdout.write(`  · ${tool}\n`) : undefined,
-      });
-      if (log) {
-        stdout.write(
-          `  The PreToolUse hook counted ${result.hookCalls} tool calls.\n`,
-        );
-      }
-      return result;
-    },
-    openai: (subject: Topic) =>
-      runOpenAI({
-        topic: subject,
-        model: anthropicAgentModel(MODEL, apiKey),
-        modelId: MODEL,
-        embedder,
-      }),
-  };
-}
+/** Each framework's run of a topic. */
+const runs: Record<Framework, Run> = {
+  langgraph: async (subject) => {
+    const { setup, thread, checkpointer } = checkpoints();
+    progress(`thread ${thread}`);
+    await setup();
+    return runLangGraph({
+      topic: subject,
+      thread,
+      model: anthropicModel(MODEL, apiKey),
+      modelId: MODEL,
+      embedder,
+      checkpointer,
+    });
+  },
+  claude: async (subject) => {
+    const result = await runClaude({
+      topic: subject,
+      model: MODEL,
+      embedder,
+      log: (tool) => progress(`· ${tool}`),
+    });
+    progress(`The PreToolUse hook counted ${result.hookCalls} tool calls.`);
+    return result;
+  },
+  openai: (subject) =>
+    runOpenAI({
+      topic: subject,
+      model: anthropicAgentModel(MODEL, apiKey),
+      modelId: MODEL,
+      embedder,
+    }),
+};
 
 if (!topic) {
-  const all = runsOf(false);
-  const chosen = only ? { [only]: all[only] } : all;
-  const questions = new Map(topics.map((entry) => [entry.id, entry.question]));
+  const chosen = only ? { [only]: runs[only] } : runs;
+  const names = Object.keys(chosen);
   stdout.write(
-    `Comparing ${Object.keys(chosen).join(", ")} on ${topics.length} topics: ${Object.keys(chosen).length * topics.length} runs.\n\n`,
+    `Comparing ${names.join(", ")} on ${topics.length} topics: ${names.length * topics.length} runs.\n\n`,
   );
-  const rows = await compareFrameworks(chosen, topics, (row) => {
-    saveIn(
-      COMPARISON_DIR,
-      `${row.framework}-${row.topic}.md`,
-      reportMarkdown(row, questions.get(row.topic)!),
-    );
-    stdout.write(`${formatRow(row)}\n`);
-  });
+  const rows = await runComparison(chosen, topics, COMPARISON_DIR, (row) =>
+    stdout.write(`${formatRow(row)}\n`),
+  );
   stdout.write(
-    `\n${frameworkTotals(rows).map(formatTotals).join("\n")}\n\nReports and the table: ${saveIn(COMPARISON_DIR, "comparison.md", comparisonMarkdown(rows))} and the other files in ${COMPARISON_DIR}/.\n`,
+    `\n${frameworkTotals(rows).map(formatTotals).join("\n")}\n\nEach run's report, and the table in comparison.md, are in ${COMPARISON_DIR}/.\n`,
   );
   // The knowledge search keeps its database connection open, as in the other commands.
   process.exit(rows.every((row) => row.ok) ? 0 : 1);
@@ -184,20 +166,18 @@ if (!topic) {
 let failed = false;
 stdout.write(`\n${framework} · ${topic.id}\n`);
 try {
-  const result = await runsOf(true)[framework](topic);
+  const result = await runs[framework](topic);
   stdout.write(
     `\n${result.report ?? "(no report)"}\n\nFindings:\n${listFindings(result.findings) || "None."}\n`,
   );
-  const dollars =
-    result.dollars === null ? "no price" : `$${result.dollars.toFixed(4)}`;
   stdout.write(
-    `\n${result.model} · ${result.steps} steps · ${result.toolCalls.length} tool calls · ${dollars} · ${(result.milliseconds / 1000).toFixed(1)} s\n`,
+    `\n${result.model} · ${result.steps} steps · ${result.toolCalls.length} tool calls · ${money(result.dollars)} · ${seconds(result.milliseconds)}\n`,
   );
 } catch (error) {
   failed = true;
   stderr.write(`The ${framework} run failed: ${(error as Error).message}\n`);
 } finally {
-  await checkpoints?.close();
+  await single?.close();
 }
 // The knowledge search keeps its database connection open, as in the other commands.
 process.exit(failed ? 1 : 0);

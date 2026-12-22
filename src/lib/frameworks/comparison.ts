@@ -110,9 +110,11 @@ export function frameworkTotals(rows: readonly Row[]): Totals[] {
   return [...totals.values()];
 }
 
-const seconds = (milliseconds: number) =>
+/** Seconds with one decimal: `2.3 s`. */
+export const seconds = (milliseconds: number) =>
   `${(milliseconds / 1000).toFixed(1)} s`;
-const money = (dollars: number | null) =>
+/** Dollars to the hundredth of a cent, or why there are none. */
+export const money = (dollars: number | null) =>
   dollars === null ? "no price" : `$${dollars.toFixed(4)}`;
 const count = (n: number) => n.toLocaleString("en-US");
 
@@ -129,18 +131,14 @@ const COLUMNS = [
   "Cost",
 ] as const;
 
+/** A row's cells; a failed run's reason fills the time column, the rest left empty. */
 function cells(row: Row): string[] {
   if (!row.ok) {
     return [
       row.framework,
       row.topic,
       `failed: ${row.error}`,
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
+      ...Array<string>(COLUMNS.length - 3).fill(""),
     ];
   }
   const { result } = row;
@@ -159,7 +157,9 @@ function cells(row: Row): string[] {
 
 /** A row as one terminal line. */
 export function formatRow(row: Row): string {
-  return cells(row).filter(Boolean).join(" · ");
+  return row.ok
+    ? cells(row).join(" · ")
+    : `${row.framework} · ${row.topic} · failed: ${row.error}`;
 }
 
 /** A framework's totals as one terminal line, with the averages per successful run. */
@@ -179,7 +179,10 @@ export function formatTotals(total: Totals): string {
 
 /** The rows as a Markdown table, then the totals per framework. */
 export function comparisonMarkdown(rows: readonly Row[]): string {
-  const line = (values: readonly string[]) => `| ${values.join(" | ")} |`;
+  // One line a cell, no pipe: a failure's reason can hold either.
+  const cell = (text: string) => text.replace(/\s+/g, " ").replaceAll("|", "/");
+  const line = (values: readonly string[]) =>
+    `| ${values.map(cell).join(" | ")} |`;
   return [
     line(COLUMNS),
     line(COLUMNS.map(() => "---")),
@@ -191,8 +194,8 @@ export function comparisonMarkdown(rows: readonly Row[]): string {
 }
 
 /** A run's report and findings as Markdown, or why it failed. */
-export function reportMarkdown(row: Row, question: string): string {
-  const head = `# ${row.framework} · ${row.topic}\n\n${question}\n\n`;
+export function reportMarkdown(row: Row, topic: Topic): string {
+  const head = `# ${row.framework} · ${row.topic}\n\n${topic.question}\n\n`;
   if (!row.ok) return `${head}The run failed: ${row.error}\n`;
   return `${head}${row.result.report ?? "(no report)"}\n\n## Findings\n\n${listFindings(row.result.findings) || "None."}\n\n${formatRow(row)}\n`;
 }
@@ -209,4 +212,28 @@ export function saveIn(dir: string, name: string, text: string): string {
   mkdirSync(dir, { recursive: true });
   writeFileSync(path, text);
   return join(dir, name);
+}
+
+/**
+ * The comparison as the command runs it: every framework on every topic, each run's
+ * report saved to `<framework>-<topic>.md` in `dir` as it ends, then the table and the
+ * totals to `comparison.md`. Returns the rows; `onRow` sees each as it ends.
+ */
+export async function runComparison(
+  runs: Record<string, Run>,
+  topics: readonly Topic[],
+  dir: string,
+  onRow: (row: Row) => void = () => {},
+): Promise<Row[]> {
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
+  const rows = await compareFrameworks(runs, topics, (row) => {
+    saveIn(
+      dir,
+      `${row.framework}-${row.topic}.md`,
+      reportMarkdown(row, byId.get(row.topic)!),
+    );
+    onRow(row);
+  });
+  saveIn(dir, "comparison.md", comparisonMarkdown(rows));
+  return rows;
 }

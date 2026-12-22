@@ -473,9 +473,12 @@ topics, onRow?)` runs every framework on every topic, one run at a time, and ret
   keeps its row and never stops the others. `frameworkTotals` sums each framework's
   runs (time, tool calls, findings, input, cached and output tokens, and the dollars
   each run's `costOf` priced; no total price when a run had none). `formatRow` and
-  `formatTotals` print them, `comparisonMarkdown` makes the table and `reportMarkdown`
-  a run's report. `saveIn(dir, name, text)` writes into `dir` and refuses a name that
-  would land outside it; the command saves into `COMPARISON_DIR`, `.data/frameworks`
+  `formatTotals` print them, `comparisonMarkdown` makes the table (a failure's reason
+  kept to one line, with no pipe) and `reportMarkdown` a run's report. `saveIn(dir, name,
+text)` writes into `dir` and refuses a name that would land outside it.
+  `runComparison(runs, topics, dir)` is what the command runs: the comparison, each
+  run's report saved to `<framework>-<topic>.md` as it ends, then the table to
+  `comparison.md`, in `COMPARISON_DIR`, `.data/frameworks`
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's
