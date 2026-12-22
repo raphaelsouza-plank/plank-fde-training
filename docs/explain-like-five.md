@@ -827,3 +827,8 @@ capital of France?" never reaches the model. `pnpm frameworks --only claude` or
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Framework Comparison (a bake-off).** One command will run all three builders on every
+practice question, 18 runs in all, and print how long each took, how many tools it used
+and what it cost. A short write-up will then say which builder WorkBot keeps for what,
+and why.

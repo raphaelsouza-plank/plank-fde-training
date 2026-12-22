@@ -926,6 +926,23 @@ Invariants:
 - A run never makes more model steps than the shared step limit in researcher.ts, and its dollars always come from costOf, never from a framework's own figure.
 - Every framework's run returns the shared ResearchResult: the report, the findings with their sources, the tool calls, the steps, the usage and the dollars.
 
+### Framework Comparison
+
+High · M · Feature
+
+1. As the developer, I can run pnpm frameworks without --topic and it runs each of the 3 frameworks (LangGraph, the Claude Agent SDK, the OpenAI Agents SDK) on every topic in content/eval/topics.json, printing a row per run (framework, topic, seconds, tool calls, findings, input and output tokens, dollars) and then the totals per framework.
+2. As the developer, I can read every run's report and findings in .data/frameworks/, one file per framework and topic.
+3. docs/frameworks.md holds the table from a real run, 18 rows, what each framework made easier and harder, and which one WorkBot uses, naming the 2 reasons for the choice: LangGraph's checkpoints live in the Postgres the app already has, and its graph can be drawn and tested with a scripted model.
+4. The choice is recorded as decision D16 in brain/architecture/decisions.md and in docs/architecture.md: the product keeps its own agent loop, the Claude Agent SDK stays on the explainer pipeline, where parity with Claude Code's hooks and permissions matters, LangGraph.js is the framework for the first agent that must pause for a person and resume, and the OpenAI Agents SDK is a pattern to copy, not a product dependency, because WorkBot runs Anthropic models and the adapter for them is beta.
+5. pnpm frameworks makes the 18 runs on Haiku 5.5 and every run writes a sourced report.
+
+Invariants:
+
+- Every run stays within the shared step limit of 10 model calls, so the whole comparison makes at most 180, and no run starts without ANTHROPIC_API_KEY.
+- A run that fails still gets its row, marked failed with its reason; it never stops the other runs, and the command then exits with 1.
+- The dollars in every row and every total come from costOf, never from a framework's own figure.
+- Reports are written only under .data/frameworks/, which git ignores.
+
 ## Backlog
 
 ### Detail Page
