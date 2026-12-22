@@ -99,7 +99,7 @@ describe("compareFrameworks", () => {
       },
     ]);
     expect(formatRow(failed[0]!)).toBe(
-      "claude · refunds · failed: The model is overloaded.",
+      "refunds · claude · failed: The model is overloaded.",
     );
     expect(rows.slice(6).every((row) => row.ok)).toBe(true);
     expect(frameworkTotals(rows)[0]).toMatchObject({ runs: 6, failed: 1 });
@@ -194,7 +194,7 @@ describe("runComparison", () => {
     // The table keeps one line a row: the reason's pipe and line break can't split it.
     const table = readFileSync(join(dir, "comparison.md"), "utf8");
     expect(table).toContain(
-      `| openai | ${topics[0]!.id} | failed: Overloaded / try later |`,
+      `| ${topics[0]!.id} | openai | failed: Overloaded / try later |`,
     );
     expect(
       table.split("\n").filter((line) => line.startsWith("| ")),

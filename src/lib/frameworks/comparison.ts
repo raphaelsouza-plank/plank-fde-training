@@ -120,38 +120,36 @@ const count = (n: number) => n.toLocaleString("en-US");
 
 /** The columns of a row, the same in the terminal and in the Markdown table. */
 const COLUMNS = [
-  "Framework",
   "Topic",
+  "Framework",
   "Time",
   "Tool calls",
-  "Findings",
   "Input tokens",
-  "Cached",
   "Output tokens",
   "Cost",
+  "Findings",
 ] as const;
 
 /** A row's cells; a failed run's reason fills the time column, the rest left empty. */
 function cells(row: Row): string[] {
   if (!row.ok) {
     return [
-      row.framework,
       row.topic,
+      row.framework,
       `failed: ${row.error}`,
       ...Array<string>(COLUMNS.length - 3).fill(""),
     ];
   }
   const { result } = row;
   return [
-    row.framework,
     row.topic,
+    row.framework,
     seconds(result.milliseconds),
     String(result.toolCalls.length),
-    String(result.findings.length),
     count(result.usage.inputTokens),
-    count(result.usage.cacheReadTokens ?? 0),
     count(result.usage.outputTokens),
     money(result.dollars),
+    String(result.findings.length),
   ];
 }
 
@@ -159,7 +157,7 @@ function cells(row: Row): string[] {
 export function formatRow(row: Row): string {
   return row.ok
     ? cells(row).join(" · ")
-    : `${row.framework} · ${row.topic} · failed: ${row.error}`;
+    : `${row.topic} · ${row.framework} · failed: ${row.error}`;
 }
 
 /** A framework's totals as one terminal line, with the averages per successful run. */

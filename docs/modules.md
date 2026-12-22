@@ -447,7 +447,9 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   words starts with one. A topic that names none sets `tripwireTriggered`, and
   `runOpenAI` throws `InputGuardrailTripwireTriggered` before any model call; past
   `MAX_STEPS` model calls it throws `MaxTurnsExceededError`. Steps and usage come from
-  the raw responses, priced with `costOf`. Tests pass a scripted `Model`
+  the raw responses, priced with `costOf`. Tests pass a scripted `Model`. The handoff drops the Researcher's thinking blocks from the history the Writer
+  gets: Anthropic binds each one to the system prompt and tools it was made under, and
+  refuses it in the Writer's call
 - `src/lib/frameworks/langgraph.ts`: the researcher on LangGraph. `researchGraph({ model,
 embedder, checkpointer })` compiles 4 nodes: `plan` (one call for a plan, folded into
   the question's message, since a state field can't share a node's name and the

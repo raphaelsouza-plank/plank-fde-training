@@ -82,9 +82,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   (`cli/frameworks.ts`, `src/lib/frameworks/comparison.ts`). It runs every framework, or
   the one `--only` names, on every topic of `content/eval/topics.json` on
   claude-haiku-5-5, one run at a time: 3 frameworks on 6 topics is 18 runs. It prints a
-  row per run as it ends (framework, topic, seconds, tool calls, findings, input tokens,
-  those read from the cache, output tokens and dollars from `costOf`), then the totals
-  per framework. It saves each run's report and findings to
+  row per run as it ends (topic, framework, seconds, tool calls, input and output
+  tokens, dollars from `costOf` and findings), then the totals per framework, with the
+  input tokens read from the cache. It saves each run's report and findings to
   `.data/frameworks/<framework>-<topic>.md` and the table with the totals to
   `.data/frameworks/comparison.md`, which `docs/frameworks.md` quotes. A run that fails
   keeps its row, with the reason, and the others go on; the command then exits with 1.
