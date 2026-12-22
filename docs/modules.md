@@ -449,14 +449,15 @@ reason }` through `Output.object`, and anything but a score from 0 to 1 with a r
   documents, a classification and an extraction each) and triage
   (`content/eval/intake.json`, read with `parseIntake` and scored with `triageScore` in
   `eval.ts`). `routesOptions` checks `--task`, `--provider` (anthropic or openai) and
-  `--runs` (1 to 5). `measureRoutes` runs every task on each provider's model of each
+  `--runs` (1 to 5, with `runsSchema` from `eval.ts`). `PROVIDERS` is the routed
+  providers, then the placeholders (OpenAI). `measureRoutes` runs every task on each provider's model of each
   size, one route at a time through `modelOf`, under `rowContext` (tenant `routes`,
   name `routes/<task>`, the route as the prompt), and reads each row's bill back with
   `spend`. A provider without its key, and OpenAI, which has no provider here yet,
   gets "no key" rows and no call; any other failure throws, so no partial table is
   printed. The judge runs under `routes/judge`. `routesTable` prints the rows as
   Markdown, and `liveMeasure(judge)` reads and checks the 3 case sets before any call
-  and draws the documents once
+  and draws the documents once, closing the browser as soon as they are drawn
 - `src/lib/frameworks/tools.ts`: `researchTools(notebook, embedder)`, the four tools
   every agent framework researches with, so a comparison compares the frameworks and not
   their tools: `search` (the 5 best chunks, each with its document's title, heading and

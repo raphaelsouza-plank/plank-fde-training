@@ -533,7 +533,7 @@ describe("the triage cases", () => {
         JSON.stringify(bad),
       ).toThrow(EvalError);
     }
-    expect(() => parseIntake("[")).toThrow("isn't JSON");
+    expect(() => parseIntake("[")).toThrow("isn't valid JSON");
     expect(() => parseIntake("[]")).toThrow(EvalError);
     expect(() => parseIntake(JSON.stringify([valid, valid]))).toThrow(
       'has the id "printer" twice',

@@ -15,13 +15,21 @@ import {
   judge,
   parseGolden,
   parseIntake,
+  runsSchema,
   triageScore,
 } from "./eval.ts";
 import { documentScore, launchBrowser, render } from "./eval-documents.ts";
 import type { Source } from "./extract.ts";
 import { evaluate, loadExpected, type Expected } from "./extract-eval.ts";
 import { triage } from "./intake.ts";
-import { modelIdOf, PROVIDER_NAMES, SIZES, type Route } from "./routing.ts";
+import {
+  modelIdOf,
+  PROVIDER_NAMES,
+  SIZES,
+  type ProviderName,
+  type Route,
+  type Size,
+} from "./routing.ts";
 import { SYSTEM_PROMPT } from "./system-prompt.ts";
 import { spend, withTrace, type TraceContext } from "./tracing.ts";
 
@@ -37,19 +45,21 @@ import { spend, withTrace, type TraceContext } from "./tracing.ts";
 export const MEASURED = ["chat", "extract", "triage"] as const;
 export type Measured = (typeof MEASURED)[number];
 
-/** The providers the table has rows for: OpenAI has none configured yet, so it reads "no key". */
-export const PROVIDERS = ["anthropic", "openai"] as const;
+/** Providers the table has rows for but WorkBot has no provider for yet: they read "no key". */
+const PLACEHOLDERS = ["openai"] as const;
+
+/** The providers the table has rows for: the routed ones, then the placeholders. */
+export const PROVIDERS = [...PROVIDER_NAMES, ...PLACEHOLDERS] as const;
 export type RowProvider = (typeof PROVIDERS)[number];
+
+const isRouted = (provider: RowProvider): provider is ProviderName =>
+  (PROVIDER_NAMES as readonly string[]).includes(provider);
 
 /** The tenant the run's calls are traced under. */
 export const ROUTES_TENANT = "routes";
 
 /** The name the judge's calls run under. */
 export const ROUTES_JUDGE = "routes/judge";
-
-/** The most runs, so a typo can't run up a large bill. */
-const MAX_RUNS = 5;
-const RUNS_MESSAGE = `--runs is a whole number from 1 to ${MAX_RUNS}.`;
 
 export type RoutesOptions = {
   tasks: readonly Measured[];
@@ -64,12 +74,7 @@ const OptionsSchema = z.object({
   provider: z
     .enum(PROVIDERS, { error: `--provider is one of ${PROVIDERS.join(", ")}.` })
     .optional(),
-  runs: z
-    .string()
-    .regex(/^\d+$/, RUNS_MESSAGE)
-    .transform(Number)
-    .pipe(z.number().min(1, RUNS_MESSAGE).max(MAX_RUNS, RUNS_MESSAGE))
-    .default(1),
+  runs: runsSchema(5),
 });
 
 /** pnpm routes's arguments, checked; anything else throws an EvalError. */
@@ -103,8 +108,9 @@ export function routesOptions(args: string[]): RoutesOptions {
   };
 }
 
-/** A row's measures: the mean score, its dollars in all and a case, and the p95 in ms. */
+/** A measured row: its model, the mean score, its dollars in all and a case, and the p95 in ms. */
 export type Measures = {
+  model: string;
   score: number;
   dollars: number;
   perCase: number;
@@ -115,17 +121,15 @@ export type Measures = {
 export type RouteRow = {
   task: Measured;
   provider: RowProvider;
-  size: (typeof SIZES)[number];
-  model: string | null;
+  size: Size;
   measures: Measures | "no key";
 };
 
-/** Runs every case of `task` on `model`, `runs` times, and returns a score from 0 to 1 per case run. */
+/** Runs every case of `task` once on `model`, and returns a score from 0 to 1 per case. */
 export type Measure = (
   task: Measured,
   model: LanguageModel,
   ctx: TraceContext,
-  runs: number,
 ) => Promise<number[]>;
 
 /** The trace context of a task's calls on a route: the bill of one row. */
@@ -136,35 +140,37 @@ export const rowContext = (task: Measured, route: Route): TraceContext => ({
 });
 
 /**
- * Every row of the table, in order: task by provider by size. A provider without its key
- * (OpenAI, which has no provider here yet, always) gets "no key" rows and no call; any
- * other failure throws, so the run fails rather than print a partial table.
+ * Every row of the table, in order: task by provider by size. A provider without its key,
+ * or with no provider here yet (OpenAI), gets "no key" rows and no call; any other
+ * failure throws, so the run fails rather than print a partial table.
  */
 export async function measureRoutes({
   options,
   hasKey,
   modelOf,
   measure,
-  since = new Date(),
+  since,
 }: {
   options: RoutesOptions;
-  hasKey: (provider: RowProvider) => boolean;
+  hasKey: (provider: ProviderName) => boolean;
   modelOf: (route: Route) => LanguageModel;
   measure: Measure;
-  since?: Date;
+  since: Date;
 }): Promise<RouteRow[]> {
   const rows: RouteRow[] = [];
   for (const task of options.tasks) {
     for (const provider of options.providers) {
       for (const size of SIZES) {
-        const routed = (PROVIDER_NAMES as readonly string[]).includes(provider);
-        if (!routed || !hasKey(provider)) {
-          rows.push({ task, provider, size, model: null, measures: "no key" });
+        if (!isRouted(provider) || !hasKey(provider)) {
+          rows.push({ task, provider, size, measures: "no key" });
           continue;
         }
-        const route = `${provider}/${size}` as Route;
+        const route: Route = `${provider}/${size}`;
         const ctx = rowContext(task, route);
-        const scores = await measure(task, modelOf(route), ctx, options.runs);
+        const scores: number[] = [];
+        for (let run = 0; run < options.runs; run++) {
+          scores.push(...(await measure(task, modelOf(route), ctx)));
+        }
         if (scores.length === 0) {
           throw new EvalError(`${task} on ${route} scored no case.`);
         }
@@ -173,8 +179,8 @@ export async function measureRoutes({
           task,
           provider,
           size,
-          model: modelIdOf(route),
           measures: {
+            model: modelIdOf(route),
             score: scores.reduce((sum, s) => sum + s, 0) / scores.length,
             dollars: bill.dollars,
             perCase: bill.dollars / scores.length,
@@ -193,7 +199,7 @@ export function routesTable(rows: readonly RouteRow[]): string {
   return [
     line(["Task", "Provider", "Size", "Model", "Score", "Cost a case", "p95"]),
     line(["---", "---", "---", "---", "---", "---", "---"]),
-    ...rows.map(({ task, provider, size, model, measures }) =>
+    ...rows.map(({ task, provider, size, measures }) =>
       line(
         measures === "no key"
           ? [task, provider, size, "—", "no key", "", ""]
@@ -201,7 +207,7 @@ export function routesTable(rows: readonly RouteRow[]): string {
               task,
               provider,
               size,
-              model ?? "—",
+              measures.model,
               measures.score.toFixed(2),
               `$${measures.perCase.toFixed(4)}`,
               measures.p95 === null
@@ -215,60 +221,56 @@ export function routesTable(rows: readonly RouteRow[]): string {
 
 /**
  * The real measures: the chat's golden cases graded by `judge`, under ROUTES_JUDGE;
- * the extraction eval's documents, drawn once; and the triage cases. Every set is read
- * and checked before the first call, and `close` ends the browser.
+ * the extraction eval's documents, drawn once, the first time extract is measured, by a
+ * browser closed as soon as they are drawn; and the triage cases. Every set is read and
+ * checked before the first call.
  */
-export async function liveMeasure(judgeModel: LanguageModel): Promise<{
-  measure: Measure;
-  close: () => Promise<void>;
-}> {
+export async function liveMeasure(judgeModel: LanguageModel): Promise<Measure> {
   const golden = parseGolden(await readFile(GOLDEN_FILE, "utf8"));
   const intake = parseIntake(await readFile(INTAKE_FILE, "utf8"));
   const documents = await loadExpected();
   let drawn: Promise<{ expected: Expected; source: Source }[]> | undefined;
-  let browserClose = async () => {};
   const draw = () =>
     (drawn ??= (async () => {
       const browser = await launchBrowser();
-      browserClose = () => browser.close();
-      const sources = [];
-      for (const expected of documents) {
-        sources.push({ expected, source: await render(browser, expected) });
+      try {
+        const sources = [];
+        for (const expected of documents) {
+          sources.push({ expected, source: await render(browser, expected) });
+        }
+        return sources;
+      } finally {
+        await browser.close();
       }
-      return sources;
     })());
 
-  const measure: Measure = async (task, model, ctx, runs) => {
+  return async (task, model, ctx) => {
     const scores: number[] = [];
-    for (let run = 0; run < runs; run++) {
-      if (task === "chat") {
-        for (const golden_ of golden) {
-          const reply = await withTrace(ctx, () =>
-            answer(golden_, SYSTEM_PROMPT, model),
-          );
-          const verdict = await withTrace(
-            { tenant: ROUTES_TENANT, name: ROUTES_JUDGE, prompt: ctx.prompt },
-            () => judge(golden_, reply, judgeModel),
-          );
-          scores.push(verdict.score);
-        }
-      } else if (task === "triage") {
-        for (const intakeCase of intake) {
-          const triaged = await withTrace(ctx, () =>
-            triage(intakeCase.message, model),
-          );
-          scores.push(triageScore(intakeCase, triaged));
-        }
-      } else {
-        for (const { expected, source } of await draw()) {
-          const result = await withTrace(ctx, () =>
-            evaluate(expected, source, model),
-          );
-          scores.push(documentScore(result));
-        }
+    if (task === "chat") {
+      for (const golden_ of golden) {
+        const reply = await withTrace(ctx, () =>
+          answer(golden_, SYSTEM_PROMPT, model),
+        );
+        const verdict = await withTrace({ ...ctx, name: ROUTES_JUDGE }, () =>
+          judge(golden_, reply, judgeModel),
+        );
+        scores.push(verdict.score);
+      }
+    } else if (task === "triage") {
+      for (const intakeCase of intake) {
+        const triaged = await withTrace(ctx, () =>
+          triage(intakeCase.message, model),
+        );
+        scores.push(triageScore(intakeCase, triaged));
+      }
+    } else {
+      for (const { expected, source } of await draw()) {
+        const result = await withTrace(ctx, () =>
+          evaluate(expected, source, model),
+        );
+        scores.push(documentScore(result));
       }
     }
     return scores;
   };
-  return { measure, close: () => browserClose() };
 }

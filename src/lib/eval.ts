@@ -87,23 +87,28 @@ const GoldenSetSchema = z
     }
   });
 
-/** The golden set from its JSON text; anything that doesn't fit throws an EvalError. */
-export function parseGolden(text: string): Golden[] {
+/** `file`'s JSON text parsed by `schema`; anything that doesn't fit throws an EvalError. */
+function parseCases<T>(text: string, file: string, schema: z.ZodType<T>): T {
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch (error) {
     throw new EvalError(
-      `${GOLDEN_FILE} isn't valid JSON: ${(error as Error).message}`,
+      `${file} isn't valid JSON: ${(error as Error).message}`,
     );
   }
-  const golden = GoldenSetSchema.safeParse(json);
-  if (!golden.success) {
+  const cases = schema.safeParse(json);
+  if (!cases.success) {
     throw new EvalError(
-      `${GOLDEN_FILE} doesn't fit the golden schema:\n${z.prettifyError(golden.error)}`,
+      `${file} doesn't fit its schema:\n${z.prettifyError(cases.error)}`,
     );
   }
-  return golden.data;
+  return cases.data;
+}
+
+/** The golden set from its JSON text; anything that doesn't fit throws an EvalError. */
+export function parseGolden(text: string): Golden[] {
+  return parseCases(text, GOLDEN_FILE, GoldenSetSchema);
 }
 
 /** pnpm eval's options: the prompt version (`workbot/system@2`), the runs per case and an optional kind. */
@@ -113,9 +118,16 @@ export type EvalOptions = {
   only: Kind | null;
 };
 
-/** The most runs per case, so a typo can't run up a large bill. */
-const MAX_RUNS = 10;
-const RUNS_MESSAGE = `--runs is a whole number from 1 to ${MAX_RUNS}.`;
+/** `--runs`: a whole number from 1 to `max`, 1 by default, so a typo can't run up a large bill. */
+export function runsSchema(max: number) {
+  const message = `--runs is a whole number from 1 to ${max}.`;
+  return z
+    .string()
+    .regex(/^\d+$/, message)
+    .transform(Number)
+    .pipe(z.number().min(1, message).max(max, message))
+    .default(1);
+}
 
 // Only the chat's system prompt can be scored: the answers are the web chat's.
 const OptionsSchema = z.object({
@@ -126,12 +138,7 @@ const OptionsSchema = z.object({
       `--prompt is ${SYSTEM_PROMPT_NAME}@version, such as ${SYSTEM_PROMPT_NAME}@2.`,
     )
     .default(`${SYSTEM_PROMPT_NAME}@1`),
-  runs: z
-    .string()
-    .regex(/^\d+$/, RUNS_MESSAGE)
-    .transform(Number)
-    .pipe(z.number().min(1, RUNS_MESSAGE).max(MAX_RUNS, RUNS_MESSAGE))
-    .default(1),
+  runs: runsSchema(10),
   only: z
     .enum(KINDS, { error: `--only is one of ${KINDS.join(", ")}.` })
     .nullable()
@@ -425,24 +432,11 @@ export type IntakeCase = z.infer<typeof IntakeCaseSchema>;
 
 /** The triage cases in `text`, checked; one that doesn't fit, or an id twice, throws an EvalError. */
 export function parseIntake(text: string): IntakeCase[] {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch (error) {
-    throw new EvalError(
-      `${INTAKE_FILE} isn't JSON: ${(error as Error).message}`,
-    );
-  }
-  const cases = z.array(IntakeCaseSchema).min(1).safeParse(json);
-  if (!cases.success) {
-    throw new EvalError(
-      `${INTAKE_FILE} doesn't fit:\n${z.prettifyError(cases.error)}`,
-    );
-  }
-  const ids = cases.data.map((c) => c.id);
+  const cases = parseCases(text, INTAKE_FILE, z.array(IntakeCaseSchema).min(1));
+  const ids = cases.map((c) => c.id);
   const twice = ids.find((id, i) => ids.indexOf(id) !== i);
   if (twice) throw new EvalError(`${INTAKE_FILE} has the id "${twice}" twice.`);
-  return cases.data;
+  return cases;
 }
 
 /** A triage's score: 0.5 for the right team and 0.5 for the right priority. */

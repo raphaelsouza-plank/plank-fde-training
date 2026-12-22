@@ -98,28 +98,36 @@ describe("measureRoutes", () => {
         task: "triage",
         provider: "anthropic",
         size: "small",
-        model: "claude-haiku-5-5",
-        measures: { score: 0.75, dollars: 0.02, perCase: 0.01, p95: 100 },
+        measures: {
+          model: "claude-haiku-5-5",
+          score: 0.75,
+          dollars: 0.02,
+          perCase: 0.01,
+          p95: 100,
+        },
       },
       {
         task: "triage",
         provider: "anthropic",
         size: "large",
-        model: "claude-sonnet-5-5",
-        measures: { score: 0.75, dollars: 0.02, perCase: 0.01, p95: 100 },
+        measures: {
+          model: "claude-sonnet-5-5",
+          score: 0.75,
+          dollars: 0.02,
+          perCase: 0.01,
+          p95: 100,
+        },
       },
       {
         task: "triage",
         provider: "openai",
         size: "small",
-        model: null,
         measures: "no key",
       },
       {
         task: "triage",
         provider: "openai",
         size: "large",
-        model: null,
         measures: "no key",
       },
     ]);
@@ -144,9 +152,30 @@ describe("measureRoutes", () => {
       hasKey: () => false,
       modelOf: () => model,
       measure,
+      since: new Date(),
     });
     expect(rows.map((row) => row.measures)).toEqual(["no key", "no key"]);
     expect(calls).toEqual([]);
+  });
+
+  it("measures each case set once a run, and scores over every run", async () => {
+    const { measure, calls } = fakeMeasure([1, 0]);
+    const [row] = await measureRoutes({
+      options: { tasks: ["extract"], providers: ["anthropic"], runs: 2 },
+      hasKey: () => true,
+      modelOf: () => model,
+      measure,
+      since: new Date(Date.now() - 1_000),
+    });
+    expect(calls.slice(0, 2)).toEqual([
+      "extract anthropic/small",
+      "extract anthropic/small",
+    ]);
+    expect(row!.measures).toMatchObject({
+      score: 0.5,
+      dollars: 0.04,
+      perCase: 0.01,
+    });
   });
 
   it("fails the run on any other failure, and on a set that scored nothing", async () => {
@@ -160,6 +189,7 @@ describe("measureRoutes", () => {
         options,
         hasKey: () => true,
         modelOf: () => model,
+        since: new Date(),
         measure: async () => {
           throw new Error("The judge's answer isn't a score.");
         },
@@ -170,6 +200,7 @@ describe("measureRoutes", () => {
         options,
         hasKey: () => true,
         modelOf: () => model,
+        since: new Date(),
         measure: async () => [],
       }),
     ).rejects.toThrow("chat on anthropic/small scored no case.");
