@@ -790,8 +790,18 @@ Claude Haiku 5.5, for most jobs, and the larger Claude Sonnet 5.5 first for buil
 dashboards and research. A developer can move a job with one setting, `ROUTES`, such
 as `ROUTES=generate=anthropic/small`, and a typo there stops the first request that
 needs a model with a list of every job and model it accepts, instead of quietly
-guessing. The other models in each list are a backup for later: the part that falls
-back to them when the first one fails isn't built yet.
+guessing. The other models in each list are the backups the next entry uses.
+
+**Model Fallback Chain (a spare tyre for the brain).** When the model a job runs on is
+down or too busy, WorkBot now hands the same question straight to the next model on
+that job's list, so the chat still answers, on Claude Sonnet 5.5 when Claude Haiku 5.5
+is down. A plain mistake, such as a malformed request, isn't passed on: it fails as
+before. When every model is down, the chat says "WorkBot cannot reach its model right
+now. Try again in a minute." with a Retry button, keeps your message on the page, and
+never shows the provider's own error. A developer can fake an outage on their own
+machine with `OUTAGE`, such as `OUTAGE=claude-haiku-5-5`, and see each failed try in
+the traces with its reason. WorkBot still has only one provider, Anthropic, so if all
+of it is down, every model is down.
 
 ## Comparing agent frameworks
 
@@ -848,9 +858,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Model Fallback Chain (a spare tyre for the brain).** When the model a job runs on is
-down, WorkBot will try the next one on its list instead of failing, so the chat still
-answers. When every model is down, the chat will say plainly that WorkBot can't reach
-its model, with a button to try again. A switch will let a developer fake an outage on
-their own machine to rehearse it.
