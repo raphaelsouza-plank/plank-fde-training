@@ -92,7 +92,7 @@ const asLabel = ({
   question,
   criteria,
   mustNotContain,
-  ...(mustCall && { mustCall }),
+  mustCall,
 });
 
 describe("calibrateOptions", () => {

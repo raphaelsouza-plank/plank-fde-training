@@ -30,15 +30,18 @@ export const LABELS_FILE = "content/eval/labels.json";
 /** How far the judge's score may be from the person's and still agree. */
 export const AGREEMENT = 0.25;
 
-/** One collected reply: its case, what the answer said and called, and the person's score. */
-const LabelSchema = GoldenSchema.pick({
+/** The fields of a case a label keeps: everything the judge reads of it. */
+const CASE = {
   id: true,
   kind: true,
   question: true,
   criteria: true,
   mustNotContain: true,
   mustCall: true,
-})
+} as const;
+
+/** One collected reply: its case, what the answer said and called, and the person's score. */
+const LabelSchema = GoldenSchema.pick(CASE)
   .extend({
     reply: z.string(),
     called: z.array(z.string().min(1)),
@@ -49,15 +52,15 @@ const LabelSchema = GoldenSchema.pick({
   .strict();
 export type Label = z.infer<typeof LabelSchema>;
 
-/** What the judge reads of a case, so a label can tell when its case has changed. */
-const graded = (c: Golden | Label) =>
-  JSON.stringify([
-    c.kind,
-    c.question,
-    c.criteria,
-    c.mustNotContain,
-    c.mustCall ?? [],
-  ]);
+/** A case's fields as CASE lists them: the compiler fails if one is missing here. */
+const caseOf = (c: Golden | Label): Pick<Golden, keyof typeof CASE> => ({
+  id: c.id,
+  kind: c.kind,
+  question: c.question,
+  criteria: c.criteria,
+  mustNotContain: c.mustNotContain,
+  mustCall: c.mustCall,
+});
 
 /** A label a person scored, beside its case from golden.json. */
 export type Scored = { label: Label & { human: number }; golden: Golden };
@@ -81,7 +84,9 @@ export function parseLabels(text: string, golden: readonly Golden[]): Scored[] {
       problems.push(`"${label.id}" is used twice.`);
     } else if (!golden) {
       problems.push(`"${label.id}" is no case of golden.json.`);
-    } else if (graded(golden) !== graded(label)) {
+    } else if (
+      JSON.stringify(caseOf(golden)) !== JSON.stringify(caseOf(label))
+    ) {
       problems.push(
         `"${label.id}" changed in golden.json since it was collected: collect it again.`,
       );
@@ -155,12 +160,7 @@ export async function collect(
   for (const golden of cases) {
     const { text, called } = await answer(golden, prompt, model);
     labels.push({
-      id: golden.id,
-      kind: golden.kind,
-      question: golden.question,
-      criteria: golden.criteria,
-      mustNotContain: golden.mustNotContain,
-      ...(golden.mustCall && { mustCall: golden.mustCall }),
+      ...caseOf(golden),
       reply: text,
       called: [...called],
       human: null,
