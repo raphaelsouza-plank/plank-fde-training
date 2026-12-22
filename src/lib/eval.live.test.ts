@@ -1,7 +1,7 @@
 /**
  * The chat eval on real models, run only by `pnpm test:live` (only this one: `pnpm
  * test:live -t "chat eval"`). Three golden cases, one of each kind, answered by the chat
- * model (CHAT_MODEL, else Claude Haiku 5.5) with WorkBot's system prompt and graded by
+ * model (the chat task's route, Claude Haiku 5.5) with WorkBot's system prompt and graded by
  * the small model, Claude Haiku 5.5. Each must score 0.7 or more: a floor, not a
  * target, since answers vary from run to run; a case under it on 2 runs is a
  * regression to look at. It needs ANTHROPIC_API_KEY in `.env.local` and spends the key
@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "./chat";
+import { modelFor } from "./routing";
 import { GOLDEN_FILE, parseGolden, runCase } from "./eval";
 import { SYSTEM_PROMPT } from "./system-prompt";
 
@@ -49,7 +49,7 @@ describe.skipIf(viaCli)("chat eval", () => {
       const result = await runCase(
         golden,
         { text: SYSTEM_PROMPT, label: "workbot/system@1" },
-        { answer: chatModel(), judge: chatModel("small") },
+        { answer: modelFor("chat"), judge: modelFor("judge") },
         1,
       );
       console.info(

@@ -1,7 +1,7 @@
 import { NonRetriableError } from "inngest";
 import { z } from "zod";
 
-import { chatModel } from "@/lib/chat";
+import { modelFor } from "@/lib/routing";
 import { documentSchemas, type DocumentKind } from "@/lib/document-model";
 import { saveDocument, toRequest, type DocumentRecord } from "@/lib/documents";
 import { classify, content, extract } from "@/lib/extract";
@@ -122,7 +122,7 @@ export const documentApproval = inngest.createFunction(
       const file = await fileOf(id);
       if (!file) throw missing(id);
       const found = await withTrace(WORKFLOW("classify-v1"), async () =>
-        classify(await content(file), chatModel("small")),
+        classify(await content(file), modelFor("triage")),
       );
       await updateItem(id, { kind: found });
       return found;
@@ -132,7 +132,11 @@ export const documentApproval = inngest.createFunction(
       const file = await fileOf(id);
       if (!file) throw missing(id);
       const result = await withTrace(WORKFLOW("extract-v1"), async () =>
-        extract(await content(file), documentSchemas[kind], chatModel("small")),
+        extract(
+          await content(file),
+          documentSchemas[kind],
+          modelFor("extract"),
+        ),
       );
       const record = result.data as Record<string, unknown>;
       await updateItem(id, {

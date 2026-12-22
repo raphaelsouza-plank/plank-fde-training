@@ -14,12 +14,12 @@ const model = vi.hoisted(() => ({
   replies: [] as unknown[],
   prompts: [] as unknown[],
 }));
-vi.mock("@/lib/chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/chat")>();
+vi.mock("@/lib/routing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/routing")>();
   const { MockLanguageModelV4: Mock } = await import("ai/test");
   return {
     ...actual,
-    chatModel: () =>
+    modelFor: () =>
       new Mock({
         doGenerate: async ({ prompt }) => {
           model.prompts.push(prompt);

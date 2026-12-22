@@ -315,16 +315,16 @@ describe("config.agentEnv, local only", () => {
   });
 });
 
-describe("config.chatModel", () => {
-  it("is the CHAT_MODEL value, or null when unset or blank", async () => {
-    vi.stubEnv("CHAT_MODEL", "claude-sonnet-5-5");
-    expect((await loadConfig()).chatModel).toBe("claude-sonnet-5-5");
+describe("config.routes", () => {
+  it("is the ROUTES value, or null when unset or blank", async () => {
+    vi.stubEnv("ROUTES", "generate=anthropic/small");
+    expect((await loadConfig()).routes).toBe("generate=anthropic/small");
 
-    vi.stubEnv("CHAT_MODEL", undefined);
-    expect((await loadConfig()).chatModel).toBeNull();
+    vi.stubEnv("ROUTES", undefined);
+    expect((await loadConfig()).routes).toBeNull();
 
-    vi.stubEnv("CHAT_MODEL", "  ");
-    expect((await loadConfig()).chatModel).toBeNull();
+    vi.stubEnv("ROUTES", "  ");
+    expect((await loadConfig()).routes).toBeNull();
   });
 });
 

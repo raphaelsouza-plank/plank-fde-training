@@ -14,7 +14,7 @@ import { z } from "zod";
 
 import { STATUSES } from "@/lib/request-model";
 import { track } from "@/lib/analytics";
-import { ChatModelError, chatModel } from "@/lib/chat";
+import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
   chatRequestsLeft,
@@ -178,9 +178,8 @@ async function attach(
     }
     const seconds = await duration(path);
 
-    const model = chatModel("small");
-    const scenes = await describeFrames(frames, model);
-    const summary = await summarize(scenes, model);
+    const scenes = await describeFrames(frames, modelFor("read"));
+    const summary = await summarize(scenes, modelFor("summarize"));
     await saveRecording({
       requestId: id,
       name: file.name.trim().slice(0, NAME_MAX_LENGTH) || "Recording",
@@ -199,7 +198,7 @@ async function attach(
           : "That file couldn't be read as a video.",
       };
     }
-    if (error instanceof ChatModelError) {
+    if (error instanceof ModelError) {
       console.error(`attachRecording: ${error.message}`);
       return { error: "WorkBot can't read recordings right now." };
     }
@@ -270,7 +269,7 @@ async function ask(
     const answer = await askRecording(
       recording.scenes,
       asked,
-      chatModel("small"),
+      modelFor("chat"),
     );
     return { question: asked, answer, error: null };
   } catch (error) {

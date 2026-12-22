@@ -17,9 +17,9 @@ import { documentReviewed } from "./events";
 
 // The small model, for the run that calls the real classify and extract steps.
 const model = vi.hoisted(() => ({ current: null as unknown }));
-vi.mock("@/lib/chat", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat")>()),
-  chatModel: () => model.current,
+vi.mock("@/lib/routing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/routing")>()),
+  modelFor: () => model.current,
 }));
 
 beforeEach(async () => {

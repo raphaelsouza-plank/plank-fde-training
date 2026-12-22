@@ -1,5 +1,5 @@
 import { track } from "@/lib/analytics";
-import { ChatModelError, chatModel } from "@/lib/chat";
+import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
   chatRequestsLeft,
@@ -93,9 +93,9 @@ async function post(request: Request) {
 
   let model;
   try {
-    model = chatModel("small");
+    model = modelFor("extract");
   } catch (error) {
-    if (!(error instanceof ChatModelError)) throw error;
+    if (!(error instanceof ModelError)) throw error;
     console.error(`/api/documents: ${error.message}`);
     return unavailable();
   }

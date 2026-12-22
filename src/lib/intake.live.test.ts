@@ -8,7 +8,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "./chat";
+import { modelFor } from "./routing";
 import { triage } from "./intake";
 import { TITLE_MAX_LENGTH } from "./request-model";
 
@@ -35,7 +35,7 @@ describe.skipIf(viaCli)("intake triage", () => {
   it("sends a printer message to operations, high or medium, with a title naming it", async () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
 
-    const triaged = await triage(MESSAGE, chatModel("small"));
+    const triaged = await triage(MESSAGE, modelFor("triage"));
     console.info(`intake triage: ${JSON.stringify(triaged, null, 2)}`);
 
     expect(triaged.team).toBe("operations");

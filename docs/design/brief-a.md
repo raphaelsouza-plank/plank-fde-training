@@ -154,7 +154,7 @@ WorkBot's stack, with the help desk kept as the channel.
 | Channel                         | The current help desk: its webhook in, its API for replies, notes and assignment                                                                          | Keep     |
 | Queue, steps, retries and waits | Inngest: events, `step.run`, `step.waitForEvent`, `cron`, a concurrency limit per function                                                                | Reuse    |
 | Agent loop with budgets         | `runAgent` in `src/lib/agent.ts`                                                                                                                          | Reuse    |
-| Single calls with a schema      | `chatModel` in `src/lib/chat.ts`, called with the AI SDK's generateText and Output.object, as `src/lib/eval.ts` grades                                    | Reuse    |
+| Single calls with a schema      | `modelFor` in `src/lib/routing.ts`, called with the AI SDK's generateText and Output.object, as `src/lib/eval.ts` grades                                  | Reuse    |
 | Policy and FAQ search           | `knowledgeTools` in `src/lib/knowledge-tools.ts`, with `customerSections`                                                                                 | Reuse    |
 | Tracing and cost                | `withTrace` and `traced` in `src/lib/tracing.ts`; the hourly watch in `src/inngest/watch.ts`                                                              | Reuse    |
 | Prompt versions                 | `promptOf` and `setShares` in `src/lib/prompts.ts`                                                                                                        | Reuse    |

@@ -14,8 +14,6 @@ import { userInfo } from "node:os";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
-
 import {
   ChatCommands,
   formatToolCall,
@@ -27,6 +25,7 @@ import { Session } from "../src/lib/session.ts";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
 import { config } from "../src/lib/config.ts";
 import { employeeTools } from "../src/lib/tools.ts";
+import { aiModel } from "../src/lib/routing.ts";
 
 let session: Session;
 try {
@@ -59,8 +58,8 @@ const commands = new ChatCommands(session, undefined, {
   braveSearchApiKey: config.braveSearchApiKey,
   // /investigate runs on the AI SDK, with the same key as the anthropic provider: the
   // analyst on the session's model, the specialists on the provider's small one.
-  agentModel: (id) =>
-    createAnthropic({ apiKey: config.anthropicApiKey ?? undefined })(id),
+  // The analyst stays on the /model choice; aiModel traces both.
+  agentModel: (id) => aiModel("anthropic", id),
 });
 const rl = createInterface({ input: stdin, output: stdout });
 rl.setPrompt("you> ");

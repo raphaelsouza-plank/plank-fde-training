@@ -17,8 +17,6 @@ import { writeFileSync } from "node:fs";
 import { stderr, stdout } from "node:process";
 import { parseArgs } from "node:util";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
-
 import {
   answerFromTopFive,
   answerWithAgent,
@@ -31,6 +29,7 @@ import {
 } from "../src/lib/compare-retrieval.ts";
 import { config } from "../src/lib/config.ts";
 import { getEmbedder } from "../src/lib/embeddings.ts";
+import { modelOf } from "../src/lib/routing.ts";
 
 const REPORT_PATH = "docs/retrieval-comparison.md";
 
@@ -54,9 +53,8 @@ if (!config.anthropicApiKey) {
   process.exit(1);
 }
 
-const model = createAnthropic({ apiKey: config.anthropicApiKey })(
-  COMPARISON_MODEL,
-);
+// Through the route table, but by route, not task: it compares on one model on purpose.
+const model = modelOf("anthropic/small");
 const embedder = getEmbedder();
 
 stdout.write(

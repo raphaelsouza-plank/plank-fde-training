@@ -1,14 +1,12 @@
 /**
  * A real call, run only by `pnpm test:live` (only this one: `pnpm test:live -t "web chat"`).
  * It posts one question to POST /api/chat on Anthropic's small model, Claude Haiku 5.5
- * (CHAT_MODEL, set here unless `.env.local` sets it), and reads the UI message stream:
+ * (the chat task's route, `src/lib/routing.ts`), and reads the UI message stream:
  * the model must call the calculator. It needs ANTHROPIC_API_KEY in `.env.local` and
  * spends the key owner's credit, about $0.0003. The Claude CLI has no AI SDK adapter, so
  * it is skipped with LIVE_PROVIDER=claude.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { ANTHROPIC_MODELS } from "@/lib/providers";
 
 import { POST } from "./route";
 
@@ -21,7 +19,6 @@ afterEach(() => {
 
 describe.skipIf(viaCli)("web chat", () => {
   it("streams the calculator call for 1234 * 5678 from the small model", async () => {
-    vi.stubEnv("CHAT_MODEL", process.env.CHAT_MODEL ?? ANTHROPIC_MODELS[0].id);
     vi.stubEnv("LLM_PROVIDER", "anthropic");
     vi.stubEnv("CHAT_API_SECRET", "live-test-secret");
 
@@ -63,7 +60,7 @@ describe.skipIf(viaCli)("web chat", () => {
       (event) => event.type === "tool-output-available",
     );
     console.info(
-      `${process.env.CHAT_MODEL}: ${events.length} events\n` +
+      `chat: ${events.length} events\n` +
         `tool-input-available calculator ${JSON.stringify(input?.input)}\n` +
         `tool-output-available ${JSON.stringify(output?.output)}\n` +
         `answer: ${answer}`,

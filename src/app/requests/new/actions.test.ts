@@ -37,12 +37,12 @@ vi.mock("next/headers", () => ({
 
 // The real ingest and database; only the model is the SDK's fake, answering in turn.
 const model = vi.hoisted(() => ({ replies: [] as unknown[], calls: 0 }));
-vi.mock("@/lib/chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/chat")>();
+vi.mock("@/lib/routing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/routing")>();
   const { MockLanguageModelV4 } = await import("ai/test");
   return {
     ...actual,
-    chatModel: () =>
+    modelFor: () =>
       new MockLanguageModelV4({
         doGenerate: async () => {
           model.calls += 1;

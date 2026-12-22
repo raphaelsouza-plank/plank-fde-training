@@ -2,7 +2,7 @@ import { NoObjectGeneratedError } from "ai";
 
 import { type ApiWorkRequest } from "@/app/api/intake/types";
 import { track } from "@/lib/analytics";
-import { ChatModelError, chatModel } from "@/lib/chat";
+import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
   checkChatAccess,
@@ -97,9 +97,9 @@ async function post(request: Request) {
 
   let model;
   try {
-    model = chatModel("small");
+    model = modelFor("chat");
   } catch (error) {
-    if (!(error instanceof ChatModelError)) throw error;
+    if (!(error instanceof ModelError)) throw error;
     console.error(`/api/voice: ${error.message}`);
     return unavailable();
   }

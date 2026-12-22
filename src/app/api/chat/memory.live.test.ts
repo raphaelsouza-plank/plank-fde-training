@@ -1,15 +1,14 @@
 /**
  * A real round trip, run only by `pnpm test:live` (only the memory checks: `pnpm
  * test:live -t memory`). A smoke test: one question to POST /api/chat from a browser
- * with a visitor id, answered on the small model (CHAT_MODEL, Claude Haiku 5.5 unless
- * `.env.local` sets it), then, as once the response has gone out, the small model picks
+ * with a visitor id, answered on the small model (the chat task's route, Claude Haiku 5.5
+ * unless ROUTES moves it), then, as once the response has gone out, the small model picks
  * facts to keep: at least one must be stored. It needs ANTHROPIC_API_KEY in `.env.local`
  * and spends the key owner's credit, about $0.0003. Skipped with LIVE_PROVIDER=claude.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { listMemories } from "@/lib/memory";
-import { ANTHROPIC_MODELS } from "@/lib/providers";
 
 import { POST } from "./route";
 
@@ -38,7 +37,6 @@ afterEach(() => {
 
 describe.skipIf(viaCli)("memory round trip", () => {
   it("stores at least one memory after a real reply", async () => {
-    vi.stubEnv("CHAT_MODEL", process.env.CHAT_MODEL ?? ANTHROPIC_MODELS[0].id);
     vi.stubEnv("LLM_PROVIDER", "anthropic");
     vi.stubEnv("CHAT_API_SECRET", "live-test-secret");
 

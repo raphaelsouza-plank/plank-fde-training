@@ -10,7 +10,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "./chat";
+import { modelOf } from "./routing";
 import { formatEntry } from "./chat-commands";
 import { investigate, type Entry } from "./investigate";
 
@@ -23,7 +23,7 @@ afterEach(() => {
 describe.skipIf(viaCli)("policy investigation", () => {
   it("cites the refunds policy's $200 limit for a $250 refund, on Haiku", async () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
-    const haiku = chatModel({ model: "claude-haiku-5-5" });
+    const haiku = modelOf("anthropic/small");
 
     const result = await investigate(
       "Can a support agent approve a $250 refund alone?",

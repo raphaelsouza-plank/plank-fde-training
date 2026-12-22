@@ -267,11 +267,12 @@ export const config = {
     return optional(process.env.ANTHROPIC_API_KEY);
   },
   /**
-   * The web chat's model id (CHAT_MODEL), or null for the provider's default model; the
-   * live tests set it to run on the small model.
+   * The model overrides (ROUTES), `task=provider/size` pairs such as
+   * `generate=anthropic/small`, or null for the routing table as it is; the routing
+   * module checks them (`src/lib/routing.ts`).
    */
-  get chatModel(): string | null {
-    return optional(process.env.CHAT_MODEL);
+  get routes(): string | null {
+    return optional(process.env.ROUTES);
   },
   /** The provider the server's model calls use; see readLlmProvider. */
   get llmProvider(): LlmProvider {

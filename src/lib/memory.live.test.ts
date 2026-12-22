@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "./chat";
+import { modelFor } from "./routing";
 import { extractMemories } from "./memory";
 
 const viaCli = process.env.LIVE_PROVIDER === "claude";
@@ -21,7 +21,7 @@ describe.skipIf(viaCli)("memory extraction", () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
 
     const memories = await extractMemories(
-      chatModel("small"),
+      modelFor("extract"),
       {
         user: "I'm on the design team and I like short answers. Hi!",
         assistant: "Hi! Noted.",

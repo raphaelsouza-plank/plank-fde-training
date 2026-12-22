@@ -23,8 +23,8 @@ commands and file layout are in [AGENTS.md](../../AGENTS.md).
 
 [AGENTS.md](../../AGENTS.md) has the layout and the conventions: thin routes over
 `src/lib/`, server components by default, `process.env` read only in
-[src/lib/config.ts](../../src/lib/config.ts), and models from `chatModel()` or
-`getProvider()` ([D2](../architecture/decisions.md#d2-one-model-provider-anthropic)).
+[src/lib/config.ts](../../src/lib/config.ts), and models from `modelFor(task)` in
+[src/lib/routing.ts](../../src/lib/routing.ts) or `getProvider()` ([D2](../architecture/decisions.md#d2-one-model-provider-anthropic)).
 
 ## Tests
 

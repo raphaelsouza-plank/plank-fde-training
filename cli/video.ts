@@ -12,7 +12,6 @@ import { statSync } from "node:fs";
 import { basename } from "node:path";
 import { stderr, stdout } from "node:process";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
 import { terminalText } from "../src/lib/chat-commands.ts";
@@ -28,9 +27,9 @@ import {
   summarize,
   VideoError,
 } from "../src/lib/video.ts";
+import { modelFor, modelIdFor } from "../src/lib/routing.ts";
 
-/** The model that looks: the small one, since every call sends up to 8 images. */
-const VIDEO_MODEL = "claude-haiku-5-5";
+const VIDEO_MODEL = modelIdFor("read");
 
 const DIM = "\u001b[2m";
 const UNDIM = "\u001b[22m";
@@ -89,7 +88,7 @@ const { file, every, ask } = parsed.data;
 // The model's words reach the terminal: cleaned like a chat reply, each line with a
 // fresh filter, so an escape sequence left open in one can't hide the rest.
 const clean = (text: string) => terminalText()(text);
-const model = createAnthropic({ apiKey: config.anthropicApiKey })(VIDEO_MODEL);
+const model = modelFor("read");
 try {
   const seconds = await duration(file);
   const frames = await extractFrames(file, { every, limit: MAX_FRAMES });

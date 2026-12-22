@@ -14,7 +14,7 @@ import { argv, stderr, stdout } from "node:process";
 
 import { type LanguageModel } from "ai";
 
-import { chatModel } from "../src/lib/chat.ts";
+import { modelFor } from "../src/lib/routing.ts";
 import { terminalText } from "../src/lib/chat-commands.ts";
 import { config } from "../src/lib/config.ts";
 import {
@@ -33,12 +33,12 @@ if (!config.anthropicApiKey) {
 }
 
 // Every check runs before the first model call: a bad option, golden file or version
-// stops here with its message. The judge is the small model, the answers the chat
-// model (CHAT_MODEL), so the model under test doesn't grade its own homework.
+// stops here with its message. The answers come from the chat task's model and the
+// grades from the judge task's (src/lib/routing.ts); ROUTES can move either.
 const { options, cases, prompt, models } = await loadEval(argv.slice(2))
   .then((loaded) => ({
     ...loaded,
-    models: { answer: chatModel(), judge: chatModel("small") },
+    models: { answer: modelFor("chat"), judge: modelFor("judge") },
   }))
   .catch((error: unknown) => {
     stderr.write(`${(error as Error).message}\n`);

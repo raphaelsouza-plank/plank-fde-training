@@ -10,16 +10,15 @@
  */
 import { stderr, stdout } from "node:process";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
 import { browse, BROWSE_MAX_STEPS, describeAction } from "../src/lib/browse.ts";
 import { BrowserError, chromeBrowser } from "../src/lib/browser-agent.ts";
 import { terminalText } from "../src/lib/chat-commands.ts";
 import { config } from "../src/lib/config.ts";
+import { modelFor, modelIdFor } from "../src/lib/routing.ts";
 
-/** The model that looks and acts: the small one, since every step sends an image. */
-const BROWSE_MODEL = "claude-haiku-5-5";
+const BROWSE_MODEL = modelIdFor("read");
 /** Steps a run may be given at most, so a typo can't run up a long bill. */
 const MAX_STEPS = 50;
 
@@ -70,7 +69,7 @@ if (!config.anthropicApiKey) {
 const { start, task, steps } = parsed.data;
 // Page text reaches the terminal through the model's answers: cleaned like a chat reply.
 const clean = terminalText();
-const model = createAnthropic({ apiKey: config.anthropicApiKey })(BROWSE_MODEL);
+const model = modelFor("read");
 let browser;
 try {
   browser = await chromeBrowser(start);

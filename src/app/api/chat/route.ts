@@ -1,13 +1,7 @@
 import { safeValidateUIMessages, type UIMessage } from "ai";
 import { after } from "next/server";
 
-import {
-  ChatModelError,
-  chatModel,
-  chatTools,
-  streamChat,
-  unknownTools,
-} from "@/lib/chat";
+import { chatTools, streamChat, unknownTools } from "@/lib/chat";
 import {
   CHAT_BURST,
   CHAT_REQUESTS_PER_HOUR,
@@ -22,6 +16,7 @@ import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
 import { chatMemoryNote, rememberExchange } from "@/lib/memory";
 import { promptOf, SYSTEM_PROMPT_NAME } from "@/lib/prompts";
+import { ModelError, modelFor } from "@/lib/routing";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { visitorId, visitorTenant } from "@/lib/visitor";
 import { withTrace } from "@/lib/tracing";
@@ -46,7 +41,7 @@ export const maxDuration = 60;
  * registry's tools, for up to 8 steps (the terminal's 8 tool rounds). A bad body gets a
  * 400 that names the failure before any stream starts: a body over 200 KB, more than 50
  * messages, or messages that don't match their schemas. A 503 means the chat isn't
- * configured (provider, CHAT_MODEL or API key); the detail goes to the server log only.
+ * configured (no API key for its routes); the detail goes to the server log only.
  * A client that disconnects stops the model and the tools.
  *
  * The system prompt is the version of `workbot/system` the caller's tenant gets
@@ -136,9 +131,9 @@ export async function POST(request: Request) {
 
   let model;
   try {
-    model = chatModel();
+    model = modelFor("chat");
   } catch (error) {
-    if (!(error instanceof ChatModelError)) throw error;
+    if (!(error instanceof ModelError)) throw error;
     console.error(`/api/chat: ${error.message}`);
     return unavailable();
   }
@@ -216,7 +211,7 @@ export async function POST(request: Request) {
         try {
           await rememberExchange({
             visitor,
-            model: chatModel("small"),
+            model: modelFor("extract"),
             exchange: {
               user: textOf(messages.data.findLast((m) => m.role === "user")),
               assistant: textOf(message),
@@ -231,7 +226,7 @@ export async function POST(request: Request) {
     // A long chat: the first message and the newest that fit, and a summary of the rest
     // from the small model, building on the chat's last summary (kept only with a
     // visitor id, for that visitor). Within budget, the messages go as they came.
-    const history = await compact(messages.data, () => chatModel("small"), {
+    const history = await compact(messages.data, () => modelFor("summarize"), {
       previous: visitor ? chatSummary(visitor, input.data.id) : undefined,
       onError: (error) =>
         console.error(

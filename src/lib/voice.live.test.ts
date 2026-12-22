@@ -10,7 +10,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "./chat";
+import { modelFor } from "./routing";
 import { getRequest } from "./requests";
 import { MAX_QUESTIONS, voiceTurn } from "./voice";
 import { type Turn } from "./voice-model";
@@ -35,7 +35,7 @@ afterEach(() => {
 describe.skipIf(viaCli)("voice call", () => {
   it("files the caller's printer report as an open, high-priority request whose title names the printer", async () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
-    const model = chatModel("small");
+    const model = modelFor("chat");
     const turns: Turn[] = [{ speaker: "caller", text: REPORT }];
 
     for (let call = 0; call <= MAX_QUESTIONS; call++) {

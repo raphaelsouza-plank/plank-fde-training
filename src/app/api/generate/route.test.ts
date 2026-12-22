@@ -28,11 +28,11 @@ vi.mock("@/lib/requests", async (importOriginal) => {
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }));
-vi.mock("@/lib/chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/chat")>();
+vi.mock("@/lib/routing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/routing")>();
   return {
     ...actual,
-    chatModel: () => {
+    modelFor: () => {
       if (model.current instanceof Error) throw model.current;
       return model.current;
     },
@@ -428,8 +428,8 @@ describe("review fixes", () => {
     expect((await post({ prompt: "A dashboard" })).status).toBe(503);
 
     summary.fail = false;
-    const { ChatModelError } = await import("@/lib/chat");
-    model.current = new ChatModelError("no key");
+    const { ModelError } = await import("@/lib/routing");
+    model.current = new ModelError("no key");
     expect((await post({ prompt: "A dashboard" })).status).toBe(503);
   });
 

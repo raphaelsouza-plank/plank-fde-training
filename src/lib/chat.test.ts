@@ -1,14 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  ChatModelError,
-  chatModel,
-  chatTools,
-  systemMessages,
-  unknownTools,
-} from "@/lib/chat";
-import { query } from "@/lib/db";
-import { withTrace } from "@/lib/tracing";
+import { chatTools, systemMessages, unknownTools } from "@/lib/chat";
 import { calculator, createTools } from "@/lib/tools";
 
 const registry = createTools({ braveSearchApiKey: null, noteOwner: "web" });
@@ -22,56 +14,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
-});
-
-/** The model id and provider of a model chatModel returned. */
-function describeModel(model: ReturnType<typeof chatModel>) {
-  if (typeof model === "string") return { modelId: model, provider: "" };
-  return { modelId: model.modelId, provider: model.provider };
-}
-
-describe("chatModel", () => {
-  it("is the configured provider's default model: the first in its list", () => {
-    vi.stubEnv("LLM_PROVIDER", undefined);
-    vi.stubEnv("CHAT_MODEL", undefined);
-    const model = describeModel(chatModel());
-    expect(model.modelId).toBe("claude-haiku-5-5");
-    expect(model.provider).toContain("anthropic");
-  });
-
-  it("is the id in CHAT_MODEL when it is set", () => {
-    vi.stubEnv("CHAT_MODEL", "claude-sonnet-5-5");
-    expect(describeModel(chatModel()).modelId).toBe("claude-sonnet-5-5");
-  });
-
-  it('is the provider\'s small model for "small", whatever CHAT_MODEL says', () => {
-    vi.stubEnv("CHAT_MODEL", "claude-sonnet-5-5");
-    expect(describeModel(chatModel("small")).modelId).toBe("claude-haiku-5-5");
-    // The reply's model is still CHAT_MODEL.
-    expect(describeModel(chatModel()).modelId).toBe("claude-sonnet-5-5");
-  });
-
-  it("throws for an id that is not in the provider's list", () => {
-    vi.stubEnv("CHAT_MODEL", "gpt-4o");
-    expect(() => chatModel()).toThrow(ChatModelError);
-    expect(() => chatModel()).toThrow('Unknown anthropic model "gpt-4o"');
-  });
-
-  it("throws when ANTHROPIC_API_KEY is missing, so the route answers 503", () => {
-    vi.stubEnv("ANTHROPIC_API_KEY", undefined);
-    expect(() => chatModel()).toThrow(ChatModelError);
-    expect(() => chatModel()).toThrow("ANTHROPIC_API_KEY");
-  });
-
-  it("throws for claude-cli, which has no AI SDK adapter", () => {
-    expect(() => chatModel({ provider: "claude-cli" })).toThrow(
-      "no AI SDK adapter for LLM_PROVIDER=claude-cli",
-    );
-    // Outside development, config refuses claude-cli itself; that is a ChatModelError too.
-    vi.stubEnv("LLM_PROVIDER", "claude-cli");
-    vi.stubEnv("NODE_ENV", "production");
-    expect(() => chatModel()).toThrow(ChatModelError);
-  });
 });
 
 describe("chatTools", () => {
@@ -182,61 +124,6 @@ describe("unknownTools", () => {
     expect(unknownTools(messages as never, tools)).toEqual([
       "toString",
       "constructor",
-    ]);
-  });
-});
-
-describe("chatModel tracing", () => {
-  it("records each call it makes in the traces table, once, under the caller's context", async () => {
-    await query("DELETE FROM traces");
-    // Anthropic's API, faked: one message with its usage.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        Response.json({
-          id: "msg_1",
-          type: "message",
-          role: "assistant",
-          model: "claude-haiku-5-5",
-          content: [{ type: "text", text: "Hi." }],
-          stop_reason: "end_turn",
-          stop_sequence: null,
-          usage: {
-            input_tokens: 20,
-            output_tokens: 5,
-            cache_read_input_tokens: 0,
-            cache_creation_input_tokens: 0,
-          },
-        }),
-      ),
-    );
-    try {
-      const model = chatModel("small");
-      if (typeof model === "string") throw new Error("Expected a model object");
-      await withTrace(
-        { tenant: "visitor-1", name: "chat", prompt: "chat-v1" },
-        () =>
-          model.doGenerate({
-            prompt: [
-              { role: "user", content: [{ type: "text", text: "Hello" }] },
-            ],
-          }),
-      );
-    } finally {
-      vi.unstubAllGlobals();
-    }
-
-    const rows = await query(
-      "SELECT tenant, model, input, output, ok FROM traces",
-    );
-    expect(rows).toEqual([
-      {
-        tenant: "visitor-1",
-        model: "claude-haiku-5-5",
-        input: 20,
-        output: 5,
-        ok: true,
-      },
     ]);
   });
 });

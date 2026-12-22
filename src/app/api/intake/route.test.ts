@@ -2,7 +2,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
-import { ChatModelError } from "@/lib/chat";
+import { ModelError } from "@/lib/routing";
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
 import { listRequests } from "@/lib/requests";
@@ -19,12 +19,12 @@ const model = vi.hoisted(() => ({
   current: null as unknown,
   asked: [] as unknown[],
 }));
-vi.mock("@/lib/chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/chat")>();
+vi.mock("@/lib/routing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/routing")>();
   return {
     ...actual,
-    chatModel: (options: unknown) => {
-      model.asked.push(options);
+    modelFor: (task: string) => {
+      model.asked.push(task);
       if (model.current instanceof Error) throw model.current;
       return model.current;
     },
@@ -109,7 +109,7 @@ describe("POST /api/intake", () => {
       priority: "high",
       status: "open",
     });
-    expect(model.asked).toEqual(["small"]);
+    expect(model.asked).toEqual(["triage"]);
     expect((await listRequests()).map((stored) => stored.id)).toEqual([
       request.id,
     ]);
@@ -183,7 +183,7 @@ describe("POST /api/intake", () => {
   });
 
   it("answers 503 when the model can't be used or fails", async () => {
-    model.current = new ChatModelError("The web chat needs ANTHROPIC_API_KEY.");
+    model.current = new ModelError("The web chat needs ANTHROPIC_API_KEY.");
     expect((await post({ message: EMAIL })).status).toBe(503);
 
     model.current = new MockLanguageModelV4({

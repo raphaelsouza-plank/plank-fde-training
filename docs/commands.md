@@ -27,7 +27,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   through the Claude CLI on your own subscription instead; `pnpm test:live -t calculator`
   runs only the tool-loop checks (Haiku, and a local Ollama model when one is running),
   `-t research` only the research chain on Haiku, and `-t "web chat"` only `POST /api/chat`
-  on Haiku (`CHAT_MODEL`), `-t "generated view"` only `POST /api/generate` on Haiku, `-t memory` only
+  on Haiku (the chat task's route), `-t "generated view"` only `POST /api/generate` on Haiku (the test sets `ROUTES=generate=anthropic/small` unless `.env.local` sets ROUTES), `-t memory` only
   the chat memory's extraction and round trip on Haiku, and `-t compaction` only the
   long-chat summary and a chat past the context budget on Haiku, `-t investigation` a
   policy investigation with the analyst and its knowledge base specialist both on Haiku
@@ -158,8 +158,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   prompt or model change made extraction worse
 - `pnpm eval [--prompt name@version] [--runs n] [--only answer|escalation|refusal]`: the
   chat eval (`cli/eval.ts`): each case of `content/eval/golden.json` answered by the chat
-  model (CHAT_MODEL) with the prompt version (`workbot/system@1` by default, read from the
-  app's database, `DATABASE_URL` or `.data/pg`) and graded by the small model, a row per
+  task's model (Haiku 5.5, or the route `ROUTES` puts first) with the prompt version (`workbot/system@1` by default, read from the
+  app's database, `DATABASE_URL` or `.data/pg`) and graded by the judge task's model, a row per
   case (mean, spread, forbidden phrases found, last reason), then the overall mean; it
   exits 1 when a case failed. Every call is traced under the tenant `eval`. Run it before
   giving a prompt version traffic and compare its mean with the live version's. It spends

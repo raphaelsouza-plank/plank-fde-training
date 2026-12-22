@@ -15,7 +15,6 @@
 import { stderr, stdout } from "node:process";
 import { parseArgs } from "node:util";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
 import { config } from "../src/lib/config.ts";
@@ -25,9 +24,8 @@ import {
   SupplierSchema,
 } from "../src/lib/scrape.ts";
 import { ReadPageError } from "../src/lib/web.ts";
+import { modelFor } from "../src/lib/routing.ts";
 
-/** The model that extracts: the small one, as for other side jobs. */
-const SCRAPE_MODEL = "claude-haiku-5-5";
 /** Pages one run may read at most, so a typo can't run up a long bill. */
 const MAX_PAGES = 20;
 
@@ -78,7 +76,7 @@ if (!config.anthropicApiKey) {
   process.exit(1);
 }
 
-const model = createAnthropic({ apiKey: config.anthropicApiKey })(SCRAPE_MODEL);
+const model = modelFor("extract");
 try {
   const suppliers = await scrape(parsed.data.url, SupplierSchema, model, {
     pages: parsed.data.pages,
