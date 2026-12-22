@@ -782,6 +782,17 @@ the middle and the slowest tenth of the time from a job's handout to its merge, 
 job's pull request, verdicts, helpers and undos. It hasn't been run on the real pull
 requests yet.
 
+**Model Routing (a seating chart for the brains).** Every job WorkBot gives a model now
+says what kind of job it is, one of 8: chatting, building a dashboard, research,
+summing up, pulling facts out, sorting requests, reading files and pictures, and
+grading answers. A table gives each kind its models in order: the quick, cheap one,
+Claude Haiku 5.5, for most jobs, and the larger Claude Sonnet 5.5 first for building
+dashboards and research. A developer can move a job with one setting, `ROUTES`, such
+as `ROUTES=generate=anthropic/small`, and a typo there stops the first request that
+needs a model with a list of every job and model it accepts, instead of quietly
+guessing. The other models in each list are a backup for later: the part that falls
+back to them when the first one fails isn't built yet.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
@@ -837,9 +848,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Model Routing (a seating chart for the brains).** Each kind of job WorkBot does, such
-as chatting, building a dashboard or reading a document, will get its own list of models
-to use, in order: the small, cheap model for quick jobs and the larger one for building
-things. One setting will let a developer move a job to another model, and a typo in it
-will stop the app with a list of what it accepts, instead of quietly guessing.
