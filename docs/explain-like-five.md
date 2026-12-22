@@ -837,3 +837,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Model Routing (a seating chart for the brains).** Each kind of job WorkBot does, such
+as chatting, building a dashboard or reading a document, will get its own list of models
+to use, in order: the small, cheap model for quick jobs and the larger one for building
+things. One setting will let a developer move a job to another model, and a typo in it
+will stop the app with a list of what it accepts, instead of quietly guessing.

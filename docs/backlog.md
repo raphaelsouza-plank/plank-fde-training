@@ -943,6 +943,22 @@ Invariants:
 - The dollars in every row and every total come from costOf, never from a framework's own figure.
 - Reports are written only under .data/frameworks/, which git ignores.
 
+### Model Routing
+
+High · M · Improvement
+
+1. As the developer, I can choose the model a task uses with ROUTES, as task=provider/size pairs (for example ROUTES=generate=anthropic/small), for 8 tasks: chat, generate, research, summarize, extract, triage, read and judge. An override replaces that task's first model and keeps the rest of its chain behind it, and an empty ROUTES changes nothing.
+2. grep -rn chatModel src cli finds nothing, and pnpm test passes, with tests that every route in the table resolves to a provider's model, that a bad pair throws, and that an override replaces a task's first model and keeps the rest behind it.
+3. ROUTES=chat=anthropic/medium pnpm dev fails the first request that needs a model, and names the tasks and routes it accepts.
+4. After a chat turn and a dashboard generated at /dashboards, /admin/traces shows the small model (claude-haiku-5-5) for the chat and the large one (claude-sonnet-5-5) for the generation.
+
+Invariants:
+
+- A ROUTES pair that names no task or no route throws, with the list of both; it never routes to a default.
+- Every model call in the app and the CLIs gets its model from the routes table through the task it names; only the Claude Agent SDK explainer and the framework comparison are not routed.
+- Every routed model call is still recorded in the traces table, with the model it used.
+- CHAT_MODEL is gone: no code reads it, and a task's model changes only through the routes table or ROUTES.
+
 ## Backlog
 
 ### Detail Page
