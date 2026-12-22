@@ -190,7 +190,8 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   skills below where they fit) under its principles (minimal, typed at the edges,
   guardrails at every boundary, fail loudly), writes its tests (one per criterion, and
   one per invariant that tries to break it), runs the full gate, runs `/simplify` and
-  the gate again, and grades every acceptance criterion and invariant with evidence (a
+  the gate again, moves the ticket from Todo to Done in `docs/backlog.md` beside its
+  explain entry, and grades every acceptance criterion and invariant with evidence (a
   manual criterion as MANUAL, for the user to check)
 - `/deliver <WB-N>`: runs the full gate and checks every acceptance criterion and
   invariant; only if all pass, opens the PR with the Linear link and watches CI. Then one

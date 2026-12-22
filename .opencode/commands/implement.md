@@ -1,5 +1,5 @@
 ---
-description: Implements a WorkBotSquad Linear issue on its branch, from its acceptance criteria, invariants and the task description, using /api-route and /component where they fit; writes the tests, runs the full gate, runs /simplify to cut the change to its fewest concepts, commits with the ticket id, and ends by grading every acceptance criterion and invariant with evidence. Use after /issue and /setup, or when the user runs /implement <WB-N> [task description].
+description: Implements a WorkBotSquad Linear issue on its branch, from its acceptance criteria, invariants and the task description, using /api-route and /component where they fit; writes the tests, runs the full gate, runs /simplify to cut the change to its fewest concepts, moves the ticket to Done in docs/backlog.md beside its explain entry, commits with the ticket id, and ends by grading every acceptance criterion and invariant with evidence. Use after /issue and /setup, or when the user runs /implement <WB-N> [task description].
 ---
 
 # Implement an issue
@@ -122,7 +122,17 @@ ticket changes it.
     code. Don't write the entry yourself. On a `Fix:` round, run it only if the fix
     changes what the feature does.
 
-11. **Commit** in small, clear commits, each subject ending with `(WB-N)`. This skill
+    Then **move the ticket to Done in the backlog,** in the same way and the same PR:
+    in `docs/backlog.md`, move the ticket's whole entry (its heading, labels, criteria
+    and invariants) from `## Todo` to the end of `## Done`, just before `## Todo`. Keep
+    its text as `/setup` wrote it, except where the issue's criteria or invariants
+    changed in Linear since: then copy them as they are now. If the entry is missing,
+    add it under `## Done` in `/setup`'s format. On a `Fix:` round, skip this unless the
+    issue's criteria or invariants changed.
+
+11. **Commit** in small, clear commits, each subject ending with `(WB-N)`; the backlog
+    move from step 10 goes with the explain entry, as
+    `Explain <title> and move it to Done in the backlog (WB-N)`. This skill
     stops at local commits: do not run `git push`, `gh pr create` or anything else that
     publishes the branch.
 
