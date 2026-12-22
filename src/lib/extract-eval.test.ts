@@ -1,10 +1,13 @@
 import { existsSync } from "node:fs";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 
 import { DOCUMENT_KINDS, documentSchemas } from "./document-model";
+import { EvalError } from "./eval";
 import {
   amountOf,
   EVAL_DIR,
@@ -76,9 +79,13 @@ function answer(data: Record<string, unknown>) {
   };
 }
 
+/** The documents written by hand, before any generated one was kept. */
+const handWritten = async () =>
+  (await loadExpected()).filter((document) => document.source === "golden");
+
 describe("expected.json", () => {
-  it("holds 19 documents: 6 invoices, 5 emails, 5 job postings and 3 letters or forms", async () => {
-    const documents = await loadExpected();
+  it("holds 19 hand-written documents: 6 invoices, 5 emails, 5 job postings and 3 letters or forms", async () => {
+    const documents = await handWritten();
 
     expect(documents).toHaveLength(19);
     const count = (kind: string) =>
@@ -94,7 +101,9 @@ describe("expected.json", () => {
         true,
       );
     }
-    expect(new Set(documents.map((document) => document.file)).size).toBe(19);
+    expect(new Set(documents.map((document) => document.file)).size).toBe(
+      documents.length,
+    );
   });
 
   it("checks only fields the kind has, each with a value its schema accepts", async () => {
@@ -122,7 +131,7 @@ describe("expected.json", () => {
   });
 
   it("covers the layouts and cases the eval is for", async () => {
-    const documents = await loadExpected();
+    const documents = await handWritten();
     const field = (prefix: string, key: string) =>
       documents
         .filter((document) => document.file.startsWith(prefix))
@@ -146,6 +155,49 @@ describe("expected.json", () => {
     );
     expect(periods).toContain("hour");
     expect(periods).toContain("year");
+  });
+});
+
+describe("loadExpected", () => {
+  const valid = {
+    file: "email-1.txt",
+    kind: "email",
+    fields: { from: "Dana" },
+    source: "golden",
+  };
+  async function load(documents: unknown): Promise<unknown> {
+    const dir = await mkdtemp(join(tmpdir(), "expected-"));
+    await writeFile(join(dir, "expected.json"), JSON.stringify(documents));
+    return loadExpected(dir);
+  }
+
+  it("reads source and smoke, smoke false by default", async () => {
+    expect(
+      await load([valid, { ...valid, file: "a.html", smoke: true }]),
+    ).toEqual([
+      { ...valid, smoke: false },
+      { ...valid, file: "a.html", smoke: true },
+    ]);
+  });
+
+  it.each([
+    [
+      "a document without a source",
+      { ...valid, source: undefined },
+      /source is one of/,
+    ],
+    ["an unknown source", { ...valid, source: "made-up" }, /source is one of/],
+    ["an unknown field", { ...valid, score: 1 }, /score/],
+    ["a file outside the folder", { ...valid, file: "../secret.txt" }, /file/],
+  ])("refuses %s before any model call", async (_, document, message) => {
+    await expect(load([document])).rejects.toThrow(EvalError);
+    await expect(load([document])).rejects.toThrow(message);
+  });
+
+  it("refuses an id twice: the same file name with another extension", async () => {
+    await expect(
+      load([valid, { ...valid, file: "email-1.html" }]),
+    ).rejects.toThrow('has the id "email-1" twice');
   });
 });
 
@@ -253,6 +305,8 @@ const EMAIL: Expected = {
     intent: "complaint",
     urgency: "high",
   },
+  source: "golden",
+  smoke: false,
 };
 
 describe("evaluate", () => {
@@ -444,7 +498,7 @@ describe("summary", () => {
 
 describe("the eval over every document, with a scripted model", () => {
   it("prints 19 rows and ends with 19 of 19 kinds and 95 of 95 fields when every answer is the expected one", async () => {
-    const documents = await loadExpected();
+    const documents = await handWritten();
     const results: DocumentResult[] = [];
     for (const document of documents) {
       const { model } = scripted([

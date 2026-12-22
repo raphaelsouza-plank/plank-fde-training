@@ -43,7 +43,7 @@ function missingFigures(
 
 const golden = JSON.parse(
   readFileSync(path.join(ROOT, "content/eval/golden.json"), "utf8"),
-) as { id: string; kind: string; criteria: string[] }[];
+) as { id: string; kind: string; source: string; criteria: string[] }[];
 
 const answerCriteria = Object.fromEntries(
   golden
@@ -111,10 +111,13 @@ describe("missingFigures", () => {
 });
 
 describe("the golden set's answer cases", () => {
-  it("are the 5 answer cases, each with a figure to check", () => {
-    expect(Object.keys(answerCriteria)).toHaveLength(5);
-    for (const [id, lines] of Object.entries(answerCriteria))
-      expect(lines.join(" ").match(FIGURE), id).not.toBeNull();
+  it("include the 5 hand-written answer cases, each with a figure to check", () => {
+    const handWritten = golden.filter(
+      (golden) => golden.kind === "answer" && golden.source === "golden",
+    );
+    expect(handWritten).toHaveLength(5);
+    for (const { id, criteria } of handWritten)
+      expect(criteria.join(" ").match(FIGURE), id).not.toBeNull();
   });
 
   it("every figure an answer case expects is in faq or policies", () => {
