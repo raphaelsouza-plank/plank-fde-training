@@ -280,7 +280,7 @@ describe("runCase, row and overall", () => {
       await runCase(sure(0.5, "x".repeat(250)), judgeSays({}), TRACE, 1),
     ];
     expect(overall(results, "workbot/system@1")).toBe(
-      "Overall mean 0.75 over 2 runs of 2 cases (workbot/system@1).",
+      "Overall mean 0.75 over 2 runs of 2 cases (workbot/system@1). SD 0.35, standard error 0.25: a change under 0.70 is noise at this size.",
     );
     expect(row(results[0]!)).toContain("| a / b c |");
     const note = row(results[1]!).split(" | ").at(-1)!.replace(/ \|$/, "");

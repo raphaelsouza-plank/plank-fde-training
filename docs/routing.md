@@ -25,7 +25,7 @@ run below.
 | Extraction, cost a document | 0.0006 dollars     | 0.0119 dollars      | no key                         |
 | Triage, cost a case         | 0.0002 dollars     | 0.0031 dollars      | no key                         |
 | Scores on the three tasks   | 0.94 to 0.98       | 0.92 to 0.93        | no key                         |
-| Tasks that run it first     | 6 of 8             | 2 of 8              | none                           |
+| Tasks that run it first     | 5 of 8             | 3 of 8              | none                           |
 
 ## The layer
 
@@ -78,8 +78,8 @@ failed, 0.78 dollars in all (the judge 0.0066 of it), in 10 minutes.
 What each score is:
 
 - **Chat:** the 12 golden cases of `content/eval/golden.json`, each answered and graded
-  from 0 to 1 by the judge task's model, Haiku, under `routes/judge`, so the judge is
-  never on the bill of the model it judges.
+  from 0 to 1 by the judge task's model (Haiku in these runs, Sonnet since D18), under
+  `routes/judge`, so the judge is never on the bill of the model it judges.
 - **Extract:** the 19 documents of the extraction eval, a classification and an
   extraction each. The score is the share of expected fields that came out right, and 0
   when the kind was wrong, because the wrong kind means the wrong schema in the pipeline.
@@ -104,16 +104,27 @@ What the scores establish:
 
 One row per task in `ROUTE_TABLE`; a test keeps them in step.
 
-| Task        | First             | Behind            | Used by                                                              | Why                                                                                                                                                 |
-| ----------- | ----------------- | ----------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chat`      | `anthropic/small` | `anthropic/large` | The web chat, voice, questions on a recording, `pnpm chat`           | Measured: 0.95 against 0.92, the same within the judge's error, at a fourteenth of the cost and 1.6 s faster at p95.                                |
-| `generate`  | `anthropic/large` | `anthropic/small` | Generated views                                                      | It writes a whole interface in one reply, where a weaker answer shows on the page; one call, capped at 4,000 output tokens. Not measured.           |
-| `research`  | `anthropic/large` | `anthropic/small` | `/research` in `pnpm chat`: extract and write                        | It reads many sources and writes the report the person keeps; the writing is the product. Not measured.                                             |
-| `summarize` | `anthropic/small` | `anthropic/large` | The chat summary, a recording's summary, the research plan           | Short, low-stakes output that nobody reads on its own; the chat keeps its messages when it fails. Not measured.                                     |
-| `extract`   | `anthropic/small` | `anthropic/large` | Documents, uploads, `pnpm extract`, `pnpm scrape`, chat memory       | Measured: 0.98 against 0.93 of the fields right, at a twentieth of the cost; a person approves each document anyway.                                |
-| `triage`    | `anthropic/small` | `anthropic/large` | Intake, a document's kind                                            | Measured: 0.94 against 0.92, at a fifteenth of the cost and 3.4 s faster at p95, on a form the person is waiting on.                                |
-| `read`      | `anthropic/small` | `anthropic/large` | Recording frames, the browser agent, the investigation's specialists | Many calls a run (a frame every 2 seconds, up to 15 browser steps), so the price multiplies; each step is small. Not measured.                      |
-| `judge`     | `anthropic/small` | `anthropic/large` | `pnpm eval`, `pnpm routes`                                           | Grading against a rubric is a small task; Sonnet as judge moved the chat scores by less than their error. `ROUTES=judge=anthropic/large` re-judges. |
+| Task        | First             | Behind            | Used by                                                              | Why                                                                                                                                              |
+| ----------- | ----------------- | ----------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `chat`      | `anthropic/small` | `anthropic/large` | The web chat, voice, questions on a recording, `pnpm chat`           | Measured: 0.95 against 0.92, the same within the judge's error, at a fourteenth of the cost and 1.6 s faster at p95.                             |
+| `generate`  | `anthropic/large` | `anthropic/small` | Generated views                                                      | It writes a whole interface in one reply, where a weaker answer shows on the page; one call, capped at 4,000 output tokens. Not measured.        |
+| `research`  | `anthropic/large` | `anthropic/small` | `/research` in `pnpm chat`: extract and write                        | It reads many sources and writes the report the person keeps; the writing is the product. Not measured.                                          |
+| `summarize` | `anthropic/small` | `anthropic/large` | The chat summary, a recording's summary, the research plan           | Short, low-stakes output that nobody reads on its own; the chat keeps its messages when it fails. Not measured.                                  |
+| `extract`   | `anthropic/small` | `anthropic/large` | Documents, uploads, `pnpm extract`, `pnpm scrape`, chat memory       | Measured: 0.98 against 0.93 of the fields right, at a twentieth of the cost; a person approves each document anyway.                             |
+| `triage`    | `anthropic/small` | `anthropic/large` | Intake, a document's kind                                            | Measured: 0.94 against 0.92, at a fifteenth of the cost and 3.4 s faster at p95, on a form the person is waiting on.                             |
+| `read`      | `anthropic/small` | `anthropic/large` | Recording frames, the browser agent, the investigation's specialists | Many calls a run (a frame every 2 seconds, up to 15 browser steps), so the price multiplies; each step is small. Not measured.                   |
+| `judge`     | `anthropic/large` | `anthropic/small` | `pnpm eval`, `pnpm eval:calibrate`, `pnpm routes`                    | The model the chat does not run on, so it never grades its own model's answers (D18); `pnpm eval:calibrate` checks it against a person's scores. |
+
+## Why the judge runs on the large model
+
+D18 (`brain/architecture/decisions.md`) supersedes the judge's row of D17. The chat
+answers on Haiku, so a Haiku judge grades its own model's answers, and any blind spot
+they share never shows in a score. Sonnet, the model the chat does not run on, grades
+instead, with Haiku behind it for an outage. It costs about 20 times as much a judge
+call, about 0.0026 dollars against 0.0001 (730 tokens in and 112 out on average). Before the model reads a reply, the judge scores 0 one
+that says a forbidden phrase or skips a tool its case must call, so those never depend
+on a model. `pnpm eval:calibrate` checks the judge against a person's scores in
+`content/eval/labels.json`, which the judge never sees.
 
 ## What an OpenAI provider and its key would change
 
