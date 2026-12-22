@@ -43,6 +43,9 @@ holds the system as a whole; this note is the why.
 
 ## D4. Haiku as the default chat model
 
+- **Superseded in part by D17:** Haiku stays first for the chat, now as the chat row of
+  a routing table per task, measured against Sonnet in docs/routing.md, with Sonnet
+  behind it for an outage. What reverses it is that row, not `pnpm eval` alone.
 - **Decision:** the web chat answers on Haiku 5.5: the chat task's first route in the
   route table ([src/lib/routing.ts](../../src/lib/routing.ts)).
 - **Ticket:** Chat API Route.
@@ -199,3 +202,27 @@ holds the system as a whole; this note is the why.
 - **To reverse:** build the pausing agent on our own loop, with its state saved in
   Postgres by hand, or move the product's loop onto LangGraph.js; rerun `pnpm frameworks`
   and update docs/frameworks.md for whichever framework takes over.
+
+## D17. One routing table per task
+
+- **Decision:** every model call names one of 8 tasks (chat, generate, research,
+  summarize, extract, triage, read, judge), and each task has its own ordered routes in
+  `ROUTE_TABLE` ([src/lib/routing.ts](../../src/lib/routing.ts)): a provider and a size,
+  tried in turn when one fails. Building a view and research run large first; the other
+  six run small first, with large behind. `pnpm routes` measures the chat, extraction
+  and triage on each size, and on 2026-12-22 the small model tied the large on all three
+  (0.95 against 0.92 on the chat, within the judge's error of about 0.05) at a
+  fourteenth to a twentieth of the cost, with a faster p95. The table and why each row
+  is as it is are in [docs/routing.md](../../docs/routing.md).
+- **Ticket:** Routing Measurements.
+- **Turned down:** one default model for the whole app, with a few calls naming another
+  (D4 as first built); the large model first for the chat, which an earlier run scored
+  0.87 against 0.83, a gap the re-judged run reversed.
+- **Price:** a row that isn't measured (generate, research, summarize, read, judge) rests
+  on judgement; the measured rows rest on 12 to 19 cases, too few to tell the two sizes
+  apart; a measuring run costs about 0.39 dollars. OpenAI's rows are placeholders until it
+  has a provider and a key.
+- **To reverse:** change a task's row in `ROUTE_TABLE`, or put a route first with
+  `ROUTES=<task>=<provider>/<size>`, after `pnpm routes` on a set that can tell the sizes
+  apart shows the gain is worth the price; keep docs/routing.md's table in step (a test
+  checks it).

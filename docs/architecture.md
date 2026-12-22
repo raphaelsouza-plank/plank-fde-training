@@ -151,6 +151,14 @@ price.
 | claude-sonnet-5-5 | 2     | 10     | 1/20 input | `anthropic/large`: generated dashboards; research extract and write; explainer writer and editor; a task `ROUTES` moves to it                                 |
 | claude-opus-5-5   | 4     | 20     | 1/20 input | Only when `--model` names it; no route uses it                                                                                                                |
 
+Which model answers is each task's routing table (per D17): `ROUTE_TABLE` in
+`src/lib/routing.ts`, small first for six of the 8 tasks and large first for generated
+views and research, with the other size behind for an outage. `pnpm routes` measures the
+chat, extraction and triage on both sizes. On 2026-12-22 the small model scored 0.95,
+0.98 and 0.94 against the large model's 0.92, 0.93 and 0.92, a tie within the judge's
+error, at 0.0006, 0.0006 and 0.0002 dollars a case against 0.0085, 0.0119 and 0.0031.
+[docs/routing.md](routing.md) has the measured table and the reason for each row.
+
 What one call costs is its input tokens times the input price plus its output tokens times
 the output price. Each call caps its output, so the output part has a ceiling. On Haiku:
 
@@ -247,13 +255,13 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
   - Web text wrapped as untrusted.
   - The web specialist never sees what the documents say.
 - Watching: an hourly watch alerts ops when over 10% of at least 10 calls in an hour fail, or when a day's spend passes the limit.
-- Fallback chain: each task's routes in `src/lib/routing.ts` form a chain. A call that fails with a transient error (a 5xx, a 429, a 408 or a 409, never a 400) goes at once to the next model, with the same params, and a stream falls back only before it starts. Each model writes its own trace row, a failed one with its reason. When every model is down, the SDK retries the whole chain twice with backoff, and the chat then tells the browser "WorkBot cannot reach its model right now. Try again in a minute." with a Retry button. The provider's error stays in the trace and the server log. `OUTAGE` (a provider or a model id, development and test only) rehearses an outage: the named model fails with a 503 before the network.
+- Fallback chain: each task's routes in `src/lib/routing.ts`, one table per task (per D17, measured in [docs/routing.md](routing.md)), form a chain. A call that fails with a transient error (a 5xx, a 429, a 408 or a 409, never a 400) goes at once to the next model, with the same params, and a stream falls back only before it starts. Each model writes its own trace row, a failed one with its reason. When every model is down, the SDK retries the whole chain twice with backoff, and the chat then tells the browser "WorkBot cannot reach its model right now. Try again in a minute." with a Retry button. The provider's error stays in the trace and the server log. `OUTAGE` (a provider or a model id, development and test only) rehearses an outage: the named model fails with a 503 before the network.
 
 ### As missing
 
 These do not exist yet:
 
-- **Second provider.** The chain falls back only between Anthropic's models, so an Anthropic outage still makes the chat, intake, voice, documents and recordings fail. The chat says it can't reach its model, and a workflow step retries and then fails.
+- **Second provider.** The chain falls back only between Anthropic's models; `pnpm routes` prints OpenAI's rows as "no key", placeholders with no provider, routes or prices behind them. So an Anthropic outage still makes the chat, intake, voice, documents and recordings fail. The chat says it can't reach its model, and a workflow step retries and then fails.
 - **Circuit breaker.** Nothing stops calling a service that keeps failing. Each request waits out its own retries.
 - **Response cache.** The same question asked twice costs two model calls; only the prompt prefix is cached, by Anthropic.
 - **Shared rate limit.** The burst limit is per instance (see Tradeoffs).

@@ -156,7 +156,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `/admin/traces` shows the run's bill beside the visitors'. It needs ANTHROPIC_API_KEY
   and DATABASE_URL. OpenAI has no provider yet, so its rows read "no key", and so do a
   provider's whose key is missing; any other failure exits 1 with no table. A run, both
-  sizes of the 3 tasks, costs about $0.60 on ANTHROPIC_API_KEY, judge included, and
+  sizes of the 3 tasks, costs about $0.39 on ANTHROPIC_API_KEY, judge included, and takes
+  about 5 minutes (`--runs 2` was $0.78 in 10 minutes on 2026-12-22, 364 calls), and
   `--runs` (1 to 5) multiplies it: ask before running it. `ROUTES=judge=anthropic/large`
   re-judges with Sonnet. See `docs/routing.md`
 - `pnpm extract:eval`: the extraction eval (`cli/extract-eval.ts`): the 19 documents in
