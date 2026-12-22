@@ -880,3 +880,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Judge Calibration (checking the grader's marking).** WorkBot's grader will be checked
+against a person: 20 chat answers, marked by a person and then by the grader, show how
+often the two agree. Each eval run will also say how big a change between two runs has
+to be before it is more than noise.

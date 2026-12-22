@@ -1007,6 +1007,22 @@ Invariants:
 - pnpm eval:generate writes only into content/eval/candidates/, which git ignores: no candidate reaches an eval set without review.
 - --count is a whole number from 1 to 30, so a typo can't run up a large bill.
 
+### Judge Calibration
+
+High · M · Feature
+
+1. As the developer, I can run pnpm eval:calibrate --collect 20, which writes 20 chat replies to content/eval/labels.json, taking the kinds in turn, each with its case, the reply and a human field for a person's score from 0 to 1 against the case's criteria, with a note where the score is not 1. Then pnpm eval:calibrate has the judge score the same replies and ends with "Agreement k of n", the number of replies where the judge's score was within 0.25 of the person's, and the judge's average offset from the person's scores.
+2. As the developer, pnpm eval --task chat --runs 2 ends its summary with "a change under 0.0x is noise at this size", so I can tell a result from noise when I compare two runs.
+3. judge() checks the forbidden phrases and the tools the case must call before it asks the model, and the judge task runs on anthropic/large, the model the chat does not run on. In the brain, decision D18, evals as the development loop, supersedes the judge's row in D17, and docs/routing.md says why. pnpm test shows stats() with the standard error, and detectable(sd, n) giving 0.08 at SD 0.24 and n 70, 0.09 at SD 0.15 and n 20, and 0.03 at SD 0.09 and n 60.
+4. On ANTHROPIC_API_KEY, the 20 replies are collected on the chat's route and scored by a person, and the output of pnpm eval:calibrate is shown and saved on this ticket.
+
+Invariants:
+
+- A person's scores live only in content/eval/labels.json: the judge never sees them, only the reply and the case's criteria.
+- A reply that contains a forbidden phrase, or that didn't call a tool its case must call, scores 0 without a judge call.
+- Every entry of labels.json is validated before any model call: an unknown case, an id used twice, a human score missing or outside 0 to 1, or a score under 1 without a note stops pnpm eval:calibrate.
+- --collect is a whole number from 1 to 30, so a typo can't run up a large bill.
+
 ## Backlog
 
 ### Detail Page
