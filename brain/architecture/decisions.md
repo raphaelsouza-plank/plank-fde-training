@@ -177,3 +177,24 @@ holds the system as a whole; this note is the why.
   times 20.
 - **To reverse:** keep the counts in Postgres or a shared cache behind `check` and
   `record` (item 4 of the [proposed backlog](../../docs/architecture.md#proposed-backlog)).
+
+## D16. Agent frameworks: our loop, the Claude Agent SDK for the explainer, LangGraph.js to pause and resume
+
+- **Decision:** the product keeps its own agent loop (D10). The Claude Agent SDK stays on
+  the explainer, where parity with Claude Code's hooks and permissions matters.
+  LangGraph.js is the framework for the first agent that must pause for a person and
+  resume, because its checkpoints live in the Postgres the app already has (D1), and its
+  graph can be drawn and tested with a scripted model. The OpenAI Agents SDK is a pattern
+  to copy, not a product dependency: WorkBot runs Anthropic models (D2), and the adapter
+  for them is beta. The 18 runs behind it are in
+  [docs/frameworks.md](../../docs/frameworks.md).
+- **Ticket:** Framework Comparison.
+- **Turned down:** moving the product's agents onto one of the three frameworks; the
+  OpenAI Agents SDK in the product.
+- **Price:** the frameworks stay side by side in `src/lib/frameworks/` and
+  `@openai/agents` stays a dependency for the comparison; an agent that pauses brings
+  LangGraph's state rules (no field named like a node, a conversation that ends on the
+  user's turn) and its checkpoint tables.
+- **To reverse:** build the pausing agent on our own loop, with its state saved in
+  Postgres by hand, or move the product's loop onto LangGraph.js; rerun `pnpm frameworks`
+  and update docs/frameworks.md for whichever framework takes over.
