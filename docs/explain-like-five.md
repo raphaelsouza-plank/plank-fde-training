@@ -868,3 +868,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Eval Suite (a bigger stack of practice tests).** WorkBot's practice tests will grow to
+at least 30 for each job: chatting, reading documents and sorting requests, with new
+ones that check it uses the right tool and refuses unsafe asks, such as giving out an
+alarm code. A helper will draft new tests for a person to check before any is kept, and
+a short "smoke" set of about 18 will give a quick answer before the full run.

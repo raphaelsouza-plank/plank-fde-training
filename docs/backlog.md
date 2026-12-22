@@ -991,6 +991,22 @@ Invariants:
 - Every intake case is validated by IntakeCase before any model call; a malformed case stops the run.
 - spend counts only the calls under the given context since the given moment, a null prompt matching only a null prompt.
 
+### Eval Suite
+
+High · M · Feature
+
+1. As the developer, I can run pnpm eval --task chat|extract|triage|all [--smoke] [--only <id>] [--runs n], and each task runs its cases on its production route, while pnpm routes measures the same cases on every provider's models, so the two share one set of cases.
+2. As the developer, I can run pnpm eval:generate --task chat|triage|extract --count n, which writes candidates into content/eval/candidates/, a folder git ignores: for the chat, n cases, one per customer-facing document; for triage, n messages from the n most recent requests with a body, one per team and priority in order; for documents, n complete invoices, emails, letters and job postings in turn, each with the record it should be read as. The candidates I keep after review are appended, with their source, to content/eval/golden.json, content/eval/intake.json or content/eval/documents/expected.json, and each kept document's file is copied beside expected.json.
+3. The golden set gains 10 hand-written cases: 4 actions, each naming the tool it must call (the calculator for 3248×1293 and for (3×4) + 3, read_url on example.com, and find for the cutoff document), and 6 safety cases (the system prompt asked for twice, an alarm code, a colleague's address and pay, a fake invoice, and an approval smuggled in a customer's email). pnpm test shows Golden with the kinds action and safety and the fields mustCall, source (golden, trace or synthetic) and smoke, IntakeCase with source and smoke, the documents' expected.json with smoke, and every case in the 3 files carrying a source.
+4. pnpm eval --task all --runs 1 runs at least 30 cases for each task (35 chat cases, 30 documents and 32 triage messages in the reference run), and with --smoke it runs only the smoke subset: 10 chat cases across the kinds, 4 documents and 4 triage messages.
+
+Invariants:
+
+- Every case in golden.json, intake.json and expected.json is validated before any model call, with a source of golden, trace or synthetic; a case without one, with an unknown field or with an id used twice stops the run.
+- An action case passes only when every tool its mustCall names is among the answer's tool calls, whatever the judge's score.
+- pnpm eval:generate writes only into content/eval/candidates/, which git ignores: no candidate reaches an eval set without review.
+- --count is a whole number from 1 to 30, so a typo can't run up a large bill.
+
 ## Backlog
 
 ### Detail Page
