@@ -175,6 +175,10 @@ export async function measureRoutes({
           throw new EvalError(`${task} on ${route} scored no case.`);
         }
         const bill = await spend(ctx, since);
+        // A trace write that failed would bill nothing: fail rather than print $0.
+        if (bill.calls === 0) {
+          throw new EvalError(`${task} on ${route} left no trace to bill.`);
+        }
         rows.push({
           task,
           provider,
