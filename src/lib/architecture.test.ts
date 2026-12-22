@@ -212,8 +212,10 @@ describe("docs/architecture.md", () => {
     const built = section("### As built");
     const missing = section("### As missing");
     const backlog = section("## Proposed backlog");
+    // The fallback chain is built; a second provider behind it is not.
+    expect(mentions(built, "fallback chain")).toBe(true);
     for (const capability of [
-      "fallback chain",
+      "second provider",
       "circuit breaker",
       "response cache",
       "shared rate limit",

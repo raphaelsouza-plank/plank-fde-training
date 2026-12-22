@@ -207,7 +207,8 @@ export async function POST(request: Request) {
       // time; the next conversation sees what it keeps, this one doesn't.
       after(async () => {
         const message = await reply;
-        if (!message) return;
+        // No reply (the client left, or no model answered): nothing to remember.
+        if (!message || !textOf(message)) return;
         try {
           await rememberExchange({
             visitor,

@@ -274,6 +274,21 @@ export const config = {
   get routes(): string | null {
     return optional(process.env.ROUTES);
   },
+  /**
+   * A rehearsed outage (OUTAGE): a provider name or a model id whose calls fail with a
+   * 503 before the network, or null. Refused outside development and test, so it can
+   * never take a deploy's models down; the routing module checks the value.
+   */
+  get outage(): string | null {
+    const value = optional(process.env.OUTAGE);
+    const environment = readEnvironment();
+    if (value && environment !== "development" && environment !== "test") {
+      throw new Error(
+        `OUTAGE rehearses an outage on your own machine, so it is allowed only in development and test, not in ${environment}.`,
+      );
+    }
+    return value;
+  },
   /** The provider the server's model calls use; see readLlmProvider. */
   get llmProvider(): LlmProvider {
     return readLlmProvider();

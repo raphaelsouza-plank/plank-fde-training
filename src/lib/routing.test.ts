@@ -1,10 +1,15 @@
+import { APICallError, simulateReadableStream } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "@/lib/db";
 import { ANTHROPIC_MODELS } from "@/lib/providers";
 import {
   allRoutes,
+  chain,
+  isTransient,
   ModelError,
+  type AiModel,
   modelFor,
   modelOf,
   parseRoutes,
@@ -236,5 +241,200 @@ describe("aiModel tracing", () => {
         ok: true,
       },
     ]);
+  });
+});
+
+describe("chain", () => {
+  const usage = {
+    inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: 2, text: 2, reasoning: 0 },
+  };
+  const failure = (statusCode: number) =>
+    new APICallError({
+      message: `The provider answered ${statusCode}.`,
+      url: "https://api.anthropic.com/v1/messages",
+      requestBodyValues: {},
+      statusCode,
+    });
+  /** A model that fails with `error`, or answers `text`, recording what it was asked. */
+  const fake = (answer: string | Error) =>
+    new MockLanguageModelV4({
+      doGenerate: async () => {
+        if (answer instanceof Error) throw answer;
+        return {
+          content: [{ type: "text", text: answer }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage,
+          warnings: [],
+        };
+      },
+      doStream: async () => {
+        if (answer instanceof Error) throw answer;
+        return {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "text-start", id: "t" },
+              { type: "text-delta", id: "t", delta: answer },
+              { type: "text-end", id: "t" },
+              {
+                type: "finish",
+                finishReason: { unified: "stop", raw: undefined },
+                usage,
+              },
+            ],
+          }),
+        };
+      },
+    });
+  const prompt = [
+    { role: "user" as const, content: [{ type: "text" as const, text: "Hi" }] },
+  ];
+  const textOf = (result: { content: { type: string; text?: string }[] }) =>
+    result.content.map((part) => part.text).join("");
+
+  it("falls back on a 503 and on a 429, with the same params", async () => {
+    for (const status of [503, 429]) {
+      const first = fake(failure(status));
+      const second = fake("from the second");
+      const model = chain([first, second] as unknown as [AiModel, AiModel]);
+      expect(textOf(await model.doGenerate({ prompt }))).toBe(
+        "from the second",
+      );
+      expect(second.doGenerateCalls[0]!.prompt).toEqual(prompt);
+    }
+  });
+
+  it("doesn't fall back on a 400: the call fails as before", async () => {
+    const second = fake("never");
+    const model = chain([fake(failure(400)), second] as unknown as [
+      AiModel,
+      AiModel,
+    ]);
+    await expect(model.doGenerate({ prompt })).rejects.toThrow(
+      "The provider answered 400.",
+    );
+    expect(second.doGenerateCalls).toHaveLength(0);
+    expect(isTransient(failure(400))).toBe(false);
+    expect(isTransient(new Error("boom"))).toBe(false);
+  });
+
+  it("falls back a stream that fails before it starts, and keeps the first model's id", async () => {
+    const third = fake("from the third");
+    const model = chain([
+      fake(failure(503)),
+      fake(failure(500)),
+      third,
+    ] as unknown as [AiModel, AiModel, AiModel]);
+    const { stream } = await model.doStream({ prompt });
+    const parts: { type: string; delta?: string }[] = [];
+    for await (const part of stream as unknown as AsyncIterable<{
+      type: string;
+      delta?: string;
+    }>) {
+      parts.push(part);
+    }
+    expect(parts.map((part) => part.delta ?? "").join("")).toBe(
+      "from the third",
+    );
+    expect(third.doStreamCalls).toHaveLength(1);
+    expect(model.modelId).toBe("mock-model-id");
+  });
+
+  it("fails with the last model's error when every model is down", async () => {
+    const model = chain([fake(failure(503)), fake(failure(529))] as unknown as [
+      AiModel,
+      AiModel,
+    ]);
+    await expect(model.doGenerate({ prompt })).rejects.toThrow(
+      "The provider answered 529.",
+    );
+  });
+});
+
+describe("OUTAGE", () => {
+  /** Anthropic's API, faked: one message from `model`, recording the models asked. */
+  function fakeAnthropic() {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { model } = JSON.parse(String(init.body)) as { model: string };
+        asked.push(model);
+        return Response.json({
+          id: "msg_1",
+          type: "message",
+          role: "assistant",
+          model,
+          content: [{ type: "text", text: `Hi from ${model}.` }],
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          usage: {
+            input_tokens: 20,
+            output_tokens: 5,
+            cache_read_input_tokens: 0,
+            cache_creation_input_tokens: 0,
+          },
+        });
+      }),
+    );
+    return asked;
+  }
+  const prompt = [
+    { role: "user" as const, content: [{ type: "text" as const, text: "Hi" }] },
+  ];
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("fails the named model before the network, traces it with its reason, and the chain recovers", async () => {
+    await query("DELETE FROM traces");
+    vi.stubEnv("OUTAGE", "claude-haiku-5-5");
+    const asked = fakeAnthropic();
+
+    const result = await withTrace(
+      { tenant: "visitor-1", name: "chat", prompt: "chat-v1" },
+      () => modelFor("chat").doGenerate({ prompt }),
+    );
+
+    // Only the large model reached the network, and it answered.
+    expect(asked).toEqual(["claude-sonnet-5-5"]);
+    expect(result.response?.modelId).toBe("claude-sonnet-5-5");
+    const rows = await query(
+      "SELECT model, ok, error FROM traces ORDER BY seq",
+    );
+    expect(rows).toEqual([
+      {
+        model: "claude-haiku-5-5",
+        ok: false,
+        error: "Simulated outage of claude-haiku-5-5",
+      },
+      { model: "claude-sonnet-5-5", ok: true, error: null },
+    ]);
+  });
+
+  it("fails every model of a provider, with no request at all", async () => {
+    vi.stubEnv("OUTAGE", "anthropic");
+    const asked = fakeAnthropic();
+    await expect(modelFor("chat").doGenerate({ prompt })).rejects.toThrow(
+      "Simulated outage of claude-sonnet-5-5",
+    );
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses a value that names no provider or model, and any environment but development and test", () => {
+    vi.stubEnv("OUTAGE", "claude-haiku");
+    expect(() => modelFor("chat")).toThrow(ModelError);
+    expect(() => modelFor("chat")).toThrow(
+      'OUTAGE is "claude-haiku". Expected a provider or a model: anthropic, claude-haiku-5-5',
+    );
+    vi.stubEnv("OUTAGE", "anthropic");
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => modelFor("chat")).toThrow(
+      "allowed only in development and test, not in production",
+    );
+    vi.stubEnv("NODE_ENV", "test");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(() => modelFor("chat")).toThrow("not in preview");
   });
 });
