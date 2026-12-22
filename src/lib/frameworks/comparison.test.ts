@@ -1,4 +1,10 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -102,7 +108,12 @@ describe("compareFrameworks", () => {
       "refunds · claude · failed: The model is overloaded.",
     );
     expect(rows.slice(6).every((row) => row.ok)).toBe(true);
-    expect(frameworkTotals(rows)[0]).toMatchObject({ runs: 6, failed: 1 });
+    const [claude] = frameworkTotals(rows);
+    expect(claude).toMatchObject({ runs: 6, failed: 1 });
+    // What a failed run spent before it failed is in no row, and the totals say so.
+    expect(formatTotals(claude!)).toMatch(
+      /in all, the failed runs' spend not counted$/,
+    );
   });
 });
 
@@ -173,11 +184,12 @@ describe("runComparison", () => {
     const broken: Run = async () => {
       throw new Error("Overloaded | try\nlater");
     };
-    const rows = await runComparison(
+    const { rows, unsaved } = await runComparison(
       { claude: steady, openai: broken },
       topics.slice(0, 2),
       dir,
     );
+    expect(unsaved).toEqual([]);
 
     expect(rows.map((row) => row.ok)).toEqual([true, true, false, false]);
     expect(readdirSync(dir).sort()).toEqual(
@@ -199,6 +211,34 @@ describe("runComparison", () => {
     expect(
       table.split("\n").filter((line) => line.startsWith("| ")),
     ).toHaveLength(2 + 4);
+  });
+});
+
+describe("runComparison when a file can't be saved", () => {
+  let dir: string | undefined;
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("goes on with every run and says which files weren't saved", async () => {
+    // A file where the folder should be: every save fails.
+    dir = join(mkdtempSync(join(tmpdir(), "comparison-")), "frameworks");
+    writeFileSync(dir, "not a folder");
+    const seen: (string | undefined)[] = [];
+
+    const { rows, unsaved } = await runComparison(
+      { claude: steady, openai: steady },
+      topics.slice(0, 2),
+      dir,
+      (_, notSaved) => seen.push(notSaved),
+    );
+
+    expect(rows).toHaveLength(4);
+    expect(rows.every((row) => row.ok)).toBe(true);
+    expect(unsaved).toHaveLength(5);
+    expect(unsaved[0]).toMatch(/^claude-[a-z-]+\.md not saved: /);
+    expect(unsaved[4]).toMatch(/^comparison\.md not saved: /);
+    expect(seen).toEqual(unsaved.slice(0, 4));
   });
 });
 

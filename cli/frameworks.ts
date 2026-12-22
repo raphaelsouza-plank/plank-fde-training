@@ -153,14 +153,21 @@ if (!topic) {
   stdout.write(
     `Comparing ${names.join(", ")} on ${topics.length} topics: ${names.length * topics.length} runs.\n\n`,
   );
-  const rows = await runComparison(chosen, topics, COMPARISON_DIR, (row) =>
-    stdout.write(`${formatRow(row)}\n`),
+  const { rows, unsaved } = await runComparison(
+    chosen,
+    topics,
+    COMPARISON_DIR,
+    (row, notSaved) => {
+      stdout.write(`${formatRow(row)}\n`);
+      if (notSaved) stderr.write(`  ${notSaved}\n`);
+    },
   );
   stdout.write(
     `\n${frameworkTotals(rows).map(formatTotals).join("\n")}\n\nEach run's report, and the table in comparison.md, are in ${COMPARISON_DIR}/.\n`,
   );
+  for (const reason of unsaved) stderr.write(`${reason}\n`);
   // The knowledge search keeps its database connection open, as in the other commands.
-  process.exit(rows.every((row) => row.ok) ? 0 : 1);
+  process.exit(rows.every((row) => row.ok) && unsaved.length === 0 ? 0 : 1);
 }
 
 let failed = false;

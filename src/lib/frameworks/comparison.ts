@@ -171,7 +171,7 @@ export function formatTotals(total: Totals): string {
     `${total.findings} findings`,
     `${count(total.inputTokens)} input tokens (${count(total.cacheReadTokens)} cached)`,
     `${count(total.outputTokens)} output`,
-    `${money(total.dollars)} in all`,
+    `${money(total.dollars)} in all${total.failed > 0 ? ", the failed runs' spend not counted" : ""}`,
   ].join(" · ");
 }
 
@@ -215,23 +215,34 @@ export function saveIn(dir: string, name: string, text: string): string {
 /**
  * The comparison as the command runs it: every framework on every topic, each run's
  * report saved to `<framework>-<topic>.md` in `dir` as it ends, then the table and the
- * totals to `comparison.md`. Returns the rows; `onRow` sees each as it ends.
+ * totals to `comparison.md`. A file that can't be saved never stops the runs: `unsaved`
+ * says which and why, and `onRow` gets the reason beside the row it belongs to.
  */
 export async function runComparison(
   runs: Record<string, Run>,
   topics: readonly Topic[],
   dir: string,
-  onRow: (row: Row) => void = () => {},
-): Promise<Row[]> {
+  onRow: (row: Row, unsaved?: string) => void = () => {},
+): Promise<{ rows: Row[]; unsaved: string[] }> {
   const byId = new Map(topics.map((topic) => [topic.id, topic]));
-  const rows = await compareFrameworks(runs, topics, (row) => {
-    saveIn(
-      dir,
-      `${row.framework}-${row.topic}.md`,
-      reportMarkdown(row, byId.get(row.topic)!),
-    );
-    onRow(row);
-  });
-  saveIn(dir, "comparison.md", comparisonMarkdown(rows));
-  return rows;
+  const unsaved: string[] = [];
+  const trySave = (name: string, text: () => string) => {
+    try {
+      saveIn(dir, name, text());
+    } catch (error) {
+      const reason = `${name} not saved: ${error instanceof Error ? error.message : String(error)}`;
+      unsaved.push(reason);
+      return reason;
+    }
+  };
+  const rows = await compareFrameworks(runs, topics, (row) =>
+    onRow(
+      row,
+      trySave(`${row.framework}-${row.topic}.md`, () =>
+        reportMarkdown(row, byId.get(row.topic)!),
+      ),
+    ),
+  );
+  trySave("comparison.md", () => comparisonMarkdown(rows));
+  return { rows, unsaved };
 }

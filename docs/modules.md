@@ -480,7 +480,9 @@ topics, onRow?)` runs every framework on every topic, one run at a time, and ret
 text)` writes into `dir` and refuses a name that would land outside it.
   `runComparison(runs, topics, dir)` is what the command runs: the comparison, each
   run's report saved to `<framework>-<topic>.md` as it ends, then the table to
-  `comparison.md`, in `COMPARISON_DIR`, `.data/frameworks`
+  `comparison.md`, in `COMPARISON_DIR`, `.data/frameworks`. A file it can't save never
+  stops the runs: it comes back in `unsaved`, with the reason. A failed run's spend is in
+  no row, and its framework's totals say so
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

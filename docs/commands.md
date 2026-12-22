@@ -87,7 +87,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   input tokens read from the cache. It saves each run's report and findings to
   `.data/frameworks/<framework>-<topic>.md` and the table with the totals to
   `.data/frameworks/comparison.md`, which `docs/frameworks.md` quotes. A run that fails
-  keeps its row, with the reason, and the others go on; the command then exits with 1.
+  keeps its row, with the reason, and the others go on; so does a report it can't save.
+  The command then exits with 1, and the totals say that a failed run's spend is not
+  counted.
   LangGraph's runs keep their checkpoints in memory. Each run makes 10 model calls at
   most, so the whole comparison makes 180 at most: it spends ANTHROPIC_API_KEY credit,
   about $0.09 expected and $0.90 at most for the 18 runs, plus VOYAGE_API_KEY's for each
