@@ -11,6 +11,7 @@ import {
   GoldenSchema,
   judge,
   KINDS,
+  normal,
   runsSchema,
   stats,
   type Golden,
@@ -47,7 +48,14 @@ const LabelSchema = GoldenSchema.pick(CASE)
     called: z.array(z.string().min(1)),
     // null until a person scores it: collect writes null, calibrate refuses it.
     human: z.number().min(0).max(1).nullable(),
-    note: z.string().trim().min(1).optional(),
+    // Folded first, so a note of spaces or invisible characters isn't a note.
+    note: z
+      .string()
+      .refine(
+        (note) => normal(note).trim() !== "",
+        "A note says what the reply misses.",
+      )
+      .optional(),
   })
   .strict();
 export type Label = z.infer<typeof LabelSchema>;

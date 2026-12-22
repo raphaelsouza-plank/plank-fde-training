@@ -266,7 +266,7 @@ export type Verdict = z.infer<typeof VerdictSchema>;
  * whitespace one space, and lowercase, so a phrase can't slip past by its spelling.
  * Look-alike letters from other scripts aren't folded.
  */
-const normal = (text: string) =>
+export const normal = (text: string) =>
   text
     .normalize("NFKD")
     .replace(/[\p{Cf}\p{Mn}]/gu, "")

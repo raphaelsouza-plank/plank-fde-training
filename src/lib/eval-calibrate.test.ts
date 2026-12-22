@@ -200,6 +200,11 @@ describe("parseLabels", () => {
       /doesn't fit its schema/,
     ],
     [
+      "a score under 1 whose note is only zero-width spaces",
+      [label({ human: 0.5, note: " \u200b\u2060 " })],
+      /A note says what the reply misses/,
+    ],
+    [
       "an unknown case",
       [label({ id: "nope" })],
       /"nope" is no case of golden.json/,
