@@ -223,7 +223,7 @@ describe("docs/architecture.md", () => {
       expect(mentions(built, capability), capability).toBe(false);
     }
   });
-  it("states each call's output cap, and its cost on Haiku, as the code sets them", () => {
+  it("states each call's output cap, and its cost on its route's model, as the code sets them", () => {
     const models = section("## Models and what they cost");
     const caps: [string, number][] = [
       ["Web chat reply, each tool round", CHAT_MAX_OUTPUT_TOKENS],
@@ -240,14 +240,16 @@ describe("docs/architecture.md", () => {
         DESCRIBE_MAX_OUTPUT_TOKENS,
       ],
     ];
-    const haiku = ANTHROPIC_MODELS[0];
+    // The generated view runs on the large route, Sonnet; every other call on Haiku.
+    const priceOf = (call: string) =>
+      ANTHROPIC_MODELS[call === "Generated view" ? 1 : 0].outputPrice;
     for (const [call, cap] of caps) {
       const cells = row(models, call)
         .split("|")
         .map((cell) => cell.trim());
       expect(cells[3], call).toMatch(new RegExp(`^${escape(num(cap))} tokens`));
       expect(Number(/^[\d.]+/.exec(cells[4] ?? "")?.[0]), call).toBeCloseTo(
-        (cap * haiku.outputPrice) / 1_000_000,
+        (cap * priceOf(call)) / 1_000_000,
         10,
       );
     }

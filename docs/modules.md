@@ -40,15 +40,16 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   routes in order: a route is `${ProviderName}/${Size}`, `anthropic/small` (Haiku 5.5)
   or `anthropic/large` (Sonnet 5.5), and the compiler checks the table. `modelFor(task)`
   is the model of the task's first route; `modelOf(route)` and `aiModel(provider, id)`
-  make it, traced, with the provider's key from config, and throw a `ModelError`
-  without it, so the routes answer 503. `parseRoutes` reads ROUTES, `task=provider/size`
-  pairs, and throws for a pair that names no task or no route, or a task twice, listing
-  `TASKS` and `allRoutes` (built from the 2 lists); `withOverrides` puts each override
-  first and keeps the task's other routes behind it. The module applies ROUTES when it
-  loads, so a bad pair fails the first request that needs a model. The rest of a
-  task's routes are its chain, for the fallback that comes next; today only the first
-  answers. Not routed: the explainer on the Claude Agent SDK and the framework
-  comparison
+  make it, traced, and throw a `ModelError` (the routes answer 503) unless LLM_PROVIDER
+  is `anthropic`, the only provider with an AI SDK adapter here, or without its key.
+  `parseRoutes` reads ROUTES, `task=provider/size` pairs, and throws for a pair that
+  names no task or no route, or a task twice, listing `TASKS` and `allRoutes` (built
+  from the 2 lists); `withOverrides` puts each override first and keeps the task's
+  other routes behind it. `routes()` applies ROUTES on the first model asked for, and
+  again only when ROUTES changes, so a bad pair fails that request with a ModelError.
+  The rest of a task's routes are its chain, for the fallback that comes next; today
+  only the first answers. Not routed: the explainer on the Claude Agent SDK and the
+  framework comparison
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK: the route takes
   its models from `src/lib/routing.ts` (the chat, summarize and extract tasks), and
   `chatTools()` wraps `customerTools` from the same registry: the
@@ -77,11 +78,11 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `MockLanguageModelV4`
 - `src/lib/investigate.ts`: `investigate(question, { analyst, specialist }, { on, limits,
 browser, web })`, an investigation by three agents, each a `runAgent` loop with its own
-  prompt, so a test scripts every one. The **analyst** (`analyst`, the large model:
-  `chatModel()`) decides and writes: it asks the knowledge base first, the web only for
+  prompt, so a test scripts every one. The **analyst** (`analyst`, the model its
+  caller passes: `pnpm chat` keeps the /model choice) decides and writes: it asks the knowledge base first, the web only for
   what the documents don't cover or when the question names a site, and ends with
   `write_report`; 15 steps, $0.50 and 300 seconds (`ANALYST_LIMITS`). Its other tools
-  are the two specialists, both on `specialist`, the small model (`chatModel("small")`):
+  are the two specialists, both on `specialist`, the read task's model:
   `ask_knowledge_base` (find, ls, cat, grep over every section; sources are document
   paths such as `policies/refunds`) and, unless `web: false`, `ask_web` (`read_url`,
   `browse_site`, and `web_search` with `BRAVE_SEARCH_API_KEY`; sources are URLs).

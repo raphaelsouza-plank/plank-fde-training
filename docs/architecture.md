@@ -163,7 +163,7 @@ the output price. Each call caps its output, so the output part has a ceiling. O
 | Voice line                           | Small      | 400 tokens         | 0.0002 dollars                |
 | Document classify                    | Small      | 1,000 tokens       | 0.0005 dollars                |
 | Document extract, up to 3 attempts   | Small      | 4,000 tokens each  | 0.002 dollars (0.006 for 3)   |
-| Generated view                       | Chat model | 8,000 tokens       | 0.004 dollars                 |
+| Generated view                       | Large      | 4,000 tokens       | 0.04 dollars                  |
 | Browser agent step                   | Small      | 600 tokens         | 0.0003 dollars                |
 | Recording notes, 8 frames a call     | Small      | 2,000 tokens       | 0.001 dollars                 |
 | Agents (investigation, explainer)    | See Agents | Their dollar limit | 0.10 to 0.50 dollars a run    |

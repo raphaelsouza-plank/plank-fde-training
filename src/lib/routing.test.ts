@@ -9,6 +9,7 @@ import {
   modelOf,
   parseRoutes,
   ROUTE_TABLE,
+  routes,
   TASKS,
   withOverrides,
 } from "@/lib/routing";
@@ -142,31 +143,44 @@ describe("withOverrides", () => {
   });
 });
 
-describe("ROUTES when the module loads", () => {
-  afterEach(() => {
-    vi.resetModules();
-  });
-
-  it("refuses a bad pair before any model is made, naming the tasks and routes", async () => {
-    vi.resetModules();
+describe("ROUTES on the first model asked for", () => {
+  it("refuses a bad pair with a ModelError naming the tasks and routes, before any model", () => {
     vi.stubEnv("ROUTES", "chat=anthropic/medium");
-    await expect(import("@/lib/routing")).rejects.toThrow(
+    expect(() => modelFor("chat")).toThrow(ModelError);
+    expect(() => modelFor("chat")).toThrow(
       "The routes: anthropic/small, anthropic/large.",
     );
+    expect(() => routes()).toThrow("The tasks: chat, generate, research");
   });
 
-  it("routes a task to its override, the rest of the table unchanged", async () => {
-    vi.resetModules();
+  it("routes a task to its override, the rest of the table unchanged", () => {
     vi.stubEnv("ROUTES", "generate=anthropic/small");
-    const routing = await import("@/lib/routing");
-    expect(routing.routes.generate).toEqual([
-      "anthropic/small",
-      "anthropic/large",
-    ]);
-    expect(describeModel(routing.modelFor("generate")).modelId).toBe(
+    expect(routes().generate).toEqual(["anthropic/small", "anthropic/large"]);
+    expect(describeModel(modelFor("generate")).modelId).toBe(
       "claude-haiku-5-5",
     );
-    expect(routing.routes.chat).toEqual(ROUTE_TABLE.chat);
+    expect(routes().chat).toEqual(ROUTE_TABLE.chat);
+    // Back to the table once ROUTES is gone.
+    vi.stubEnv("ROUTES", undefined);
+    expect(describeModel(modelFor("generate")).modelId).toBe(
+      "claude-sonnet-5-5",
+    );
+  });
+});
+
+describe("LLM_PROVIDER on the routed models", () => {
+  it("refuses anything but anthropic with a ModelError, so the routes answer 503", () => {
+    vi.stubEnv("LLM_PROVIDER", "claude-cli");
+    vi.stubEnv("NODE_ENV", "development");
+    expect(() => modelFor("chat")).toThrow(ModelError);
+    expect(() => modelFor("chat")).toThrow(
+      "no AI SDK adapter for LLM_PROVIDER=claude-cli",
+    );
+    vi.stubEnv("LLM_PROVIDER", "openai");
+    expect(() => modelFor("chat")).toThrow(ModelError);
+    expect(() => modelFor("chat")).toThrow('Invalid LLM_PROVIDER "openai"');
+    vi.stubEnv("LLM_PROVIDER", "anthropic");
+    expect(describeModel(modelFor("chat")).modelId).toBe("claude-haiku-5-5");
   });
 });
 

@@ -15,7 +15,7 @@ import type { RequestSummary } from "@/lib/requests";
  */
 
 /** Output tokens one view may take; a dashboard is a few thousand. */
-export const GENERATE_MAX_OUTPUT_TOKENS = 8_000;
+export const GENERATE_MAX_OUTPUT_TOKENS = 4_000;
 
 /** Characters of the user's prompt the model sees. */
 export const GENERATE_PROMPT_LENGTH = 2_000;

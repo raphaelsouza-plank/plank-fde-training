@@ -22,6 +22,7 @@ import {
   answerWithAgent,
   compareRetrieval,
   COMPARISON_MODEL,
+  COMPARISON_ROUTE,
   formatPair,
   formatReport,
   formatSummary,
@@ -54,7 +55,7 @@ if (!config.anthropicApiKey) {
 }
 
 // Through the route table, but by route, not task: it compares on one model on purpose.
-const model = modelOf("anthropic/small");
+const model = modelOf(COMPARISON_ROUTE);
 const embedder = getEmbedder();
 
 stdout.write(

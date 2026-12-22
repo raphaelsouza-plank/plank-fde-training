@@ -19,6 +19,7 @@ import {
   type ToolCall,
 } from "./providers.ts";
 import { research } from "./research.ts";
+import { modelIdFor } from "./routing.ts";
 import { formatCost, type Session } from "./session.ts";
 
 /** Builds each provider by name; async because Ollama lists its models first. */
@@ -229,6 +230,19 @@ export class ChatCommands {
   }
 
   /**
+   * The route table's model ids for a chain on the session's provider, only those it
+   * offers: an Anthropic session takes them, another provider keeps its own list.
+   */
+  private routedModels(ids: { large: string; small: string }) {
+    const offers = (id: string) =>
+      this.session.provider.models.some((model) => model.id === id);
+    return {
+      large: offers(ids.large) ? ids.large : undefined,
+      small: offers(ids.small) ? ids.small : undefined,
+    };
+  }
+
+  /**
    * Runs `line` when it is a `/` command; returns null for a message to send. Commands
    * that stream, such as /research, write their progress and answer to `write` as they go.
    */
@@ -263,7 +277,15 @@ export class ChatCommands {
             // Each call goes into the session, so /cost counts the whole chain.
             spend: (model, usage) => this.session.record(model, usage),
           },
-          { braveSearchApiKey: this.braveSearchApiKey },
+          {
+            braveSearchApiKey: this.braveSearchApiKey,
+            // On Anthropic, the route table's models: research's for the extract and
+            // the report, summarize's for the plan. Other providers keep their list.
+            ...this.routedModels({
+              large: modelIdFor("research"),
+              small: modelIdFor("summarize"),
+            }),
+          },
         );
         return { output: "" };
       }
@@ -296,8 +318,13 @@ export class ChatCommands {
     if (this.session.provider.name !== "anthropic" || !this.agentModel) {
       return "/investigate runs on Anthropic models only. Switch with /model anthropic.";
     }
+    // The analyst on the /model choice; the specialists on the read task's model,
+    // priced from the provider's list for /cost.
     const analyst = this.session.model;
-    const small = this.session.provider.models[0] ?? analyst;
+    const readId = modelIdFor("read");
+    const small =
+      this.session.provider.models.find((model) => model.id === readId) ??
+      analyst;
     const result = await investigate(
       question,
       {

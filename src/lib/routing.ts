@@ -12,8 +12,8 @@ import { traced } from "./tracing.ts";
  * task, and `modelFor(task)` returns the first model of that task's routes. A route is
  * a provider and a size, `anthropic/small`, and the compiler checks every route in the
  * table. ROUTES (`task=provider/size` pairs) puts another route first for a task; the
- * pairs are checked when this module loads, so a typo fails the first request that
- * needs a model instead of routing to a default.
+ * pairs are checked when the first model is asked for, so a typo fails that request
+ * (a 503, with the reason in the server log) instead of routing to a default.
  *
  * Not routed: the explainer on the Claude Agent SDK, which runs on the Claude Code
  * sign-in, and the framework comparison, which compares one model on purpose.
@@ -111,22 +111,52 @@ export function withOverrides(
   ) as Record<Task, Chain>;
 }
 
-/** Each task's routes, with ROUTES applied: checked once, when this module loads. */
-export const routes = withOverrides(parseRoutes(config.routes));
-
 /**
- * A model can't be made: its provider's API key is missing. The message is for the
- * server log; the routes answer 503.
+ * A model can't be made: ROUTES is malformed, LLM_PROVIDER isn't `anthropic`, or the
+ * provider's API key is missing. The message is for the server log; the routes answer
+ * 503.
  */
 export class ModelError extends Error {
   override name = "ModelError";
 }
 
+/** The routes last parsed, and the ROUTES text they came from. */
+let parsed: { text: string | null; routes: Record<Task, Chain> } | undefined;
+
+/**
+ * Each task's routes, with ROUTES applied, parsed again only when ROUTES changes.
+ * Throws a ModelError for a pair that names no task or no route.
+ */
+export function routes(): Record<Task, Chain> {
+  const text = config.routes;
+  if (parsed?.text !== text) {
+    try {
+      parsed = { text, routes: withOverrides(parseRoutes(text)) };
+    } catch (error) {
+      throw new ModelError((error as Error).message);
+    }
+  }
+  return parsed.routes;
+}
+
 /**
  * The AI SDK model `id` of `provider`, with its API key from config, recording each
- * call it makes in the traces table (`traced`). Throws a ModelError without the key.
+ * call it makes in the traces table (`traced`). Throws a ModelError unless LLM_PROVIDER
+ * is `anthropic`, the only provider with an AI SDK adapter here, or without the key.
  */
 export function aiModel(provider: ProviderName, id: string): LanguageModel {
+  let llmProvider: string;
+  try {
+    llmProvider = config.llmProvider;
+  } catch (error) {
+    // An invalid LLM_PROVIDER, or claude-cli outside development.
+    throw new ModelError((error as Error).message);
+  }
+  if (llmProvider !== "anthropic") {
+    throw new ModelError(
+      `The routed models have no AI SDK adapter for LLM_PROVIDER=${llmProvider}; use anthropic.`,
+    );
+  }
   const apiKey = config.anthropicApiKey;
   if (!apiKey) {
     throw new ModelError(`The ${provider} models need ANTHROPIC_API_KEY.`);
@@ -140,12 +170,17 @@ export function modelOf(route: Route): LanguageModel {
   return aiModel(provider, MODEL_IDS[route]);
 }
 
-/** The id of the model `task` runs on, as the traces show it. */
+/** The id of the model behind `route`, as the traces show it. */
+export function modelIdOf(route: Route): string {
+  return MODEL_IDS[route];
+}
+
+/** The id of the model `task` runs on. */
 export function modelIdFor(task: Task): string {
-  return MODEL_IDS[routes[task][0]];
+  return modelIdOf(routes()[task][0]);
 }
 
 /** The model `task` runs on: the first of its routes. */
 export function modelFor(task: Task): LanguageModel {
-  return modelOf(routes[task][0]);
+  return modelOf(routes()[task][0]);
 }

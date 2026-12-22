@@ -1,5 +1,5 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ChatCommands, HELP, parseChatArgs } from "@/lib/chat-commands";
 import type { CompletionOption, Model, Provider } from "@/lib/providers";
@@ -356,6 +356,42 @@ describe("/research", () => {
     );
   });
 
+  it("runs on the route table's models when the provider offers them, and ROUTES moves them", async () => {
+    const run = async () => {
+      // A fresh script each run; the provider offers both routed models: Haiku
+      // (summarize) and Sonnet (research).
+      const provider = chainProvider();
+      provider.models = [
+        provider.models[0]!,
+        {
+          id: "claude-sonnet-5-5",
+          inputPrice: 2,
+          outputPrice: 10,
+          cacheReadRate: 0.05,
+        },
+      ];
+      const commands = new ChatCommands(new Session({ provider }), {
+        anthropic: async () => provider,
+      });
+      const written: string[] = [];
+      await commands.run("/research How much can support refund?", (text) =>
+        written.push(text),
+      );
+      return written.join("");
+    };
+
+    const routed = await run();
+    expect(routed).toContain("Planning on claude-haiku-5-5");
+    expect(routed).toContain("Writing the answer on claude-sonnet-5-5");
+
+    vi.stubEnv("ROUTES", "research=anthropic/small");
+    try {
+      expect(await run()).toContain("Writing the answer on claude-haiku-5-5");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("asks for a question when there is none", async () => {
     const { commands } = setup();
     expect(await commands.run("/research")).toEqual({
@@ -531,7 +567,7 @@ describe("/investigate", () => {
       written.push(text),
     );
 
-    // The analyst on the session's model, the specialists on the provider's first.
+    // The analyst on the session's model, the specialists on the read task's model.
     expect(models).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
 
     // Each entry is one line: the clock and the agent, then ·, ⚙ or ✓, in the order
