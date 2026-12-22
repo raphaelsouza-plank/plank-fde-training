@@ -8,24 +8,24 @@ import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the CLI.
-import { query } from "./db.ts";
 import {
   DOCUMENT_KINDS,
   documentSchemas,
   type DocumentKind,
 } from "./document-model.ts";
+import { EvalError } from "./eval-cases.ts";
 import {
-  EvalError,
   GoldenSchema,
   IntakeCaseSchema,
   runsSchema,
   type Golden,
   type IntakeCase,
 } from "./eval.ts";
-import { type Expected } from "./extract-eval.ts";
+import { ExpectedSchema, type Expected } from "./extract-eval.ts";
 import { readSection, type KnowledgeDocument } from "./knowledge.ts";
 import { customerSections } from "./knowledge-tools.ts";
 import { PRIORITIES, TEAMS } from "./request-model.ts";
+import { listRequests } from "./requests.ts";
 
 /**
  * pnpm eval:generate: candidate eval cases written by a model, for a person to review.
@@ -39,10 +39,10 @@ import { PRIORITIES, TEAMS } from "./request-model.ts";
 /** Where candidates are written: never an eval file itself. */
 export const CANDIDATES_DIR = "content/eval/candidates";
 
-export const GENERATE_TASKS = ["chat", "triage", "extract"] as const;
-export type GenerateTask = (typeof GENERATE_TASKS)[number];
+const GENERATE_TASKS = ["chat", "triage", "extract"] as const;
+type GenerateTask = (typeof GENERATE_TASKS)[number];
 
-export type GenerateOptions = { task: GenerateTask; count: number };
+type GenerateOptions = { task: GenerateTask; count: number };
 
 const OptionsSchema = z.object({
   task: z.enum(GENERATE_TASKS, {
@@ -73,13 +73,22 @@ export function generateOptions(args: string[]): GenerateOptions {
   return options.data;
 }
 
-/** The documents the web chat reads, in path order: one chat candidate each. */
-export function customerDocuments(): KnowledgeDocument[] {
-  return customerSections
+/**
+ * The first `count` documents the web chat reads, in path order: one chat candidate
+ * each; a count past the documents there are throws an EvalError.
+ */
+export function customerDocuments(count: number): KnowledgeDocument[] {
+  const documents = customerSections
     .flatMap((section) => readSection(section))
     .sort((a, b) =>
       `${a.section}/${a.slug}`.localeCompare(`${b.section}/${b.slug}`),
     );
+  if (documents.length < count) {
+    throw new EvalError(
+      `Only ${documents.length} documents can seed chat cases; --count ${count} needs ${count}.`,
+    );
+  }
+  return documents.slice(0, count);
 }
 
 const ChatCandidateSchema = z.object({
@@ -127,11 +136,11 @@ export const labelOf = (index: number) => ({
 export async function recentRequests(
   count: number,
 ): Promise<{ title: string; details: string }[]> {
-  const rows = (await query(
-    `SELECT title, details FROM requests WHERE details <> ''
-     ORDER BY created_at DESC, seq DESC LIMIT $1`,
-    [count],
-  )) as { title: string; details: string }[];
+  // listRequests is newest first.
+  const rows = (await listRequests())
+    .filter((request) => request.details !== "")
+    .slice(0, count)
+    .map(({ title, details }) => ({ title, details }));
   if (rows.length < count) {
     throw new EvalError(
       `Only ${rows.length} request(s) have a body; --count ${count} needs ${count}.`,
@@ -179,12 +188,16 @@ export const fileOf = (kind: DocumentKind, index: number) =>
 
 const DOCUMENT_RULES = `You write test documents for an extraction pipeline. Write one complete, realistic document of the kind asked for, with made-up but consistent names, dates and amounts, and the record a careful reader would extract from it. An email is plain text with From, To, Date and Subject headers; any other kind is a whole HTML page with inline styles. The record must hold exactly what the document says.`;
 
-/** `count` documents, the kinds in turn, each with the record it should be read as. */
+/**
+ * `count` documents, the kinds in turn: the cases, each with the record it should be
+ * read as, and the documents' files.
+ */
 export async function documentCandidates(
   count: number,
   model: LanguageModel,
-): Promise<{ expected: Expected; text: string }[]> {
-  const candidates = [];
+): Promise<{ cases: Expected[]; files: { file: string; text: string }[] }> {
+  const cases: Expected[] = [];
+  const files: { file: string; text: string }[] = [];
   for (let index = 0; index < count; index++) {
     const kind = kindOf(index);
     const { output } = await generateText({
@@ -199,18 +212,18 @@ export async function documentCandidates(
       }),
       maxOutputTokens: 4_000,
     });
-    candidates.push({
-      expected: {
+    const [expected] = ExpectedSchema.parse([
+      {
         file: fileOf(kind, index),
         kind,
-        fields: output.record as Record<string, unknown>,
-        source: "synthetic" as const,
-        smoke: false,
+        fields: output.record,
+        source: "synthetic",
       },
-      text: output.document,
-    });
+    ]);
+    cases.push(expected!);
+    files.push({ file: expected!.file, text: output.document });
   }
-  return candidates;
+  return { cases, files };
 }
 
 /**

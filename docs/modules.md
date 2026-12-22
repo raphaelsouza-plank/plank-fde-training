@@ -419,7 +419,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
 - `src/lib/eval.ts`: the eval's case schemas and the chat's grading. Every case of every
-  set carries `caseFields`: `source` (`SOURCES`: golden for a case written by hand,
+  set carries `caseFields` (in `eval-cases.ts`, with `EvalError` and `parseCases`, which import nothing server-only, so the scripts' tests can load the extraction cases): `source` (`SOURCES`: golden for a case written by hand,
   trace for one drawn from a real request, synthetic for a generated one) and `smoke`
   (false by default), and `parseCases` turns a file that isn't JSON or doesn't fit into
   an `EvalError` naming the file. The triage cases: `IntakeCaseSchema` (id, message,
@@ -463,8 +463,8 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   person to review, written only into `CANDIDATES_DIR` (`content/eval/candidates/`,
   which git ignores) by `writeCandidates`, under file names of its own, never one a model
   wrote. `generateOptions` checks `--task` and `--count` (1 to 30). `chatCandidates`:
-  one answer case per document of `customerDocuments()` (faq and policies, in path
-  order); `triageCandidates`: one message per request of `recentRequests(n)` (the n
+  one answer case per document of `customerDocuments(n)` (the first n of faq and policies, in path
+  order, refusing a count past them); `triageCandidates`: one message per request of `recentRequests(n)` (the n
   newest with a body, refusing a count it can't fill), labelled by `labelOf`, the teams
   and the priorities in turn; `documentCandidates`: `kindOf`, the kinds in turn, each
   document with the record of the kind's schema. Each candidate is parsed by its set's

@@ -7,7 +7,6 @@ import type { LanguageModel } from "ai";
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the CLIs.
 import {
   answer,
-  EvalError,
   GOLDEN_FILE,
   INTAKE_FILE,
   judge,
@@ -19,8 +18,8 @@ import {
   type EvalTask,
   type Golden,
   type IntakeCase,
-  type Source,
 } from "./eval.ts";
+import { EvalError, type Source } from "./eval-cases.ts";
 import { documentScore, launchBrowser, render } from "./eval-documents.ts";
 import type { Source as DocumentSource } from "./extract.ts";
 import {

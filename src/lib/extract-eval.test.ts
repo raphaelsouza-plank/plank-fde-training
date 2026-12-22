@@ -7,7 +7,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 
 import { DOCUMENT_KINDS, documentSchemas } from "./document-model";
-import { EvalError } from "./eval";
+import { EvalError } from "./eval-cases";
 import {
   amountOf,
   EVAL_DIR,

@@ -80,8 +80,12 @@ describe("generateOptions", () => {
 
 describe("chatCandidates", () => {
   it("reads one candidate per customer-facing document: the 20 of faq and policies", async () => {
-    const documents = customerDocuments();
+    const documents = customerDocuments(20);
     expect(documents).toHaveLength(20);
+    expect(customerDocuments(2)).toEqual(documents.slice(0, 2));
+    expect(() => customerDocuments(21)).toThrow(
+      "Only 20 documents can seed chat cases; --count 21 needs 21.",
+    );
     expect(new Set(documents.map((d) => d.section))).toEqual(
       new Set(["faq", "policies"]),
     );
@@ -211,15 +215,17 @@ describe("documentCandidates", () => {
         terms: "Net 30",
       },
     }));
-    const [invoice] = await documentCandidates(1, model);
-    expect(invoice).toEqual({
-      expected: expect.objectContaining({
-        file: "invoice-g1.html",
-        kind: "invoice",
-        fields: expect.objectContaining({ vendor: "Acme", total: 100 }),
-        source: "synthetic",
-      }),
-      text: "<html>Invoice</html>",
+    expect(await documentCandidates(1, model)).toEqual({
+      cases: [
+        expect.objectContaining({
+          file: "invoice-g1.html",
+          kind: "invoice",
+          fields: expect.objectContaining({ vendor: "Acme", total: 100 }),
+          source: "synthetic",
+          smoke: false,
+        }),
+      ],
+      files: [{ file: "invoice-g1.html", text: "<html>Invoice</html>" }],
     });
   });
 });

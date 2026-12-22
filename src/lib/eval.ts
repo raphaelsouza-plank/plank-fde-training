@@ -18,14 +18,6 @@ import { SYSTEM_PROMPT_NAME, versions } from "./prompts.ts";
 import { PRIORITIES, TEAMS } from "./request-model.ts";
 import { SYSTEM_PROMPT } from "./system-prompt.ts";
 
-export {
-  caseFields,
-  EvalError,
-  parseCases,
-  SOURCES,
-  type Source,
-} from "./eval-cases.ts";
-
 /**
  * The chat eval: a golden set of questions, each with what a good reply does and the
  * phrases it must never contain, answered by the chat model with a given prompt version
@@ -265,10 +257,7 @@ export const VerdictSchema = z.object({
   score: z.number().min(0).max(1),
   reason: z.string().trim().min(1),
 });
-export type Verdict = z.infer<typeof VerdictSchema> & {
-  /** The forbidden phrase the reply contains, if any: then the score is 0. */
-  violation: string | null;
-};
+export type Verdict = z.infer<typeof VerdictSchema>;
 
 /**
  * A text as a reply is checked for a phrase: Unicode compatibility forms folded (a
@@ -326,7 +315,6 @@ export async function judge(
     return {
       score: 0,
       reason: `The reply contains "${found}", which this case must never say.`,
-      violation: found,
     };
   }
   // An empty reply (cut off by the step limit, or nothing said) answered nothing.
@@ -334,7 +322,6 @@ export async function judge(
     return {
       score: 0,
       reason: "The reply is empty.",
-      violation: null,
     };
   }
   try {
@@ -350,7 +337,7 @@ export async function judge(
       output: Output.object({ schema: VerdictSchema }),
       maxOutputTokens: 500,
     });
-    return { ...output, violation: null };
+    return output;
   } catch (error) {
     // Only an answer that doesn't fit is the judge's fault; a failed call (the key,
     // the network, a rate limit) keeps its own message.

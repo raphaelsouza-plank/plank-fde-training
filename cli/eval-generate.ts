@@ -47,32 +47,25 @@ const model = modelOf("anthropic/small");
 const { task, count } = options;
 const trace = { tenant: EVAL_TENANT, name: "eval/generate", prompt: task };
 try {
-  let path: string;
-  if (task === "chat") {
-    const documents = customerDocuments().slice(0, count);
-    if (documents.length < count) {
-      fail(`Only ${documents.length} documents can seed chat cases.`);
-    }
-    path = await writeCandidates(
-      task,
-      await withTrace(trace, () => chatCandidates(documents, model)),
-    );
-  } else if (task === "triage") {
-    const requests = await recentRequests(count);
-    path = await writeCandidates(
-      task,
-      await withTrace(trace, () => triageCandidates(requests, model)),
-    );
-  } else {
-    const documents = await withTrace(trace, () =>
-      documentCandidates(count, model),
-    );
-    path = await writeCandidates(
-      task,
-      documents.map((d) => d.expected),
-      documents.map((d) => ({ file: d.expected.file, text: d.text })),
-    );
-  }
+  // Seeds first (they throw when there are too few), then one call a candidate.
+  const { cases, files = [] } = await withTrace(
+    trace,
+    async (): Promise<{
+      cases: unknown[];
+      files?: { file: string; text: string }[];
+    }> => {
+      if (task === "chat") {
+        return { cases: await chatCandidates(customerDocuments(count), model) };
+      }
+      if (task === "triage") {
+        return {
+          cases: await triageCandidates(await recentRequests(count), model),
+        };
+      }
+      return documentCandidates(count, model);
+    },
+  );
+  const path = await writeCandidates(task, cases, files);
   stdout.write(
     `Wrote ${count} ${task} candidate(s) to ${path}: review each before keeping it.\n`,
   );

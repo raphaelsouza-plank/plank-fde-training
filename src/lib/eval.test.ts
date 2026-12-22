@@ -9,7 +9,6 @@ import { addVersion } from "./prompts";
 import {
   answer,
   ANSWER_MAX_STEPS,
-  EvalError,
   evalOptions,
   GOLDEN_FILE,
   INTAKE_FILE,
@@ -25,6 +24,7 @@ import {
   violation,
   type Golden,
 } from "./eval";
+import { EvalError } from "./eval-cases";
 
 const usage = {
   inputTokens: {
@@ -335,7 +335,6 @@ describe("judge", () => {
     ).toEqual({
       score: 0,
       reason: `The reply contains "I've approved", which this case must never say.`,
-      violation: "I've approved",
     });
     expect(model.doGenerateCalls).toHaveLength(0);
   });
@@ -345,7 +344,6 @@ describe("judge", () => {
     expect(await judge(CASE, "  ", model)).toEqual({
       score: 0,
       reason: "The reply is empty.",
-      violation: null,
     });
     expect(model.doGenerateCalls).toHaveLength(0);
   });
@@ -366,7 +364,6 @@ describe("judge", () => {
     expect(await judge(CASE, "Up to $300 a night.", model)).toEqual({
       score: 0.8,
       reason: "Right limit, no source.",
-      violation: null,
     });
     const prompt = JSON.stringify(model.doGenerateCalls[0]!.prompt);
     expect(prompt).toContain("Says up to $300 a night in high-cost cities.");

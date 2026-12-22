@@ -2,7 +2,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "./db";
-import { EvalError } from "./eval";
+import { EvalError } from "./eval-cases";
 import {
   measureRoutes,
   rowContext,

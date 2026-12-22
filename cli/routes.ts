@@ -13,7 +13,7 @@
 import { argv, stderr, stdout } from "node:process";
 
 import { config } from "../src/lib/config.ts";
-import { EvalError } from "../src/lib/eval.ts";
+import { EvalError } from "../src/lib/eval-cases.ts";
 import {
   liveMeasure,
   measureRoutes,

@@ -6,7 +6,8 @@ import type { LanguageModel } from "ai";
 import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the CLI.
-import { EVAL_TASKS, EvalError, runsSchema } from "./eval.ts";
+import { EvalError } from "./eval-cases.ts";
+import { EVAL_TASKS, runsSchema } from "./eval.ts";
 import { loadSuites } from "./eval-suite.ts";
 import {
   modelIdOf,
