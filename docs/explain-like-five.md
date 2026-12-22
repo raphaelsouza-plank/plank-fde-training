@@ -858,3 +858,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Routing Measurements (a taste test for the brains).** One command will try the chat,
+reading documents and sorting requests on both the small and the large model, grade
+each answer, and print how well each did, what it cost and how long it took. A short
+write-up will then say which model each job uses and why.
