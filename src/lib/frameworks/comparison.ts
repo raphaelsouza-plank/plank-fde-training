@@ -15,6 +15,10 @@ import { listFindings, type ResearchResult, type Topic } from "./researcher.ts";
 /** Where the comparison saves each run's report, and the table: git ignores `.data/`. */
 export const COMPARISON_DIR = ".data/frameworks";
 
+/** What a thrown value says, for a row or a file not saved. */
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
 /** One framework's run of one topic. */
 export type Run = (topic: Topic) => Promise<ResearchResult>;
 
@@ -48,7 +52,7 @@ export async function compareFrameworks(
           framework,
           topic: topic.id,
           ok: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         };
       }
       rows.push(row);
@@ -216,33 +220,30 @@ export function saveIn(dir: string, name: string, text: string): string {
  * The comparison as the command runs it: every framework on every topic, each run's
  * report saved to `<framework>-<topic>.md` in `dir` as it ends, then the table and the
  * totals to `comparison.md`. A file that can't be saved never stops the runs: `unsaved`
- * says which and why, and `onRow` gets the reason beside the row it belongs to.
+ * says which and why. `onRow` sees each row as it ends.
  */
 export async function runComparison(
   runs: Record<string, Run>,
   topics: readonly Topic[],
   dir: string,
-  onRow: (row: Row, unsaved?: string) => void = () => {},
+  onRow: (row: Row) => void = () => {},
 ): Promise<{ rows: Row[]; unsaved: string[] }> {
   const byId = new Map(topics.map((topic) => [topic.id, topic]));
   const unsaved: string[] = [];
+  // A thunk, so a failure building the text is caught with the write's.
   const trySave = (name: string, text: () => string) => {
     try {
       saveIn(dir, name, text());
     } catch (error) {
-      const reason = `${name} not saved: ${error instanceof Error ? error.message : String(error)}`;
-      unsaved.push(reason);
-      return reason;
+      unsaved.push(`${name} not saved: ${messageOf(error)}`);
     }
   };
-  const rows = await compareFrameworks(runs, topics, (row) =>
-    onRow(
-      row,
-      trySave(`${row.framework}-${row.topic}.md`, () =>
-        reportMarkdown(row, byId.get(row.topic)!),
-      ),
-    ),
-  );
+  const rows = await compareFrameworks(runs, topics, (row) => {
+    trySave(`${row.framework}-${row.topic}.md`, () =>
+      reportMarkdown(row, byId.get(row.topic)!),
+    );
+    onRow(row);
+  });
   trySave("comparison.md", () => comparisonMarkdown(rows));
   return { rows, unsaved };
 }

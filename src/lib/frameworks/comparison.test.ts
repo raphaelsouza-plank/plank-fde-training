@@ -224,13 +224,10 @@ describe("runComparison when a file can't be saved", () => {
     // A file where the folder should be: every save fails.
     dir = join(mkdtempSync(join(tmpdir(), "comparison-")), "frameworks");
     writeFileSync(dir, "not a folder");
-    const seen: (string | undefined)[] = [];
-
     const { rows, unsaved } = await runComparison(
       { claude: steady, openai: steady },
       topics.slice(0, 2),
       dir,
-      (_, notSaved) => seen.push(notSaved),
     );
 
     expect(rows).toHaveLength(4);
@@ -238,7 +235,6 @@ describe("runComparison when a file can't be saved", () => {
     expect(unsaved).toHaveLength(5);
     expect(unsaved[0]).toMatch(/^claude-[a-z-]+\.md not saved: /);
     expect(unsaved[4]).toMatch(/^comparison\.md not saved: /);
-    expect(seen).toEqual(unsaved.slice(0, 4));
   });
 });
 

@@ -157,10 +157,7 @@ if (!topic) {
     chosen,
     topics,
     COMPARISON_DIR,
-    (row, notSaved) => {
-      stdout.write(`${formatRow(row)}\n`);
-      if (notSaved) stderr.write(`  ${notSaved}\n`);
-    },
+    (row) => stdout.write(`${formatRow(row)}\n`),
   );
   stdout.write(
     `\n${frameworkTotals(rows).map(formatTotals).join("\n")}\n\nEach run's report, and the table in comparison.md, are in ${COMPARISON_DIR}/.\n`,
