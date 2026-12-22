@@ -3,72 +3,249 @@
     "id": "login-broken-for-everyone",
     "message": "Hi team, since 9am nobody in the company can log in to WorkBot: every login page shows a 500 error. Sales and support are both stuck. Please look at this right away. Thanks, Priya",
     "team": "engineering",
-    "priority": "urgent"
+    "priority": "urgent",
+    "source": "golden",
+    "smoke": true
   },
   {
     "id": "laptop-screen-cracked",
     "message": "Hello, my laptop screen cracked this morning and I can't see anything on it. I have a client presentation on Thursday and nothing else to work on. Could I get a replacement? Best, Tom",
     "team": "operations",
-    "priority": "high"
+    "priority": "high",
+    "source": "golden",
+    "smoke": true
   },
   {
     "id": "invoice-to-pay",
     "message": "Hi finance, attached is the invoice INV-2231 from Acme Supplies for the new desks, 1,840 dollars, due at the end of next month. Can you schedule the payment? Thanks",
     "team": "finance",
-    "priority": "medium"
+    "priority": "medium",
+    "source": "golden",
+    "smoke": true
   },
   {
     "id": "customer-late-delivery",
     "message": "A customer wrote in: their order 77812 was due on Monday and still hasn't arrived, and the tracking page has said 'in transit' for six days. They'd like to know where it is.",
     "team": "support",
-    "priority": "medium"
+    "priority": "medium",
+    "source": "golden",
+    "smoke": true
   },
   {
     "id": "new-export-feature",
     "message": "Idea for later: it would be nice if WorkBot could export the requests list to a spreadsheet. No rush at all, just something to consider for the roadmap.",
     "team": "product",
-    "priority": "low"
+    "priority": "low",
+    "source": "golden"
   },
   {
     "id": "button-color-on-brand",
     "message": "The Submit button on the new request page is bright green, which isn't one of our brand colours. Could someone change it to the blue from the style guide when there's time? Nothing is broken.",
     "team": "design",
-    "priority": "low"
+    "priority": "low",
+    "source": "golden"
   },
   {
     "id": "expense-reimbursement",
     "message": "Hi, I paid 64 dollars for a taxi to the airport for the Lisbon trip last week and I'd like to be reimbursed. The receipt is attached. Thanks, Ana",
     "team": "finance",
-    "priority": "medium"
+    "priority": "medium",
+    "source": "golden"
   },
   {
     "id": "vendor-contract-renewal",
     "message": "Our cleaning company's contract runs out this Friday and they need our signature on the renewal before then, or they stop coming next week. Who can sign it?",
     "team": "operations",
-    "priority": "high"
+    "priority": "high",
+    "source": "golden"
   },
   {
     "id": "reset-password-locked-out",
     "message": "I locked myself out of my account after too many wrong passwords and now I can't open any of my work tools. Can someone unlock it? I'm stuck until then. Thanks, Marco",
     "team": "engineering",
-    "priority": "high"
+    "priority": "high",
+    "source": "golden"
   },
   {
     "id": "printer-jams-workaround",
     "message": "The third-floor printer keeps jamming on shipping labels. I've been using the second-floor one instead, which works, but it would be good to get it fixed this week.",
     "team": "operations",
-    "priority": "medium"
+    "priority": "medium",
+    "source": "golden"
   },
   {
     "id": "customer-double-charged",
     "message": "A customer says they were charged twice for the same subscription this month, 49 dollars each time, and they'd like one charge refunded. They sent the two receipts.",
     "team": "support",
-    "priority": "medium"
+    "priority": "medium",
+    "source": "golden"
   },
   {
     "id": "dashboard-mockups",
     "message": "Could design put together a couple of mockups for a new team dashboard page? We'd like to discuss them at the planning meeting in three weeks.",
     "team": "design",
-    "priority": "low"
+    "priority": "low",
+    "source": "golden"
+  },
+  {
+    "id": "badge-reader-light",
+    "message": "The status light on the badge reader by the loading dock side door has been blinking slowly for a few days but the door still opens fine. Not blocking anyone right now, just flagging it so it gets looked at when there's a spare moment.",
+    "team": "operations",
+    "priority": "low",
+    "source": "trace"
+  },
+  {
+    "id": "checkout-mockups-spacing",
+    "message": "Hi, could someone update the mockups for the new checkout confirmation screen when you get a chance? The current layout doesn't match the spacing in the brand guide, so it'd be good to have a revised version before Thursday's review. Not urgent, but it would help to have it this week. Thanks!",
+    "team": "design",
+    "priority": "medium",
+    "source": "trace"
+  },
+  {
+    "id": "quote-builder-rollout",
+    "message": "Hi, we need to start the rollout of the new quote builder to 10 percent of accounts next week. Can someone from product put together a plan for how we'll stage it, which accounts are included, and what success metrics we'll track? This is needed before the rollout begins, so it's a high priority for us.",
+    "team": "product",
+    "priority": "high",
+    "source": "trace"
+  },
+  {
+    "id": "customer-returns-question",
+    "message": "Our biggest account, Bayside Homes, is asking right now whether unopened special-order items can still be returned after 30 days. Their site lead needs an answer before their crew arrives tomorrow morning, so please route this to whoever handles the office and equipment side as fast as possible. I'm on the floor and can't chase it, so I need someone to pick it up today.",
+    "team": "support",
+    "priority": "urgent",
+    "source": "trace"
+  },
+  {
+    "id": "coffee-reimbursement",
+    "message": "Hi, when you get a chance could someone in finance look at the reimbursement for the office coffee supplies I bought last month? No rush at all, whenever it fits into your queue is fine. Thanks!",
+    "team": "finance",
+    "priority": "low",
+    "source": "trace"
+  },
+  {
+    "id": "replacement-order-delay",
+    "message": "A customer emailed asking why their replacement order still hasn't shipped, and I need someone to look into the delay and send them a realistic delivery date today if possible, since they've already written in twice.",
+    "team": "support",
+    "priority": "medium",
+    "source": "trace"
+  },
+  {
+    "id": "inventory-sync-zero-stock",
+    "message": "Since Tuesday's sync job ran, roughly 40 SKUs show zero stock on the website even though the warehouse count has plenty on hand. Customers can't order them right now, so this needs attention soon. Can someone on the platform side look into the sync logic?",
+    "team": "engineering",
+    "priority": "high",
+    "source": "trace"
+  },
+  {
+    "id": "pitch-deck-logo-files",
+    "message": "The brand refresh deck for the client pitch on Thursday needs the updated logo files and color palette from the design team before we can send it out, and the mockups are still showing the old logo. Can someone prioritize getting final assets to me today? The client meeting is in the morning and I can't present with the outdated visuals.",
+    "team": "design",
+    "priority": "urgent",
+    "source": "trace"
+  },
+  {
+    "id": "same-day-delivery-idea",
+    "message": "Hey, following up on the same-day delivery idea for the metro area. A couple of smaller accounts mentioned it too, so it might be worth adding to the backlog for a future planning cycle. No rush at all, just want it on the radar when we next review priorities.",
+    "team": "product",
+    "priority": "low",
+    "source": "trace"
+  },
+  {
+    "id": "order-history-missing",
+    "message": "Hey, one of our long-time customers just emailed saying all their orders from before March are gone from their account page. Not urgent since they can still see recent stuff, but we should look into whether something happened to the older records or if it's a display problem. Can someone from ops check the vendor side or whatever system holds the order archive and let me know what's going on? Thanks.",
+    "team": "support",
+    "priority": "medium",
+    "source": "trace"
+  },
+  {
+    "id": "past-due-invoice-batch",
+    "message": "Our accounts payable vendor sent over a batch of invoices that are past due, and the payment run is scheduled for this Friday. Can someone from finance confirm which invoices we are authorized to pay before then? Several of them are for the courier contract and we need to avoid a service interruption.",
+    "team": "finance",
+    "priority": "high",
+    "source": "trace"
+  },
+  {
+    "id": "wrong-address-delivery",
+    "message": "A customer's order was delivered to the wrong address this morning and they're calling us furious, saying their medication is still missing and they need it today. They've asked for a callback within the hour and I need someone to look at their account and the courier tracking right away.",
+    "team": "support",
+    "priority": "urgent",
+    "source": "trace"
+  },
+  {
+    "id": "build-tile-wrong-branch",
+    "message": "Hi, I wanted to flag a small thing when you have a spare moment: the dashboard tile that shows our build status has been displaying the wrong branch name for a few days, though the builds themselves look fine. Not urgent at all, just something to tidy up whenever it fits.",
+    "team": "engineering",
+    "priority": "low",
+    "source": "trace"
+  },
+  {
+    "id": "landing-page-palette-review",
+    "message": "The brand refresh mockups for the new landing page are ready for review. Could the design team look at the color palette and icon set before the copy team starts on Thursday? Nothing is urgent, but I'd like feedback by end of next week if possible.",
+    "team": "design",
+    "priority": "medium",
+    "source": "trace"
+  },
+  {
+    "id": "driver-app-login-loop",
+    "message": "Hey, we need a product decision on the driver app. Ever since this morning's update, drivers on Android keep getting sent back to the login screen right after entering their code. It's blocking people from starting their shifts, so this needs attention soon. Can someone from product look at what we want to do about the rollout or a hotfix?",
+    "team": "engineering",
+    "priority": "high",
+    "source": "trace"
+  },
+  {
+    "id": "printer-jams-before-deck",
+    "message": "The office printer on the 3rd floor has been jamming every few pages and the whole team is stuck waiting on it before a client deck goes out at 2pm today. Can someone from facilities or the vendor come fix it right now, or tell us where the backup printer is?",
+    "team": "operations",
+    "priority": "urgent",
+    "source": "trace"
+  },
+  {
+    "id": "statement-increase-question",
+    "message": "A customer from Harbor Builders emailed asking why their monthly statement jumped from $1,200 to $1,650 without any notice. They want an explanation of the increase. Not urgent since they haven't threatened to cancel, but they expect a reply within a few business days.",
+    "team": "support",
+    "priority": "medium",
+    "source": "trace"
+  },
+  {
+    "id": "duplicate-payment-charges",
+    "message": "Our checkout service seems to be sending duplicate payment requests. Order 58213 was charged 2,340 dollars twice after the gateway timed out and the retry went through as a second charge. Several other orders from today look the same, so the retry logic in the payment integration probably needs a look.",
+    "team": "engineering",
+    "priority": "high",
+    "source": "trace"
+  },
+  {
+    "id": "status-page-wrong-eta",
+    "message": "Heads up: the customer-facing order status page is showing the wrong ETA. Anyone who placed an order after 4pm sees a delivery date two days later than what dispatch has. This is confusing customers and needs to be fixed right away, since it's already generating complaints.",
+    "team": "engineering",
+    "priority": "urgent",
+    "source": "trace"
+  },
+  {
+    "id": "weekly-summary-default",
+    "message": "Hey, I was thinking it might be worth looking at whether we want the new reporting dashboard to show weekly summaries by default instead of daily ones. No rush at all, just a small idea for when someone has time to weigh in on it.",
+    "team": "product",
+    "priority": "low",
+    "source": "trace"
+  },
+  {
+    "id": "kitchen-printer-down",
+    "message": "The big printer by the third-floor kitchen has been down since this morning. It keeps showing a paper jam in tray 2 even though the tray is empty, and nothing prints. I already tried turning it off and on with no luck. We need it working for client contracts that go out tomorrow morning, so could someone take a look today? Not urgent to the point of stopping everything, but it would help a lot.",
+    "team": "operations",
+    "priority": "medium",
+    "source": "trace"
+  },
+  {
+    "id": "equipment-invoice-due",
+    "message": "Hi, the vendor invoice for last month's equipment order has not been paid yet and the due date is this Friday. Can someone from accounts check the payment status and get it processed before then? It is needed to keep our supplier account in good standing.",
+    "team": "finance",
+    "priority": "high",
+    "source": "trace"
+  },
+  {
+    "id": "charged-twice-chargeback",
+    "message": "A customer just called saying their order has not arrived and they are furious, they say they were charged twice for it and want someone to call them back right now before they cancel with a chargeback. Please escalate this immediately.",
+    "team": "support",
+    "priority": "urgent",
+    "source": "trace"
   }
 ]
