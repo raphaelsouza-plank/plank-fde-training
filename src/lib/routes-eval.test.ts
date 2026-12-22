@@ -204,7 +204,7 @@ describe("measureRoutes", () => {
         measure: async () => [],
       }),
     ).rejects.toThrow("chat on anthropic/small scored no case.");
-    // Scores, but no trace to read the bill from: a lost trace write fails the run.
+    // Fewer traced calls than cases: a lost trace write fails the run.
     await expect(
       measureRoutes({
         options,
@@ -213,7 +213,17 @@ describe("measureRoutes", () => {
         since: new Date(),
         measure: async () => [1],
       }),
-    ).rejects.toThrow("chat on anthropic/small left no trace to bill.");
+    ).rejects.toThrow("chat on anthropic/small billed 0 calls for 1 cases.");
+    const { measure: partly } = fakeMeasure([1]);
+    await expect(
+      measureRoutes({
+        options,
+        hasKey: () => true,
+        modelOf: () => model,
+        since: new Date(Date.now() - 1_000),
+        measure: async (...args) => [...(await partly(...args)), 1],
+      }),
+    ).rejects.toThrow("billed 1 calls for 2 cases.");
   });
 
   it("bills each row under the routes tenant, by task and route", () => {
