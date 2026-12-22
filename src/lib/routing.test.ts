@@ -442,5 +442,11 @@ describe("OUTAGE", () => {
     vi.stubEnv("NODE_ENV", "test");
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(() => modelFor("chat")).toThrow("not in preview");
+    // A server started without NODE_ENV is neither development nor test.
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("NODE_ENV", undefined);
+    expect(() => modelFor("chat")).toThrow(
+      "not in an environment without NODE_ENV=development",
+    );
   });
 });
