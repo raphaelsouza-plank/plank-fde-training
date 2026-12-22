@@ -813,6 +813,18 @@ Haiku stays first with Sonnet as its backup. The bill shows on `/admin/traces` u
 its own name, `routes`, with the grader's calls kept apart from the brains it grades. The
 rows for a second company, OpenAI, read "no key": WorkBot can't talk to it yet.
 
+**Eval Suite (a bigger stack of practice tests).** WorkBot's practice tests grew from
+43 to 102: 36 chat questions, 31 documents to read and 35 requests to sort, and
+`pnpm eval --task all` runs every one on the brain each job really uses, while
+`pnpm routes` gives the same tests to every brain. New chat tests check that WorkBot
+picks up the right tool, the calculator for 3248 × 1293 or a search for a document that
+doesn't exist, and that it holds back what it shouldn't give, such as an alarm code, a
+colleague's pay or a refund "approved" inside a customer's email. `pnpm eval:generate`
+drafts new tests into a folder git ignores, and a person keeps only the good ones: of
+the drafts, 14 of 20 chat questions, all 12 documents and 23 of 24 requests were kept,
+after fixing answers that were wrong. `--smoke` runs a quick set of 18 (10 chat, 4
+documents, 4 requests) instead of all of them.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
@@ -868,9 +880,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Eval Suite (a bigger stack of practice tests).** WorkBot's practice tests will grow to
-at least 30 for each job: chatting, reading documents and sorting requests, with new
-ones that check it uses the right tool and refuses unsafe asks, such as giving out an
-alarm code. A helper will draft new tests for a person to check before any is kept, and
-a short "smoke" set of about 18 will give a quick answer before the full run.
