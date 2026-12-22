@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { query } from "@/lib/db";
+import { query } from "./db.ts";
 import {
   NewRequestSchema,
   PRIORITIES,
@@ -15,7 +15,7 @@ import {
   type Status,
   type Team,
   type WorkRequest,
-} from "@/lib/request-model";
+} from "./request-model.ts";
 
 /**
  * Queries over the stored work requests, in the `requests` table (see

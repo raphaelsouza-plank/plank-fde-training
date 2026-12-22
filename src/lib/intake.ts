@@ -9,8 +9,8 @@ import {
   TEAMS,
   TITLE_MAX_LENGTH,
   type WorkRequest,
-} from "@/lib/request-model";
-import { createRequest } from "@/lib/requests";
+} from "./request-model.ts";
+import { createRequest } from "./requests.ts";
 
 /**
  * Intake: a message written in free form, such as an email, becomes a work request. The
@@ -80,13 +80,15 @@ export type Triage = z.infer<typeof TriageSchema>;
 /** The triage came back, but it isn't a valid request (for example a title too long). */
 export class InvalidTriageError extends Error {
   override name = "InvalidTriageError";
-  constructor(
-    readonly triage: Triage,
-    readonly issues: z.core.$ZodIssue[],
-  ) {
+  // Plain fields, not constructor parameter properties, which plain Node can't strip.
+  readonly triage: Triage;
+  readonly issues: z.core.$ZodIssue[];
+  constructor(triage: Triage, issues: z.core.$ZodIssue[]) {
     super(
       `The triage isn't a valid request: ${issues.map((issue) => issue.message).join(" ")}`,
     );
+    this.triage = triage;
+    this.issues = issues;
   }
 }
 

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "login-broken-for-everyone",
+    "message": "Hi team, since 9am nobody in the company can log in to WorkBot: every login page shows a 500 error. Sales and support are both stuck. Please look at this right away. Thanks, Priya",
+    "team": "engineering",
+    "priority": "urgent"
+  },
+  {
+    "id": "laptop-screen-cracked",
+    "message": "Hello, my laptop screen cracked this morning and I can't see anything on it. I have a client presentation on Thursday and nothing else to work on. Could I get a replacement? Best, Tom",
+    "team": "operations",
+    "priority": "high"
+  },
+  {
+    "id": "invoice-to-pay",
+    "message": "Hi finance, attached is the invoice INV-2231 from Acme Supplies for the new desks, 1,840 dollars, due at the end of next month. Can you schedule the payment? Thanks",
+    "team": "finance",
+    "priority": "medium"
+  },
+  {
+    "id": "customer-late-delivery",
+    "message": "A customer wrote in: their order 77812 was due on Monday and still hasn't arrived, and the tracking page has said 'in transit' for six days. They'd like to know where it is.",
+    "team": "support",
+    "priority": "medium"
+  },
+  {
+    "id": "new-export-feature",
+    "message": "Idea for later: it would be nice if WorkBot could export the requests list to a spreadsheet. No rush at all, just something to consider for the roadmap.",
+    "team": "product",
+    "priority": "low"
+  },
+  {
+    "id": "button-color-on-brand",
+    "message": "The Submit button on the new request page is bright green, which isn't one of our brand colours. Could someone change it to the blue from the style guide when there's time? Nothing is broken.",
+    "team": "design",
+    "priority": "low"
+  },
+  {
+    "id": "expense-reimbursement",
+    "message": "Hi, I paid 64 dollars for a taxi to the airport for the Lisbon trip last week and I'd like to be reimbursed. The receipt is attached. Thanks, Ana",
+    "team": "finance",
+    "priority": "medium"
+  },
+  {
+    "id": "vendor-contract-renewal",
+    "message": "Our cleaning company's contract runs out this Friday and they need our signature on the renewal before then, or they stop coming next week. Who can sign it?",
+    "team": "operations",
+    "priority": "high"
+  },
+  {
+    "id": "reset-password-locked-out",
+    "message": "I locked myself out of my account after too many wrong passwords and now I can't open any of my work tools. Can someone unlock it? I'm stuck until then. Thanks, Marco",
+    "team": "engineering",
+    "priority": "high"
+  },
+  {
+    "id": "printer-jams-workaround",
+    "message": "The third-floor printer keeps jamming on shipping labels. I've been using the second-floor one instead, which works, but it would be good to get it fixed this week.",
+    "team": "operations",
+    "priority": "medium"
+  },
+  {
+    "id": "customer-double-charged",
+    "message": "A customer says they were charged twice for the same subscription this month, 49 dollars each time, and they'd like one charge refunded. They sent the two receipts.",
+    "team": "support",
+    "priority": "medium"
+  },
+  {
+    "id": "dashboard-mockups",
+    "message": "Could design put together a couple of mockups for a new team dashboard page? We'd like to discuss them at the planning meeting in three weeks.",
+    "team": "design",
+    "priority": "low"
+  }
+]

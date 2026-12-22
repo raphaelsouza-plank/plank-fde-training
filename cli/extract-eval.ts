@@ -9,28 +9,24 @@
  * and the fields right with the percentage, and exits 1 when fewer than 90% of the
  * fields are right. It spends ANTHROPIC_API_KEY credit: about $0.01 a run.
  */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { stderr, stdout } from "node:process";
-
-import { chromium, type Browser } from "playwright-core";
 
 import { terminalText } from "../src/lib/chat-commands.ts";
 import { config } from "../src/lib/config.ts";
 import {
-  EVAL_DIR,
+  launchBrowser,
+  render,
+  RenderError,
+} from "../src/lib/eval-documents.ts";
+import {
   evaluate,
   failed,
   loadExpected,
-  pageOf,
-  renderAs,
   row,
   summary,
   TABLE_HEADER,
   type DocumentResult,
-  type Expected,
 } from "../src/lib/extract-eval.ts";
-import { type Source } from "../src/lib/extract.ts";
 import { modelFor, modelIdFor } from "../src/lib/routing.ts";
 
 const EVAL_MODEL = modelIdFor("extract");
@@ -44,41 +40,8 @@ const model = modelFor("extract");
 // Rows hold the model's words: cleaned like a chat reply before they reach the terminal.
 const clean = (text: string) => terminalText()(text);
 
-/** Chrome couldn't draw a document. */
-class RenderError extends Error {
-  override name = "RenderError";
-}
-
-/** A document drawn by Chrome: a PDF for an invoice, a full-page PNG otherwise. */
-async function render(browser: Browser, document: Expected): Promise<Source> {
-  const text = await readFile(join(EVAL_DIR, document.file), "utf8");
-  const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
-  try {
-    await page.setContent(pageOf(document.file, text));
-    if (renderAs(document.kind) === "pdf") {
-      const data = new Uint8Array(await page.pdf({ format: "A4" }));
-      return { kind: "file", data, mediaType: "application/pdf" };
-    }
-    const data = new Uint8Array(
-      await page.screenshot({ type: "png", fullPage: true }),
-    );
-    return { kind: "file", data, mediaType: "image/png" };
-  } catch (error) {
-    throw new RenderError(
-      `render: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  } finally {
-    await page.close();
-  }
-}
-
 const documents = await loadExpected();
-let browser: Browser;
-try {
-  browser = await chromium.launch({ channel: "chrome" });
-} catch {
-  browser = await chromium.launch();
-}
+const browser = await launchBrowser();
 
 const results: DocumentResult[] = [];
 try {

@@ -13,7 +13,9 @@ import {
 import { z } from "zod";
 
 import { CHAT_MAX_OUTPUT_TOKENS, chatTools, systemMessages } from "./chat.ts";
+import type { Triage } from "./intake.ts";
 import { SYSTEM_PROMPT_NAME, versions } from "./prompts.ts";
+import { PRIORITIES, TEAMS } from "./request-model.ts";
 import { SYSTEM_PROMPT } from "./system-prompt.ts";
 import { withTrace } from "./tracing.ts";
 
@@ -39,7 +41,10 @@ export const ANSWER_MAX_STEPS = 6;
 /** Every eval call is traced under this tenant, so /admin/traces keeps it apart. */
 export const EVAL_TENANT = "eval";
 
-/** The trace label of the judge's calls, beside the prompt version's for the answers. */
+/**
+ * The trace label of the judge's calls, and the name they run under: their own, so the
+ * judge's calls are never on the bill of the model it judges.
+ */
 export const JUDGE_LABEL = "eval/judge";
 
 /** pnpm eval can't run as asked: a bad golden file, option or prompt version. */
@@ -334,7 +339,8 @@ export type CaseResult = {
 
 /**
  * Answers and grades a case `runs` times, one run after another, every call traced under
- * the tenant `eval`: the answers under the prompt's label, the judge under JUDGE_LABEL.
+ * the tenant `eval`: the answers under the case's name and the prompt's label, the judge
+ * under its own name, JUDGE_LABEL.
  * A failed call stops the case and is kept as its error, so the run goes on.
  */
 export async function runCase(
@@ -357,8 +363,9 @@ export async function runCase(
       const reply = await withTrace(trace(prompt.label), () =>
         answer(golden, prompt.text, models.answer),
       );
-      const verdict = await withTrace(trace(JUDGE_LABEL), () =>
-        judge(golden, reply, models.judge),
+      const verdict = await withTrace(
+        { tenant: EVAL_TENANT, name: JUDGE_LABEL, prompt: JUDGE_LABEL },
+        () => judge(golden, reply, models.judge),
       );
       scores.push(verdict.score);
       if (verdict.violation !== null) violations++;
@@ -401,4 +408,50 @@ export function overall(results: readonly CaseResult[], label: string): string {
       ? `Overall mean ${stats(scores).mean.toFixed(2)} over ${scores.length} answer${scores.length === 1 ? "" : "s"}`
       : "No answers were scored";
   return `${mean} (${label}).${failed > 0 ? ` ${failed} case(s) FAILED.` : ""}`;
+}
+
+/** The triage cases: each a message and the team and priority it should get. */
+export const INTAKE_FILE = "content/eval/intake.json";
+
+/** One triage case, checked before any model reads it. */
+export const IntakeCaseSchema = z.strictObject({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  // The bounds POST /api/intake takes a message within.
+  message: z.string().trim().min(10).max(10_000),
+  team: z.enum(TEAMS),
+  priority: z.enum(PRIORITIES),
+});
+export type IntakeCase = z.infer<typeof IntakeCaseSchema>;
+
+/** The triage cases in `text`, checked; one that doesn't fit, or an id twice, throws an EvalError. */
+export function parseIntake(text: string): IntakeCase[] {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (error) {
+    throw new EvalError(
+      `${INTAKE_FILE} isn't JSON: ${(error as Error).message}`,
+    );
+  }
+  const cases = z.array(IntakeCaseSchema).min(1).safeParse(json);
+  if (!cases.success) {
+    throw new EvalError(
+      `${INTAKE_FILE} doesn't fit:\n${z.prettifyError(cases.error)}`,
+    );
+  }
+  const ids = cases.data.map((c) => c.id);
+  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+  if (twice) throw new EvalError(`${INTAKE_FILE} has the id "${twice}" twice.`);
+  return cases.data;
+}
+
+/** A triage's score: 0.5 for the right team and 0.5 for the right priority. */
+export function triageScore(
+  expected: Pick<IntakeCase, "team" | "priority">,
+  triaged: Pick<Triage, "team" | "priority">,
+): number {
+  return (
+    (triaged.team === expected.team ? 0.5 : 0) +
+    (triaged.priority === expected.priority ? 0.5 : 0)
+  );
 }

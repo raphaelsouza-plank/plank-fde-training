@@ -1,0 +1,185 @@
+import { MockLanguageModelV4 } from "ai/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { query } from "./db";
+import { EvalError } from "./eval";
+import {
+  measureRoutes,
+  rowContext,
+  routesOptions,
+  routesTable,
+  type Measure,
+} from "./routes-eval";
+import { recordTrace, withTrace } from "./tracing";
+
+beforeEach(async () => {
+  await query("DELETE FROM traces");
+});
+
+describe("routesOptions", () => {
+  it("measures every task on every provider once by default, or what the flags name", () => {
+    expect(routesOptions([])).toEqual({
+      tasks: ["chat", "extract", "triage"],
+      providers: ["anthropic", "openai"],
+      runs: 1,
+    });
+    expect(
+      routesOptions([
+        "--task",
+        "triage",
+        "--provider",
+        "openai",
+        "--runs",
+        "2",
+      ]),
+    ).toEqual({ tasks: ["triage"], providers: ["openai"], runs: 2 });
+  });
+
+  it("refuses a flag it doesn't know, or a value out of range, before any call", () => {
+    for (const args of [
+      ["--task", "summarize"],
+      ["--provider", "google"],
+      ["--runs", "0"],
+      ["--runs", "6"],
+      ["--runs", "two"],
+      ["--model", "x"],
+      ["chat"],
+    ]) {
+      expect(() => routesOptions(args), args.join(" ")).toThrow(EvalError);
+    }
+  });
+});
+
+describe("measureRoutes", () => {
+  const model = new MockLanguageModelV4();
+
+  /** A measure that scores `scores` and bills each case run 0.01 dollars at 100 ms under its context. */
+  const fakeMeasure = (scores: number[]) => {
+    const calls: string[] = [];
+    const measure: Measure = async (task, _model, ctx) => {
+      calls.push(`${task} ${ctx.prompt}`);
+      await withTrace(ctx, async () => {
+        for (let i = 0; i < scores.length; i++) {
+          await recordTrace({
+            ...ctx,
+            model: "claude-haiku-5-5",
+            input: 10,
+            output: 1,
+            cached: 0,
+            dollars: 0.01,
+            ms: 100,
+            ok: true,
+            error: null,
+          });
+        }
+      });
+      return scores;
+    };
+    return { measure, calls };
+  };
+
+  it("fills a row per task, provider and size, its bill from the traces, and “no key” without one", async () => {
+    const { measure, calls } = fakeMeasure([1, 0.5]);
+    const modelOf = vi.fn(() => model);
+    const rows = await measureRoutes({
+      options: {
+        tasks: ["triage"],
+        providers: ["anthropic", "openai"],
+        runs: 1,
+      },
+      hasKey: (provider) => provider === "anthropic",
+      modelOf,
+      measure,
+      since: new Date(Date.now() - 1_000),
+    });
+
+    expect(rows).toEqual([
+      {
+        task: "triage",
+        provider: "anthropic",
+        size: "small",
+        model: "claude-haiku-5-5",
+        measures: { score: 0.75, dollars: 0.02, perCase: 0.01, p95: 100 },
+      },
+      {
+        task: "triage",
+        provider: "anthropic",
+        size: "large",
+        model: "claude-sonnet-5-5",
+        measures: { score: 0.75, dollars: 0.02, perCase: 0.01, p95: 100 },
+      },
+      {
+        task: "triage",
+        provider: "openai",
+        size: "small",
+        model: null,
+        measures: "no key",
+      },
+      {
+        task: "triage",
+        provider: "openai",
+        size: "large",
+        model: null,
+        measures: "no key",
+      },
+    ]);
+    // A provider without a key makes no call at all.
+    expect(calls).toEqual(["triage anthropic/small", "triage anthropic/large"]);
+    expect(modelOf).toHaveBeenCalledTimes(2);
+
+    expect(routesTable(rows).split("\n")).toEqual([
+      "| Task | Provider | Size | Model | Score | Cost a case | p95 |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
+      "| triage | anthropic | small | claude-haiku-5-5 | 0.75 | $0.0100 | 0.1 s |",
+      "| triage | anthropic | large | claude-sonnet-5-5 | 0.75 | $0.0100 | 0.1 s |",
+      "| triage | openai | small | — | no key |  |  |",
+      "| triage | openai | large | — | no key |  |  |",
+    ]);
+  });
+
+  it("gives the Anthropic rows “no key” too when its key is missing, with no call", async () => {
+    const { measure, calls } = fakeMeasure([1]);
+    const rows = await measureRoutes({
+      options: { tasks: ["chat"], providers: ["anthropic"], runs: 1 },
+      hasKey: () => false,
+      modelOf: () => model,
+      measure,
+    });
+    expect(rows.map((row) => row.measures)).toEqual(["no key", "no key"]);
+    expect(calls).toEqual([]);
+  });
+
+  it("fails the run on any other failure, and on a set that scored nothing", async () => {
+    const options = {
+      tasks: ["chat"],
+      providers: ["anthropic"],
+      runs: 1,
+    } as const;
+    await expect(
+      measureRoutes({
+        options,
+        hasKey: () => true,
+        modelOf: () => model,
+        measure: async () => {
+          throw new Error("The judge's answer isn't a score.");
+        },
+      }),
+    ).rejects.toThrow("The judge's answer isn't a score.");
+    await expect(
+      measureRoutes({
+        options,
+        hasKey: () => true,
+        modelOf: () => model,
+        measure: async () => [],
+      }),
+    ).rejects.toThrow("chat on anthropic/small scored no case.");
+  });
+
+  it("bills each row under the routes tenant, by task and route", () => {
+    expect(rowContext("extract", "anthropic/large")).toEqual({
+      tenant: "routes",
+      name: "routes/extract",
+      prompt: "anthropic/large",
+    });
+  });
+});

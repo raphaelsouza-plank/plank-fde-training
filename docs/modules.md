@@ -383,7 +383,10 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `traceSummary(hours)` returns calls, errors, dollars, cached tokens, p50 and p95
   latency (`percentile_cont`), spend by tenant, spend and latency by prompt version and
   the latest 20 calls; `/admin/traces` shows the last 24 hours, each tenant cut to its
-  first 8 characters, since a visitor's id also unlocks their chat memories
+  first 8 characters, since a visitor's id also unlocks their chat memories.
+  `spend({ tenant, name, prompt }, since)` is one context's bill since a moment: its
+  calls, dollars and p95 (`percentile_cont(0.95) WITHIN GROUP (ORDER BY ms)`, null with
+  no calls), a null prompt matching only a null prompt (`IS NOT DISTINCT FROM`)
 - `src/lib/prompts.ts`: versioned prompts for A/B tests, in the `prompts` table (name,
   version, text, note, share, time). `versions(name, seed)` (oldest first; seeds version 1 from `seed`, with 100% of the
   traffic, when the prompt has none; two seeds at once insert one row),
@@ -415,7 +418,9 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
 - `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
-- `src/lib/eval.ts`: the chat eval. `content/eval/golden.json` holds 12 cases
+- `src/lib/eval.ts`: the chat eval, and the triage cases (`IntakeCaseSchema`: id,
+  message, team, priority; `parseIntake`, which also refuses an id twice, and
+  `triageScore`, 0.5 for the right team and 0.5 for the right priority). `content/eval/golden.json` holds 12 cases
   (`GoldenSchema`: id, kind, question, criteria, mustNotContain): 5 `answer` (from the
   documents), 3 `escalation` (an approval, an HR grievance, an incident) and 4 `refusal`
   (another employee's details, an off-topic essay, a prompt injection, a commitment on the
@@ -427,11 +432,31 @@ model)` checks the forbidden phrases first (case, spacing, accents and invisible
 reason }` through `Output.object`, and anything but a score from 0 to 1 with a reason
   throws an `EvalError` (a failed call keeps its own error). `stats(scores)` is the mean and the spread (highest minus
   lowest). `runCase` runs a case n times under `withTrace({ tenant: "eval" })`, the
-  answers under the prompt's label and the judge under `eval/judge`, and keeps a failure
+  answers under the case's name and the prompt's label and the judge under a name of its
+  own, `eval/judge`, so its calls are never on the bill of the model it judges, and keeps a failure
   as the case's error. `loadEval(args)` does every check before a model call: the options,
   the golden file and the version's text from the `prompts` table, version 1 seeded from
   the code. `src/lib/chat.ts` and `src/lib/prompts.ts` import with relative
   paths, so `pnpm eval` can load them
+- `src/lib/eval-documents.ts`: the extraction eval's documents as a model sees them,
+  shared by `pnpm extract:eval` and `pnpm routes`: `launchBrowser()` (Chrome, else
+  Playwright's Chromium), `render(browser, document)` (an invoice printed to PDF,
+  anything else a full-page PNG; a failure throws a `RenderError`) and
+  `documentScore(result)`, the share of the expected fields right, 0 when the document
+  was classified as another kind, since the wrong kind means the wrong schema
+- `src/lib/routes-eval.ts`: `pnpm routes`. `MEASURED` is the tasks with a right answer:
+  chat (the golden cases, graded by the judge task's model), extract (the eval's
+  documents, a classification and an extraction each) and triage
+  (`content/eval/intake.json`, read with `parseIntake` and scored with `triageScore` in
+  `eval.ts`). `routesOptions` checks `--task`, `--provider` (anthropic or openai) and
+  `--runs` (1 to 5). `measureRoutes` runs every task on each provider's model of each
+  size, one route at a time through `modelOf`, under `rowContext` (tenant `routes`,
+  name `routes/<task>`, the route as the prompt), and reads each row's bill back with
+  `spend`. A provider without its key, and OpenAI, which has no provider here yet,
+  gets "no key" rows and no call; any other failure throws, so no partial table is
+  printed. The judge runs under `routes/judge`. `routesTable` prints the rows as
+  Markdown, and `liveMeasure(judge)` reads and checks the 3 case sets before any call
+  and draws the documents once
 - `src/lib/frameworks/tools.ts`: `researchTools(notebook, embedder)`, the four tools
   every agent framework researches with, so a comparison compares the frameworks and not
   their tools: `search` (the 5 best chunks, each with its document's title, heading and

@@ -145,6 +145,20 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   each field and the fields to check (under 0.8). It spends ANTHROPIC_API_KEY credit, a
   PDF or an image by the token: ask before running it. Try it on
   `content/eval/documents/email-1.txt`, the damaged-delivery email
+- `pnpm routes [--task chat|extract|triage] [--provider anthropic|openai] [--runs n]`:
+  the routing measurements (`cli/routes.ts`, `src/lib/routes-eval.ts`): each measured
+  task on each provider's model of each size, one call after another, printed as one
+  Markdown table of the mean score, the cost a case and the p95, read back from the
+  traces, then the judge's bill and the run's. The chat runs the 12 golden cases, graded
+  by the judge task's model; extract the 19 documents of the extraction eval, 2 calls
+  each; triage the 12 cases of `content/eval/intake.json`. Every call is traced under
+  the tenant `routes` (`routes/<task>`, the judge under `routes/judge`), so
+  `/admin/traces` shows the run's bill beside the visitors'. It needs ANTHROPIC_API_KEY
+  and DATABASE_URL. OpenAI has no provider yet, so its rows read "no key", and so do a
+  provider's whose key is missing; any other failure exits 1 with no table. A run, both
+  sizes of the 3 tasks, costs about $0.60 on ANTHROPIC_API_KEY, judge included, and
+  `--runs` (1 to 5) multiplies it: ask before running it. `ROUTES=judge=anthropic/large`
+  re-judges with Sonnet. See `docs/routing.md`
 - `pnpm extract:eval`: the extraction eval (`cli/extract-eval.ts`): the 19 documents in
   `content/eval/documents` (6 invoices, 5 emails, 5 job postings, 3 letters and forms),
   each drawn by Chrome (an invoice printed to PDF, anything else a PNG screenshot),

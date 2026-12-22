@@ -20,7 +20,7 @@ Every number here comes from the code. Read these four files beside the page:
 flowchart LR
   subgraph entry["Entry points"]
     web["Web app<br/>pages, chat, voice, inbox, admin"]
-    term["Terminal<br/>pnpm chat, explain, eval, scrape, browse,<br/>extract, extract:eval, video,<br/>compare:retrieval, frameworks, knowledge:index"]
+    term["Terminal<br/>pnpm chat, explain, eval, scrape, browse,<br/>extract, extract:eval, video,<br/>compare:retrieval, frameworks, routes,<br/>knowledge:index"]
     api["API clients<br/>/api/chat, generate, requests, intake, documents, voice<br/>Bearer CHAT_API_SECRET"]
   end
 

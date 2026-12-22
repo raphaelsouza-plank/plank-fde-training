@@ -6,6 +6,7 @@ import { query } from "./db";
 import { costOf } from "./providers";
 import {
   recordTrace,
+  spend,
   traced,
   traceSummary,
   withTrace,
@@ -427,5 +428,57 @@ describe("traceSummary", () => {
 
   it("rejects a window that isn't a positive number of hours", async () => {
     await expect(traceSummary(0)).rejects.toThrow();
+  });
+});
+
+describe("spend", () => {
+  const row = (overrides: Partial<Trace>): Trace => ({
+    tenant: "routes",
+    name: "routes/chat",
+    prompt: "anthropic/small",
+    model: "claude-haiku-5-5",
+    input: 100,
+    output: 10,
+    cached: 0,
+    dollars: 0.01,
+    ms: 100,
+    ok: true,
+    error: null,
+    ...overrides,
+  });
+
+  it("counts only the calls under the context since the moment: their calls, dollars and p95", async () => {
+    await query("DELETE FROM traces");
+    await recordTrace(row({ dollars: 0.5, ms: 9_000 }));
+    // Before the moment, in another context's name, prompt or tenant: none counts.
+    await query(`UPDATE traces SET time = now() - interval '1 hour'`);
+    const since = new Date();
+    for (const ms of [100, 200, 300, 400]) {
+      await recordTrace(row({ ms, dollars: 0.01 }));
+    }
+    await recordTrace(row({ name: "routes/judge", dollars: 1 }));
+    await recordTrace(row({ prompt: "anthropic/large", dollars: 1 }));
+    await recordTrace(row({ tenant: "visitor-1", dollars: 1 }));
+
+    const bill = await spend(
+      { tenant: "routes", name: "routes/chat", prompt: "anthropic/small" },
+      since,
+    );
+    expect(bill.calls).toBe(4);
+    expect(bill.dollars).toBeCloseTo(0.04, 10);
+    // percentile_cont(0.95) over 100, 200, 300 and 400 ms.
+    expect(bill.p95).toBeCloseTo(385, 6);
+  });
+
+  it("has no p95 with no calls, and a null prompt matches only a null prompt", async () => {
+    await query("DELETE FROM traces");
+    const since = new Date(Date.now() - 60_000);
+    await recordTrace(row({}));
+    expect(
+      await spend(
+        { tenant: "routes", name: "routes/chat", prompt: null },
+        since,
+      ),
+    ).toEqual({ calls: 0, dollars: 0, p95: null });
   });
 });
