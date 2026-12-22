@@ -47,7 +47,7 @@ const LabelSchema = GoldenSchema.pick(CASE)
     called: z.array(z.string().min(1)),
     // null until a person scores it: collect writes null, calibrate refuses it.
     human: z.number().min(0).max(1).nullable(),
-    note: z.string().min(1).optional(),
+    note: z.string().trim().min(1).optional(),
   })
   .strict();
 export type Label = z.infer<typeof LabelSchema>;

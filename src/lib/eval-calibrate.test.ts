@@ -195,6 +195,11 @@ describe("parseLabels", () => {
       /scores 0.5: add a note/,
     ],
     [
+      "a score under 1 whose note is only spaces",
+      [label({ human: 0.5, note: "   " })],
+      /doesn't fit its schema/,
+    ],
+    [
       "an unknown case",
       [label({ id: "nope" })],
       /"nope" is no case of golden.json/,
