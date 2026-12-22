@@ -200,7 +200,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   with `human: null`; it refuses to overwrite that file, which may hold a person's
   scores. A person then scores each reply's `human` from 0 to 1 against its criteria,
   with a `note` where it isn't 1. Without `--collect`, it checks every label (a case of
-  golden.json with the same kind and criteria, an id once, a score from 0 to 1, a note
+  golden.json with the same kind, question, criteria, forbidden phrases and tools, an id once, a score from 0 to 1, a note
   under 1) before any call, has the judge task's model score the same replies blind,
   prints a row per reply with both scores and the judge's reason, and ends "Agreement k
   of n within 0.25; the judge scored x above (or below) the person on average." The

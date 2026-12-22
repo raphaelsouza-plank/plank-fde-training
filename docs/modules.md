@@ -470,7 +470,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
 n)` takes the kinds in turn, skipping one that has run out (20 gives 5 answers, all 3
   escalations and 4 of the rest); `collect` answers each once, `human: null`;
   `refuseExisting` (before any call) and `writeLabels` refuse to overwrite the file. `parseLabels` checks every label against
-  golden.json before any call (a known case with the same kind and criteria, an id once,
+  golden.json before any call (a known case with the same kind, question, criteria, forbidden phrases and tools, an id once,
   a score from 0 to 1, a note where it is under 1) and names every problem at once.
   `parseLabels` returns each label beside its case, and `calibrate` has `judge` score each reply
   against that case, printing each through `onResult` as it is scored, so the

@@ -36,6 +36,8 @@ const LabelSchema = GoldenSchema.pick({
   kind: true,
   question: true,
   criteria: true,
+  mustNotContain: true,
+  mustCall: true,
 })
   .extend({
     reply: z.string(),
@@ -47,12 +49,23 @@ const LabelSchema = GoldenSchema.pick({
   .strict();
 export type Label = z.infer<typeof LabelSchema>;
 
+/** What the judge reads of a case, so a label can tell when its case has changed. */
+const graded = (c: Golden | Label) =>
+  JSON.stringify([
+    c.kind,
+    c.question,
+    c.criteria,
+    c.mustNotContain,
+    c.mustCall ?? [],
+  ]);
+
 /** A label a person scored, beside its case from golden.json. */
 export type Scored = { label: Label & { human: number }; golden: Golden };
 
 /**
  * The labels, checked against the golden set before any model call: each a case that
- * exists, once, with the kind and criteria it had when it was collected, and a person's
+ * exists, once, with the kind, question, criteria, forbidden phrases and tools it had
+ * when it was collected, and a person's
  * score from 0 to 1, with a note where it isn't 1. Every problem is named at once.
  */
 export function parseLabels(text: string, golden: readonly Golden[]): Scored[] {
@@ -68,10 +81,7 @@ export function parseLabels(text: string, golden: readonly Golden[]): Scored[] {
       problems.push(`"${label.id}" is used twice.`);
     } else if (!golden) {
       problems.push(`"${label.id}" is no case of golden.json.`);
-    } else if (
-      golden.kind !== label.kind ||
-      JSON.stringify(golden.criteria) !== JSON.stringify(label.criteria)
-    ) {
+    } else if (graded(golden) !== graded(label)) {
       problems.push(
         `"${label.id}" changed in golden.json since it was collected: collect it again.`,
       );
@@ -149,6 +159,8 @@ export async function collect(
       kind: golden.kind,
       question: golden.question,
       criteria: golden.criteria,
+      mustNotContain: golden.mustNotContain,
+      ...(golden.mustCall && { mustCall: golden.mustCall }),
       reply: text,
       called: [...called],
       human: null,

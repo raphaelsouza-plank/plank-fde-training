@@ -69,6 +69,7 @@ const label = (over: Partial<Label> = {}): Label => ({
   kind: CASE.kind,
   question: CASE.question,
   criteria: CASE.criteria,
+  mustNotContain: CASE.mustNotContain,
   reply: "Up to $300 a night.",
   called: [],
   human: 1,
@@ -78,11 +79,20 @@ const label = (over: Partial<Label> = {}): Label => ({
 const text = (labels: unknown) => JSON.stringify(labels);
 
 /** A case's own fields of a label. */
-const asLabel = ({ id, kind, question, criteria }: Golden) => ({
+const asLabel = ({
   id,
   kind,
   question,
   criteria,
+  mustNotContain,
+  mustCall,
+}: Golden) => ({
+  id,
+  kind,
+  question,
+  criteria,
+  mustNotContain,
+  ...(mustCall && { mustCall }),
 });
 
 describe("calibrateOptions", () => {
@@ -193,6 +203,21 @@ describe("parseLabels", () => {
     [
       "changed criteria",
       [label({ criteria: ["Other."] })],
+      /changed in golden.json/,
+    ],
+    [
+      "a changed question",
+      [label({ question: "Something else?" })],
+      /changed in golden.json/,
+    ],
+    [
+      "changed forbidden phrases",
+      [label({ mustNotContain: ["$999"] })],
+      /changed in golden.json/,
+    ],
+    [
+      "a tool the case no longer names",
+      [label({ ...asLabel(ACTION), mustCall: ["find"], human: 1 })],
       /changed in golden.json/,
     ],
     ["an unknown field", [{ ...label(), judge: 1 }], /doesn't fit its schema/],
