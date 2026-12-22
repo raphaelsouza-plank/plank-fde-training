@@ -247,12 +247,13 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
   - Web text wrapped as untrusted.
   - The web specialist never sees what the documents say.
 - Watching: an hourly watch alerts ops when over 10% of at least 10 calls in an hour fail, or when a day's spend passes the limit.
+- Fallback chain: each task's routes in `src/lib/routing.ts` form a chain. A call that fails with a transient error (a 5xx, a 429, a 408 or a 409, never a 400) goes at once to the next model, with the same params, and a stream falls back only before it starts. Each model writes its own trace row, a failed one with its reason. When every model is down, the SDK retries the whole chain twice with backoff, and the chat then tells the browser "WorkBot cannot reach its model right now. Try again in a minute." with a Retry button. The provider's error stays in the trace and the server log. `OUTAGE` (a provider or a model id, development and test only) rehearses an outage: the named model fails with a 503 before the network.
 
 ### As missing
 
 These do not exist yet:
 
-- **Fallback chain.** No second model or provider. An Anthropic outage makes the chat, intake, voice, documents and recordings fail. The chat shows "Something went wrong", and a workflow step retries and then fails.
+- **Second provider.** The chain falls back only between Anthropic's models, so an Anthropic outage still makes the chat, intake, voice, documents and recordings fail. The chat says it can't reach its model, and a workflow step retries and then fails.
 - **Circuit breaker.** Nothing stops calling a service that keeps failing. Each request waits out its own retries.
 - **Response cache.** The same question asked twice costs two model calls; only the prompt prefix is cached, by Anthropic.
 - **Shared rate limit.** The burst limit is per instance (see Tradeoffs).
@@ -261,8 +262,8 @@ These do not exist yet:
 - **A limit on wrong keys for the chat.** A wrong key on `/api/chat` or `/api/generate` answers 401 without counting against any budget, so the key can be guessed there without limit.
 
 **No fallback when the service is down.** The model provider, Anthropic, is the component
-with no fallback: every model call goes to it, with no second provider or model behind it,
-so when it is down every model feature is down. The others, service by service:
+with no fallback: every model call goes to it, and its chain falls back only to another
+of its own models, so when the whole provider is down every model feature is down. The others, service by service:
 
 | Component    | What happens when it is down                                                                |
 | ------------ | ------------------------------------------------------------------------------------------- |
@@ -275,7 +276,7 @@ so when it is down every model feature is down. The others, service by service:
 
 ## Proposed backlog
 
-1. **Model fallback chain:** on a 5xx error, a 429 or a timeout from Anthropic, retry once on a second provider or another model through a gateway. Trace which model answered.
+1. **Second provider:** put a second provider's models, directly or through a gateway, behind each task's chain, so an Anthropic outage falls back too; their prices go in the price table so the traces stay right.
 2. **Circuit breaker:** after N failures in a minute, stop calling a provider for a cool-down and answer at once with a clear message. The watch reports the breaker opening.
 3. **Response cache:** cache answers to identical questions about the knowledge base, keyed by the prompt version and the documents' version, for a day.
 4. **Shared rate limit:** move the per-browser burst counts from memory to Postgres or a shared cache, so every instance sees the same counts.

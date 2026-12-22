@@ -701,6 +701,38 @@ describe("POST /api/chat memory", () => {
     );
   });
 
+  it("when no model answers, sends the sentence, not the provider's error, and remembers nothing", async () => {
+    visitor.id = ANA;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // The reply's model fails before its stream starts, as a whole chain that is down.
+    model.current = new MockLanguageModelV4({
+      doStream: async () => {
+        throw new Error("Anthropic said: overloaded_error in us-east-4");
+      },
+    });
+    const small = smallModel([
+      { kind: "preference", text: "The person prefers short answers." },
+    ]);
+    model.small = small;
+
+    const response = await post({
+      id: "chat-1",
+      messages: [said("Keep answers short, please.")],
+    });
+    // Read the whole body: the model is only called as the body is read.
+    const body = await response.text();
+    await finishResponse();
+
+    expect(body).toContain(
+      '"errorText":"WorkBot cannot reach its model right now. Try again in a minute."',
+    );
+    expect(body).not.toContain("overloaded_error");
+    expect(body).not.toContain("An error occurred");
+    // A turn with no reply goes to no extraction.
+    expect(small.doGenerateCalls).toHaveLength(0);
+    expect(await listMemories(ANA)).toEqual([]);
+  });
+
   it("sends the same system prompt on every turn of a chat, even after it learns a fact", async () => {
     visitor.id = ANA;
     await remember(ANA, [

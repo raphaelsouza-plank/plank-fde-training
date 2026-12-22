@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { accessKeyHeaders, saveAccessKey } from "@/lib/access-key";
+import { MODEL_UNAVAILABLE } from "@/lib/chat-errors";
 import { cn } from "@/lib/utils";
 
 export { ACCESS_KEY_STORAGE } from "@/lib/access-key";
@@ -114,7 +115,15 @@ export const Chat = memo(function Chat({
     reportMessages.current = onMessages;
   }, [onMessages]);
 
-  const { messages, setMessages, sendMessage, status, stop } = useChat({
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    regenerate,
+    status,
+    stop,
+    error,
+  } = useChat({
     id,
     messages: initialMessages,
     transport,
@@ -124,6 +133,14 @@ export const Chat = memo(function Chat({
       if (!isError && hasReply(messages)) reportMessages.current?.(messages);
     },
   });
+
+  // The route's own sentence when no model answered; any other failure's text, which
+  // may come from anywhere, stays out of the page.
+  const failure =
+    limited ??
+    (error?.message === MODEL_UNAVAILABLE
+      ? MODEL_UNAVAILABLE
+      : "Something went wrong. Try again.");
 
   const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -243,9 +260,22 @@ export const Chat = memo(function Chat({
           />
         )}
         {status === "error" && !needsKey && (
-          <p role="alert" className="text-sm text-destructive">
-            {limited ?? "Something went wrong. Try again."}
-          </p>
+          <div
+            role="alert"
+            className="flex items-center gap-3 text-sm text-destructive"
+          >
+            <p>{failure}</p>
+            {!limited && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => regenerate()}
+              >
+                Retry
+              </Button>
+            )}
+          </div>
         )}
       </div>
 

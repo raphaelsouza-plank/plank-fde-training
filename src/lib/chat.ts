@@ -13,6 +13,7 @@ import {
   type UIMessage,
 } from "ai";
 
+import { MODEL_UNAVAILABLE } from "./chat-errors.ts";
 import { summaryNote } from "./context.ts";
 import { MAX_TOOL_ROUNDS, runTool } from "./providers.ts";
 import { customerTools, type Tool } from "./tools.ts";
@@ -143,6 +144,12 @@ export async function streamChat(options: {
     stream: toUIMessageStream({
       stream: result.stream,
       tools: options.tools,
+      // The browser hears one sentence, not the provider's error: that one stays in the
+      // trace row and the server log.
+      onError: (error) => {
+        console.error(`/api/chat: no model could answer: ${error}`);
+        return MODEL_UNAVAILABLE;
+      },
       onEnd: ({ responseMessage, isAborted }) =>
         options.onEnd?.(responseMessage, isAborted),
     }),

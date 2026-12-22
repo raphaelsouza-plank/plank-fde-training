@@ -274,6 +274,29 @@ export const config = {
   get routes(): string | null {
     return optional(process.env.ROUTES);
   },
+  /**
+   * A rehearsed outage (OUTAGE): a provider name or a model id whose calls fail with a
+   * 503 before the network, or null. Refused outside development and test, so it can
+   * never take a deploy's models down; the routing module checks the value.
+   */
+  get outage(): string | null {
+    const value = optional(process.env.OUTAGE);
+    // As claude-cli: a local development server, or the tests; a server started without
+    // NODE_ENV is neither.
+    const testing =
+      optional(process.env.NODE_ENV) === "test" &&
+      !optional(process.env.VERCEL_ENV);
+    if (value && !isLocalDevelopment() && !testing) {
+      const where =
+        optional(process.env.VERCEL_ENV) ??
+        optional(process.env.NODE_ENV) ??
+        "an environment without NODE_ENV=development";
+      throw new Error(
+        `OUTAGE rehearses an outage on your own machine, so it is allowed only in development and test, not in ${where}.`,
+      );
+    }
+    return value;
+  },
   /** The provider the server's model calls use; see readLlmProvider. */
   get llmProvider(): LlmProvider {
     return readLlmProvider();

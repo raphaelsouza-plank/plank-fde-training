@@ -47,11 +47,26 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   from the 2 lists); `withOverrides` puts each override first and keeps the task's
   other routes behind it. `routes()` applies ROUTES on every model asked for, so a bad pair fails the first
   request that needs a model with a ModelError.
-  The rest of a task's routes are its chain, for the fallback that comes next; today
-  only the first answers. Not routed: the explainer on the Claude Agent SDK and the
+  `modelFor(task)` folds the task's routes into a `chain`:
+  each model's middleware catches a transient failure (`isTransient`: an `APICallError`
+  the SDK marks retryable, a 5xx, a 429, a 408 or a 409, never a 400) and calls the next
+  model's `doGenerate` or `doStream` with the same params, a stream only before it
+  starts. The chain's modelId is its first model's; the response names the one that
+  answered, and each model writes its own trace row. OUTAGE (`config.outage`, a
+  provider or a model id, development and test only) makes `aiModel` wrap that model in
+  middleware that throws a 503 `APICallError` ("Simulated outage of <id>") before the
+  network, inside the tracing, so the trace keeps the reason. A fallback bills the next
+  model's price under the same request limits, with no spend check of its own: during a
+  Haiku outage every chat turn costs Sonnet's price, and the hourly spend watch is the
+  backstop. When every model is down, the SDK's own retries (2, the default) run the
+  whole chain again, so the sentence comes after about 6 seconds and each model writes
+  3 failed rows. Not routed: the explainer on the Claude Agent SDK and the
   framework comparison
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK: the route takes
-  its models from `src/lib/routing.ts` (the chat, summarize and extract tasks), and
+  its models from `src/lib/routing.ts` (the chat, summarize and extract tasks); when no
+  model answers, the stream's `onError` tells the browser only `MODEL_UNAVAILABLE` (in
+  `src/lib/chat-errors.ts`, which the page shows with a Retry button), and a turn with no
+  reply goes to no memory extraction; and
   `chatTools()` wraps `customerTools` from the same registry: the
   knowledge tools scoped to `customerSections` (faq and policies), the calculator and
   `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` guards the route: callers send

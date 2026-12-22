@@ -392,3 +392,60 @@ describe("Chat onMessages", () => {
     expect(screen.getByText("Saved question")).toBeDefined();
   });
 });
+
+describe("Chat when no model answers", () => {
+  it("shows the route's sentence and a Retry button, keeps the message, and Retry asks again", async () => {
+    const failed = streamed();
+    const answered = streamed();
+    fetch
+      .mockResolvedValueOnce(failed.response)
+      .mockResolvedValueOnce(answered.response);
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "How much can I refund?{Enter}");
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await failed.send({ type: "start" });
+    await failed.send({
+      type: "error",
+      errorText:
+        "WorkBot cannot reach its model right now. Try again in a minute.",
+    });
+    // The chat stops reading at the error part, as it would a closed stream.
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "WorkBot cannot reach its model right now. Try again in a minute.",
+    );
+    // The person's message is still on the page.
+    expect(screen.getByText("How much can I refund?")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(lastText(requests(fetch)[1]!)).toBe("How much can I refund?");
+    await answered.send({ type: "start" });
+    await answered.send({ type: "text-start", id: "t" });
+    await answered.send({ type: "text-delta", id: "t", delta: "Up to $200." });
+    await answered.send({ type: "text-end", id: "t" });
+    await answered.end();
+    expect(await screen.findByText("Up to $200.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows any other error's text nowhere: the generic line, with Retry", async () => {
+    const failed = streamed();
+    fetch.mockResolvedValueOnce(failed.response);
+    const user = userEvent.setup();
+    render(<Chat />);
+
+    await user.type(box(), "Hi{Enter}");
+    await failed.send({ type: "start" });
+    await failed.send({ type: "error", errorText: "secret provider detail" });
+    // The chat stops reading at the error part, as it would a closed stream.
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Something went wrong. Try again.");
+    expect(alert.textContent).not.toContain("secret provider detail");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+});
