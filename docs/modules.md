@@ -437,12 +437,16 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `answer(golden, prompt, model)` answers as the web chat does (`systemMessages`,
   `chatTools()`) with `isStepCount(6)`, and returns the text and `called`, the tool
   names of every step's calls; `uncalled(golden, called)` is the `mustCall` tools
-  missing. `judge(golden, reply, model)` checks the forbidden phrases first (case,
-  spacing, accents and invisible characters ignored): one found scores 0, naming it,
-  without a judge call, as does an empty reply (cut off by the step limit); otherwise the
+  missing. `judge(golden, reply, model)` takes the `Reply` (`{ text, called }`) and runs
+  its checks before the model: a `mustCall` tool not called scores 0, naming it; so
+  does a forbidden phrase (case, spacing, accents and invisible characters ignored),
+  naming it, and an empty reply (cut off by the step limit); otherwise the
   judge returns `{ score, reason }` through `Output.object`, and anything but a score
   from 0 to 1 with a reason throws an `EvalError` (a failed call keeps its own error).
-  `stats(scores)` is the mean and the spread (highest minus lowest). `evalOptions(args)`
+  `stats(scores)` is the mean, the spread (highest minus lowest), the sample's SD (0 for
+  one score) and the standard error, SD / √n; `detectable(sd, n)` is the smallest change
+  n scores can tell from noise, 2.8 standard errors (95% two-sided, 80% power): 0.08 for
+  the 35 chat cases run twice at SD 0.24. `evalOptions(args)`
   checks `--task` (`EVAL_TASKS` or all), `--prompt`, `--runs` (`runsSchema(max, flag)`,
   a whole number from 1 to max), `--only` and `--smoke`; `promptText` reads the version's
   text from the `prompts` table, version 1 seeded from the code. `src/lib/chat.ts` and
@@ -450,15 +454,27 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
 - `src/lib/eval-suite.ts`: every eval case in one `Case` shape (task, id, kind, source,
   smoke, `run(model, trace)` to a score from 0 to 1 and a note), so `pnpm eval` (each
   task on its production route) and `pnpm routes` (each task on every provider's models)
-  run the same cases. `chatSuite(cases, prompt, grader)`: an answer that didn't call
-  every `mustCall` tool scores 0 without the judge; otherwise the judge grades it, under
+  run the same cases. `chatSuite(cases, prompt, grader)`: each answer goes to `judge`,
+  which scores 0 without a model call one that didn't call every `mustCall` tool, under
   the grader's own trace name, never on the bill of the model it judges. `triageSuite`
   and `extractSuite` (the documents drawn by Chrome once, the first time any is run, the
   browser closed as soon as they are drawn; a document's id is its file name without the
   extension). `loadSuites` reads and checks all 3 sets before any call, whichever tasks
   run, then keeps the selection (`--only` an id or a kind, `--smoke`), and throws when
   nothing matches. `runCase` runs a case n times, keeping a failure as its error; `row`
-  and `overall` print the table
+  and `overall` print the table, `overall` ending with the SD, the standard error and
+  "a change under 0.0x is noise at this size" (`detectable` over every scored run)
+- `src/lib/eval-calibrate.ts`: `pnpm eval:calibrate`, the judge against a person.
+  `LABELS_FILE` (`content/eval/labels.json`) is the only place a person's scores live.
+  `calibrateOptions` checks `--collect` (1 to 30, or none to calibrate). `pickCases(golden,
+n)` takes the kinds in turn, skipping one that has run out (20 gives 5 answers, all 3
+  escalations and 4 of the rest); `collect` answers each once, `human: null`;
+  `writeLabels` refuses to overwrite the file. `parseLabels` checks every label against
+  golden.json before any call (a known case with the same kind and criteria, an id once,
+  a score from 0 to 1, a note where it is under 1) and names every problem at once.
+  `calibrate` has `judge` score each reply against the case from golden.json, so the
+  person's score and note never reach the model; `agreement` counts the replies within
+  `AGREEMENT` (0.25) and the judge's mean offset, and `calibrationRow` prints a row
 - `src/lib/eval-generate.ts`: `pnpm eval:generate`, candidates on the small model for a
   person to review, written only into `CANDIDATES_DIR` (`content/eval/candidates/`,
   which git ignores) by `writeCandidates`, under file names of its own, never one a model
