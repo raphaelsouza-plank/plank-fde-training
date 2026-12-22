@@ -132,7 +132,13 @@ entry with the fix.
    diff command (`git diff origin/main...HEAD`), the criteria and invariants, the server's
    address and key, and these rules: change no file in the repo; write scripts and
    output only in the session's scratchpad; commit nothing; make no paid API call and
-   reach no host outside 127.0.0.1 and localhost; report each problem with its severity,
+   reach no host outside 127.0.0.1 and localhost; set every key a script could spend
+   (`ANTHROPIC_API_KEY` and the rest) on its own command line, empty or fake, never
+   through an unquoted shell variable; run every script that loads app code with
+   `DATABASE_URL=memory://`, so nothing it writes (a model call writes a trace row)
+   lands in `.data/pg` or the developer's Postgres, and end it with `process.exit()`,
+   since an open database connection keeps Node running after its last line; report
+   each problem with its severity,
    the request or steps that show it and what came back, or `No findings.`
    - **Security and pen test:** audit the diff for injection, auth and authorization
      gaps, leaked data or secrets, SSRF, and ways around a boundary or an invariant, then
