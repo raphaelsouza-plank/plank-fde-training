@@ -247,9 +247,10 @@ export function overall(results: readonly CaseResult[], label: string): string {
   const failures = failed > 0 ? ` ${failed} case(s) FAILED.` : "";
   if (scores.length === 0) return `No case was scored (${label}).${failures}`;
   const { mean, sd, se } = stats(scores);
-  const noise = detectable(sd, scores.length).toFixed(2);
-  return (
-    `Overall mean ${mean.toFixed(2)} over ${scores.length} run${scores.length === 1 ? "" : "s"} of ${results.length} case${results.length === 1 ? "" : "s"} (${label}).${failures}` +
-    ` SD ${sd.toFixed(2)}, standard error ${se.toFixed(2)}: a change under ${noise} is noise at this size.`
-  );
+  // One score has no spread to measure, so it can't say what a change means.
+  const noise =
+    scores.length < 2
+      ? " One scored run can't tell a change from noise."
+      : ` SD ${sd.toFixed(2)}, standard error ${se.toFixed(2)}: a change under ${detectable(sd, scores.length).toFixed(2)} is noise at this size.`;
+  return `Overall mean ${mean.toFixed(2)} over ${scores.length} run${scores.length === 1 ? "" : "s"} of ${results.length} case${results.length === 1 ? "" : "s"} (${label}).${failures}${noise}`;
 }

@@ -282,6 +282,10 @@ describe("runCase, row and overall", () => {
     expect(overall(results, "workbot/system@1")).toBe(
       "Overall mean 0.75 over 2 runs of 2 cases (workbot/system@1). SD 0.35, standard error 0.25: a change under 0.70 is noise at this size.",
     );
+    // One scored run has no spread, so it claims no noise level.
+    expect(overall(results.slice(0, 1), "workbot/system@1")).toBe(
+      "Overall mean 1.00 over 1 run of 1 case (workbot/system@1). One scored run can't tell a change from noise.",
+    );
     expect(row(results[0]!)).toContain("| a / b c |");
     const note = row(results[1]!).split(" | ").at(-1)!.replace(/ \|$/, "");
     expect(note).toHaveLength(200);
