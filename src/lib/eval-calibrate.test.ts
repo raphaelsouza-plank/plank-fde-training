@@ -1,6 +1,5 @@
+import { mkdtempSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
-import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,6 +16,7 @@ import {
   collect,
   parseLabels,
   pickCases,
+  refuseExisting,
   writeLabels,
   type Calibration,
   type Label,
@@ -147,6 +147,15 @@ describe("writeLabels", () => {
     );
     expect(JSON.parse(await readFile(file, "utf8"))[0].note).toBe("Mine.");
   });
+
+  it("refuses an existing labels file before any reply is collected", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "labels-")), "labels.json");
+    await expect(refuseExisting(file)).resolves.toBeUndefined();
+    await writeLabels([label({ human: null })], file);
+    await expect(refuseExisting(file)).rejects.toThrow(
+      /exists and may hold a person's scores/,
+    );
+  });
 });
 
 describe("parseLabels", () => {
@@ -155,7 +164,10 @@ describe("parseLabels", () => {
       label(),
       label({ ...asLabel(ACTION), human: 0.5, note: "No tool." }),
     ];
-    expect(parseLabels(text(labels), [CASE, ACTION])).toEqual(labels);
+    expect(parseLabels(text(labels), [CASE, ACTION])).toEqual([
+      { label: labels[0], golden: CASE },
+      { label: labels[1], golden: ACTION },
+    ]);
   });
 
   it.each([
@@ -176,11 +188,7 @@ describe("parseLabels", () => {
       [label({ id: "nope" })],
       /"nope" is no case of golden.json/,
     ],
-    [
-      "an id used twice",
-      [label(), label()],
-      /The id "hotel-limit" is used twice/,
-    ],
+    ["an id used twice", [label(), label()], /"hotel-limit" is used twice/],
     [
       "changed criteria",
       [label({ criteria: ["Other."] })],
@@ -207,8 +215,18 @@ describe("parseLabels", () => {
 describe("calibrate", () => {
   it("has the judge score each reply against the case, never seeing the person's score or note", async () => {
     const judge = says(JSON.stringify({ score: 0.75, reason: "Mostly." }));
-    const scored = label({ human: 0.33, note: "SECRET-NOTE misses the city." });
-    const [result] = await calibrate([scored], [CASE], judge);
+    const scored = {
+      ...label(),
+      human: 0.33,
+      note: "SECRET-NOTE misses the city.",
+    };
+    const seen: unknown[] = [];
+    const [result] = await calibrate(
+      [{ label: scored, golden: CASE }],
+      judge,
+      (r) => seen.push(r),
+    );
+    expect(seen).toEqual([result]);
     expect(result).toEqual({
       label: scored,
       verdict: { score: 0.75, reason: "Mostly." },
@@ -222,17 +240,13 @@ describe("calibrate", () => {
 
   it("scores 0 a reply that skipped its case's tool, without asking the judge", async () => {
     const judge = says(JSON.stringify({ score: 1, reason: "Perfect." }));
+    const scored = {
+      ...label({ ...asLabel(ACTION), reply: "83,810,205." }),
+      human: 0,
+      note: "No tool.",
+    };
     const [result] = await calibrate(
-      [
-        label({
-          ...ACTION,
-          id: "calc",
-          reply: "83,810,205.",
-          human: 0,
-          note: "No tool.",
-        }),
-      ],
-      [ACTION],
+      [{ label: scored, golden: ACTION }],
       judge,
     );
     expect(result!.verdict).toEqual({

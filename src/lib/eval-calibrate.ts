@@ -1,6 +1,6 @@
 import "server-only";
 
-import { writeFile } from "node:fs/promises";
+import { access, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 import type { LanguageModel } from "ai";
@@ -8,9 +8,11 @@ import { z } from "zod";
 
 import {
   answer,
+  GoldenSchema,
   judge,
   KINDS,
   runsSchema,
+  stats,
   type Golden,
   type Verdict,
 } from "./eval.ts";
@@ -29,12 +31,13 @@ export const LABELS_FILE = "content/eval/labels.json";
 export const AGREEMENT = 0.25;
 
 /** One collected reply: its case, what the answer said and called, and the person's score. */
-const LabelSchema = z
-  .object({
-    id: z.string().min(1),
-    kind: z.enum(KINDS),
-    question: z.string().min(1),
-    criteria: z.array(z.string().min(1)).min(1),
+const LabelSchema = GoldenSchema.pick({
+  id: true,
+  kind: true,
+  question: true,
+  criteria: true,
+})
+  .extend({
     reply: z.string(),
     called: z.array(z.string().min(1)),
     // null until a person scores it: collect writes null, calibrate refuses it.
@@ -44,55 +47,51 @@ const LabelSchema = z
   .strict();
 export type Label = z.infer<typeof LabelSchema>;
 
-const LabelsSchema = z
-  .array(LabelSchema)
-  .min(1)
-  .superRefine((labels, ctx) => {
-    const seen = new Set<string>();
-    for (const { id } of labels) {
-      if (seen.has(id)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `The id "${id}" is used twice.`,
-        });
-      }
-      seen.add(id);
-    }
-  });
+/** A label a person scored, beside its case from golden.json. */
+export type Scored = { label: Label & { human: number }; golden: Golden };
 
 /**
  * The labels, checked against the golden set before any model call: each a case that
- * exists, with the kind and criteria it had when it was collected, and a person's score
- * from 0 to 1, with a note where it isn't 1. Every problem is named at once.
+ * exists, once, with the kind and criteria it had when it was collected, and a person's
+ * score from 0 to 1, with a note where it isn't 1. Every problem is named at once.
  */
-export function parseLabels(text: string, golden: readonly Golden[]): Label[] {
-  const labels = parseCases(text, LABELS_FILE, LabelsSchema);
+export function parseLabels(text: string, golden: readonly Golden[]): Scored[] {
+  const labels = parseCases(text, LABELS_FILE, z.array(LabelSchema).min(1));
   const byId = new Map(golden.map((g) => [g.id, g]));
-  const problems = labels.flatMap((label): string[] => {
+  const seen = new Set<string>();
+  const scored: Scored[] = [];
+  const problems: string[] = [];
+  for (const label of labels) {
     const golden = byId.get(label.id);
-    if (!golden) return [`"${label.id}" is no case of golden.json.`];
-    if (
+    const { human } = label;
+    if (seen.has(label.id)) {
+      problems.push(`"${label.id}" is used twice.`);
+    } else if (!golden) {
+      problems.push(`"${label.id}" is no case of golden.json.`);
+    } else if (
       golden.kind !== label.kind ||
       JSON.stringify(golden.criteria) !== JSON.stringify(label.criteria)
     ) {
-      return [
+      problems.push(
         `"${label.id}" changed in golden.json since it was collected: collect it again.`,
-      ];
+      );
+    } else if (human === null) {
+      problems.push(
+        `"${label.id}" has no human score yet: score it from 0 to 1.`,
+      );
+    } else if (human < 1 && label.note === undefined) {
+      problems.push(
+        `"${label.id}" scores ${human}: add a note saying what it misses.`,
+      );
+    } else {
+      scored.push({ label: { ...label, human }, golden });
     }
-    if (label.human === null) {
-      return [`"${label.id}" has no human score yet: score it from 0 to 1.`];
-    }
-    if (label.human < 1 && label.note === undefined) {
-      return [
-        `"${label.id}" scores ${label.human}: add a note saying what it misses.`,
-      ];
-    }
-    return [];
-  });
+    seen.add(label.id);
+  }
   if (problems.length > 0) {
     throw new EvalError(`${LABELS_FILE} isn't ready:\n${problems.join("\n")}`);
   }
-  return labels;
+  return scored;
 }
 
 /** pnpm eval:calibrate's arguments: `--collect n` (1 to 30) collects; nothing calibrates. */
@@ -103,7 +102,6 @@ export function calibrateOptions(args: string[]): { collect: number | null } {
       args,
       options: { collect: { type: "string" } },
       strict: true,
-      allowPositionals: false,
     }));
   } catch (error) {
     throw new EvalError(
@@ -159,10 +157,21 @@ export async function collect(
   return labels;
 }
 
-/**
- * Writes the labels for a person to score. Refuses to overwrite a labels file, which
- * may hold a person's scores: move it away to collect again.
- */
+const exists = (file: string) =>
+  new EvalError(
+    `${file} exists and may hold a person's scores: move it away to collect again.`,
+  );
+
+/** Throws when the labels file exists: checked before collecting, so no reply is lost. */
+export async function refuseExisting(file = LABELS_FILE): Promise<void> {
+  const found = await access(file).then(
+    () => true,
+    () => false,
+  );
+  if (found) throw exists(file);
+}
+
+/** Writes the labels for a person to score, never over an existing file. */
 export async function writeLabels(
   labels: readonly Label[],
   file = LABELS_FILE,
@@ -173,36 +182,32 @@ export async function writeLabels(
     });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    throw new EvalError(
-      `${file} exists and may hold a person's scores: move it away to collect again.`,
-    );
+    throw exists(file);
   }
 }
 
-/** A scored label: the person's score and the judge's verdict on the same reply. */
-export type Calibration = {
-  label: Label & { human: number };
-  verdict: Verdict;
-};
+/** A scored label and the judge's verdict on the same reply. */
+export type Calibration = { label: Scored["label"]; verdict: Verdict };
 
 /**
- * The judge's verdict on each label's reply, graded against its case from golden.json:
- * the judge gets the reply, the tools it called and the case, never the person's score.
+ * The judge's verdict on each reply, graded against its case from golden.json: the
+ * judge gets the reply, the tools it called and the case, never the person's score.
+ * `onResult` sees each one as it is scored.
  */
 export async function calibrate(
-  labels: readonly Label[],
-  golden: readonly Golden[],
+  scored: readonly Scored[],
   model: LanguageModel,
+  onResult: (result: Calibration) => void = () => {},
 ): Promise<Calibration[]> {
-  const byId = new Map(golden.map((g) => [g.id, g]));
   const results: Calibration[] = [];
-  for (const label of labels) {
+  for (const { label, golden } of scored) {
     const verdict = await judge(
-      byId.get(label.id)!,
+      golden,
       { text: label.reply, called: label.called },
       model,
     );
-    results.push({ label: label as Label & { human: number }, verdict });
+    results.push({ label, verdict });
+    onResult({ label, verdict });
   }
   return results;
 }
@@ -219,13 +224,14 @@ export function calibrationRow({ label, verdict }: Calibration): string {
 
 /**
  * The last line: how many replies the judge scored within 0.25 of the person, and how
- * far above or below the person it scored on average.
+ * far above or below the person it scored on average. Offsets are rounded to hundredths
+ * first, the precision the scores are written in, so 0.75 against 0.5 agrees.
  */
 export function agreement(results: readonly Calibration[]): string {
-  if (results.length === 0) throw new EvalError("There is nothing to compare.");
-  const offsets = results.map((r) => r.verdict.score - r.label.human);
-  // The epsilon keeps a gap of exactly 0.25 (0.75 against 0.5) an agreement.
-  const agreed = offsets.filter((o) => Math.abs(o) <= AGREEMENT + 1e-9).length;
-  const mean = offsets.reduce((sum, o) => sum + o, 0) / offsets.length;
-  return `Agreement ${agreed} of ${results.length} within ${AGREEMENT}; the judge scored ${Math.abs(mean).toFixed(2)} ${Number(mean.toFixed(2)) < 0 ? "below" : "above"} the person on average.`;
+  const offsets = results.map(
+    (r) => Math.round((r.verdict.score - r.label.human) * 100) / 100,
+  );
+  const agreed = offsets.filter((o) => Math.abs(o) <= AGREEMENT).length;
+  const mean = Math.round(stats(offsets).mean * 100) / 100;
+  return `Agreement ${agreed} of ${results.length} within ${AGREEMENT}; the judge scored ${Math.abs(mean).toFixed(2)} ${mean < 0 ? "below" : "above"} the person on average.`;
 }

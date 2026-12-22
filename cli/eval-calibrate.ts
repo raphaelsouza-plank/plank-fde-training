@@ -33,6 +33,7 @@ import {
   LABELS_FILE,
   parseLabels,
   pickCases,
+  refuseExisting,
   writeLabels,
 } from "../src/lib/eval-calibrate.ts";
 import { modelFor, modelIdFor } from "../src/lib/routing.ts";
@@ -43,20 +44,16 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-let options;
 try {
-  options = calibrateOptions(argv.slice(2));
-} catch (error) {
-  fail((error as Error).message);
-}
-if (!config.anthropicApiKey) {
-  fail("pnpm eval:calibrate needs ANTHROPIC_API_KEY (in .env.local).");
-}
-
-try {
+  const options = calibrateOptions(argv.slice(2));
+  if (!config.anthropicApiKey) {
+    fail("pnpm eval:calibrate needs ANTHROPIC_API_KEY (in .env.local).");
+  }
   const golden = parseGolden(await readFile(GOLDEN_FILE, "utf8"));
   if (options.collect !== null) {
     const cases = pickCases(golden, options.collect);
+    // Before the first call, so a file a person may have scored never costs a run.
+    await refuseExisting();
     const prompt = await promptText({ version: 1, label: "workbot/system@1" });
     const trace = {
       tenant: EVAL_TENANT,
@@ -73,27 +70,28 @@ try {
         "where it isn't 1, then run pnpm eval:calibrate.\n",
     );
   } else {
-    // Every label is checked before the first judge call.
-    const text = await readFile(LABELS_FILE, "utf8").catch(() =>
-      fail(
+    const text = await readFile(LABELS_FILE, "utf8").catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return fail(
         `There is no ${LABELS_FILE} yet: run pnpm eval:calibrate --collect 20 first.`,
-      ),
-    );
-    const labels = parseLabels(text, golden);
+      );
+    });
+    // Every label is checked before the first judge call.
+    const scored = parseLabels(text, golden);
     const trace = {
       tenant: EVAL_TENANT,
       name: JUDGE_LABEL,
       prompt: "calibrate",
     };
     stdout.write(
-      `${labels.length} replies, judged by ${modelIdFor("judge")}.\n\n${CALIBRATION_HEADER}\n`,
-    );
-    const results = await withTrace(trace, () =>
-      calibrate(labels, golden, modelFor("judge")),
+      `${scored.length} replies, judged by ${modelIdFor("judge")}.\n\n${CALIBRATION_HEADER}\n`,
     );
     const clean = terminalText();
-    for (const result of results)
-      stdout.write(`${clean(calibrationRow(result))}\n`);
+    const results = await withTrace(trace, () =>
+      calibrate(scored, modelFor("judge"), (result) =>
+        stdout.write(`${clean(calibrationRow(result))}\n`),
+      ),
+    );
     stdout.write(`\n${agreement(results)}\n`);
   }
 } catch (error) {

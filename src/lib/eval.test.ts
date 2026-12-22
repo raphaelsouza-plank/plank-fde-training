@@ -499,13 +499,6 @@ describe("detectable", () => {
     expect(detectable(0.24, 490)).toBeGreaterThan(0.03);
     expect(detectable(0.24, 510)).toBeLessThan(0.03);
   });
-
-  it("refuses a count that isn't a whole number from 1, and a negative SD", () => {
-    expect(() => detectable(0.2, 0)).toThrow(EvalError);
-    expect(() => detectable(0.2, 2.5)).toThrow(EvalError);
-    expect(() => detectable(-0.1, 10)).toThrow(EvalError);
-    expect(() => detectable(Number.NaN, 10)).toThrow(EvalError);
-  });
 });
 
 describe("uncalled", () => {

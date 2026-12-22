@@ -394,12 +394,6 @@ export function stats(scores: readonly number[]): {
  * between two runs is noise at that size.
  */
 export function detectable(sd: number, n: number): number {
-  if (!Number.isInteger(n) || n < 1) {
-    throw new EvalError(`n is a number of scores, 1 or more, not ${n}.`);
-  }
-  if (!(sd >= 0)) {
-    throw new EvalError(`A standard deviation is 0 or more, not ${sd}.`);
-  }
   return (2.8 * sd) / Math.sqrt(n);
 }
 
