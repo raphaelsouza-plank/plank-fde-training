@@ -467,6 +467,15 @@ embedder, checkpointer })` compiles 4 nodes: `plan` (one call for a plan, folded
   its 4 tables) and `close()` (which ends its pool); MemorySaver otherwise, where a
   thread to resume is refused. `runLangGraph` refuses a thread saved for another topic;
   both refusals come before any model call
+- `src/lib/frameworks/comparison.ts`: the framework comparison. `compareFrameworks(runs,
+topics, onRow?)` runs every framework on every topic, one run at a time, and returns a
+  row per run: its `ResearchResult`, or, when the run threw, the reason, so a failed run
+  keeps its row and never stops the others. `frameworkTotals` sums each framework's
+  runs (time, tool calls, findings, input, cached and output tokens, and the dollars
+  each run's `costOf` priced; no total price when a run had none). `formatRow` and
+  `formatTotals` print them, `comparisonMarkdown` makes the table and `reportMarkdown`
+  a run's report. `saveIn(dir, name, text)` writes into `dir` and refuses a name that
+  would land outside it; the command saves into `COMPARISON_DIR`, `.data/frameworks`
 - `src/lib/knowledge-tools.ts`: `knowledgeTools(sections?)`, the four tools over the
   knowledge base (`src/lib/knowledge.ts`), every section by default: `find` (the 10
   best chunks with their `path#heading` and score), `ls` (the sections, a section's

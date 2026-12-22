@@ -78,6 +78,20 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   token ratio, a hybrid judged from both runs, and whether the expected trade holds.
   `--save` writes the list to `docs/retrieval-comparison.md` (run `pnpm format` after). It spends
   ANTHROPIC_API_KEY credit (about $0.06 a run): ask before running it
+- `pnpm frameworks [--only langgraph|claude|openai]`: the framework comparison
+  (`cli/frameworks.ts`, `src/lib/frameworks/comparison.ts`). It runs every framework, or
+  the one `--only` names, on every topic of `content/eval/topics.json` on
+  claude-haiku-5-5, one run at a time: 3 frameworks on 6 topics is 18 runs. It prints a
+  row per run as it ends (framework, topic, seconds, tool calls, findings, input tokens,
+  those read from the cache, output tokens and dollars from `costOf`), then the totals
+  per framework. It saves each run's report and findings to
+  `.data/frameworks/<framework>-<topic>.md` and the table with the totals to
+  `.data/frameworks/comparison.md`, which `docs/frameworks.md` quotes. A run that fails
+  keeps its row, with the reason, and the others go on; the command then exits with 1.
+  LangGraph's runs keep their checkpoints in memory. Each run makes 10 model calls at
+  most, so the whole comparison makes 180 at most: it spends ANTHROPIC_API_KEY credit,
+  about $0.09 expected and $0.90 at most for the 18 runs, plus VOYAGE_API_KEY's for each
+  search when that key is set: ask before running it
 - `pnpm frameworks --topic <id> [--only langgraph|claude|openai] [--thread <id>]`: runs
   the researcher (`cli/frameworks.ts`) on one topic of `content/eval/topics.json` on
   claude-haiku-5-5, on the one agent framework `--only` names (LangGraph without it):
@@ -90,8 +104,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   prints its thread first and checkpoints every node: to Postgres when DATABASE_URL is a
   postgres:// URL (the first run creates its 4 checkpoint tables there), in memory
   otherwise. With Postgres, kill a run and start it again with the same `--topic` and
-  `--thread <id>` to continue from the last node saved; `--thread` without a
-  postgres:// DATABASE_URL, with another topic's thread, or with `--only claude` or
+  `--thread <id>` to continue from the last node saved; `--thread` without `--topic`,
+  without a postgres:// DATABASE_URL, with another topic's thread, or with `--only claude` or
   `--only openai`, stops before any model call. So do an unknown topic or framework,
   and, for the OpenAI agents, a topic outside the research desk's remit. Each run makes
   10 model calls at most: it spends ANTHROPIC_API_KEY credit (the Claude Agent SDK's

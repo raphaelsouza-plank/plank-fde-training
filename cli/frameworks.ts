@@ -1,11 +1,17 @@
 /**
- * Runs the researcher on the agent frameworks: `pnpm frameworks --topic <id>
- * [--only langgraph|claude|openai] [--thread <id>]`, one framework a run, LangGraph
- * without --only.
+ * Runs the researcher on the agent frameworks, on claude-haiku-5-5:
  *
- * Researches one topic from content/eval/topics.json on claude-haiku-5-5 and prints
- * the report, its findings with their sources, and the run's steps,
- * tool calls, dollars (costOf) and time. Every model call spends ANTHROPIC_API_KEY
+ * - `pnpm frameworks [--only langgraph|claude|openai]`: the comparison. Every framework
+ *   (or the one --only names) on every topic of content/eval/topics.json, one run at a
+ *   time: a row per run as it ends, then the totals per framework. Each run's report
+ *   goes to .data/frameworks/<framework>-<topic>.md and the table to
+ *   .data/frameworks/comparison.md. A run that fails keeps its row, with the reason;
+ *   the others go on, and the command then exits with 1.
+ * - `pnpm frameworks --topic <id> [--only …] [--thread <id>]`: one framework (LangGraph
+ *   without --only) on one topic, printing the report, its findings with their sources,
+ *   and the run's steps, tool calls, dollars (costOf) and time.
+ *
+ * Dollars always come from costOf. Every model call spends ANTHROPIC_API_KEY
  * credit, 10 calls a run at most. With VOYAGE_API_KEY, search goes by meaning; without
  * it, by words.
  *
@@ -31,9 +37,20 @@ import {
   runOpenAI,
 } from "../src/lib/frameworks/openai.ts";
 import {
+  COMPARISON_DIR,
+  compareFrameworks,
+  comparisonMarkdown,
+  formatRow,
+  formatTotals,
+  frameworkTotals,
+  reportMarkdown,
+  saveIn,
+  type Run,
+} from "../src/lib/frameworks/comparison.ts";
+import {
   listFindings,
   readTopics,
-  type ResearchResult,
+  type Topic,
 } from "../src/lib/frameworks/researcher.ts";
 import { ANTHROPIC_MODELS } from "../src/lib/providers.ts";
 
@@ -66,70 +83,108 @@ if (values.only !== undefined && !FRAMEWORKS.includes(values.only as never)) {
   );
 }
 const topics = readTopics();
-const topic = topics.find((entry) => entry.id === values.topic);
-if (!topic) {
+const topic =
+  values.topic === undefined
+    ? undefined
+    : topics.find((entry) => entry.id === values.topic);
+if (values.topic !== undefined && !topic) {
   fail(
-    `${values.topic === undefined ? "Give --topic" : `Unknown topic "${values.topic}"`}. The topics: ${topics.map((entry) => entry.id).join(", ")}.`,
+    `Unknown topic "${values.topic}". The topics: ${topics.map((entry) => entry.id).join(", ")}.`,
   );
 }
-// One framework a run, so one command spends one run's credit: LangGraph by default.
-const framework = (values.only as Framework | undefined) ?? "langgraph";
+if (values.thread !== undefined && !topic) {
+  fail("--thread resumes one LangGraph run: give its --topic too.");
+}
+const only = values.only as Framework | undefined;
+// One run: LangGraph by default. The comparison: every framework, or the one --only names.
+const framework = only ?? "langgraph";
 if (values.thread !== undefined && framework !== "langgraph") {
   fail("--thread resumes a LangGraph run: use it with --only langgraph.");
 }
-// Only LangGraph checkpoints; built here so a bad --thread stops before any model call.
+// One LangGraph run's checkpoints; built here so a bad --thread stops before any call.
 let checkpoints: Checkpoints | null = null;
 try {
-  if (framework === "langgraph") {
+  if (topic && framework === "langgraph") {
     checkpoints = checkpointsFor(config.databaseUrl, values.thread);
   }
 } catch (error) {
   fail((error as Error).message);
 }
-const apiKey = config.anthropicApiKey;
-if (!apiKey) fail("pnpm frameworks needs ANTHROPIC_API_KEY.");
+const apiKey: string =
+  config.anthropicApiKey ?? fail("pnpm frameworks needs ANTHROPIC_API_KEY.");
 const embedder = getEmbedder();
 
-/** Each framework's run of the topic. */
-const runs: Record<Framework, () => Promise<ResearchResult>> = {
-  langgraph: async () => {
-    const { setup, thread, checkpointer } = checkpoints!;
-    stdout.write(`  thread ${thread}\n`);
-    await setup();
-    return runLangGraph({
-      topic,
-      thread,
-      model: anthropicModel(MODEL, apiKey),
-      modelId: MODEL,
-      embedder,
-      checkpointer,
-    });
-  },
-  claude: async () => {
-    const result = await runClaude({
-      topic,
-      model: MODEL,
-      embedder,
-      log: (tool) => stdout.write(`  · ${tool}\n`),
-    });
-    stdout.write(
-      `  The PreToolUse hook counted ${result.hookCalls} tool calls.\n`,
+/**
+ * Each framework's run of a topic. LangGraph's comparison runs keep their checkpoints in
+ * memory, each on a thread of its own; `log` prints the Claude run's tool calls as they
+ * happen.
+ */
+function runsOf(log: boolean): Record<Framework, Run> {
+  return {
+    langgraph: async (subject: Topic) => {
+      const { setup, thread, checkpointer } =
+        checkpoints ?? checkpointsFor(null);
+      if (log) stdout.write(`  thread ${thread}\n`);
+      await setup();
+      return runLangGraph({
+        topic: subject,
+        thread,
+        model: anthropicModel(MODEL, apiKey),
+        modelId: MODEL,
+        embedder,
+        checkpointer,
+      });
+    },
+    claude: async (subject: Topic) => {
+      const result = await runClaude({
+        topic: subject,
+        model: MODEL,
+        embedder,
+        log: log ? (tool) => stdout.write(`  · ${tool}\n`) : undefined,
+      });
+      if (log) {
+        stdout.write(
+          `  The PreToolUse hook counted ${result.hookCalls} tool calls.\n`,
+        );
+      }
+      return result;
+    },
+    openai: (subject: Topic) =>
+      runOpenAI({
+        topic: subject,
+        model: anthropicAgentModel(MODEL, apiKey),
+        modelId: MODEL,
+        embedder,
+      }),
+  };
+}
+
+if (!topic) {
+  const all = runsOf(false);
+  const chosen = only ? { [only]: all[only] } : all;
+  const questions = new Map(topics.map((entry) => [entry.id, entry.question]));
+  stdout.write(
+    `Comparing ${Object.keys(chosen).join(", ")} on ${topics.length} topics: ${Object.keys(chosen).length * topics.length} runs.\n\n`,
+  );
+  const rows = await compareFrameworks(chosen, topics, (row) => {
+    saveIn(
+      COMPARISON_DIR,
+      `${row.framework}-${row.topic}.md`,
+      reportMarkdown(row, questions.get(row.topic)!),
     );
-    return result;
-  },
-  openai: () =>
-    runOpenAI({
-      topic,
-      model: anthropicAgentModel(MODEL, apiKey),
-      modelId: MODEL,
-      embedder,
-    }),
-};
+    stdout.write(`${formatRow(row)}\n`);
+  });
+  stdout.write(
+    `\n${frameworkTotals(rows).map(formatTotals).join("\n")}\n\nReports and the table: ${saveIn(COMPARISON_DIR, "comparison.md", comparisonMarkdown(rows))} and the other files in ${COMPARISON_DIR}/.\n`,
+  );
+  // The knowledge search keeps its database connection open, as in the other commands.
+  process.exit(rows.every((row) => row.ok) ? 0 : 1);
+}
 
 let failed = false;
 stdout.write(`\n${framework} · ${topic.id}\n`);
 try {
-  const result = await runs[framework]();
+  const result = await runsOf(true)[framework](topic);
   stdout.write(
     `\n${result.report ?? "(no report)"}\n\nFindings:\n${listFindings(result.findings) || "None."}\n`,
   );
