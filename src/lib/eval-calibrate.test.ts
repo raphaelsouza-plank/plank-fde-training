@@ -14,6 +14,7 @@ import {
   calibrateOptions,
   calibrationRow,
   collect,
+  LABELS_FILE,
   parseLabels,
   pickCases,
   refuseExisting,
@@ -205,6 +206,12 @@ describe("parseLabels", () => {
     expect(() => parseLabels(text(labels), [CASE])).toThrow(
       /no human score yet[\s\S]*"nope" is no case/,
     );
+  });
+
+  it("accepts the committed labels file: 20 replies a person scored", () => {
+    const golden = parseGolden(readFileSync(GOLDEN_FILE, "utf8"));
+    const scored = parseLabels(readFileSync(LABELS_FILE, "utf8"), golden);
+    expect(scored).toHaveLength(20);
   });
 
   it("refuses a file that isn't JSON", () => {
