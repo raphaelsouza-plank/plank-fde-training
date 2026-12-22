@@ -205,6 +205,8 @@ holds the system as a whole; this note is the why.
 
 ## D17. One routing table per task
 
+- **Superseded in part by D18:** the judge's row now runs large first, on the model the
+  chat does not run on, with small behind it; the other seven rows stand.
 - **Decision:** every model call names one of 8 tasks (chat, generate, research,
   summarize, extract, triage, read, judge), and each task has its own ordered routes in
   `ROUTE_TABLE` ([src/lib/routing.ts](../../src/lib/routing.ts)): a provider and a size,
@@ -226,3 +228,29 @@ holds the system as a whole; this note is the why.
   `ROUTES=<task>=<provider>/<size>`, after `pnpm routes` on a set that can tell the sizes
   apart shows the gain is worth the price; keep docs/routing.md's table in step (a test
   checks it).
+
+## D18. Evals as the development loop
+
+- **Decision:** a change to the chat, its prompt or its route is judged by `pnpm eval`,
+  and a difference between two runs counts only when it is larger than the run can
+  detect: each task's summary ends with "a change under 0.0x is noise at this size",
+  2.8 standard errors of its mean (`detectable` in
+  [src/lib/eval.ts](../../src/lib/eval.ts)). The judge grades on the large model
+  (Sonnet), the one the chat does not run on, so it never grades its own model's
+  answers; small stays behind it for an outage. Before the model reads a reply, the
+  judge scores 0 one that says a forbidden phrase or skips a tool its case must call.
+  `pnpm eval:calibrate` checks the judge against a person's scores, kept only in
+  `content/eval/labels.json`, which the judge never sees.
+- **Ticket:** Judge Calibration.
+- **Turned down:** the judge on Haiku (D17's row), the model the chat answers on, which
+  grades its own kind of answer and costs a twentieth as much; a change taken at face
+  value whatever its size, when the 35 chat cases run twice can't tell apart less than
+  about 0.08 at SD 0.24, nor the smoke subset less than 0.09.
+- **Price:** a judge call costs about 20 times as much, about 0.0026 dollars against
+  0.0001 (730 tokens in and 112 out on average), so the chat's 36 cases run twice cost
+  about 0.18 dollars more; a 3-point
+  change needs about 490 scored answers, 245 cases run twice. The calibration rests on
+  20 replies a person scored, most of them full marks, so it tests few partial scores.
+- **To reverse:** set the judge's row back to small first in `ROUTE_TABLE` (or
+  `ROUTES=judge=anthropic/small`) after `pnpm eval:calibrate` shows Haiku agrees with the
+  person as well; keep docs/routing.md's table in step.

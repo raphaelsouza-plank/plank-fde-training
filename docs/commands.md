@@ -176,19 +176,38 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   production route (`modelFor`, so `ROUTES` can move it), the chat by default: the chat's
   cases of `content/eval/golden.json` answered with the prompt version
   (`workbot/system@1` by default, read from the app's database, `DATABASE_URL` or
-  `.data/pg`) and graded by the judge task's model, an action case scoring 0 without the
-  judge when the answer didn't call every tool its `mustCall` names; the documents of
+  `.data/pg`) and graded by the judge task's model (Sonnet, the model the chat does not
+  run on), which scores 0 without a model call an answer that didn't call every tool its
+  `mustCall` names or that says a forbidden phrase; the documents of
   `content/eval/documents/expected.json`, drawn by Chrome, classified and extracted; the
   messages of `content/eval/intake.json`, triaged. Every case of the 3 files is checked
   (a source of golden, trace or synthetic, no unknown field, no id twice) before the
   first call. `--only` runs one case by its id, or every case of a kind (a chat kind such
   as `action`, a document kind such as `letter`, or `triage`); `--smoke` runs the smoke
   subset only: 10 chat cases, 2 of each kind, 4 documents and 4 triage messages. A row
-  per case (mean, spread, last note), then each task's overall mean; it exits 1 when a
-  case failed. Every call is traced under the tenant `eval`. `read-example-page` reaches
-  https://example.com, on purpose. It spends ANTHROPIC_API_KEY credit: about $0.12 for
-  `--task all --runs 1` on Haiku (about $0.09 of it the chat), about $0.03 with
-  `--smoke`, at most about $1 at every call's max tokens: ask before running it
+  per case (mean, spread, last note), then each task's overall mean, its SD and standard
+  error, ending "a change under 0.0x is noise at this size" (`detectable`, 2.8 standard
+  errors): a smaller change between two runs is noise. It exits 1 when a case failed. Every call is traced under the tenant `eval`. `read-example-page` reaches
+  https://example.com, on purpose. It spends ANTHROPIC_API_KEY credit: about $0.21 for
+  `--task all --runs 1` (about $0.18 of it the chat: $0.09 of Haiku answers and $0.09 of
+  Sonnet judging), about $0.36 for `--task chat --runs 2`, about $0.06 with `--smoke`, at
+  most about $1.20 for `--task all --runs 1` at every call's max tokens: ask before
+  running it
+- `pnpm eval:calibrate [--collect n]`: the judge checked against a person
+  (`cli/eval-calibrate.ts`, `src/lib/eval-calibrate.ts`). `--collect n` (1 to 30)
+  answers n golden cases on the chat's route with `workbot/system@1`, taking the kinds
+  in turn (an exhausted kind skipped), and writes them to `content/eval/labels.json`
+  with `human: null`; it refuses to overwrite that file, which may hold a person's
+  scores. A person then scores each reply's `human` from 0 to 1 against its criteria,
+  with a `note` where it isn't 1. Without `--collect`, it checks every label (a case of
+  golden.json with the same kind, question, criteria, forbidden phrases and tools, an id once, a score from 0 to 1, a note
+  under 1) before any call, has the judge task's model score the same replies blind,
+  prints a row per reply with both scores and the judge's reason, and ends "Agreement k
+  of n within 0.25; the judge scored x above (or below) the person on average." The
+  judge never sees the person's score or note. Every call is traced under the tenant
+  `eval`. `--collect 20` costs about $0.05 on Haiku, at most about $0.30 at every call's
+  max tokens; calibrating 20 about $0.05 on Sonnet, at most about $0.14: ask before
+  running either
 - `pnpm eval:generate --task chat|triage|extract --count n`: candidate eval cases on the
   small model (`cli/eval-generate.ts`, `src/lib/eval-generate.ts`), written only into
   `content/eval/candidates/`, which git ignores: `<task>.json`, and each document's file

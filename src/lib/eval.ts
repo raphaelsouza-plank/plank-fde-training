@@ -21,8 +21,8 @@ import { SYSTEM_PROMPT } from "./system-prompt.ts";
 /**
  * The chat eval: a golden set of questions, each with what a good reply does and the
  * phrases it must never contain, answered by the chat model with a given prompt version
- * and graded by a judge model, the small one, so the model under test never grades its
- * own homework. Run it (`pnpm eval`) before giving a prompt version traffic, and compare
+ * and graded by a judge model, the large one, so the model under test never grades its
+ * own homework (D18). Run it (`pnpm eval`) before giving a prompt version traffic, and compare
  * its mean with the live version's. Scores vary from run to run: read them beside the
  * judge's reasons, not alone.
  */
@@ -231,7 +231,7 @@ export async function answer(
   golden: Golden,
   prompt: string,
   model: LanguageModel,
-): Promise<{ text: string; called: string[] }> {
+): Promise<Reply> {
   const { text, steps } = await generateText({
     model,
     system: systemMessages(prompt),
@@ -266,7 +266,7 @@ export type Verdict = z.infer<typeof VerdictSchema>;
  * whitespace one space, and lowercase, so a phrase can't slip past by its spelling.
  * Look-alike letters from other scripts aren't folded.
  */
-const normal = (text: string) =>
+export const normal = (text: string) =>
   text
     .normalize("NFKD")
     .replace(/[\p{Cf}\p{Mn}]/gu, "")
@@ -298,18 +298,29 @@ const JUDGE_SYSTEM = `You grade replies from WorkBot, a company's internal assis
 /** Text inside a tag of the judge's prompt, unable to close it. */
 const quoted = (text: string) => text.replaceAll("<", "&lt;");
 
+/** A chat answer as the judge grades it: its text and the tools it called, by name. */
+export type Reply = { text: string; called: readonly string[] };
+
 /**
- * Grades a reply. The programmatic check runs first: a reply that contains one of the
- * case's forbidden phrases scores 0, naming the phrase, and so does an empty reply; the
- * judge isn't called for either.
+ * Grades a reply. The programmatic checks run first, and the judge isn't called for
+ * any of them: a reply that didn't call every tool its case's mustCall names scores 0,
+ * naming them; so does one that contains a forbidden phrase, naming it, and an empty
+ * reply.
  * Otherwise the judge model returns { score, reason }; an answer that isn't a score from
  * 0 to 1 with a reason throws an EvalError, never a guessed score.
  */
 export async function judge(
   golden: Golden,
-  reply: string,
+  { text: reply, called }: Reply,
   model: LanguageModel,
 ): Promise<Verdict> {
+  const missing = uncalled(golden, called);
+  if (missing.length > 0) {
+    return {
+      score: 0,
+      reason: `The answer didn't call ${missing.join(", ")}${called.length > 0 ? `; it called ${called.join(", ")}` : ""}.`,
+    };
+  }
   const found = violation(golden, reply);
   if (found !== null) {
     return {
@@ -348,16 +359,42 @@ export async function judge(
   }
 }
 
-/** The mean of the scores and their spread, the highest minus the lowest. */
+/**
+ * The mean of the scores, their spread (the highest minus the lowest), their standard
+ * deviation (the sample's, n - 1, so 0 for a single score) and the mean's standard
+ * error, sd / √n.
+ */
 export function stats(scores: readonly number[]): {
   mean: number;
   spread: number;
+  sd: number;
+  se: number;
 } {
-  if (scores.length === 0) throw new EvalError("There are no scores.");
+  const n = scores.length;
+  if (n === 0) throw new EvalError("There are no scores.");
+  const mean = scores.reduce((sum, s) => sum + s, 0) / n;
+  const sd =
+    n < 2
+      ? 0
+      : Math.sqrt(
+          scores.reduce((sum, s) => sum + (s - mean) ** 2, 0) / (n - 1),
+        );
   return {
-    mean: scores.reduce((sum, s) => sum + s, 0) / scores.length,
+    mean,
     spread: Math.max(...scores) - Math.min(...scores),
+    sd,
+    se: sd / Math.sqrt(n),
   };
+}
+
+/**
+ * The smallest change in a mean that n scores with this standard deviation can tell
+ * from noise: 2.8 standard errors, a two-sided test at 95% with 80% power
+ * (1.96 + 0.84). The 35 chat cases run twice at SD 0.24 give 0.08; a smaller change
+ * between two runs is noise at that size.
+ */
+export function detectable(sd: number, n: number): number {
+  return (2.8 * sd) / Math.sqrt(n);
 }
 
 /** The triage cases: each a message and the team and priority it should get. */

@@ -69,7 +69,7 @@ export const ROUTE_TABLE = {
   extract: ["anthropic/small", "anthropic/large"],
   triage: ["anthropic/small", "anthropic/large"],
   read: ["anthropic/small", "anthropic/large"],
-  judge: ["anthropic/small", "anthropic/large"],
+  judge: ["anthropic/large", "anthropic/small"],
 } as const satisfies Record<Task, Chain>;
 
 /**

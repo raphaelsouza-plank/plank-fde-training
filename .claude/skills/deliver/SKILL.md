@@ -62,7 +62,9 @@ disposition: fixed (with the commit), won't fix (why), asked (the question), or 
 `Fix <what> (WB-N)` and push; if a fix breaks the gate, revert it and record it as not
 fixed. If a fix changes what the feature does for its users, run `/explainlikeiam5 WB-N`
 with the Skill tool to update its entry in `docs/explain-like-five.md`, and commit the
-entry with the fix.
+entry with the fix. If the user approves a change to the acceptance criteria or
+invariants, update them in the Linear issue and in the ticket's entry under `## Done`
+in `docs/backlog.md`, and commit that with the fix.
 
 ## Steps
 

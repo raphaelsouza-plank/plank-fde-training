@@ -31,6 +31,7 @@ the entry up to date when you change the command.
 - `pnpm try:anthropic "<prompt>"`: stream one real reply (needs `ANTHROPIC_API_KEY`)
 - `pnpm explain "<question>"`: the explainer in the terminal; spends your Claude Code subscription
 - `pnpm eval [--task chat|extract|triage|all] [--smoke] [--only <id>|<kind>]`: the eval suite, each task on its production route; spends ANTHROPIC_API_KEY credit: ask first
+- `pnpm eval:calibrate [--collect n]`: the judge against a person's scores in `content/eval/labels.json`; `--collect n` writes n replies for a person to score; spends credit: ask first
 - `pnpm eval:generate --task chat|triage|extract --count n`: candidate cases into `content/eval/candidates/` (git ignores it), for review; spends credit: ask first
 - `pnpm extract <file or url>` and `pnpm extract:eval`: document extraction and its eval; spend credit: ask first
 - `pnpm scrape <url> [--pages n]`: suppliers from a web page (1 by default, 20 at most); spends credit: ask first
@@ -189,7 +190,8 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   skills below where they fit) under its principles (minimal, typed at the edges,
   guardrails at every boundary, fail loudly), writes its tests (one per criterion, and
   one per invariant that tries to break it), runs the full gate, runs `/simplify` and
-  the gate again, and grades every acceptance criterion and invariant with evidence (a
+  the gate again, moves the ticket from Todo to Done in `docs/backlog.md` beside its
+  explain entry, and grades every acceptance criterion and invariant with evidence (a
   manual criterion as MANUAL, for the user to check)
 - `/deliver <WB-N>`: runs the full gate and checks every acceptance criterion and
   invariant; only if all pass, opens the PR with the Linear link and watches CI. Then one

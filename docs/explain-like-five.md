@@ -825,6 +825,16 @@ the drafts, 14 of 20 chat questions, all 12 documents and 23 of 24 requests were
 after fixing answers that were wrong. `--smoke` runs a quick set of 18 (10 chat, 4
 documents, 4 requests) instead of all of them.
 
+**Judge Calibration (a second teacher checking the marking).** The grader that marks
+WorkBot's chat answers now runs on Sonnet, a different brain from the Haiku that writes
+them, so it never marks its own kind of work; an answer that skipped a tool it had to use,
+or said a forbidden phrase, gets 0 before the grader even looks. `pnpm eval:calibrate
+--collect 20` saves 20 chat answers for a person to mark from 0 to 1, and then
+`pnpm eval:calibrate` has the grader mark the same answers without seeing the person's
+marks, ending with "Agreement k of n", how often the two were within a quarter point. Each
+eval run now also says how big a change has to be before it is more than luck: about 0.08
+for the full chat set run twice, so a 5-point gain there is still noise.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares

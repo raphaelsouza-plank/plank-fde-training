@@ -12,9 +12,9 @@ import {
   judge,
   parseGolden,
   parseIntake,
+  detectable,
   stats,
   triageScore,
-  uncalled,
   type EvalTask,
   type Golden,
   type IntakeCase,
@@ -70,15 +70,8 @@ export function chatSuite(
     smoke: golden.smoke,
     run: async (model, trace) => {
       const reply = await withTrace(trace, () => answer(golden, prompt, model));
-      const missing = uncalled(golden, reply.called);
-      if (missing.length > 0) {
-        return {
-          score: 0,
-          note: `The answer didn't call ${missing.join(", ")}${reply.called.length > 0 ? `; it called ${reply.called.join(", ")}` : ""}.`,
-        };
-      }
       const verdict = await withTrace({ ...trace, name: grader.name }, () =>
-        judge(golden, reply.text, grader.model),
+        judge(golden, reply, grader.model),
       );
       return { score: verdict.score, note: verdict.reason };
     },
@@ -232,7 +225,7 @@ export const TABLE_HEADER = [
 ].join("\n");
 
 /** A table cell: one line, no pipe, at most 200 characters. */
-const cell = (text: string) => {
+export const cell = (text: string) => {
   const line = text.replace(/\s+/g, " ").replaceAll("|", "/").trim();
   return line.length > 200 ? `${line.slice(0, 199)}…` : line;
 };
@@ -251,9 +244,13 @@ export function row(result: CaseResult): string {
 export function overall(results: readonly CaseResult[], label: string): string {
   const scores = results.flatMap((r) => r.scores);
   const failed = results.filter((r) => r.error !== null).length;
-  const mean =
-    scores.length > 0
-      ? `Overall mean ${stats(scores).mean.toFixed(2)} over ${scores.length} run${scores.length === 1 ? "" : "s"} of ${results.length} case${results.length === 1 ? "" : "s"}`
-      : "No case was scored";
-  return `${mean} (${label}).${failed > 0 ? ` ${failed} case(s) FAILED.` : ""}`;
+  const failures = failed > 0 ? ` ${failed} case(s) FAILED.` : "";
+  if (scores.length === 0) return `No case was scored (${label}).${failures}`;
+  const { mean, sd, se } = stats(scores);
+  // One score has no spread to measure, so it can't say what a change means.
+  const noise =
+    scores.length < 2
+      ? " One scored run can't tell a change from noise."
+      : ` SD ${sd.toFixed(2)}, standard error ${se.toFixed(2)}: a change under ${detectable(sd, scores.length).toFixed(2)} is noise at this size.`;
+  return `Overall mean ${mean.toFixed(2)} over ${scores.length} run${scores.length === 1 ? "" : "s"} of ${results.length} case${results.length === 1 ? "" : "s"} (${label}).${failures}${noise}`;
 }

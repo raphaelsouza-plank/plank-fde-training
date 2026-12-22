@@ -82,6 +82,13 @@ describe("the route table", () => {
   });
 });
 
+describe("the judge's route", () => {
+  it("runs first on the model the chat does not run on, with the chat's behind it", () => {
+    expect(ROUTE_TABLE.judge[0]).not.toBe(ROUTE_TABLE.chat[0]);
+    expect(ROUTE_TABLE.judge).toEqual(["anthropic/large", "anthropic/small"]);
+  });
+});
+
 describe("docs/routing.md", () => {
   const doc = readFileSync("docs/routing.md", "utf8");
 
@@ -148,10 +155,10 @@ describe("withOverrides", () => {
   it("keeps the rest of every task's chain behind its override", () => {
     const table = withOverrides({
       generate: "anthropic/small",
-      judge: "anthropic/large",
+      judge: "anthropic/small",
     });
     expect(table.generate).toEqual(["anthropic/small", "anthropic/large"]);
-    expect(table.judge).toEqual(["anthropic/large", "anthropic/small"]);
+    expect(table.judge).toEqual(["anthropic/small", "anthropic/large"]);
     for (const task of TASKS) {
       // Every route of the task is still there, once.
       expect([...table[task]].sort()).toEqual([...ROUTE_TABLE[task]].sort());
