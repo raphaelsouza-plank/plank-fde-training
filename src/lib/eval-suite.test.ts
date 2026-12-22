@@ -2,7 +2,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "./db";
-import { JUDGE_LABEL, type Golden, type IntakeCase } from "./eval";
+import { evalOptions, JUDGE_LABEL, type Golden, type IntakeCase } from "./eval";
 import {
   chatSuite,
   loadSuites,
@@ -217,6 +217,16 @@ describe("loadSuites", () => {
         (await load(["extract"], { only: "invoice-1", smoke: false })).extract,
       ),
     ).toEqual(["invoice-1"]);
+    const postings = (
+      await load(["extract"], {
+        only: evalOptions(["--only", "job_posting"]).only,
+        smoke: false,
+      })
+    ).extract!;
+    expect(postings.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(postings.map((c) => c.kind))).toEqual(
+      new Set(["job_posting"]),
+    );
   });
 
   it("refuses a selection that matches no case", async () => {

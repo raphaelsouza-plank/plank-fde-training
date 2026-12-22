@@ -161,10 +161,10 @@ const OptionsSchema = z.object({
     )
     .default(`${SYSTEM_PROMPT_NAME}@1`),
   runs: runsSchema(10),
-  // A case id or a chat kind: both are lowercase letters, digits and dashes.
+  // A case id or a kind: lowercase letters, digits, dashes and, in job_posting, an underscore.
   only: z
     .string()
-    .regex(/^[a-z0-9-]+$/, "--only is a case id or a kind.")
+    .regex(/^[a-z0-9_-]+$/, "--only is a case id or a kind.")
     .nullable()
     .default(null),
   smoke: z.boolean().default(false),
