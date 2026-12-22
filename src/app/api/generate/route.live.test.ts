@@ -11,6 +11,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createRequest } from "@/lib/requests";
+import { modelIdFor } from "@/lib/routing";
 
 import { POST } from "./route";
 
@@ -61,7 +62,7 @@ describe.skipIf(viaCli)("generated view", () => {
       .filter((patch) => patch.path.startsWith("/elements/"))
       .map((patch) => (patch.value as { type?: string })?.type);
     console.info(
-      `${process.env.ROUTES}: ${patches.length} patches; first ${JSON.stringify(patches[0])}\n` +
+      `${modelIdFor("generate")}: ${patches.length} patches; first ${JSON.stringify(patches[0])}\n` +
         `components: ${types.join(", ")}\n` +
         `title in stream: ${text.includes(title)}`,
     );

@@ -121,19 +121,17 @@ describe("withOverrides", () => {
     expect(table.judge).toEqual(ROUTE_TABLE.judge);
   });
 
-  it("keeps the rest of a longer chain, in order, behind the override", () => {
-    const table = withOverrides(
-      { read: "anthropic/large" },
-      {
-        ...ROUTE_TABLE,
-        read: ["anthropic/small", "anthropic/large", "anthropic/small"],
-      },
-    );
-    expect(table.read).toEqual([
-      "anthropic/large",
-      "anthropic/small",
-      "anthropic/small",
-    ]);
+  it("keeps the rest of every task's chain behind its override", () => {
+    const table = withOverrides({
+      generate: "anthropic/small",
+      judge: "anthropic/large",
+    });
+    expect(table.generate).toEqual(["anthropic/small", "anthropic/large"]);
+    expect(table.judge).toEqual(["anthropic/large", "anthropic/small"]);
+    for (const task of TASKS) {
+      // Every route of the task is still there, once.
+      expect([...table[task]].sort()).toEqual([...ROUTE_TABLE[task]].sort());
+    }
   });
 
   it("changes nothing for an override that is already first", () => {

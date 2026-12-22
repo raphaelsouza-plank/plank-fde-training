@@ -98,12 +98,11 @@ export function parseRoutes(text: string | null): Partial<Record<Task, Route>> {
  */
 export function withOverrides(
   overrides: Partial<Record<Task, Route>>,
-  table: Record<Task, Chain> = ROUTE_TABLE,
 ): Record<Task, Chain> {
   return Object.fromEntries(
     TASKS.map((task) => {
       const first = overrides[task];
-      const chain = table[task];
+      const chain: Chain = ROUTE_TABLE[task];
       return [
         task,
         first ? [first, ...chain.filter((route) => route !== first)] : chain,
