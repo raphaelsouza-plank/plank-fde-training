@@ -151,12 +151,16 @@ export type AiModel = ReturnType<
  * list, or null. Throws a ModelError for any other value, and outside development and
  * test.
  */
+const OUTAGE_TARGETS: readonly string[] = [
+  ...PROVIDER_NAMES,
+  ...ANTHROPIC_MODELS.map(({ id }) => id),
+];
+
 function outage(): string | null {
   const value = asModelError(() => config.outage);
-  const accepted = [...PROVIDER_NAMES, ...ANTHROPIC_MODELS.map(({ id }) => id)];
-  if (value !== null && !(accepted as string[]).includes(value)) {
+  if (value !== null && !OUTAGE_TARGETS.includes(value)) {
     throw new ModelError(
-      `OUTAGE is "${value}". Expected a provider or a model: ${accepted.join(", ")}.`,
+      `OUTAGE is "${value}". Expected a provider or a model: ${OUTAGE_TARGETS.join(", ")}.`,
     );
   }
   return value;
@@ -208,35 +212,37 @@ export function aiModel(provider: ProviderName, id: string): AiModel {
 }
 
 /**
- * A failure the next model may answer instead: one the SDK marks retryable, a 5xx, a
- * 429, a 408 or a 409. A 400 and every other failure stay with the call.
+ * A failure the next model may answer instead. On purpose the SDK's own retry flag, so
+ * the chain falls back on what the SDK would retry: a 5xx, a 429, a 408 or a 409. A 400
+ * and every other failure stay with the call.
  */
-export function isTransient(error: unknown): boolean {
+function isTransient(error: unknown): boolean {
   return APICallError.isInstance(error) && error.isRetryable;
+}
+
+/** `run()`, or `instead()` when it fails transiently. */
+async function orElse<T>(
+  run: () => PromiseLike<T>,
+  instead: () => PromiseLike<T>,
+) {
+  try {
+    return await run();
+  } catch (error) {
+    if (!isTransient(error)) throw error;
+    return instead();
+  }
 }
 
 /** On a transient failure, the same call, with the same params, on `next`. */
 function fallbackTo(next: AiModel): LanguageModelMiddleware {
   return {
     specificationVersion: "v4",
-    wrapGenerate: async ({ doGenerate, params }) => {
-      try {
-        return await doGenerate();
-      } catch (error) {
-        if (!isTransient(error)) throw error;
-        return next.doGenerate(params);
-      }
-    },
+    wrapGenerate: ({ doGenerate, params }) =>
+      orElse(doGenerate, () => next.doGenerate(params)),
     // Only before the stream starts: once a part has gone out, a second model can't
     // take the reply over.
-    wrapStream: async ({ doStream, params }) => {
-      try {
-        return await doStream();
-      } catch (error) {
-        if (!isTransient(error)) throw error;
-        return next.doStream(params);
-      }
-    },
+    wrapStream: ({ doStream, params }) =>
+      orElse(doStream, () => next.doStream(params)),
   };
 }
 

@@ -134,6 +134,14 @@ export const Chat = memo(function Chat({
     },
   });
 
+  // The route's own sentence when no model answered; any other failure's text, which
+  // may come from anywhere, stays out of the page.
+  const failure =
+    limited ??
+    (error?.message === MODEL_UNAVAILABLE
+      ? MODEL_UNAVAILABLE
+      : "Something went wrong. Try again.");
+
   const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -256,14 +264,7 @@ export const Chat = memo(function Chat({
             role="alert"
             className="flex items-center gap-3 text-sm text-destructive"
           >
-            <p>
-              {limited ??
-                // The route's own sentence when no model answered; any other failure's
-                // text, which may come from anywhere, stays out of the page.
-                (error?.message === MODEL_UNAVAILABLE
-                  ? MODEL_UNAVAILABLE
-                  : "Something went wrong. Try again.")}
-            </p>
+            <p>{failure}</p>
             {!limited && (
               <Button
                 type="button"

@@ -7,7 +7,6 @@ import { ANTHROPIC_MODELS } from "@/lib/providers";
 import {
   allRoutes,
   chain,
-  isTransient,
   ModelError,
   type AiModel,
   modelFor,
@@ -314,8 +313,15 @@ describe("chain", () => {
       "The provider answered 400.",
     );
     expect(second.doGenerateCalls).toHaveLength(0);
-    expect(isTransient(failure(400))).toBe(false);
-    expect(isTransient(new Error("boom"))).toBe(false);
+    // Nor on an error that isn't the provider's answer at all.
+    const plain = fake("never");
+    await expect(
+      chain([fake(new Error("boom")), plain] as unknown as [
+        AiModel,
+        AiModel,
+      ]).doGenerate({ prompt }),
+    ).rejects.toThrow("boom");
+    expect(plain.doGenerateCalls).toHaveLength(0);
   });
 
   it("falls back a stream that fails before it starts, and keeps the first model's id", async () => {

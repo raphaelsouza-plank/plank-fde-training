@@ -281,10 +281,18 @@ export const config = {
    */
   get outage(): string | null {
     const value = optional(process.env.OUTAGE);
-    const environment = readEnvironment();
-    if (value && environment !== "development" && environment !== "test") {
+    // As claude-cli: a local development server, or the tests; a server started without
+    // NODE_ENV is neither.
+    const testing =
+      optional(process.env.NODE_ENV) === "test" &&
+      !optional(process.env.VERCEL_ENV);
+    if (value && !isLocalDevelopment() && !testing) {
+      const where =
+        optional(process.env.VERCEL_ENV) ??
+        optional(process.env.NODE_ENV) ??
+        "an environment without NODE_ENV=development";
       throw new Error(
-        `OUTAGE rehearses an outage on your own machine, so it is allowed only in development and test, not in ${environment}.`,
+        `OUTAGE rehearses an outage on your own machine, so it is allowed only in development and test, not in ${where}.`,
       );
     }
     return value;
