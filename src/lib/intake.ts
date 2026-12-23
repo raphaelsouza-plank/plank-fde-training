@@ -3,7 +3,7 @@ import "server-only";
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
-import { customer } from "./customer.ts";
+import { customer, routingLines } from "./customer.ts";
 import {
   NewRequestSchema,
   PRIORITIES,
@@ -55,9 +55,7 @@ export const TriageSchema = z.object({
     .describe(
       [
         "The team that owns the request, by what it is about:",
-        ...customer.teams.flatMap((team) =>
-          team.files.map((line) => `${team.id}: ${line}`),
-        ),
+        ...routingLines,
       ].join("\n"),
     ),
   priority: z

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import data from "../../content/customer.json" with { type: "json" };
+import { SECTIONS } from "./sections.ts";
 
 /**
  * The customer WorkBot is set up for, read from `content/customer.json`: everything that
@@ -73,7 +74,7 @@ export const CustomerSchema = z
     /** Where the system prompt sends incidents and HR matters, as one sentence. */
     escalation: z.string().trim().min(1),
     /** The knowledge base sections a customer may read in the web chat. */
-    readableSections: z.array(z.string()).min(1),
+    readableSections: z.array(z.enum(SECTIONS)).min(1),
     /** The research desk's subjects: a topic must name one of them. */
     remit: z.array(z.string().trim().min(1)).min(1),
   })
@@ -112,6 +113,29 @@ export function parseCustomer(input: unknown): Customer {
 
 /** The customer this deployment serves. */
 export const customer = parseCustomer(data);
+
+/**
+ * The owners the customer says what to ask about (`answers`): the system prompt names
+ * them as the teams to ask, and they own the policies (`src/lib/policies.ts`).
+ */
+export const askableOwners = customer.owners.filter((owner) => owner.answers);
+
+/** The ids of a list the schema keeps non-empty, as `z.enum` takes them. */
+export function ids(items: readonly { id: string }[]): [string, ...string[]] {
+  return items.map((item) => item.id) as [string, ...string[]];
+}
+
+/** Each id's label. */
+export function labelsOf(
+  items: readonly { id: string; label: string }[],
+): Record<string, string> {
+  return Object.fromEntries(items.map((item) => [item.id, item.label]));
+}
+
+/** The triage's routing rules, one `team: what is filed to it` line each. */
+export const routingLines = customer.teams.flatMap((team) =>
+  team.files.map((line) => `${team.id}: ${line}`),
+);
 
 /** Words as a phrase: "a, b and c". */
 export function phrase(words: string[]): string {

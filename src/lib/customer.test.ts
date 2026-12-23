@@ -108,6 +108,12 @@ describe("parseCustomer", () => {
     );
   });
 
+  it("rejects a readable section that isn't one of the knowledge base's", () => {
+    expect(() =>
+      parseCustomer({ ...data, readableSections: ["faq", "policy"] }),
+    ).toThrow(/readableSections/);
+  });
+
   it("accepts another customer", () => {
     expect(parseCustomer(acme).name).toBe("Acme Robotics");
   });

@@ -31,14 +31,8 @@ import { tool, type Tool } from "./tool.ts";
  * `searchKnowledgeBase` and `readPolicy` are the older pair over the policies only.
  */
 
-/**
- * The sections a customer may see, from the customer's `readableSections`: the web
- * chat's knowledge tools are scoped to these. A name that is no section throws on load.
- */
-export const customerSections: readonly Section[] = z
-  .array(z.enum(SECTIONS))
-  .min(1)
-  .parse(customer.readableSections);
+/** The sections a customer may see, the customer's `readableSections`: the web chat's knowledge tools are scoped to these. */
+export const customerSections: readonly Section[] = customer.readableSections;
 
 /** Chunks `find` returns, and characters of each it shows. */
 export const FIND_RESULTS = 10;

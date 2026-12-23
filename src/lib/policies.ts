@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for `pnpm chat`.
-import { customer } from "./customer.ts";
+import { askableOwners, ids, labelsOf } from "./customer.ts";
 import {
   describeIssues,
   DocumentFrontMatterSchema,
@@ -21,19 +21,12 @@ import {
 
 export { SLUG_PATTERN };
 
-/**
- * The teams that own policies: the document owners the customer says what to ask about
- * (`answers`), the same ones the system prompt names.
- */
-const policyOwners = customer.owners.filter((owner) => owner.answers);
-export const POLICY_OWNERS = policyOwners.map((owner) => owner.id) as [
-  string,
-  ...string[],
-];
+/** The teams that own policies: the customer's `askableOwners`, whom the system prompt names. */
+export const POLICY_OWNERS = ids(askableOwners);
 export type PolicyOwner = string;
 
 export const POLICY_OWNER_LABELS: Record<PolicyOwner, string> =
-  Object.fromEntries(policyOwners.map((owner) => [owner.id, owner.label]));
+  labelsOf(askableOwners);
 
 /** A policy's front matter: a document's, with `summary` required and a policy owner. */
 export const PolicyFrontMatterSchema = DocumentFrontMatterSchema.extend({

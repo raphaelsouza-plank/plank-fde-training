@@ -17,7 +17,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   remit. Team and owner ids are lowercase a to z and unique, and every filing rule names
   a team; a mistake throws on load with a message naming it, and there is no built-in
   fallback. The JSON is bundled into the browser with `request-model.ts`, so it holds
-  nothing secret. `teamList` is the team ids as a phrase for the prompts. Every module
+  nothing secret. `teamList` is the team ids as a phrase for the prompts, `routingLines` the triage's `team: line` rules, `askableOwners` the owners with `answers` (the system prompt names them and they own the policies), and `ids` and `labelsOf` turn a list into `z.enum` ids and an id-to-label record. The section names it checks `readableSections` against are in `src/lib/sections.ts`, a module with no imports, which `knowledge.ts` re-exports. Every module
   that names the company, its teams or its owners reads them from here, and
   `systemPromptFor(customer)` in `src/lib/system-prompt.ts` builds the chat's prompt
 - `content/knowledge/<section>/<slug>.md`: the knowledge base, 52 Markdown documents in

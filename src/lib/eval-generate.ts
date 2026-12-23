@@ -13,7 +13,7 @@ import {
   documentSchemas,
   type DocumentKind,
 } from "./document-model.ts";
-import { customer, teamList } from "./customer.ts";
+import { customer, routingLines, teamList } from "./customer.ts";
 import { EvalError } from "./eval-cases.ts";
 import {
   GoldenSchema,
@@ -151,7 +151,7 @@ export async function recentRequests(
 }
 
 const TRIAGE_RULES = `You write test messages for WorkBot's intake, which files an employee's message as a request for one team with a priority. The teams are ${teamList}; what each is filed:
-${customer.teams.flatMap((team) => team.files.map((line) => `- ${team.id}: ${line}`)).join("\n")}
+${routingLines.map((line) => `- ${line}`).join("\n")}
 The priorities: low, medium, high and urgent. Write one message, as an employee would type it, about the same kind of subject as the request you are shown, that belongs to the team and priority you are given, without naming either.`;
 
 /** One triage candidate per request, labelled with the teams and priorities in turn. */

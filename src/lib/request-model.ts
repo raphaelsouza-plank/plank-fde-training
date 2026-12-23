@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { customer } from "./customer.ts";
+import { customer, ids, labelsOf } from "./customer.ts";
 
 /**
  * The work request model: what a request is, its allowed values and how they read, and
@@ -9,18 +9,13 @@ import { customer } from "./customer.ts";
  */
 
 /** The customer's teams (`content/customer.json`), in its order. */
-export const TEAMS = customer.teams.map((team) => team.id) as [
-  string,
-  ...string[],
-];
+export const TEAMS = ids(customer.teams);
 export const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 /** Where a request is in its life. Every new request starts open. */
 export const STATUSES = ["open", "in_progress", "done"] as const;
 
 /** How each value reads in the UI. */
-export const TEAM_LABELS: Record<Team, string> = Object.fromEntries(
-  customer.teams.map((team) => [team.id, team.label]),
-);
+export const TEAM_LABELS: Record<Team, string> = labelsOf(customer.teams);
 export const PRIORITY_LABELS: Record<Priority, string> = {
   low: "Low",
   medium: "Medium",
