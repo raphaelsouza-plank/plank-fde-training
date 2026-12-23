@@ -890,3 +890,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Eval Gate (a smoke alarm for the prompt).** WorkBot's practice exam will run on every
+pull request that changes a prompt, a tool, a model, a knowledge document or an exam case.
+The pull request fails when an answer breaks a hard rule or the mean drops under 0.7. Each
+run's scores will be written on a scoreboard, and `/admin/evals` will show it.
