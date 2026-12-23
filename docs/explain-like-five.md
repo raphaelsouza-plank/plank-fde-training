@@ -877,6 +877,15 @@ spending cap of 50 cents a question that counts the browser's clicks too. To kee
 sneaky web page from leaking company facts, it must do any web reading first: once it
 opens a company document, the web tools refuse. `/research` keeps the bigger model.
 
+**Architecture Principles (the house rules on the fridge).** WorkBot's 7 building rules
+are now written down in one place for the people and agents who build it, such as "one
+app, not many", "one database" and "a second helper only when a test shows it helps".
+Each rule comes with a check anyone can run today and where WorkBot stands on it. Four
+questions go with them for every change, each answered for today: adding a request field
+touches 10 files, when Anthropic is down every model feature is down, one engineer can
+run it all on a laptop, and a new customer is one file. The swap of the detective team
+for one detective is now decision 19, with its numbers before and after.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
@@ -932,9 +941,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Architecture Principles (the house rules on the fridge).** WorkBot's 7 building rules,
-such as "one app, not many" and "a second helper only when a test shows it helps", will
-be written down in one place, each with a check anyone can run today. Four questions to
-ask of every change go with them, and the reason for swapping the detective team for one
-detective gets its own numbered decision.

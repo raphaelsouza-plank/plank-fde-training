@@ -1156,8 +1156,6 @@ Invariants:
 - pnpm test, the gate and CI make no paid call: every investigation test runs on scripted models.
 - No database table changes.
 
-## Todo
-
 ### Architecture Principles
 
 High · M · Improvement
@@ -1172,6 +1170,8 @@ Invariants:
 - No code changes: the diff touches only Markdown under docs/ and brain/.
 - Every figure and test in the new text can be reproduced from the repo today: a command's output, a commit, or a file it links, and every link points to a file that exists.
 - D1 to D18 keep their numbers and text; D19 is added at the end.
+
+## Todo
 
 ## Backlog
 
