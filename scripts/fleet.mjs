@@ -22,8 +22,8 @@
 //
 // the merge queue: reviews up to 6 ready pull requests (open, CI passed, a head commit
 // it hasn't reviewed) with `claude -p "/pr-review <n>"`, posts each review, squash-merges
-// the approved ones, then checks main (pnpm check, and pnpm eval --only answer at 0.5 or
-// more), reverting the batch's merges newest first until it passes. A review that asks
+// the approved ones, then checks main (pnpm check, then the eval gate on the smoke
+// subset: no hard failure and every mean at 0.7 or more), reverting the batch's merges newest first until it passes. A review that asks
 // for changes, or a revert, gets the task one more session; a second verdict against it,
 // or a finding for a person, leaves it open for a person.
 //
@@ -32,10 +32,11 @@
 // dispatch, merge and status every 2 minutes until every task is merged or waits for a
 // person (or failed), then the report.
 //
-//   node scripts/fleet.mjs report
+//   node scripts/fleet.mjs report [--json]
 //
 // the report: merges per hour, reverts, and the median and p90 of the time from a
-// task's brief to its merge, then a row per task.
+// task's brief to its merge, then a row per task. With --json, those numbers go to
+// content/eval/fleet.json instead, for /admin/evals.
 //
 // The fleet's state is GitHub's issues and pull requests, plus .fleet.json (ignored by
 // git): the agent each task was given, by process id and session id or by cloud id,
@@ -50,7 +51,6 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -510,7 +510,7 @@ export function brief(issue, agent) {
 
 /** The step that keeps an agent within its task's files and off what its commands run. */
 const scope = (/** @type {string} */ what) =>
-  `Change only the files the issue's Constraints list after "Changes only". Never edit package.json, the agent CLIs' policies (.claude/, .codex/, opencode.jsonc) or the vitest, eslint and next configs: if the ${what} needs one of them, stop and say so.`;
+  `Change only the files the issue's Constraints list after "Changes only". Never edit package.json, the agent CLIs' policies (.claude/, .codex/, opencode.jsonc) or the vitest, eslint and next configs: if the ${what} needs one of them, stop and say so. This worktree holds no API key and no env file: never read, copy or link one, and never run \`pnpm eval\` or anything else that calls a paid API. If the ${what} needs a measurement, write under Plan which command the maintainer must run.`;
 
 /** The step that runs the checks, as the pull request template lists them. */
 const RUN_CHECKS = `Run the checks, each after the one before passes: ${CHECKS.map((check) => `\`${check}\``).join(", ")}.`;
@@ -683,6 +683,16 @@ export function board(state, { gh: run, alive, now }) {
         pull?.state === "MERGED" && entry?.reverted?.includes(pull.number);
       if (pull?.state === "MERGED" && !reverted)
         return at("merged", `merged (PR #${pull.number})`);
+      // A closed issue is done with, whatever its pull request: the queue reviews,
+      // merges and fixes nothing for it, and dispatch starts no agent on it.
+      if (issue.state === "CLOSED") {
+        return at(
+          "closed",
+          pull?.state === "OPEN"
+            ? `closed (PR #${pull.number} open)`
+            : "closed",
+        );
+      }
       if (pull && entry?.person) {
         return at(
           "person",
@@ -699,7 +709,6 @@ export function board(state, { gh: run, alive, now }) {
         const ci = ciOf(pull.statusCheckRollup ?? []);
         return at("pr", `PR #${pull.number}, CI ${ci}${fixing}`);
       }
-      if (issue.state === "CLOSED") return at("closed", "closed");
       if (pull) return at("failed", `failed (PR #${pull.number} closed)`);
       if (entry?.lane === "cloud") {
         return at(
@@ -832,9 +841,6 @@ export async function dispatch(slots, io) {
 /** Time between `run`'s rounds. */
 const RUN_MS = 120_000;
 
-/** The answer eval's bar: it catches an assistant that stopped answering, not drift. */
-export const EVAL_BAR = 0.5;
-
 /** How much of a failed check's log a fix session's brief carries: its end. */
 const LOG_TAIL = 6_000;
 
@@ -851,19 +857,6 @@ export function verdictOf(review) {
   const verdict = VERDICTS.find((v) => v === match?.[1]);
   if (!verdict) throw new Error("the review doesn't end with its verdict line");
   return verdict;
-}
-
-/**
- * The answer eval's overall mean, from its last line ("Overall mean 0.72 over 5
- * answers …"); null when it scored nothing.
- *
- * @param {string} output
- */
-export function evalMean(output) {
-  const match = [
-    ...output.matchAll(/^Overall mean (\d+(?:\.\d+)?) over \d+ answers?/gm),
-  ].at(-1);
-  return match ? Number(match[1]) : null;
 }
 
 /**
@@ -947,6 +940,12 @@ export async function mergeBatch(size, io) {
   const tasks = [];
   for (const row of board(state, io)) {
     const { entry, pull, issue } = row;
+    if (row.state === "closed") {
+      if (pull?.state === "OPEN") {
+        io.log(`Skipping PR #${pull.number}: #${issue.number} is closed`);
+      }
+      continue;
+    }
     if (!pull || !entry) {
       if (pull?.state === "OPEN") {
         io.log(
@@ -1378,16 +1377,19 @@ const duration = (/** @type {number} */ minutes) => {
     : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 };
 
+/** Where `report --json` writes the fleet's numbers, for /admin/evals. */
+export const FLEET_FILE = path.join(ROOT, "content", "eval", "fleet.json");
+
 /**
- * The fleet's report, as `report` prints it and `run` ends with: the count by outcome;
- * merges per hour, from the first brief to the last merge; the reverts; the median and
- * p90 of the time from a task's brief (its agent's start) to its merge; then a row per
- * task with its pull request, the queue's verdicts, its sessions (the agent's, plus the
- * extra one), its reverts and how it ended.
+ * The fleet's numbers, as `report` prints them and `report --json` writes them: the
+ * count by outcome; merges per hour, from the first brief to the last merge, over how
+ * many minutes; the reverts, and the tasks they undid; the median and p90 minutes from
+ * a task's brief (its agent's start) to its merge. Null where nothing merged yet.
  *
  * @param {ReturnType<typeof board>} rows
+ * @param {Date} now
  */
-export function report(rows) {
+export function fleetNumbers(rows, now) {
   const count = (/** @type {string} */ state) =>
     rows.filter((row) => row.state === state).length;
   const at = (/** @type {string} */ time) => Date.parse(time) / 60_000;
@@ -1397,24 +1399,57 @@ export function report(rows) {
       : [],
   );
   const reverted = rows.filter((row) => row.entry?.reverted?.length);
-  const reverts = reverted.reduce(
-    (sum, row) => sum + (row.entry?.reverted?.length ?? 0),
-    0,
-  );
   const waits = merges.map(({ started, merged }) => merged - started);
   const first = Math.min(
     ...rows.flatMap((row) => (row.entry ? [at(row.entry.started)] : [])),
   );
-  const last = Math.max(...merges.map(({ merged }) => merged));
+  const span = Math.max(...merges.map(({ merged }) => merged)) - first;
+  return {
+    at: now.toISOString(),
+    tasks: rows.length,
+    merged: count("merged"),
+    person: count("person"),
+    failed: count("failed"),
+    closed: count("closed"),
+    mergesPerHour:
+      merges.length === 0
+        ? null
+        : Math.round((merges.length / Math.max(span / 60, 1 / 60)) * 10) / 10,
+    mergeMinutes: merges.length === 0 ? null : Math.round(span),
+    reverts: reverted.reduce(
+      (sum, row) => sum + (row.entry?.reverted?.length ?? 0),
+      0,
+    ),
+    reverted: reverted.map((row) => row.issue.number),
+    briefToMerge:
+      waits.length === 0
+        ? null
+        : {
+            median: Math.round(percentile(waits, 0.5)),
+            p90: Math.round(percentile(waits, 0.9)),
+            merges: waits.length,
+          },
+  };
+}
+
+/**
+ * The fleet's report, as `report` prints it and `run` ends with: its numbers
+ * (fleetNumbers), then a row per task with its pull request, the queue's verdicts, its
+ * sessions (the agent's, plus the extra one), its reverts and how it ended.
+ *
+ * @param {ReturnType<typeof board>} rows
+ */
+export function report(rows, now = new Date()) {
+  const n = fleetNumbers(rows, now);
   return [
-    `Fleet report: ${rows.length} tasks, ${count("merged")} merged, ${count("person")} waiting for a person, ${count("failed")} failed, ${count("closed")} closed.`,
-    merges.length === 0
+    `Fleet report: ${n.tasks} tasks, ${n.merged} merged, ${n.person} waiting for a person, ${n.failed} failed, ${n.closed} closed.`,
+    n.mergesPerHour === null
       ? "Merges per hour: none merged yet."
-      : `Merges per hour: ${(merges.length / Math.max((last - first) / 60, 1 / 60)).toFixed(1)} (${merges.length} in ${duration(last - first)}, from the first brief to the last merge).`,
-    `Reverts: ${reverts}${reverts ? ` (${reverted.map((row) => `#${row.issue.number}`).join(", ")})` : ""}.`,
-    waits.length === 0
+      : `Merges per hour: ${n.mergesPerHour.toFixed(1)} (${n.briefToMerge?.merges} in ${duration(n.mergeMinutes ?? 0)}, from the first brief to the last merge).`,
+    `Reverts: ${n.reverts}${n.reverts ? ` (${n.reverted.map((number) => `#${number}`).join(", ")})` : ""}.`,
+    n.briefToMerge === null
       ? "Brief to merge: no merges yet."
-      : `Brief to merge: median ${duration(percentile(waits, 0.5))}, p90 ${duration(percentile(waits, 0.9))}, over ${waits.length} merges.`,
+      : `Brief to merge: median ${duration(n.briefToMerge.median)}, p90 ${duration(n.briefToMerge.p90)}, over ${n.briefToMerge.merges} merges.`,
     ...rows.map(({ issue, entry, pull, text }) =>
       [
         `#${issue.number}`,
@@ -1789,36 +1824,50 @@ function checkout() {
   git(["fetch", "--quiet", "origin", "main"]);
   if (!existsSync(CHECK_DIR)) {
     git(["worktree", "add", "--quiet", "--detach", CHECK_DIR, "origin/main"]);
-    // The eval reads its key from .env.local, as `pnpm eval` does in the repository.
-    const env = path.join(ROOT, ".env.local");
-    if (existsSync(env)) symlinkSync(env, path.join(CHECK_DIR, ".env.local"));
   }
   git(["-C", CHECK_DIR, "checkout", "--quiet", "--detach", "origin/main"]);
 }
 
 /**
- * main's check after a batch: pnpm install, pnpm check, then the answer eval, which
- * passes at an overall mean of EVAL_BAR or more with no case failed. Its log is kept.
+ * The eval gate as the queue's check runs it, in the check worktree: `pnpm eval --smoke
+ * --gate`, with the key read from the repository's own .env.local by this process's
+ * node. The file's path is passed, never the file: no worktree holds an env file.
+ */
+export const gateArgs = (/** @type {string} */ root) => [
+  `--env-file-if-exists=${path.join(root, ".env.local")}`,
+  "--conditions=react-server",
+  "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+  "cli/eval.ts",
+  "--smoke",
+  "--gate",
+];
+
+/**
+ * main's check after a batch: pnpm install, pnpm check, then the eval gate (gateArgs),
+ * on an in-memory database so it needs none. Its log is kept.
  *
  * @type {QueueIo["check"]}
  */
 async function check() {
   checkout();
   let log = `main at ${git(["-C", CHECK_DIR, "rev-parse", "HEAD"]).trim()}\n`;
-  const pnpm = async (/** @type {string[]} */ args) => {
-    const { code, output } = await exec("pnpm", args, CHECK_DIR);
-    log += `\n$ pnpm ${args.join(" ")}\n${output}`;
+  const run = async (
+    /** @type {string} */ command,
+    /** @type {string[]} */ args,
+    env = process.env,
+  ) => {
+    const { code, output } = await exec(command, args, CHECK_DIR, env);
+    log += `\n$ ${command} ${args.join(" ")}\n${output}`;
     return { code, output };
   };
+  const pnpm = (/** @type {string[]} */ args) => run("pnpm", args);
   let ok =
     // No install scripts: a merged pull request's new dependency can't run its own.
     (await pnpm(["install", "--frozen-lockfile", "--ignore-scripts"])).code ===
       0 && (await pnpm(["check"])).code === 0;
   if (ok) {
-    const { code, output } = await pnpm(["eval", "--only", "answer"]);
-    const mean = evalMean(output);
-    log += `\nThe answer eval's bar is ${EVAL_BAR}: ${mean === null ? "nothing was scored" : `mean ${mean}`}.\n`;
-    ok = code === 0 && mean !== null && mean >= EVAL_BAR;
+    const env = { ...process.env, DATABASE_URL: "memory://" };
+    ok = (await run("node", gateArgs(ROOT), env)).code === 0;
   }
   mkdirSync(CHECK_LOGS, { recursive: true });
   const file = path.join(
@@ -2033,7 +2082,7 @@ const USAGE = [
   "       node scripts/fleet.mjs merge --batch <n>",
   "       node scripts/fleet.mjs run [--local <n>] [--cloud <n>] [--batch <n>]",
   "       node scripts/fleet.mjs approve <issue>",
-  "       node scripts/fleet.mjs report",
+  "       node scripts/fleet.mjs report [--json]",
 ].join("\n");
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -2054,6 +2103,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(approve(Number(args[0]), io));
     } else if (command === "report" && args.length === 0) {
       console.log(report(board(readState(), io)));
+    } else if (
+      command === "report" &&
+      args[0] === "--json" &&
+      args.length === 1
+    ) {
+      const numbers = fleetNumbers(board(readState(), io), new Date());
+      writeFileSync(FLEET_FILE, `${JSON.stringify(numbers, null, 2)}\n`);
+      console.log(`Wrote the fleet's numbers to ${FLEET_FILE}.`);
     } else if (command === "merge") {
       const { batch } = parseCounts(args, { batch: undefined });
       readState();
