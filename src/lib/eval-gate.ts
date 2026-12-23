@@ -172,9 +172,15 @@ export function gate(runs: readonly Run[], history: readonly Run[]): Verdict {
   return { passed: problems.length === 0, problems, notes };
 }
 
-/** Model text in the report: no HTML, and no @mention that would notify someone. */
+/**
+ * Model text in the report: no HTML, no Markdown link or image (a tracking pixel), and
+ * no @mention that would notify someone.
+ */
 const inert = (text: string) =>
-  text.replaceAll("<", "&lt;").replaceAll("@", "@\u200b");
+  text
+    .replaceAll("<", "&lt;")
+    .replace(/[[\]!]/g, "\\$&")
+    .replaceAll("@", "@\u200b");
 
 /** A score with 2 decimals, or a dash for none. */
 export const fixed = (value: number | null) =>
@@ -207,7 +213,7 @@ export function reportMarkdown(
     ...[...verdict.problems, ...verdict.notes].map((line) => `- ${line}`),
     ...tasks.flatMap(({ run, table }) => [
       "",
-      `<details><summary>${run.task}: every case (${run.label} on ${run.model}, ${run.commit.slice(0, 7)})</summary>`,
+      `<details><summary>${run.task}: every case (${inert(run.label)} on ${inert(run.model)}, ${run.commit.slice(0, 7)})</summary>`,
       "",
       inert(table),
       "",

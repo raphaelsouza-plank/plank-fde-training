@@ -192,7 +192,7 @@ describe("reportMarkdown", () => {
     expect(text).toContain("- chat (smoke): 3 hard failure(s).");
     expect(text).toContain("- Warning: chat (smoke): mean 0.62 is 0.32 below");
     expect(text).toContain(
-      "<details><summary>chat: every case (workbot/system@1 on claude-haiku-5-5, aaaaaaa)</summary>",
+      "<details><summary>chat: every case (workbot/system@\u200b1 on claude-haiku-5-5, aaaaaaa)</summary>",
     );
     expect(text).toContain("| a | HARD: said Danton |");
 
@@ -206,10 +206,20 @@ describe("reportMarkdown", () => {
     ]);
   });
 
-  it("keeps model text inert: no HTML that closes the fold, no @mention", () => {
-    const text = reportMarkdown(gate([run()], []), [
-      { run: run(), table: "| a | </details><img src=x> ping @octocat |" },
+  it("keeps model text inert: no HTML that closes the fold, no link or image, no @mention", () => {
+    const labelled = run({ label: "</summary><b>x</b> @octocat" });
+    const text = reportMarkdown(gate([labelled], []), [
+      {
+        run: labelled,
+        table:
+          "| a | </details><img src=x> ping @octocat ![p](https://e.test/p.png) [l](https://e.test) |",
+      },
     ]);
+    expect(text).not.toContain("</summary><b>");
+    expect(text).not.toContain("![p](");
+    expect(text).toContain(
+      "\\!\\[p\\](https://e.test/p.png) \\[l\\](https://e.test)",
+    );
     expect(text).not.toContain("</details><img");
     expect(text).toContain("&lt;/details>&lt;img src=x>");
     expect(text).not.toMatch(/@octocat/);
