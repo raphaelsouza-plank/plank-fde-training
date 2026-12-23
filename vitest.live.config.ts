@@ -41,6 +41,8 @@ export default defineConfig({
   test: {
     name: "live",
     include: ["src/**/*.live.test.ts"],
+    // The setup's in-memory database loads the empty one this saves, as unit tests do.
+    globalSetup: ["./vitest.global-setup.ts"],
     // `server-only` is a no-op outside a client bundle; the tools use it.
     setupFiles: ["./vitest.setup.ts"],
     env: {
