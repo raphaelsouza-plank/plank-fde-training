@@ -1,0 +1,108 @@
+name: Eval
+
+# The eval gate (cli/eval.ts, src/lib/eval-gate.ts). On a pull request that changes a
+# prompt, a tool, a model, a knowledge document or an eval, it runs the smoke subset and
+# posts the report as one comment, which each later run edits. Run by hand on main, it
+# runs the full suite, records it on the scoreboard and commits the scoreboard to main.
+# Each run spends ANTHROPIC_API_KEY credit: see the `pnpm eval` entry in docs/commands.md.
+
+on:
+  pull_request:
+    paths:
+      # The prompt
+      - src/lib/system-prompt.ts
+      - src/lib/prompts.ts
+      - src/lib/chat.ts
+      # The tools
+      - src/lib/tools.ts
+      - src/lib/tool.ts
+      - src/lib/knowledge-tools.ts
+      # The models
+      - src/lib/routing.ts
+      - src/lib/providers.ts
+      # The knowledge
+      - content/knowledge/**
+      # The evals
+      - src/lib/eval*.ts
+      - cli/eval.ts
+      - content/eval/*.json
+      - content/expected/**
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  # A fork's pull request gets no secrets, so it is skipped rather than failed.
+  smoke:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Exits 1 on a hard failure or a task's mean under the floor, which fails the job.
+      - name: Eval gate (smoke)
+        run: pnpm eval --smoke --gate --report eval-report.md
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATABASE_URL: memory://
+      # Runs when the gate fails too, so the report says why. The report's first line is
+      # the marker: the comment that starts with it is edited, so a pull request has one.
+      - name: Post the report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          MARKER: "<!-- workbot-eval-report -->"
+        run: |
+          if [ ! -f eval-report.md ]; then
+            echo "No eval-report.md: the eval stopped before writing it."
+            exit 0
+          fi
+          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq '.[] | select(.body | startswith(env.MARKER)) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$id" -F body=@eval-report.md > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@eval-report.md > /dev/null
+          fi
+
+  # By hand, on main only: the full suite, recorded on the scoreboard and committed.
+  full:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Eval (full suite, recorded)
+        run: pnpm eval --task all --record
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATABASE_URL: memory://
+      - name: Commit the scoreboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add content/eval/scoreboard.jsonl
+          git commit -m "Record the eval on the scoreboard"
+          git pull --rebase origin main
+          git push origin HEAD:main
