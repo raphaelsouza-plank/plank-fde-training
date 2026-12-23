@@ -358,25 +358,21 @@ change, per upgrade and once. The 3 rows with an excess, when they were counted,
 2. **Take the customer out of the code.** 21 files a customer where the principle allows 1. Done: one file, `content/customer.json`, holds what varies, and the code reads it.
 3. Not picked: the 6 framework dependencies, paid per upgrade and kept per D16.
 
-**Before and after.** Each "before" is counted at commit `7633381`, each "after" on main
-today, with the commands under How each count was made; the score, dollars and seconds
-are `pnpm compare:agents`'s, on commit 3a90e56, over the 19 golden answer cases. That
-commit and the migration, fdd1c9c, are on PR #248 (`git fetch origin pull/248/head`):
-main holds the PR's squash, 7be4d91. The
-customer's figure is the files a new customer edits.
-
-| Migration         | Measure                           | Before | After  |
-| ----------------- | --------------------------------- | ------ | ------ |
-| The investigation | Lines of `src/lib/investigate.ts` | 705    | 468    |
-| The investigation | Prompts                           | 3      | 1      |
-| The investigation | Agents                            | 3      | 1      |
-| The investigation | Judge's score                     | 0.98   | 0.99   |
-| The investigation | Dollars a question                | 0.0091 | 0.0010 |
-| The investigation | Seconds a question                | 12.4   | 6.0    |
-| The customer      | Files a new customer edits        | 21     | 1      |
-
-The decision behind the first is D19 in
+**Before and after.** Each "before" is counted at commit `7633381` and each "after" on
+main, with the commands under How each count was made; the score, dollars and seconds are
+`pnpm compare:agents`'s on commit 3a90e56, over the 19 golden answer cases. The decision,
+and where its commits are, is D19 in
 [brain/architecture/decisions.md](../brain/architecture/decisions.md).
+
+| Measure                                  | Before | After  |
+| ---------------------------------------- | ------ | ------ |
+| Investigation: lines of `investigate.ts` | 705    | 468    |
+| Investigation: prompts                   | 3      | 1      |
+| Investigation: agents                    | 3      | 1      |
+| Investigation: judge's score             | 0.98   | 0.99   |
+| Investigation: dollars a question        | 0.0091 | 0.0010 |
+| Investigation: seconds a question        | 12.4   | 6.0    |
+| Customer: files a new customer edits     | 21     | 1      |
 
 ## Proposed backlog
 

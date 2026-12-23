@@ -262,27 +262,27 @@ holds the system as a whole; this note is the why.
   and web tools ([src/lib/investigate.ts](../../src/lib/investigate.ts)). It replaced an
   analyst on the large model that handed work to a web specialist and a documents
   specialist, each on the small model. The rule was fixed and tested before the run: one
-  agent wins if its score is not lower than the delegation's by more than the
-  delegation's detectable change (per D18), at lower dollars a question. `pnpm compare:agents` (commit 3a90e56) ran the 19 golden answer cases three ways, judged on
-  Sonnet: the delegation 0.98 (±0.02) at 0.0091 dollars and 12.4 seconds a question, one
-  agent on the large model 0.99 (±0.02) at 0.0163 and 7.4, one agent on the small model
-  0.99 (±0.01) at 0.0010 and 6.0. The small one won; the table and the before and after
-  are under Score in [docs/architecture.md](../../docs/architecture.md#the-2-migrations).
+  agent wins if its score is not lower than the delegation's by more than the delegation's
+  detectable change (per D18), at lower dollars a question. `pnpm compare:agents` (commit
+  3a90e56) ran the 19 golden answer cases three ways, judged on Sonnet: the delegation
+  0.98 (±0.02) at 0.0091 dollars and 12.4 seconds a question, one agent on the large model
+  0.99 (±0.02) at 0.0163 and 7.4, one agent on the small model 0.99 (±0.01) at 0.0010 and
+  6.0. The small one won
+  ([docs/architecture.md](../../docs/architecture.md#the-2-migrations)).
 - **Ticket:** One Agent Investigation.
-- **Turned down:** keeping the analyst and its 2 specialists, which scored no better for 9
-  times the dollars and twice the seconds; one agent on the large model, which scored the
-  same at 16 times the small one's dollars.
+- **Turned down:** keeping the analyst and its 2 specialists, which scored no better at 9
+  times the dollars; one agent on the large model, which scored the same at 16 times.
 - **Price:** the separation the specialists gave is kept by a lock: the web tools close at
   the first document read, so what the documents say never reaches a web request, and a
-  question that needs the web after the documents goes without it. browse_site runs once
-  a question. The 19 cases need only the documents, so the web path rests on tests and
-  one live question, not on the score. `/research` keeps the large model on its own
-  route: only the investigation moved.
-- **To reverse:** the commits behind it are on PR #248, not on main, which has its
-  squash, 7be4d91; `git fetch origin pull/248/head` brings them back. Then `git revert`
-  the migration commit fdd1c9c, which restores the analyst, its specialists, their
-  prompts and `pnpm compare:agents`; on main it conflicts in 2 files,
-  `src/lib/investigate.ts` and `cli/compare-retrieval.ts`, which later commits changed; or run the
-  comparison again from 3a90e56 on a set with web questions, and move the investigate
-  row in `ROUTE_TABLE` ([src/lib/routing.ts](../../src/lib/routing.ts)) if it shows the
-  delegation or the large model helps.
+  question that needs the web after the documents goes without it. browse_site runs once a
+  question. The 19 cases need only the documents, so the web path rests on tests and one
+  live question, not on the score. `/research` keeps the large model on its own route:
+  only the investigation moved.
+- **To reverse:** the commits behind it are on PR #248, not on main, which has its squash,
+  7be4d91; `git fetch origin pull/248/head` brings them back. Then `git revert` the
+  migration commit fdd1c9c, which restores the analyst, its specialists, their prompts and
+  `pnpm compare:agents`; on main it conflicts in 2 files, `src/lib/investigate.ts` and
+  `cli/compare-retrieval.ts`, which later commits changed; or run the comparison again
+  from 3a90e56 on a set with web questions, and move the investigate row in `ROUTE_TABLE`
+  ([src/lib/routing.ts](../../src/lib/routing.ts)) if it shows the delegation or the large
+  model helps.
