@@ -200,7 +200,12 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `DATABASE_URL=memory://`, as CI runs it, so the prompt's version 1 is the code's, not
   the one `.data/pg` stored. Two branches that append to the scoreboard conflict at
   merge: record a baseline before the fleet starts, and nothing more until it ends. The
-  fleet's merge queue runs `--smoke --gate` on main after `pnpm check`. Every call is traced under the tenant `eval`. `read-example-page` reaches
+  fleet's merge queue runs `--smoke --gate` on main after `pnpm check`, and
+  `.github/workflows/eval.yml` runs it on each pull request that changes a prompt, a
+  tool, a model, a knowledge document or an eval, with the report as one comment it edits
+  each run (about $0.06 a run). Run by hand on main (Actions, Eval, Run workflow), it
+  records the full suite (about $0.21) and pushes the scoreboard to a branch,
+  `eval/full-<run id>`, whose pull request you open and merge. Every call is traced under the tenant `eval`. `read-example-page` reaches
   https://example.com, on purpose. It spends ANTHROPIC_API_KEY credit: about $0.21 for
   `--task all --runs 1` (about $0.18 of it the chat: $0.09 of Haiku answers and $0.09 of
   Sonnet judging), about $0.36 for `--task chat --runs 2`, about $0.06 with `--smoke`, at
