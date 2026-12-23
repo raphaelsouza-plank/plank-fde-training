@@ -67,6 +67,14 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   embeddings, which spends Voyage AI credit; without it, search matches words only. The
   database needs pgvector: PGlite and Neon have it, a local Postgres needs
   `brew install pgvector`
+- `pnpm compare:agents`: asks the 19 golden answer cases three ways (`cli/compare-agents.ts`):
+  the analyst on claude-sonnet-5-5 with its two specialists on claude-haiku-5-5, one agent
+  on claude-sonnet-5-5, and one agent on claude-haiku-5-5; each investigation is held to
+  0.20 dollars. The eval's judge scores each report against the case's criteria; each
+  result prints as it is scored, then one Markdown table (the judge's mean, its detectable
+  change, dollars and seconds a question) and the winner by the rule in
+  `src/lib/compare-agents.ts`. 57 investigations and 57 judge calls on ANTHROPIC_API_KEY:
+  about 1.80 dollars and 15 to 25 minutes a run, at most about 16; ask before running it
 - `pnpm compare:retrieval`: asks the 10 questions in `src/lib/compare-retrieval.ts` two
   ways on claude-haiku-5-5 (`cli/compare-retrieval.ts`): from the 5 best chunks pasted into
   one call, and by the investigation, its analyst and knowledge base specialist both on

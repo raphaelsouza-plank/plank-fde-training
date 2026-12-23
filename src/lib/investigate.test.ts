@@ -6,12 +6,14 @@ import {
   ANALYST_LIMITS,
   ANALYST_PROMPT,
   investigate,
+  investigateAlone,
   KNOWLEDGE_PROMPT,
   KNOWN_SO_FAR_MAX,
   knownSoFar,
   publicBrowser,
   REPORT_TIME_MS,
   SPECIALIST_LIMITS,
+  WEB_LOCKED,
   WEB_PROMPT,
   type Entry,
 } from "./investigate";
@@ -1163,5 +1165,73 @@ describe("investigate", () => {
   it("gives the analyst 15 steps, $0.50 and 300 seconds, and each specialist 8, $0.20 and 90", () => {
     expect(ANALYST_LIMITS).toEqual({ steps: 15, dollars: 0.5, time: 300_000 });
     expect(SPECIALIST_LIMITS).toEqual({ steps: 8, dollars: 0.2, time: 90_000 });
+  });
+});
+
+describe("investigateAlone", () => {
+  const browser: Browser = {
+    goto: async () => {},
+    screenshot: async () => new Uint8Array([137, 80, 78, 71]),
+    click: async () => {},
+    type: async () => {},
+    press: async () => {},
+    scroll: async () => {},
+    wait: async () => {},
+    url: () => "https://store.example/",
+    close: async () => {},
+  };
+  const browseThenRead = (after: Part[][]) =>
+    scripted([
+      [
+        call("browse_site", {
+          url: "https://store.example/",
+          task: "Find the store's return window.",
+        }),
+      ],
+      [
+        say(
+          JSON.stringify({
+            next: { action: "done", result: "30 days", why: "On screen" },
+          }),
+        ),
+      ],
+      ...after,
+    ]);
+
+  it("closes the web tools once a document is read, and logs with no agent", async () => {
+    const model = browseThenRead([
+      [call("cat", { path: "policies/refunds" })],
+      [call("read_url", { url: "https://store.example/?q=refunds" })],
+      [call("write_report", { report: "Done." })],
+    ]);
+
+    const result = await investigateAlone(QUESTION, model, {
+      browser: async () => browser,
+    });
+
+    expect(result.stopped).toBe("answered");
+    const tools = result.log.filter((entry) => entry.kind === "tool");
+    expect(tools.map((entry) => [entry.name, entry.failed])).toEqual([
+      ["browse_site", false],
+      ["cat", false],
+      ["read_url", true],
+      ["write_report", false],
+    ]);
+    expect(tools[2]).toMatchObject({ result: WEB_LOCKED });
+    expect(result.log.every((entry) => !("agent" in entry))).toBe(true);
+  });
+
+  it("counts browse_site's model calls against the dollar limit before the next call", async () => {
+    const model = browseThenRead([[call("write_report", { report: "Late." })]]);
+
+    const result = await investigateAlone(QUESTION, model, {
+      browser: async () => browser,
+      limits: { dollars: 1.5 * ONE_CALL },
+    });
+
+    // The agent's call and the browser's are 2 calls, past 1.5: no third call.
+    expect(result.stopped).toBe("dollars");
+    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(result.total).toBeCloseTo(2 * ONE_CALL, 12);
   });
 });

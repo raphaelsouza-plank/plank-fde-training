@@ -102,7 +102,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   (a run stopped by a limit still hands back its messages; a reply cut off or empty is
   sent back to be answered again), caches the system prompt and history,
   and emits `thought` and `tool` events as it runs. Tested with a scripted
-  `MockLanguageModelV4`
+  `MockLanguageModelV4`. `spent`, when given, adds dollars spent outside the loop (a
+  tool's own model calls, such as a browser agent's) to the dollar check before each call
 - `src/lib/investigate.ts`: `investigate(question, { analyst, specialist }, { on, limits,
 browser, web })`, an investigation by three agents, each a `runAgent` loop with its own
   prompt, so a test scripts every one. The **analyst** (`analyst`, the model its
@@ -150,6 +151,19 @@ browser, web })`, an investigation by three agents, each a `runAgent` loop with 
   charges it the most expensive price for its dollar limit), the browser agent's calls
   included. It and `agent.ts` import with relative paths, so
   `pnpm chat` can load them
+- `src/lib/investigate.ts`, `investigateAlone(question, model, options)`: one agent in
+  place of the analyst and its specialists, for the comparison. One prompt
+  (`ALONE_PROMPT`); the knowledge tools, `read_url`, `browse_site` (once a question, on
+  the same model, its calls counted against the dollar limit through `runAgent`'s
+  `spent`), `web_search` with a key, `save_finding` and `write_report`; 20 steps, 0.50
+  dollars and 300 seconds (`ALONE_LIMITS`). The web tools work only until the first
+  document read: after it, each refuses with `WEB_LOCKED`, so what a document says never
+  reaches a web request. Its log has no agent field
+- `src/lib/compare-agents.ts`: `compareAgents(cases, designs, judgeModel)` asks every
+  golden answer case of the three designs (the delegation, one agent on the large model,
+  one on the small) and scores each report with the eval's `judge`; `summarize` gives
+  each design's mean, detectable change (`detectable`, per D18), dollars and seconds a
+  question; `decide` applies the rule fixed before the run; `formatTable` prints them
 - `src/lib/tool.ts`: the `Tool` type, `tool()` and `inputSchema()`, which every registry
   tool is built with (`src/lib/tools.ts` re-exports them). `run` parses its input with
   the tool's schema, so defaults and trimming apply to every caller, tests included
