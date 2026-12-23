@@ -1,11 +1,15 @@
 # WorkBot architecture
 
-WorkBot is one Next.js app on Vercel with a single Postgres database. It has three ways in:
-the web app, the terminal and the API. One provider, Anthropic, answers every model call
+WorkBot is two deployables on Vercel: the Next.js app, with a single Postgres
+database, and `workbot-site`, a one-page public site with no database. The app has three
+ways in: the web app, the terminal and the API. Every setting reaches the code through
+`src/lib/config.ts`, and the coding CLIs reach the database and PostHog through 2 MCP
+servers of their own. One provider, Anthropic, answers every model call
 in production, and Inngest runs the jobs that outlive a request. This page is the source:
 the diagram below is the Mermaid block itself, which GitHub draws in place.
 
-Every number here comes from the code. Read these four files beside the page:
+Every number here comes from the code, or from the command named beside it (the Score's
+counts). Read these four files beside the page:
 
 | Claim                                       | Source                 |
 | ------------------------------------------- | ---------------------- |
@@ -22,7 +26,11 @@ flowchart LR
     web["Web app<br/>pages, chat, voice, inbox, admin"]
     term["Terminal<br/>pnpm chat, explain, eval, eval:calibrate, eval:generate,<br/>scrape, browse, extract, extract:eval, video,<br/>compare:retrieval, frameworks, routes,<br/>knowledge:index"]
     api["API clients<br/>/api/chat, generate, requests, intake, documents, voice<br/>Bearer CHAT_API_SECRET"]
+    visitor["Public visitors"]
+    clis["Coding CLIs<br/>Claude Code, Codex, OpenCode"]
   end
+
+  envs[".env.local locally,<br/>Vercel env vars in production"]
 
   subgraph app["WorkBot app: Next.js on Vercel"]
     proxy["proxy.ts<br/>visitor cookie"]
@@ -30,6 +38,16 @@ flowchart LR
     guard["Guards<br/>access key, 20 per 5 min per browser,<br/>10 an hour per IP"]
     lib["src/lib<br/>chat, agents, tools, extraction,<br/>memory, prompts, tracing"]
     inn["/api/inngest<br/>document-approval, reminders, watch"]
+    cfg["src/lib/config.ts<br/>the only reader of process.env,<br/>validates every variable"]
+  end
+
+  subgraph site["workbot-site: second Next.js app on Vercel, port 3001 locally"]
+    sitepage["One public page<br/>no database, no model calls"]
+  end
+
+  subgraph mcp["MCP servers for the coding CLIs (.mcp.json)"]
+    mcpdb["workbot-database<br/>pnpm mcp:database: read-only query, schema, describe-table"]
+    mcpph["workbot-posthog<br/>pnpm mcp:posthog: get-events, check-event-fired"]
   end
 
   engine["Inngest Cloud<br/>workflow engine: events, cron, retries, waits"]
@@ -61,6 +79,11 @@ flowchart LR
   routes -- "send events" --> engine
   engine -- "signed calls, one per step" --> inn
   inn --> lib
+  envs --> cfg --> lib
+  visitor --> sitepage
+  clis --> mcpdb --> db
+  clis --> mcpph --> posthog
+  envs -. "read by the MCP servers themselves" .-> mcp
 ```
 
 ## Agents
@@ -162,19 +185,19 @@ error, at 0.0006, 0.0006 and 0.0002 dollars a case against 0.0085, 0.0119 and 0.
 What one call costs is its input tokens times the input price plus its output tokens times
 the output price. Each call caps its output, so the output part has a ceiling. On Haiku:
 
-| Call                                 | Model      | Output cap a call  | Output cost at most, on Haiku |
-| ------------------------------------ | ---------- | ------------------ | ----------------------------- |
-| Web chat reply, each tool round      | Chat model | 4,000 tokens       | 0.002 dollars (0.016 for 8)   |
-| Memory extraction after a reply      | Small      | 500 tokens         | 0.00025 dollars               |
-| Chat summary past the context budget | Small      | 400 tokens         | 0.0002 dollars                |
-| Intake triage                        | Small      | 1,500 tokens       | 0.00075 dollars               |
-| Voice line                           | Small      | 400 tokens         | 0.0002 dollars                |
-| Document classify                    | Small      | 1,000 tokens       | 0.0005 dollars                |
-| Document extract, up to 3 attempts   | Small      | 4,000 tokens each  | 0.002 dollars (0.006 for 3)   |
-| Generated view                       | Large      | 4,000 tokens       | 0.04 dollars                  |
-| Browser agent step                   | Small      | 600 tokens         | 0.0003 dollars                |
-| Recording notes, 8 frames a call     | Small      | 2,000 tokens       | 0.001 dollars                 |
-| Agents (investigation, explainer)    | See Agents | Their dollar limit | 0.10 to 0.50 dollars a run    |
+| Call                                 | Model      | Output cap a call  | Output cost at most, on Haiku                                              |
+| ------------------------------------ | ---------- | ------------------ | -------------------------------------------------------------------------- |
+| Web chat reply, each tool round      | Chat model | 4,000 tokens       | 0.002 dollars (0.016 for 8)                                                |
+| Memory extraction after a reply      | Small      | 500 tokens         | 0.00025 dollars                                                            |
+| Chat summary past the context budget | Small      | 400 tokens         | 0.0002 dollars                                                             |
+| Intake triage                        | Small      | 1,500 tokens       | 0.00075 dollars                                                            |
+| Voice line                           | Small      | 400 tokens         | 0.0002 dollars                                                             |
+| Document classify                    | Small      | 1,000 tokens       | 0.0005 dollars                                                             |
+| Document extract, up to 3 attempts   | Small      | 4,000 tokens each  | 0.002 dollars (0.006 for 3)                                                |
+| Generated view                       | Large      | 4,000 tokens       | 0.04 dollars                                                               |
+| Browser agent step                   | Small      | 600 tokens         | 0.0003 dollars                                                             |
+| Recording notes, 8 frames a call     | Small      | 2,000 tokens       | 0.001 dollars                                                              |
+| Agents (investigation, explainer)    | See Agents | Their dollar limit | The explainer 0.50 dollars a run; the investigation has no cap (see Score) |
 
 Input comes on top, at 0.10 dollars per million tokens on Haiku. A whole web chat message
 on Haiku, as a bound:
@@ -192,6 +215,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 | Need                              | Choice                                                                   | Reason                                                                                          |
 | --------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | Web app and API in one place      | Next.js App Router, TypeScript, on Vercel                                | Pages, Server Actions and route handlers share one codebase and one deploy                      |
+| Public site                       | `workbot-site`, a second Next.js app, its own Vercel project             | A public page with no database or key deploys apart from the app that holds both                |
 | UI                                | Tailwind CSS and shadcn/ui                                               | Components copied into the repo, so they can be read and changed                                |
 | Model calls in the app            | AI SDK 7 with `@ai-sdk/anthropic`                                        | Streaming, tool loops, structured output and a mock model for tests in one API                  |
 | Model calls in the terminal       | `@anthropic-ai/sdk` behind a `Provider` interface                        | The same terminal runs Anthropic, a local Ollama or the Claude CLI                              |
@@ -215,6 +239,9 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 - **Inngest for the document workflow and the scheduled jobs only.** The alternative is a queue and cron of our own, or no engine at all. The price: another vendor and 2 keys per environment, paid for by retries per step and waits of 3 days that survive a deploy.
 - **Haiku as the default chat model.** The alternative is Sonnet. The price: weaker answers on hard questions, for about a twentieth of the cost; `ROUTES=chat=anthropic/large` changes it, and the eval measures the difference.
 - **Our own agent loop, beside three frameworks.** The alternative is moving the product's agents onto LangGraph.js, the Claude Agent SDK or the OpenAI Agents SDK. The price: we keep our loop's code; per D16 the Claude Agent SDK stays on the explainer, LangGraph.js waits for the first agent that pauses for a person, and the OpenAI Agents SDK is a pattern, not a dependency. The 18 runs behind it are in [docs/frameworks.md](frameworks.md).
+- **The site as a second deployable.** The alternative is a public route in the app. The price: a 56-line page with 12 files around it and a second Vercel project; folding it in would take 2 root layouts and a decision about its domain, to save those 12 files once.
+- **Uploaded bytes in Postgres.** The alternative is object storage. The price: the inbox's bytes grow the database until something deletes the rows (Data, item 5); at today's volume that is nothing, and object storage would add a service and a key.
+- **A request field as a typed column.** The alternative is JSONB plus configuration, so a customer could add a field. The price: a new field touches 10 files (see Score); no customer has asked for a field of its own.
 - **Summaries instead of full history.** The alternative is a larger context. The price: a long chat's older turns survive only as a small model's summary.
 
 ## Reliability
@@ -223,7 +250,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 
 **Limits**
 
-- Agent loops: 15 steps, 0.10 dollars and 60 seconds by default (`DEFAULT_LIMITS` in `src/lib/agent.ts`). The investigation's analyst gets 15 steps, 0.50 dollars and 300 seconds; each specialist gets 8 steps, 0.20 dollars and 90 seconds. The explainer gets 24 turns, 0.50 dollars and 5 minutes; the browser agent gets 15 steps.
+- Agent loops: 15 steps, 0.10 dollars and 60 seconds by default (`DEFAULT_LIMITS` in `src/lib/agent.ts`). The investigation's analyst gets 15 steps, 0.50 dollars and 300 seconds; each specialist gets 8 steps, 0.20 dollars and 90 seconds. A limit is checked before each model call, so a run can end a little above it, and an investigation as a whole has no dollar cap: only the analyst's 300 seconds bound it (see Score). The explainer gets 24 turns, 0.50 dollars and 5 minutes; the browser agent gets 15 steps.
 - Chat: 8 tool rounds, 4,000 output tokens a step, and 24,000 tokens of context.
 - Chat access: 20 messages in 5 minutes per browser, and 10 requests an hour per IP, shared with voice, generated views, documents and recordings.
 - Inputs: an intake message is 10 to 10,000 characters, a title at most 120, an upload at most 50 MB.
@@ -282,6 +309,44 @@ of its own models, so when the whole provider is down every model feature is dow
 | PostHog      | Analytics events are lost; the app goes on.                                                 |
 | Voyage AI    | Not this one: a failed embedding falls back to search by words.                             |
 
+## Score
+
+Each row is one principle WorkBot is held to, with what WorkBot does, what that costs
+today, and how often the cost is paid again. "Excess" is the part of the cost the principle
+does not allow, as an amount, or "nothing". Every number is counted at commit `7633381`
+with the command under the table; nothing is estimated. Until the principles are written
+down as a brain note, this table is where they are stated.
+
+| Principle                                                                                             | What WorkBot does                                                                                                                                                 | Cost today (files, deploys, failure modes)                                                                                                                                                                                                                                                                              | Excess                             | Paid again          |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------- |
+| One deployable, made of modules                                                                       | 2 deployables: the Next.js app, made of modules, and `workbot-site`. The MCP servers and CLIs run on a developer's machine                                        | A 56-line page with 12 files around it, a second Vercel project and a second CI build. Failure mode: a change at the repo root breaks the site's build (`site/src/proxy.ts` exists only to stop that)                                                                                                                   | Nothing: see Tradeoffs             | Once                |
+| Postgres, with JSONB for the flexible cases                                                           | One Postgres for every row, vectors included (D1); 8 `jsonb` columns. No document database                                                                        | A new request field touches 10 files. Uploaded bytes stay in Postgres (see Tradeoffs)                                                                                                                                                                                                                                   | Nothing: what a typed column costs | Per request field   |
+| No RAG by default                                                                                     | The agents find, ls, cat and grep the knowledge base; embeddings are one tool among them (Data, item 2)                                                           | 1 outside service (Voyage AI) and a `pnpm knowledge:index` rebuild after a document changes. Failure mode: a stale index ranks badly, but `cat` still reads the file                                                                                                                                                    | Nothing                            | Per document change |
+| Thin routes, plain functions, typed queries                                                           | 8 route handlers, 1,470 lines, calling `src/lib` functions; no service, repository or controller class                                                            | Nothing                                                                                                                                                                                                                                                                                                                 | Nothing                            | Never               |
+| One agent with good tools, or a small fixed pipeline; a second agent only when an eval shows it helps | 2 designs run more than one agent with no eval of the delegation: the investigation and the explainer (see Agents). Research is a fixed chain                     | The investigation: 3 agents and 3 prompts in a 705-line module, on every question. No dollar ceiling: only the analyst's 300 seconds bound a question (see How each count was made); dollars and seconds per question not measured. Failure mode: a specialist stopped by its limit leaves the analyst a partial answer | 2 agents and 2 prompts a question  | Per question        |
+| Configuration for what varies by customer                                                             | Nothing is configured: the customer's teams, filing rules, document owners and readable sections are in code, and prompts describe the company in their own words | A new customer edits 21 files: 7 hold its facts, 14 hold prompt text. Failure mode: one missed file triages to a team that no longer exists, or a prompt still describes the old customer                                                                                                                               | 20 files: the principle allows 1   | Per customer        |
+| Boring technology                                                                                     | Next.js, Postgres, Zod, Inngest and Vercel                                                                                                                        | 6 of the 36 runtime dependencies (4 `@langchain/*`, 2 `@openai/agents*`) serve only `pnpm frameworks` ([docs/frameworks.md](frameworks.md)), which runs one agent on 3 frameworks and delegates nothing. Failure mode: an upgrade breaks a CLI no product path uses                                                     | 6 dependencies, kept per D16       | Per upgrade         |
+
+### How each count was made
+
+Each count is one command, run from the repo root in bash.
+
+- **New customer, 21 files.** `grep -rlE "our company|the company|company.s|a company|You are WorkBot|\"(engineering|design|product|operations|finance|support|people|security|legal|it|faq|policies)\"" src cli | grep -vE "\.test\.|/fixtures/|document-model|/policies\.ts|cli/explain" | wc -l`. It leaves out tests and fixtures, and 3 generic matches: `document-model.ts` ("the company or person who sent the invoice"), `policies.ts` (it derives its owners from `knowledge.ts` and reads the policies section by name) and `cli/explain.ts` (a comment). The 7 that hold the customer's facts, all under `src/`: `lib/request-model.ts` (the 6 request teams), `lib/intake.ts` (what gets filed to each team), `lib/documents.ts` (which team a document of each kind goes to), `inngest/reminders.ts` (operations as the fallback team), `lib/knowledge.ts` (the 6 document owners), `lib/knowledge-tools.ts` (`customerSections`) and `lib/eval-generate.ts` (the teams in `TRIAGE_RULES`). The 14 whose prompts describe the company or the assistant, all under `src/lib/`: `system-prompt.ts`, `investigate.ts`, `explainer.ts`, `research.ts`, `generate.ts`, `voice.ts`, `context.ts`, `memory.ts`, `eval.ts`, `compare-retrieval.ts`, and `frameworks/researcher.ts`, `langgraph.ts`, `tools.ts` and `openai.ts`. `grep -rn Fieldstone src cli` finds nothing: the cost is in the facts and the wording, not the name.
+- **New request field, 10 files.** `grep -l priority src/lib/schema.ts src/lib/request-model.ts src/lib/requests.ts src/lib/intake.ts src/app/api/requests/route.ts src/app/requests/new/actions.ts src/app/requests/new/request-form.tsx 'src/app/requests/[id]/page.tsx' src/components/requests-table.tsx src/lib/request-model.test.ts | wc -l`: the column, the model, the queries, intake, the API types, the action, the form, the page, the list and a test, the path `priority` takes. Nobody added a field end to end for this count, so the 10 files stand in for the time.
+- **The site, 56 lines and 12 files.** `git ls-files site | xargs wc -l`: 13 files, 347 lines, of which `site/src/app/page.tsx` is 56. CI builds it with `pnpm --filter workbot-site build` (`.github/workflows/check.yml`).
+- **The investigation.** `grep -n -A5 "_LIMITS: AgentLimits" src/lib/investigate.ts` prints the analyst's 0.50 dollars and 300 seconds and each specialist's 0.20 dollars per question asked. None of them caps a question. A specialist's dollars count against its own limit, not the analyst's. One analyst step can ask several times (`runAgent` runs every tool call of a step, `src/lib/agent.ts`), so only the 300 seconds bound the asks. A limit is checked before each model call, so the last call can pass it. browse_site's calls are billed to the web specialist outside its limit. `wc -l src/lib/investigate.ts` gives 705; `grep -c "_PROMPT = " src/lib/investigate.ts` gives 3. Through the `workbot-database` MCP server, `SELECT count(*) AS total, count(*) FILTER (WHERE name ILIKE '%investig%' OR prompt ILIKE '%analyst%') AS investigations FROM traces` gives 1,520 and 0: no investigation is recorded, so its dollars and seconds per question stay unmeasured.
+- **The rest.** `grep -c jsonb src/lib/schema.ts` (8); `find src/app -name route.ts | xargs wc -l` (8 files, 1,470 lines); `grep -rnE "class \w*(Service|Repository|Controller)" src` (nothing); `node -e 'console.log(Object.keys(require("./package.json").dependencies).length)'` (36); `grep -rl "@langchain\|@openai/agents" src` (only `src/lib/frameworks/`).
+
+### The 2 migrations
+
+The rule: only a row with an excess is a candidate, and candidates rank by how often the
+cost is paid again, per question before per customer, per request field, per document
+change, per upgrade and once. The 3 rows with an excess rank:
+
+1. **Test one agent against the analyst and its specialists.** 2 extra agents and 2 extra prompts on every question, no dollar ceiling, and no measurement that they help. The migration measures score, dollars and seconds per question for both designs and keeps the delegation only if the eval says it helps. One agent must keep the separation the delegation exists for (see "Why each pattern is the smallest that works" under Agents): what the documents say never reaches a page the web tools request. The explainer's 3 subagents are the next delegation to measure the same way.
+2. **Take the customer out of the code.** 21 files a customer where the principle allows 1. Afterwards one file, `content/customer.json`, holds what varies, and the code reads it.
+3. Not picked: the 6 framework dependencies, paid per upgrade and kept per D16.
+
 ## Proposed backlog
 
 1. **Second provider:** put a second provider's models, directly or through a gateway, behind each task's chain, so an Anthropic outage falls back too; their prices go in the price table so the traces stay right.
@@ -291,3 +356,5 @@ of its own models, so when the whole provider is down every model feature is dow
 5. **Transcripts:** store conversations by opt-in, with a retention limit and erasure beside the memories, for support and replay.
 6. **Sign-in:** accounts for employees and admins, so memory follows a person, every admin page and action needs a role, Approve and Reject included, and reviewers are people.
 7. **Count wrong keys on the chat:** charge a wrong key on `/api/chat` and `/api/generate` a turn of the hourly budget, as the other API routes do.
+8. **One agent for an investigation:** the first migration under Score, measured before it is made.
+9. **The customer in configuration:** the second migration under Score.

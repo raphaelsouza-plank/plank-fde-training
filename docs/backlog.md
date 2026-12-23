@@ -1107,6 +1107,21 @@ Invariants:
 - Every scoreboard line is validated where it is read (the gate, /admin/evals): a malformed line stops with its line number, never skipped; --record only appends.
 - The fleet never dispatches, reviews or starts a fix session for a task whose issue is closed.
 
+### Architecture Score
+
+High · S · Improvement
+
+1. As a developer, I can open docs/architecture.md and see one diagram of WorkBot as it is, with every deployable, engine, store, queue, layer and outside dependency, now including the configuration, the public site as a second deployable and the 2 MCP servers the coding CLIs use, and the diagram renders with the Mermaid CLI without an error.
+2. As a developer, I can read a Score table in docs/architecture.md with one row per principle (7 rows), each saying what WorkBot does and what that costs today in files, deploys and failure modes, with a cost named in every row, "nothing" included.
+3. As a developer, I can rerun every count in the table and get the same number: the files that name the company or its teams (what a new customer changes), the files a new request field touches, and the public site's page lines and the configuration files around it. Each count names the command or file list it came from, and none is estimated.
+4. As a developer, I can see the 2 migrations picked as next, and they are the 2 largest costs in the table, each with its reason; the section also says what stays and what it costs: the site as a second deployable, recordings as bytes in Postgres, and a typed column per request field.
+
+Invariants:
+
+- No code or configuration changes: only docs/architecture.md, plus the backlog and explain entries the loop adds.
+- Every number in the Score table names its source (a file, a command or a trace query), so a reviewer who reruns it gets the same number.
+- No paid API call is made for this ticket.
+
 ## Todo
 
 ## Backlog
