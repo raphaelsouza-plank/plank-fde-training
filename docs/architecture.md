@@ -1,7 +1,10 @@
 # WorkBot architecture
 
-WorkBot is one Next.js app on Vercel with a single Postgres database. It has three ways in:
-the web app, the terminal and the API. One provider, Anthropic, answers every model call
+WorkBot is two deployables on Vercel: the app, one Next.js app with a single Postgres
+database, and `workbot-site`, a one-page public site with no database. The app has three
+ways in: the web app, the terminal and the API. Every setting reaches the code through
+`src/lib/config.ts`, and the coding CLIs reach the database and PostHog through 2 MCP
+servers of their own. One provider, Anthropic, answers every model call
 in production, and Inngest runs the jobs that outlive a request. This page is the source:
 the diagram below is the Mermaid block itself, which GitHub draws in place.
 
@@ -22,7 +25,11 @@ flowchart LR
     web["Web app<br/>pages, chat, voice, inbox, admin"]
     term["Terminal<br/>pnpm chat, explain, eval, eval:calibrate, eval:generate,<br/>scrape, browse, extract, extract:eval, video,<br/>compare:retrieval, frameworks, routes,<br/>knowledge:index"]
     api["API clients<br/>/api/chat, generate, requests, intake, documents, voice<br/>Bearer CHAT_API_SECRET"]
+    visitor["Public visitors"]
+    clis["Coding CLIs<br/>Claude Code, Codex, OpenCode"]
   end
+
+  envs[".env.local locally,<br/>Vercel env vars in production"]
 
   subgraph app["WorkBot app: Next.js on Vercel"]
     proxy["proxy.ts<br/>visitor cookie"]
@@ -30,6 +37,16 @@ flowchart LR
     guard["Guards<br/>access key, 20 per 5 min per browser,<br/>10 an hour per IP"]
     lib["src/lib<br/>chat, agents, tools, extraction,<br/>memory, prompts, tracing"]
     inn["/api/inngest<br/>document-approval, reminders, watch"]
+    cfg["src/lib/config.ts<br/>the only reader of process.env,<br/>validates every variable"]
+  end
+
+  subgraph site["workbot-site: second Next.js app on Vercel, port 3001 locally"]
+    sitepage["One public page<br/>no database, no model calls"]
+  end
+
+  subgraph mcp["MCP servers for the coding CLIs (.mcp.json)"]
+    mcpdb["workbot-database<br/>pnpm mcp:database: read-only query, schema, describe-table"]
+    mcpph["workbot-posthog<br/>pnpm mcp:posthog: get-events, check-event-fired"]
   end
 
   engine["Inngest Cloud<br/>workflow engine: events, cron, retries, waits"]
@@ -61,6 +78,11 @@ flowchart LR
   routes -- "send events" --> engine
   engine -- "signed calls, one per step" --> inn
   inn --> lib
+  envs --> cfg --> lib
+  visitor --> sitepage
+  clis --> mcpdb --> db
+  clis --> mcpph --> posthog
+  envs -. "read by the MCP servers themselves" .-> mcp
 ```
 
 ## Agents
@@ -281,6 +303,46 @@ of its own models, so when the whole provider is down every model feature is dow
 | Brave Search | `web_search` returns an error the model reads; without a key the tool isn't offered at all. |
 | PostHog      | Analytics events are lost; the app goes on.                                                 |
 | Voyage AI    | Not this one: a failed embedding falls back to search by words.                             |
+
+## Score
+
+Each row is one principle WorkBot is held to: what WorkBot does, what it costs today, and
+how often that cost is paid again. Every number is counted at commit `7633381`, from the
+command or the file list under the table; nothing is estimated. "Excess" is what the row
+costs beyond what the principle allows.
+
+| Principle                                                                      | What WorkBot does                                                                                                                                                                                                                       | Cost today (files, deploys, failure modes)                                                                                                                                                                                                                                                                                                                                                               | Excess over the principle                                                                           | Paid again          |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------- |
+| One deployable, made of modules                                                | 2 deployables: the app, one Next.js app of modules, and `workbot-site`. The MCP servers and the CLIs run on a developer's machine and deploy nothing                                                                                    | The site: a 56-line page with 12 files around it, a second Vercel project and a second CI build. Failure mode: a change at the repo root breaks the site's build (`site/src/proxy.ts` exists only to stop that)                                                                                                                                                                                          | Nothing: a public page with no database is a boundary isolation forces                              | Once                |
+| Postgres, with JSONB for the flexible cases                                    | One Postgres for every row, vectors included: 12 tables, 8 `jsonb` columns. No document database                                                                                                                                        | A new request field touches 10 files, the price of a typed column. The inbox keeps an uploaded document's bytes in Postgres and nothing clears them: a cost at volume, nothing today                                                                                                                                                                                                                     | Nothing: 10 files is what a typed column costs                                                      | Per request field   |
+| No RAG by default                                                              | The agents find, ls, cat and grep the 52 Markdown files; embeddings (Voyage AI) are one tool, and search falls back to words without them                                                                                               | 1 outside service and a `pnpm knowledge:index` rebuild after a document changes. Failure mode: a stale index ranks badly, but `cat` still reads the file itself                                                                                                                                                                                                                                          | Nothing                                                                                             | Per document change |
+| Thin routes, plain functions, typed queries                                    | 8 route handlers, 1,470 lines, calling `src/lib` functions; no service, repository or controller class                                                                                                                                  | Nothing                                                                                                                                                                                                                                                                                                                                                                                                  | Nothing                                                                                             | Never               |
+| One agent with good tools, or a small fixed pipeline; a second only on an eval | 2 designs run more than one agent with no eval of the delegation: the investigation (an analyst and 2 specialists) and the explainer (an orchestrator and 3 subagents, local only, on a Claude subscription). Research is a fixed chain | The investigation: 3 agents and 3 prompts in a 705-line module, on every question. Ceiling: 0.50 dollars for the analyst plus 0.20 for each of up to 14 specialist calls, 3.30 dollars and 300 seconds a question. Dollars and seconds per question: not measured, since no trace or table records an investigation. Failure mode: a specialist stopped by its limit leaves the analyst a partial answer | 2 agents and 2 prompts on every question, and a 3.30-dollar ceiling where one agent's would be 0.50 | Per question        |
+| Configuration for what varies by customer                                      | Nothing is configured: the customer's teams, what is filed to each, its filing rules, its document owners and its readable sections are in code, and 13 prompts describe the company in their own words                                 | A new customer edits 20 files: 7 hold its facts, 13 hold prompt text. Failure mode: one missed file triages to a team that no longer exists, or a prompt still describes the old customer                                                                                                                                                                                                                | 19 files: the principle allows 1                                                                    | Per customer        |
+| Boring technology                                                              | Next.js, Postgres, Zod, Inngest and Vercel                                                                                                                                                                                              | 6 of the 36 runtime dependencies (4 `@langchain/*`, 2 `@openai/agents*`) are used only by `pnpm frameworks`, the Day 23 comparison, which runs one agent on 3 frameworks and delegates nothing. Failure mode: an upgrade breaks a CLI no product path uses                                                                                                                                               | Kept on purpose per D16: LangGraph.js waits for the first agent that pauses                         | Per upgrade         |
+
+### How each count was made
+
+- **New customer, 20 files.** Its facts (7): `src/lib/request-model.ts` (the 6 request teams and their labels), `src/lib/intake.ts` (what gets filed to each team), `src/lib/documents.ts` (which team a document of each kind goes to), `src/inngest/reminders.ts` (operations as the fallback team), `src/lib/knowledge.ts` (the 6 document owners), `src/lib/knowledge-tools.ts` (`customerSections`: faq and policies) and `src/lib/eval-generate.ts` (the team list in `TRIAGE_RULES`). Prompt text that describes the company or the assistant (13): `system-prompt.ts`, `investigate.ts`, `explainer.ts`, `research.ts`, `generate.ts`, `voice.ts`, `context.ts`, `eval.ts`, `compare-retrieval.ts` and `frameworks/` `researcher.ts`, `langgraph.ts`, `tools.ts` and `openai.ts` (its remit list), all under `src/lib/`. Found with `grep -rnE "our company|the company|company's|You are WorkBot" src cli` and `grep -rnE '"(engineering|design|product|operations|finance|support|people|security|legal|it)"' src cli`, leaving out tests, fixtures, comments and generic uses (`document-model.ts`: "the company or person who sent the invoice"). The code never names Fieldstone Supply: `grep -rn Fieldstone src cli` finds nothing, so the cost is in the facts and the wording, not the name.
+- **New request field, 10 files.** `src/lib/schema.ts` (the column), `src/lib/request-model.ts` (the Zod model), `src/lib/requests.ts` (the queries), `src/lib/intake.ts` (triage fills it), `src/app/api/requests/route.ts` (the API types), `src/app/requests/new/actions.ts` (the action), `src/app/requests/new/request-form.tsx` (the form), `src/app/requests/[id]/page.tsx` (the page), `src/components/requests-table.tsx` (the list) and `src/lib/request-model.test.ts` (a test). They are the files a field such as `priority` passes through: `grep -rl priority src`. Nobody added a field end to end for this count, so the 10 files stand in for the time.
+- **The site, 56 lines and 12 files.** `git ls-files site` lists 13 files, 347 lines: `site/src/app/page.tsx` is 56 of them, and the other 12 are its layout, styles, favicon, proxy, Next.js, ESLint and TypeScript configs, `package.json`, `.gitignore`, README and the 2 agent guides. It deploys as its own Vercel project and builds in CI as `pnpm --filter workbot-site build` (`.github/workflows/check.yml`).
+- **The investigation.** `ANALYST_LIMITS` (15 steps, 0.50 dollars, 300 seconds) and `SPECIALIST_LIMITS` (8 steps, 0.20 dollars, 90 seconds, per question asked) in `src/lib/investigate.ts`; a specialist's dollars count against its own limit, not the analyst's, so the ceiling is 0.50 plus 14 × 0.20. `wc -l src/lib/investigate.ts` is 705; its prompts are `ANALYST_PROMPT`, `KNOWLEDGE_PROMPT` and `WEB_PROMPT`. The `traces` table (1,520 rows on the database the MCP server reads) holds no investigation, so its dollars and seconds per question are left unmeasured here.
+- **The rest.** `grep -c jsonb src/lib/schema.ts` (8); `find src/app -name route.ts | xargs wc -l` (8 files, 1,470 lines); `grep -rnE "class \w*(Service|Repository|Controller)" src` (nothing); the runtime dependencies in `package.json` (36), and `grep -rl "@langchain\|@openai/agents" src` (only `src/lib/frameworks/`).
+
+### The 2 migrations
+
+The rule: a cost paid again on every customer or every question ranks above one paid once,
+and among those, the larger excess over the principle ranks first. Taste doesn't enter.
+
+1. **Take the customer out of the code.** 20 files a customer, 19 over the 1 the principle allows: the largest excess, and paid again on every new customer. Afterwards one file, `content/customer.json`, holds what varies, and the code reads it.
+2. **Test one agent against the analyst and its specialists.** 2 extra agents and 2 extra prompts on every question, with a ceiling 6.6 times one agent's, and no measurement that they help. Paid on every question, so it ranks second. The migration measures dollars, seconds and score per question first, and keeps the delegation only if the eval says it helps. The explainer's 3 subagents are the next delegation to measure the same way.
+
+### What stays, and what it costs
+
+- **The site stays a second deployable.** Folding it into the app would take 2 root layouts and a decision about its domain, to save 12 files paid once.
+- **Documents stay as bytes in Postgres.** The inbox keeps an upload's bytes until something deletes the row; object storage would cost a service and a key to save space no one is short of yet. (Recordings keep only their frame notes, never the video.)
+- **A request field stays a typed column.** 10 files a field is the price of a column the database, the schema and the form all check. A per-customer field would be JSONB plus configuration; no customer has asked for one, and it is not among the 2 largest costs.
+- **The frameworks stay a comparison.** LangGraph.js stays for the first agent that pauses for a person (D16), so its dependencies are a cost paid per upgrade.
 
 ## Proposed backlog
 
