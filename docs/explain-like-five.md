@@ -867,6 +867,16 @@ or a document sent to a team that doesn't exist, stops WorkBot as it starts, wit
 message that names the mistake. The prompts now call the company Fieldstone Supply
 where they used to say "the company".
 
+**One Agent Investigation (one detective instead of a team of three).** `/investigate`
+used to send a lead on the bigger model to two helpers on the small one. A paid test
+asked the 19 known questions three ways, and one detective on the small model did as
+well (0.99 against 0.98) for about a ninth of the cost (a tenth of a cent a question
+against nearly one cent) and in half the time. So now one detective reads the documents
+and the web itself, saves each fact with its source and writes the report, with one
+spending cap of 50 cents a question that counts the browser's clicks too. To keep a
+sneaky web page from leaking company facts, it must do any web reading first: once it
+opens a company document, the web tools refuse. `/research` keeps the bigger model.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
@@ -922,10 +932,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**One Agent Investigation (one detective or a team of three).** Today a deep question is
-answered by a boss who sends two helpers to read the documents and the web. A paid test
-will run the 19 known questions three ways: the team as it is, one detective on the
-bigger brain, and one on the smaller brain. It measures how good each answer is, what it
-costs and how long it takes. If one detective does as well for less, it replaces the
-team; if not, the team stays.
