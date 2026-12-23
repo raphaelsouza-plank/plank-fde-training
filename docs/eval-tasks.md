@@ -6,8 +6,10 @@ and the Test to write first, and no file changed by both.
 
 `node scripts/fleet.mjs file docs/eval-tasks.md` files them, and
 `node scripts/fleet.mjs run --local 2 --cloud 0 --batch 2` works them. Record the
-baseline first, `DATABASE_URL=memory:// pnpm eval --record` on main, and let nothing else
-append to the scoreboard until the fleet ends: two branches that append to
+baseline on main first, both subsets, since the gate compares a run with the last one of
+the same task and subset: `DATABASE_URL=memory:// pnpm eval --task all --record`, then
+`DATABASE_URL=memory:// pnpm eval --task all --smoke --record`. Let nothing else append
+to the scoreboard until the fleet ends: two branches that append to
 `content/eval/scoreboard.jsonl` conflict at merge.
 
 No agent runs an eval: its worktree holds no key. A task that needs a measurement says
@@ -58,7 +60,7 @@ WorkBot's system prompt asks it to name the document it answered from by its pat
 1. The Sources paragraph (`SOURCES` in `src/lib/system-prompt.ts`) says to name the document used by its path, with the example `policies/travel`, in place of "name the document you used".
 2. The prompt keeps its four paragraphs in order (identity, sources, safety, style), the rest of their text, and stays under 200 words.
 3. `src/lib/system-prompt.test.ts` asserts the path instruction and its example, and still passes every other test.
-4. Under Plan, the pull request names the measurement for the maintainer: `DATABASE_URL=memory:// pnpm eval --record` on main before the merge and again after it, so the scoreboard holds the before and after.
+4. Under Plan, the pull request names the measurement for the maintainer: `DATABASE_URL=memory:// pnpm eval --task all --record` and `DATABASE_URL=memory:// pnpm eval --task all --smoke --record` on main before the merge and again after it, so the scoreboard holds the before and after of both subsets.
 
 ### Constraints
 
