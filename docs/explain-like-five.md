@@ -851,8 +851,9 @@ but not yet worked.
 thing that goes live, and the two helpers the coding tools use to read the database and
 the analytics. Beside it, a table puts a counted price on each of seven building rules,
 with the command that counted it. A new customer today means editing 20 files, where 1
-should do. Every investigation runs three agents where one might do, for up to 3.30
-dollars a question, and nobody has measured whether the extra two help. Those two are the
+should do. Every investigation runs three agents where one might do, with no cap on
+what a question costs beyond its 5 minutes, and nobody has measured whether the extra two
+help. Those two are the
 next fixes, in that order, because a question happens far more often than a new customer.
 
 ## Comparing agent frameworks
