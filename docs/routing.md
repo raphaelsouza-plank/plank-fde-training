@@ -5,7 +5,7 @@ ordered list of routes, a provider and a size, that the call tries in turn (per 
 Measured on 2026-12-22, the small model, `claude-haiku-5-5`, scores as well as the large
 one, `claude-sonnet-5-5`, on the chat, extraction and triage, for a fourteenth to a
 twentieth of the cost and a faster p95. So those tasks run small first, with large behind
-them for an outage. Only building a view and research run large first. OpenAI has no
+them for an outage. Only building a view and research run large first; the investigation runs small first, measured against delegation. OpenAI has no
 provider yet: its rows read "no key".
 
 ## The differences
@@ -32,7 +32,7 @@ run below.
 `src/lib/routing.ts` is the only place that maps a task to a model.
 
 1. **The task.** A call site asks for `modelFor(task)`, one of chat, generate, research,
-   summarize, extract, triage, read and judge. It never names a model id.
+   investigate, summarize, extract, triage, read and judge. It never names a model id.
 2. **The table.** `ROUTE_TABLE` gives the task its routes in order, such as
    `chat: ["anthropic/small", "anthropic/large"]`. The compiler checks every route.
 3. **The override.** `ROUTES` (`task=provider/size` pairs, such as
@@ -104,16 +104,17 @@ What the scores establish:
 
 One row per task in `ROUTE_TABLE`; a test keeps them in step.
 
-| Task        | First             | Behind            | Used by                                                              | Why                                                                                                                                              |
-| ----------- | ----------------- | ----------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `chat`      | `anthropic/small` | `anthropic/large` | The web chat, voice, questions on a recording, `pnpm chat`           | Measured: 0.95 against 0.92, the same within the judge's error, at a fourteenth of the cost and 1.6 s faster at p95.                             |
-| `generate`  | `anthropic/large` | `anthropic/small` | Generated views                                                      | It writes a whole interface in one reply, where a weaker answer shows on the page; one call, capped at 4,000 output tokens. Not measured.        |
-| `research`  | `anthropic/large` | `anthropic/small` | `/research` in `pnpm chat`: extract and write                        | It reads many sources and writes the report the person keeps; the writing is the product. Not measured.                                          |
-| `summarize` | `anthropic/small` | `anthropic/large` | The chat summary, a recording's summary, the research plan           | Short, low-stakes output that nobody reads on its own; the chat keeps its messages when it fails. Not measured.                                  |
-| `extract`   | `anthropic/small` | `anthropic/large` | Documents, uploads, `pnpm extract`, `pnpm scrape`, chat memory       | Measured: 0.98 against 0.93 of the fields right, at a twentieth of the cost; a person approves each document anyway.                             |
-| `triage`    | `anthropic/small` | `anthropic/large` | Intake, a document's kind                                            | Measured: 0.94 against 0.92, at a fifteenth of the cost and 3.4 s faster at p95, on a form the person is waiting on.                             |
-| `read`      | `anthropic/small` | `anthropic/large` | Recording frames, the browser agent, the investigation's specialists | Many calls a run (a frame every 2 seconds, up to 15 browser steps), so the price multiplies; each step is small. Not measured.                   |
-| `judge`     | `anthropic/large` | `anthropic/small` | `pnpm eval`, `pnpm eval:calibrate`, `pnpm routes`                    | The model the chat does not run on, so it never grades its own model's answers (D18); `pnpm eval:calibrate` checks it against a person's scores. |
+| Task          | First             | Behind            | Used by                                                          | Why                                                                                                                                                                                                                                                         |
+| ------------- | ----------------- | ----------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chat`        | `anthropic/small` | `anthropic/large` | The web chat, voice, questions on a recording, `pnpm chat`       | Measured: 0.95 against 0.92, the same within the judge's error, at a fourteenth of the cost and 1.6 s faster at p95.                                                                                                                                        |
+| `generate`    | `anthropic/large` | `anthropic/small` | Generated views                                                  | It writes a whole interface in one reply, where a weaker answer shows on the page; one call, capped at 4,000 output tokens. Not measured.                                                                                                                   |
+| `research`    | `anthropic/large` | `anthropic/small` | `/research` in `pnpm chat`: extract and write                    | It reads many sources and writes the report the person keeps; the writing is the product. Not measured.                                                                                                                                                     |
+| `investigate` | `anthropic/small` | `anthropic/large` | `/investigate` in `pnpm chat`: the one agent and its browse_site | Measured: one agent on the small model scored 0.99 against the analyst with 2 specialists' 0.98 (detectable change 0.02) on the 19 golden answer cases, at 0.0010 dollars a question against 0.0091 and 6.0 s against 12.4 (`docs/architecture.md`, Score). |
+| `summarize`   | `anthropic/small` | `anthropic/large` | The chat summary, a recording's summary, the research plan       | Short, low-stakes output that nobody reads on its own; the chat keeps its messages when it fails. Not measured.                                                                                                                                             |
+| `extract`     | `anthropic/small` | `anthropic/large` | Documents, uploads, `pnpm extract`, `pnpm scrape`, chat memory   | Measured: 0.98 against 0.93 of the fields right, at a twentieth of the cost; a person approves each document anyway.                                                                                                                                        |
+| `triage`      | `anthropic/small` | `anthropic/large` | Intake, a document's kind                                        | Measured: 0.94 against 0.92, at a fifteenth of the cost and 3.4 s faster at p95, on a form the person is waiting on.                                                                                                                                        |
+| `read`        | `anthropic/small` | `anthropic/large` | Recording frames, the browser agent                              | Many calls a run (a frame every 2 seconds, up to 15 browser steps), so the price multiplies; each step is small. Not measured.                                                                                                                              |
+| `judge`       | `anthropic/large` | `anthropic/small` | `pnpm eval`, `pnpm eval:calibrate`, `pnpm routes`                | The model the chat does not run on, so it never grades its own model's answers (D18); `pnpm eval:calibrate` checks it against a person's scores.                                                                                                            |
 
 ## Why the judge runs on the large model
 

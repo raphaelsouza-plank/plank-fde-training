@@ -19,11 +19,7 @@ import {
 import { GENERATE_MAX_OUTPUT_TOKENS } from "@/lib/generate";
 import { MAX_UPLOAD_FILES } from "@/lib/inbox";
 import { TRIAGE_MAX_OUTPUT_TOKENS } from "@/lib/intake";
-import {
-  ANALYST_LIMITS,
-  BROWSE_SITE_STEPS,
-  SPECIALIST_LIMITS,
-} from "@/lib/investigate";
+import { BROWSE_SITE_STEPS, INVESTIGATION_LIMITS } from "@/lib/investigate";
 import {
   EXTRACTION_MAX_OUTPUT_TOKENS,
   MAX_NEW_MEMORIES,
@@ -115,7 +111,7 @@ describe("docs/architecture.md", () => {
   it("states the agents' limits as src/lib/agent.ts and the agents set them", () => {
     // Every "N steps, X dollars or T seconds" on the page is one of the three sets, and
     // the Agents table states each of them.
-    const known = [DEFAULT_LIMITS, ANALYST_LIMITS, SPECIALIST_LIMITS];
+    const known = [DEFAULT_LIMITS, INVESTIGATION_LIMITS];
     const stated = (text: string) =>
       [
         ...text.matchAll(

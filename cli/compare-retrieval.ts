@@ -9,8 +9,7 @@
  * to docs/retrieval-comparison.md.
  *
  * Every run makes 10 calls plus 10 investigations with ANTHROPIC_API_KEY, which spends
- * that key's credit; in each investigation, the analyst and each specialist call are
- * capped at $0.10 apiece. With VOYAGE_API_KEY, `find` searches by meaning; without it,
+ * that key's credit; each investigation is capped at 0.10 dollars. With VOYAGE_API_KEY, `find` searches by meaning; without it,
  * by words.
  */
 import { writeFileSync } from "node:fs";
