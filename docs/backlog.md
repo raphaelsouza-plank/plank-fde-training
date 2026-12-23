@@ -1141,6 +1141,23 @@ Invariants:
 
 ## Todo
 
+### One Agent Investigation
+
+High · M · Improvement
+
+1. As the developer, I can run pnpm compare:agents and get one Markdown table that compares the 19 golden answer cases three ways (the analyst with its two specialists as today, one agent on the large model, one agent on the small model): for each design, the judge's mean score with its detectable change (2.8 standard errors, per D18), and the dollars and seconds per question.
+2. The decision follows a rule fixed before the run: one agent wins if its score is not lower than the delegation's by more than the detectable change, at lower dollars per question; between the two one-agent designs, the cheaper wins unless its score is lower by more than the detectable change. The table, the commit it ran on and the decision go in docs/architecture.md (the Score's investigation row and The 2 migrations), and the comparison script is deleted once its table is kept. The run is one paid pnpm compare:agents on ANTHROPIC_API_KEY (about 1 dollar), asked first and logged in .data/anthropic-key-tests.md.
+3. As an employee using /investigate in the terminal, I get a report built by the winning design: if one agent wins, one agent with one prompt on the winning model, with the knowledge tools, read_url, browse_site, web_search when keyed, save_finding and write_report, and the log no longer names an agent; every caller (/investigate, compare-retrieval) passes one model, and the routing table's research row is the winner. If the delegation wins, it stays as it is.
+4. pnpm test shows 5 scripted investigation cases (scripted models, no live call), covering a report from the documents, a report that needs the web, a stop at the dollar limit, a stop at the time limit, and the separation between the documents and the web tools.
+5. pnpm test:live passes: on the winning design, one question about the vendor onboarding policy (policies on buying from a new vendor) plus a public store page returns a report that cites both, for under 0.30 dollars.
+
+Invariants:
+
+- What a knowledge document says never reaches a request the web tools make: read_url, browse_site and web_search see only findings from the web.
+- An investigation never goes past its dollar or time limit by more than one model call: the limits are checked before each call, and the one agent's limit replaces the analyst's 0.50 dollars and 300 seconds.
+- pnpm test, the gate and CI make no paid call: every investigation test runs on scripted models.
+- No database table changes.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

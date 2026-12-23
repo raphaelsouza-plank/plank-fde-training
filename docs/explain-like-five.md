@@ -922,3 +922,10 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**One Agent Investigation (one detective or a team of three).** Today a deep question is
+answered by a boss who sends two helpers to read the documents and the web. A paid test
+will run the 19 known questions three ways: the team as it is, one detective on the
+bigger brain, and one on the smaller brain. It measures how good each answer is, what it
+costs and how long it takes. If one detective does as well for less, it replaces the
+team; if not, the team stays.
