@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-23T13:59:18.691Z",
+  "tasks": 52,
+  "merged": 52,
+  "person": 0,
+  "failed": 0,
+  "closed": 0,
+  "mergesPerHour": 0.4,
+  "mergeMinutes": 7107,
+  "reverts": 0,
+  "reverted": [],
+  "briefToMerge": {
+    "median": 4201,
+    "p90": 4451,
+    "merges": 52
+  }
+}
