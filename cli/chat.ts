@@ -56,9 +56,8 @@ try {
 
 const commands = new ChatCommands(session, undefined, {
   braveSearchApiKey: config.braveSearchApiKey,
-  // /investigate runs on the AI SDK, with the same key as the anthropic provider: the
-  // analyst on the session's model, the specialists on the provider's small one.
-  // The analyst stays on the /model choice; aiModel traces both.
+  // /investigate runs on the AI SDK, with the same key as the anthropic provider, on
+  // the investigate task's model; aiModel traces it.
   agentModel: (id) => aiModel("anthropic", id),
 });
 const rl = createInterface({ input: stdin, output: stdout });

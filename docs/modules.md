@@ -102,54 +102,40 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   (a run stopped by a limit still hands back its messages; a reply cut off or empty is
   sent back to be answered again), caches the system prompt and history,
   and emits `thought` and `tool` events as it runs. Tested with a scripted
-  `MockLanguageModelV4`
-- `src/lib/investigate.ts`: `investigate(question, { analyst, specialist }, { on, limits,
-browser, web })`, an investigation by three agents, each a `runAgent` loop with its own
-  prompt, so a test scripts every one. The **analyst** (`analyst`, the model its
-  caller passes: `pnpm chat` keeps the /model choice) decides and writes: it asks the knowledge base first, the web only for
-  what the documents don't cover or when the question names a site, and ends with
-  `write_report`; 15 steps, $0.50 and 300 seconds (`ANALYST_LIMITS`). Its other tools
-  are the two specialists, both on `specialist`, the read task's model:
-  `ask_knowledge_base` (find, ls, cat, grep over every section; sources are document
-  paths such as `policies/refunds`) and, unless `web: false`, `ask_web` (`read_url`,
-  `browse_site`, and `web_search` with `BRAVE_SEARCH_API_KEY`; sources are URLs).
-  `browse_site({ url, task })` runs `browse` on the small model in `chromeBrowser(url)`
+  `MockLanguageModelV4`. `spent`, when given, adds dollars spent outside the loop (a
+  tool's own model calls, such as a browser agent's) to the dollar check before each call
+- `src/lib/investigate.ts`: `investigate(question, model, { on, limits, browser, reader,
+web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgent` loop
+  with one prompt (`INVESTIGATION_PROMPT`), so a test scripts it. It replaced an analyst
+  with two specialists after `pnpm compare:agents` measured both (`docs/architecture.md`,
+  Score). Its tools: find, ls, cat and grep over every section (sources are document
+  paths such as `policies/refunds`) and, unless `web: false`, `read_url`, `browse_site`
+  and `web_search` with `BRAVE_SEARCH_API_KEY` (sources are URLs), plus `save_finding`,
+  which appends to its one list of findings, and `write_report`, which ends it. The web
+  tools work only until the first document read: after it, each refuses with
+  `WEB_LOCKED`, so what a document says never reaches a request they make. 20 steps,
+  0.50 dollars and 300 seconds (`INVESTIGATION_LIMITS`), checked before each model call.
+  `browse_site({ url, task })` runs `browse` on the same model in `chromeBrowser(url)`
   (`publicBrowser()`: only a public http(s) address, checked with `checkUrl` before
   Chrome opens, since the model, or a page it read, picks it), or in the `browser`
-  option's, 8 steps at most, and closes it in a `finally` (a close that fails doesn't
-  change the outcome). A thrown error (a crash, no browser) gets one more attempt in a
-  new browser, unless the specialist's time is up, and an error on that one becomes a
+  option's, 8 steps at most, once a question, and closes it in a `finally` (a close that
+  fails doesn't change the outcome). A thrown error (a crash, no browser) gets one more
+  attempt in a new browser, unless the run is stopped, and an error on that one becomes a
   "failed" outcome, never a throw. On done it returns the answer; on any other outcome,
   "The browser could not finish (<outcome>: <text>). The page's text instead:" and the
   page's text through `readPage`, as `read_url` reads it (public addresses only, at most
-  6,000 characters, `FALLBACK_CHARACTERS`); past the specialist's deadline it returns the
-  outcome alone. With a search key, the web specialist's prompt
-  says to search for another page when one couldn't be read. Each browser model call is
-  added to the web specialist's cost as it returns (`on.spend`), so an attempt that fails
-  midway is on the bill. `specialist(agent, name, description, system, tools)`
-  makes each one a tool: its run is `runAgent` with its tools plus the shared
-  `save_finding`, which appends to the run's one list of findings, and its task is the
-  analyst's question plus "Known so far" with the latest 20 findings (the web specialist
-  gets only the web's, so a page's injected text can't have it send out what the
-  documents say); it returns its answer as text. A web specialist's run may call
-  `browse_site` once, and its deadline stops the browser agent between steps. Each specialist has 8 steps, $0.20 and 90 seconds (`SPECIALIST_LIMITS`),
-  never past 30 seconds before the analyst's deadline (`REPORT_TIME_MS`), since it runs
-  inside the analyst's tool call: one a limit stops returns a sentence that says so (its
-  findings stay); one the analyst's deadline cuts short fails as a tool, and the analyst
-  goes on with the error. It returns the report (ending with the findings and their
-  sources; a run a limit stops first returns "The investigation stopped (<reason>) before
-  a report was written" and the findings so far), the findings, the log and the cost by
-  agent and the total. The log is `Entry[]`: `{ at, agent }` plus a thought (`text`: the
-  model's words between tool calls, a specialist's final answer too), a tool (`name`,
-  `input`, `result`, `failed`) or a done (`outcome`, `steps`, `dollars`, for each run).
-  `events(run, agent)` adapts the loop's callbacks to entries and `record` appends one
-  and calls `on.log`. It is in the order things happened: the loop records a tool call
-  once its result is in, so a specialist's entries come before the analyst's call that
-  ran it. Dollars come from `costOf(modelId, usage)` in `src/lib/providers.ts` (the price
-  table; a model with no published price costs 0, as in `/cost`, while `runAgent` still
-  charges it the most expensive price for its dollar limit), the browser agent's calls
-  included. It and `agent.ts` import with relative paths, so
-  `pnpm chat` can load them
+  6,000 characters, `FALLBACK_CHARACTERS`). Each browser model call is added to the
+  total as it returns, counts against the dollar limit through `runAgent`'s `spent`, and
+  stops the browser between steps once the limit is reached. It returns the report
+  (ending with the findings and their sources; a run a limit stops first returns "The
+  investigation stopped (<reason>) before a report was written" and the findings so
+  far), the findings, the log and the total. The log is `Entry[]`: `{ at }` plus a
+  thought (`text`: the model's words between tool calls), a tool (`name`, `input`,
+  `result`, `failed`) or a done (`outcome`, `steps`, `dollars`). Dollars come from
+  `costOf(modelId, usage)` in `src/lib/providers.ts` (the price table; a model with no
+  published price costs 0, as in `/cost`, while `runAgent` still charges it the most
+  expensive price for its dollar limit). It and `agent.ts` import with relative paths,
+  so `pnpm chat` can load them
 - `src/lib/tool.ts`: the `Tool` type, `tool()` and `inputSchema()`, which every registry
   tool is built with (`src/lib/tools.ts` re-exports them). `run` parses its input with
   the tool's schema, so defaults and trimming apply to every caller, tests included

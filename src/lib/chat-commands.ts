@@ -115,7 +115,7 @@ export const formatDollars = (value: number) => `$${value.toFixed(6)}`;
 
 /**
  * One entry of an investigation's log on one dimmed line: the clock (HH:MM:SS, local
- * time) and the agent, then · and the text for a thought, ⚙ and the call for a tool
+ * time), then · and the text for a thought, ⚙ and the call for a tool
  * (input and result cut as `formatToolCall` cuts them, ✗ for a failed one), or ✓ and
  * the outcome, steps and dollars for a finished run.
  */
@@ -124,7 +124,7 @@ export function formatEntry(
   clean: (text: string) => string = terminalText(),
 ): string {
   const clock = entry.at.toTimeString().slice(0, 8);
-  const who = `${clock} ${entry.agent.padEnd(9)}`;
+  const who = clock;
   const line = (text: string) =>
     clean(text).replace(CONTROL_CHARACTERS, "").replace(/\s+/g, " ").trim();
   switch (entry.kind) {
@@ -192,10 +192,9 @@ export const HELP = `Commands:
   /system <text>             replace the system prompt
   /research <question>       research the policies (and the web, with a Brave key) and
                              answer with numbered citations
-  /investigate <question>    an analyst asks a knowledge base specialist, and a web
-                             specialist for what the documents don't cover, showing
-                             each step, and writes a report with its sources and the
-                             cost by agent (anthropic only)
+  /investigate <question>    one agent reads the documents, and the web first when the
+                             question needs it, showing each step, and writes a report
+                             with its sources and its cost (anthropic only)
   /cost                      tokens and dollars so far, per model
   /help                      this list
   /exit                      quit
@@ -219,7 +218,7 @@ export class ChatCommands {
     loaders: ProviderLoaders = PROVIDERS,
     options: {
       braveSearchApiKey?: string | null;
-      /** The AI SDK model for an Anthropic model id: /investigate's analyst and specialists. */
+      /** The AI SDK model for an Anthropic model id: /investigate's agent. */
       agentModel?: (modelId: string) => LanguageModel;
     } = {},
   ) {
@@ -296,10 +295,9 @@ export class ChatCommands {
   }
 
   /**
-   * Runs an investigation: the analyst on the session's model, the knowledge and web
-   * specialists on the provider's small model (the first in its list). Each log entry is
-   * written on one line as it happens (`formatEntry`), then the report and a last line
-   * with the cost by agent and in all. Each model call goes into the session, so /cost counts the run.
+   * Runs an investigation on the investigate task's model. Each log entry is written on one
+   * line as it happens (`formatEntry`), then the report and a last line with its cost.
+   * Each model call goes into the session, so /cost counts the run.
    */
   private async investigate(
     question: string,
@@ -308,41 +306,31 @@ export class ChatCommands {
     if (this.session.provider.name !== "anthropic" || !this.agentModel) {
       return "/investigate runs on Anthropic models only. Switch with /model anthropic.";
     }
-    // The analyst on the /model choice; the specialists on the read task's model,
-    // priced from the provider's list for /cost (an id it lacks throws).
-    const analyst = this.session.model;
-    const specialist = findModel(this.session.provider, modelIdFor("read"));
-    const result = await investigate(
-      question,
-      {
-        analyst: this.agentModel(analyst.id),
-        specialist: this.agentModel(specialist.id),
+    // Priced from the provider's list for /cost (an id it lacks throws).
+    const model = findModel(this.session.provider, modelIdFor("investigate"));
+    const result = await investigate(question, this.agentModel(model.id), {
+      braveSearchApiKey: this.braveSearchApiKey,
+      on: {
+        // A fresh filter per line: one sequence left open in a thought (text a page
+        // may have steered) can't swallow the lines after it, or the report.
+        log: (entry) => write(`${formatEntry(entry)}\n`),
+        usage: (usage) =>
+          this.session.record(model, {
+            inputTokens: usage.inputTokens ?? 0,
+            outputTokens: usage.outputTokens ?? 0,
+            // The loop caches the prompt; /cost prices cached input at its own rate.
+            cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
+            cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
+            ...(usage.inputTokens === undefined &&
+            usage.outputTokens === undefined
+              ? { unreported: true as const }
+              : {}),
+          }),
       },
-      {
-        braveSearchApiKey: this.braveSearchApiKey,
-        on: {
-          // A fresh filter per line: one sequence left open in a thought (text a page
-          // may have steered) can't swallow the lines after it, or the report.
-          log: (entry) => write(`${formatEntry(entry)}\n`),
-          usage: (agent, usage) =>
-            this.session.record(agent === "analyst" ? analyst : specialist, {
-              inputTokens: usage.inputTokens ?? 0,
-              outputTokens: usage.outputTokens ?? 0,
-              // The loop caches the prompt; /cost prices cached input at its own rate.
-              cacheReadTokens: usage.inputTokenDetails?.cacheReadTokens,
-              cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
-              ...(usage.inputTokens === undefined &&
-              usage.outputTokens === undefined
-                ? { unreported: true as const }
-                : {}),
-            }),
-        },
-      },
-    );
+    });
     return (
       `${terminalText()(result.report)}\n\n` +
-      `Cost: analyst ${formatDollars(result.cost.analyst)} · knowledge ${formatDollars(result.cost.knowledge)} · ` +
-      `web ${formatDollars(result.cost.web)} · total ${formatDollars(result.total)}`
+      `Cost: ${formatDollars(result.total)} on ${model.id}`
     );
   }
 

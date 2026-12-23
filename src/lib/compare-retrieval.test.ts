@@ -209,11 +209,8 @@ describe("answerFromTopFive", () => {
 });
 
 describe("answerWithAgent", () => {
-  it("has the analyst ask the knowledge base specialist, no web, and counts the tokens of every agent's step", async () => {
-    // One model for both agents: the analyst asks, the specialist explores and answers,
-    // then the analyst writes the report.
+  it("has the investigation explore with the knowledge tools, no web, and counts the tokens of every step", async () => {
     const model = scripted([
-      [call("ask_knowledge_base", { question: REFUND.question })],
       [say("I'll search."), call("find", { query: "refund approval" })],
       [say("I'll read refunds."), call("cat", { path: "policies/refunds" })],
       [
@@ -223,39 +220,27 @@ describe("answerWithAgent", () => {
           source: "policies/refunds",
         }),
       ],
-      [say("Agents refund up to $200 alone (policies/refunds).")],
       [call("write_report", { report: "Up to $200 without approval." })],
     ]);
     const answer = await answerWithAgent(REFUND.question, model);
 
-    expect(model.doGenerateCalls).toHaveLength(6);
-    const toolsOn = (n: number) =>
-      (model.doGenerateCalls[n]!.tools ?? []).map((tool) => tool.name).sort();
-    expect(toolsOn(0)).toEqual(["ask_knowledge_base", "write_report"]);
-    expect(toolsOn(1)).toEqual([
-      "answer",
-      "cat",
-      "find",
-      "grep",
-      "ls",
-      "save_finding",
-    ]);
-    expect(answer.tokens).toEqual({ input: 600, output: 120, total: 720 });
-    // 6 Haiku calls of 100 in and 20 out: the analyst's and the specialist's.
-    expect(answer.dollars).toBeCloseTo((6 * (100 * 0.1 + 20 * 0.5)) / 1e6, 12);
+    expect(model.doGenerateCalls).toHaveLength(4);
+    expect(
+      (model.doGenerateCalls[0]!.tools ?? []).map((tool) => tool.name).sort(),
+    ).toEqual(["cat", "find", "grep", "ls", "save_finding", "write_report"]);
+    expect(answer.tokens).toEqual({ input: 400, output: 80, total: 480 });
+    // 4 Haiku calls of 100 in and 20 out.
+    expect(answer.dollars).toBeCloseTo((4 * (100 * 0.1 + 20 * 0.5)) / 1e6, 12);
     expect(answer.text).toContain("Up to $200 without approval.");
     expect(answer.text).toContain("(source: policies/refunds)");
     expect(grade(answer.text, REFUND).correct).toBe(true);
     expect(AGENT_DOLLAR_LIMIT).toBe(0.1);
   });
 
-  it("caps each specialist call at the same $0.10 as the analyst", async () => {
-    // Each call costs $0.12 at Opus prices (6,000 output tokens): over $0.10, so the
-    // specialist stops after 1 call ($0.20 would allow 2), and so does the analyst.
-    const turns = [
-      [call("ask_knowledge_base", { question: REFUND.question })],
-      [call("find", { query: "refund" })],
-    ];
+  it("caps the investigation at 0.10 dollars", async () => {
+    // Each call costs 0.12 dollars at Opus prices (6,000 output tokens): over 0.10, so
+    // the investigation stops after 1 call (its usual 0.50 would allow 5).
+    const turns = [[call("find", { query: "refund" })]];
     let next = 0;
     const model = new MockLanguageModelV4({
       modelId: "claude-opus-5-5",
@@ -275,7 +260,7 @@ describe("answerWithAgent", () => {
       }),
     });
     const answer = await answerWithAgent(REFUND.question, model);
-    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(model.doGenerateCalls).toHaveLength(1);
     expect(answer.failure).toBe("stopped at its dollars limit");
   });
 });
@@ -512,18 +497,15 @@ describe("a run that goes wrong", () => {
   });
 
   it("grades an investigation a limit stopped as failed, even when its findings would pass", async () => {
-    // The specialist saves the right finding, then the analyst never writes the
-    // report: its step limit stops it.
+    // It saves the right finding, then never writes the report: its step limit stops it.
     const model = scripted([
-      [call("ask_knowledge_base", { question: REFUND.question })],
       [
         call("save_finding", {
           text: "Agents refund up to $200 alone.",
           source: "policies/refunds",
         }),
       ],
-      [say("Saved.")],
-      // The analyst then calls a tool it doesn't have, until its 15 steps run out.
+      // Then it searches until its 20 steps run out.
       [call("find", { query: "refund" })],
     ]);
     const answer = await answerWithAgent(REFUND.question, model);

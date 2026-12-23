@@ -37,9 +37,9 @@ describe("pnpm compare:retrieval", () => {
     expect(result.stderr).not.toMatch(/ANTHROPIC_API_KEY/);
   });
 
-  it("states the per-agent cost cap in its header", () => {
+  it("states the investigation's cost cap in its header", () => {
     expect(readFileSync(CLI, "utf8")).toMatch(
-      /analyst and each specialist call[\s\S]*0\.10/,
+      /each investigation is capped at 0\.10 dollars/,
     );
   });
 });

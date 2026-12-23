@@ -136,6 +136,7 @@ export async function runAgent({
   done,
   limits: limitsIn = {},
   on = {},
+  spent = () => 0,
 }: {
   model: LanguageModel;
   system: string;
@@ -145,6 +146,11 @@ export async function runAgent({
   done: string;
   limits?: Partial<AgentLimits>;
   on?: AgentEvents;
+  /**
+   * Dollars spent outside the loop's own model calls (a tool's model calls, such as a
+   * browser agent's), counted against the dollar limit before each call.
+   */
+  spent?: () => number;
 }): Promise<AgentResult> {
   if (!Object.hasOwn(tools, done)) {
     throw new Error(
@@ -186,7 +192,7 @@ export async function runAgent({
 
   while (steps < limits.steps) {
     if (late()) return end("time");
-    if (dollars >= limits.dollars) return end("dollars");
+    if (dollars + spent() >= limits.dollars) return end("dollars");
 
     let response;
     try {

@@ -867,6 +867,16 @@ or a document sent to a team that doesn't exist, stops WorkBot as it starts, wit
 message that names the mistake. The prompts now call the company Fieldstone Supply
 where they used to say "the company".
 
+**One Agent Investigation (one detective instead of a team of three).** `/investigate`
+used to send a lead on the bigger model to two helpers on the small one. A paid test
+asked the 19 known questions three ways, and one detective on the small model did as
+well (0.99 against 0.98) for about a ninth of the cost (a tenth of a cent a question
+against nearly one cent) and in half the time. So now one detective reads the documents
+and the web itself, saves each fact with its source and writes the report, with one
+spending cap of 50 cents a question that counts the browser's clicks too. To keep a
+sneaky web page from leaking company facts, it must do any web reading first: once it
+opens a company document, the web tools refuse. `/research` keeps the bigger model.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
