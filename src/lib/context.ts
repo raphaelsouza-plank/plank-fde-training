@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 
 import { generateText, type LanguageModel, type UIMessage } from "ai";
 
+import { customer } from "./customer.ts";
+
 /**
  * Keeps a long chat within a size budget. `fitContext` keeps the person's first message
  * and as many of the newest as fit, and hands back the ones in between; `summarize` asks
@@ -156,7 +158,7 @@ export async function summarize(
   const { text } = await generateText({
     model,
     instructions: [
-      "You summarize the middle of a conversation between a person and WorkBot, a company's internal assistant, so WorkBot can carry on without the full messages.",
+      `You summarize the middle of a conversation between a person and WorkBot, ${customer.name}'s internal assistant, so WorkBot can carry on without the full messages.`,
       ...(earlier
         ? [
             "The summary block is your account of the conversation before the transcript. Write one summary that covers both, keeping what still matters from the earlier account.",

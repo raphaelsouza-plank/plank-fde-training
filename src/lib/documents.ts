@@ -3,6 +3,7 @@ import "server-only";
 import { type LanguageModel } from "ai";
 import { z } from "zod";
 
+import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 import {
   DOCUMENT_KINDS,
@@ -94,7 +95,7 @@ function invoiceRequest(invoice: Invoice): NewRequest {
         ),
       ),
     ),
-    team: "finance",
+    team: customer.filing.invoice,
     priority: "medium",
   };
 }
@@ -102,7 +103,6 @@ function invoiceRequest(invoice: Invoice): NewRequest {
 function emailRequest(email: Email): NewRequest {
   const subject =
     present(email.subject) ?? email.actions[0] ?? `Email from ${email.from}`;
-  const support = email.intent === "complaint" || email.intent === "question";
   const kind = {
     complaint: "Complaint",
     question: "Question",
@@ -112,7 +112,10 @@ function emailRequest(email: Email): NewRequest {
   return {
     title: `${kind}: ${subject}`,
     details: lines(`From ${email.from}.`, bullets("Asked for:", email.actions)),
-    team: support ? "support" : "operations",
+    team:
+      email.intent === "complaint" || email.intent === "question"
+        ? customer.filing[email.intent]
+        : customer.filing.email,
     priority: email.urgency satisfies Priority,
   };
 }
@@ -134,7 +137,7 @@ function letterRequest(letter: Letter): NewRequest {
         ),
       ),
     ),
-    team: "operations",
+    team: customer.filing.letter,
     priority: "medium",
   };
 }
@@ -161,17 +164,17 @@ function postingRequest(posting: JobPosting): NewRequest {
       bullets("Responsibilities:", posting.responsibilities),
       bullets("Requirements:", posting.requirements),
     ),
-    team: "operations",
+    team: customer.filing.job_posting,
     priority: "medium",
   };
 }
 
 /**
- * The request a document becomes: an invoice goes to finance, titled "Pay <vendor>
- * invoice <number>, <currency> <total>"; an email that is a complaint or a question goes
- * to support, any other email to operations, with its urgency as the priority; a letter,
- * a form or a job posting goes to operations. The title is cut to 120 characters and the
- * details to 2,000, and NewRequestSchema checks the rest.
+ * The request a document becomes, filed to the team the customer's `filing` names for
+ * its kind: an invoice, titled "Pay <vendor> invoice <number>, <currency> <total>"; an
+ * email by its intent (a complaint or a question) or else as an email, with its urgency
+ * as the priority; a letter or a form; a job posting. The title is cut to 120 characters
+ * and the details to 2,000, and NewRequestSchema checks the rest.
  */
 export function toRequest(document: DocumentRecord): NewRequest {
   let request: NewRequest;

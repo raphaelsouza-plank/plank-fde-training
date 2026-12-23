@@ -1,0 +1,103 @@
+{
+  "name": "Fieldstone Supply",
+  "description": "a company of nine teams",
+  "assistant": "WorkBot",
+  "teams": [
+    {
+      "id": "engineering",
+      "label": "Engineering",
+      "files": [
+        "bugs and errors in WorkBot or other software, logins, accounts and access, servers, integrations and data."
+      ]
+    },
+    {
+      "id": "design",
+      "label": "Design",
+      "files": [
+        "how screens, pages, emails or the brand look, mockups, icons and wording on screen."
+      ]
+    },
+    {
+      "id": "product",
+      "label": "Product",
+      "files": [
+        "new features and changes to how a product should work, roadmap and priorities."
+      ]
+    },
+    {
+      "id": "operations",
+      "label": "Operations",
+      "files": [
+        "the office and facilities, printers, laptops and other hardware, supplies, shipping, travel and logistics.",
+        "vendor and supplier questions, contracts, renewals and purchases."
+      ]
+    },
+    {
+      "id": "finance",
+      "label": "Finance",
+      "files": [
+        "invoices to pay, payments, expenses and reimbursements, budgets and billing."
+      ]
+    },
+    {
+      "id": "support",
+      "label": "Support",
+      "files": [
+        "a customer's complaint or question about an order, a delivery, a bill or a service."
+      ]
+    }
+  ],
+  "filing": {
+    "invoice": "finance",
+    "complaint": "support",
+    "question": "support",
+    "email": "operations",
+    "letter": "operations",
+    "job_posting": "operations",
+    "other": "operations"
+  },
+  "owners": [
+    {
+      "id": "finance",
+      "label": "Finance",
+      "answers": "money, expenses, travel and refunds"
+    },
+    { "id": "people", "label": "People", "answers": "HR, pay and time off" },
+    {
+      "id": "security",
+      "label": "Security",
+      "answers": "incidents, access and devices"
+    },
+    {
+      "id": "legal",
+      "label": "Legal",
+      "answers": "data privacy and contracts"
+    },
+    { "id": "operations", "label": "Operations", "answers": "anything else" },
+    { "id": "it", "label": "IT" }
+  ],
+  "escalation": "Send security incidents to Security and HR matters to People",
+  "readableSections": ["faq", "policies"],
+  "remit": [
+    "order",
+    "shipping",
+    "delivery",
+    "return",
+    "refund",
+    "invoice",
+    "payment",
+    "expense",
+    "vendor",
+    "supplier",
+    "customer",
+    "purchase",
+    "budget",
+    "learning",
+    "laptop",
+    "hardware",
+    "security",
+    "account",
+    "remote",
+    "travel"
+  ]
+}

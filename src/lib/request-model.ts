@@ -1,32 +1,26 @@
 import { z } from "zod";
 
+import { customer } from "./customer.ts";
+
 /**
  * The work request model: what a request is, its allowed values and how they read, and
  * the schemas that validate requests and the list's filters. No database code, so
  * Client Components may import it. The queries live in `src/lib/requests.ts`.
  */
 
-export const TEAMS = [
-  "engineering",
-  "design",
-  "product",
-  "operations",
-  "finance",
-  "support",
-] as const;
+/** The customer's teams (`content/customer.json`), in its order. */
+export const TEAMS = customer.teams.map((team) => team.id) as [
+  string,
+  ...string[],
+];
 export const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 /** Where a request is in its life. Every new request starts open. */
 export const STATUSES = ["open", "in_progress", "done"] as const;
 
 /** How each value reads in the UI. */
-export const TEAM_LABELS: Record<Team, string> = {
-  engineering: "Engineering",
-  design: "Design",
-  product: "Product",
-  operations: "Operations",
-  finance: "Finance",
-  support: "Support",
-};
+export const TEAM_LABELS: Record<Team, string> = Object.fromEntries(
+  customer.teams.map((team) => [team.id, team.label]),
+);
 export const PRIORITY_LABELS: Record<Priority, string> = {
   low: "Low",
   medium: "Medium",
@@ -75,7 +69,8 @@ export const WorkRequestSchema = NewRequestSchema.extend({
 export type NewRequestInput = z.input<typeof NewRequestSchema>;
 export type NewRequest = z.output<typeof NewRequestSchema>;
 export type WorkRequest = z.infer<typeof WorkRequestSchema>;
-export type Team = (typeof TEAMS)[number];
+/** A team id from the customer's configuration: checked by `z.enum(TEAMS)`, not by the compiler. */
+export type Team = string;
 export type Priority = (typeof PRIORITIES)[number];
 export type Status = (typeof STATUSES)[number];
 

@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the scripts.
+import { customer } from "../customer.ts";
 import type { Embedder } from "../embeddings.ts";
 import type { Finding } from "../investigate.ts";
 import {
@@ -67,7 +68,7 @@ export function researchTools(
   const search = tool({
     name: "search",
     description:
-      "Searches the company's knowledge base for passages that answer a question. Call " +
+      `Searches ${customer.name}'s knowledge base for passages that answer a question. Call ` +
       `it first. Returns the ${FIND_LIMIT} best passages, each with its document's ` +
       "title, its heading, its address (knowledge://section/slug) and its first lines. " +
       "Then read the addresses that look right with read_url.",

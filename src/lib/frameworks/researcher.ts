@@ -6,6 +6,7 @@ import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the scripts.
 import type { AgentToolCall } from "../agent.ts";
+import { customer } from "../customer.ts";
 import type { Finding } from "../investigate.ts";
 import {
   costOf,
@@ -30,7 +31,7 @@ export const MAX_STEPS = 10;
 /** Output tokens a model call may write at most, the same for every framework. */
 export const MAX_OUTPUT_TOKENS = 4_000;
 
-export const RESEARCHER_INSTRUCTIONS = `You are WorkBot's researcher. You answer one question from the company's knowledge base, and only from the documents you read.
+export const RESEARCHER_INSTRUCTIONS = `You are ${customer.assistant}'s researcher. You answer one question from ${customer.name}'s knowledge base, and only from the documents you read.
 
 1. Search with search, using the question's words.
 2. Read the addresses that look right with read_url.

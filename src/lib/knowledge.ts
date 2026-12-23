@@ -10,6 +10,7 @@ import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for `pnpm chat`
 // and `pnpm knowledge:index`.
+import { customer } from "./customer.ts";
 import { query } from "./db.ts";
 import { EMBEDDING_DIMENSIONS, type Embedder } from "./embeddings.ts";
 
@@ -43,25 +44,17 @@ export const SECTION_LABELS: Record<Section, string> = {
 /** Lowercase words joined by single hyphens, e.g. "remote-work". */
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-/** The teams that own documents. */
-export const OWNERS = [
-  "finance",
-  "people",
-  "security",
-  "legal",
-  "operations",
-  "it",
-] as const;
-export type Owner = (typeof OWNERS)[number];
+/** The teams that own documents: the customer's `owners` (`content/customer.json`). */
+export const OWNERS = customer.owners.map((owner) => owner.id) as [
+  string,
+  ...string[],
+];
+/** An owner id from the customer's configuration, checked by `z.enum(OWNERS)`. */
+export type Owner = string;
 
-export const OWNER_LABELS: Record<Owner, string> = {
-  finance: "Finance",
-  people: "People",
-  security: "Security",
-  legal: "Legal",
-  operations: "Operations",
-  it: "IT",
-};
+export const OWNER_LABELS: Record<Owner, string> = Object.fromEntries(
+  customer.owners.map((owner) => [owner.id, owner.label]),
+);
 
 /**
  * The front matter every document opens with. Unknown keys are rejected. `summary` is

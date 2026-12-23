@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
+import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 
 /**
@@ -239,7 +240,7 @@ export async function extractMemories(
   const { output } = await generateText({
     model,
     instructions: [
-      "You keep a short memory about the person chatting with WorkBot, an internal assistant at a company.",
+      `You keep a short memory about the person chatting with WorkBot, the internal assistant at ${customer.name}.`,
       `From the exchange below, list at most ${MAX_NEW_MEMORIES} new, lasting facts about the person: who they are, their work, or their preferences.`,
       'Write each fact as one short sentence about "the person", such as "The person works on the design team."',
       "Leave out anything about WorkBot, one-off questions, and anything the person didn't say about themselves. Never include passwords, keys or other secrets. If there is nothing new, return an empty list.",

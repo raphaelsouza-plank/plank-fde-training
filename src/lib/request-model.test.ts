@@ -29,25 +29,15 @@ describe("the request schema", () => {
     expectTypeOf<NewRequest>().toEqualTypeOf<{
       title: string;
       details: string;
-      team:
-        | "engineering"
-        | "design"
-        | "product"
-        | "operations"
-        | "finance"
-        | "support";
+      // A configured team id: z.enum(TEAMS) checks it at runtime.
+      team: string;
       priority: "low" | "medium" | "high" | "urgent";
     }>();
     expectTypeOf<WorkRequest>().toEqualTypeOf<{
       title: string;
       details: string;
-      team:
-        | "engineering"
-        | "design"
-        | "product"
-        | "operations"
-        | "finance"
-        | "support";
+      // A configured team id: z.enum(TEAMS) checks it at runtime.
+      team: string;
       priority: "low" | "medium" | "high" | "urgent";
       id: string;
       status: "open" | "in_progress" | "done";

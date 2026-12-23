@@ -3,6 +3,7 @@ import "server-only";
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
+import { customer } from "@/lib/customer";
 import { intake, MESSAGE_MAX_LENGTH } from "@/lib/intake";
 import { TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
 import { type Turn } from "@/lib/voice-model";
@@ -51,7 +52,7 @@ export type VoiceTurn = {
 };
 
 const INSTRUCTIONS = [
-  "You are WorkBot on a phone line for a company's internal request desk. A caller reports a problem or asks for something; you gather what a request needs, then it is filed.",
+  `You are ${customer.assistant} on a phone line for ${customer.name}'s internal request desk. A caller reports a problem or asks for something; you gather what a request needs, then it is filed.`,
   "You speak: answer in one or two short spoken sentences. Never use lists, headings, bullet points or markdown.",
   "Ask one question at a time, only about what is missing: what happened or is needed, where, and how badly it blocks the caller (a deadline, a workaround).",
   `Ask at most ${MAX_QUESTIONS} questions in the whole call. Once the caller has said enough, or you have asked ${MAX_QUESTIONS}, set done to true.`,

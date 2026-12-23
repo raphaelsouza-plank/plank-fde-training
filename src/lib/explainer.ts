@@ -14,13 +14,14 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too.
+import { customer } from "./customer.ts";
 import { config } from "./config.ts";
 import { knowledgeTools } from "./knowledge-tools.ts";
 import { runTool } from "./providers.ts";
 import type { Tool } from "./tools.ts";
 
 /**
- * The explainer: a question about the company policies answered by three agents on the
+ * The explainer: a question about the customer's policies answered by three agents on the
  * Claude Agent SDK. An orchestrator runs a researcher, which lists sourced facts from
  * the policies, a writer, which drafts the reply from those facts, and an editor, which
  * checks every claim traces to a fact. Hooks keep every subagent in the foreground,
@@ -106,7 +107,7 @@ export const AGENTS = {
     tools: KNOWLEDGE_TOOLS,
     disallowedTools: DENIED_TOOLS,
     prompt: [
-      "You are the researcher. Find the facts in the company's knowledge base that answer the question you are given, and nothing else.",
+      `You are the researcher. Find the facts in ${customer.name}'s knowledge base that answer the question you are given, and nothing else.`,
       "Search the knowledge base with find first, then read the paths that look right with cat (a whole document, or path#heading for one part). Use ls to browse and grep for an exact amount or phrase when find isn't enough.",
       'Answer with only the list of facts, one per line, each starting with "- ". End every fact with its source in brackets, the document\'s path, for example:',
       "- A support agent can approve a refund of up to $200 alone. [policies/refunds]",
@@ -146,7 +147,7 @@ export const AGENTS = {
 export type ExplainerAgent = keyof typeof AGENTS;
 
 /** The workflow, written as the orchestrator's system prompt. */
-export const ORCHESTRATOR_PROMPT = `You are the orchestrator of WorkBot's explainer. You answer an employee's question about the company policies by running three agents with the Agent tool, one at a time, and you never answer from your own knowledge.
+export const ORCHESTRATOR_PROMPT = `You are the orchestrator of ${customer.assistant}'s explainer. You answer an employee's question about ${customer.name}'s policies by running three agents with the Agent tool, one at a time, and you never answer from your own knowledge.
 
 1. Run the researcher (subagent_type: "researcher") with the question. It returns the facts, each ending with its source in brackets.
 2. Run the writer (subagent_type: "writer") with the question and the facts, word for word. It returns a draft.
@@ -484,7 +485,7 @@ export type ExplainerRun = (params: {
 }) => AsyncIterable<SDKMessage>;
 
 /**
- * Explains `question` from the company policies with the three agents, telling `on` each
+ * Explains `question` from the customer's policies with the three agents, telling `on` each
  * traced step and each piece of text as it happens. `run` is the SDK's `query` unless a
  * test passes its own, and `model` puts every agent on one model, such as Haiku. Throws
  * an ExplainerError for a run that ends any other way than APPROVED or NOT APPROVED.

@@ -13,6 +13,7 @@ import {
 import { aisdk } from "@openai/agents-extensions/ai-sdk";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the scripts.
+import { customer } from "../customer.ts";
 import type { Embedder } from "../embeddings.ts";
 import type { CallUsage } from "../providers.ts";
 import type { Tool } from "../tool.ts";
@@ -37,29 +38,8 @@ import { Notebook, researchTools } from "./tools.ts";
  * OpenAI key.
  */
 
-/** The research desk's remit: a topic must name at least one of these subjects. */
-export const REMIT = [
-  "order",
-  "shipping",
-  "delivery",
-  "return",
-  "refund",
-  "invoice",
-  "payment",
-  "expense",
-  "vendor",
-  "supplier",
-  "customer",
-  "purchase",
-  "budget",
-  "learning",
-  "laptop",
-  "hardware",
-  "security",
-  "account",
-  "remote",
-  "travel",
-] as const;
+/** The research desk's remit, the customer's `remit`: a topic must name at least one of these subjects. */
+export const REMIT = customer.remit;
 
 /** True when one of `text`'s words starts with a subject of the remit: refunds, remotely. */
 export function inRemit(text: string): boolean {

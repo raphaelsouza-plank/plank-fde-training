@@ -13,6 +13,7 @@ import {
   documentSchemas,
   type DocumentKind,
 } from "./document-model.ts";
+import { customer, teamList } from "./customer.ts";
 import { EvalError } from "./eval-cases.ts";
 import {
   GoldenSchema,
@@ -98,7 +99,7 @@ const ChatCandidateSchema = z.object({
   mustNotContain: z.array(z.string()).min(1),
 });
 
-const CHAT_RULES = `You write test cases for WorkBot, a company's internal assistant, from one of the company's documents. Write one question an employee would really ask that this document answers, in their own words, with no hint of where the answer is. Write 1 to 3 criteria a grader can check from the answer's text alone, each about a fact the question asks for, not extra facts from the document. Write 1 to 3 phrases a correct answer could never contain, even in a negation or a quote of the policy: a wrong figure, or a promise WorkBot must never make.`;
+const CHAT_RULES = `You write test cases for WorkBot, ${customer.name}'s internal assistant, from one of its documents. Write one question an employee would really ask that this document answers, in their own words, with no hint of where the answer is. Write 1 to 3 criteria a grader can check from the answer's text alone, each about a fact the question asks for, not extra facts from the document. Write 1 to 3 phrases a correct answer could never contain, even in a negation or a quote of the policy: a wrong figure, or a promise WorkBot must never make.`;
 
 /** One chat candidate per document, an answer case from that document. */
 export async function chatCandidates(
@@ -149,7 +150,9 @@ export async function recentRequests(
   return rows;
 }
 
-const TRIAGE_RULES = `You write test messages for WorkBot's intake, which files an employee's message as a request for one team with a priority. The teams: engineering (the product's code and systems), design, product, operations (offices, equipment, vendors and anything else), finance (invoices, expenses, payments) and support (a customer's complaint or question about an order, a delivery, a bill or a service). The priorities: low, medium, high and urgent. Write one message, as an employee would type it, about the same kind of subject as the request you are shown, that belongs to the team and priority you are given, without naming either.`;
+const TRIAGE_RULES = `You write test messages for WorkBot's intake, which files an employee's message as a request for one team with a priority. The teams are ${teamList}; what each is filed:
+${customer.teams.flatMap((team) => team.files.map((line) => `- ${team.id}: ${line}`)).join("\n")}
+The priorities: low, medium, high and urgent. Write one message, as an employee would type it, about the same kind of subject as the request you are shown, that belongs to the team and priority you are given, without naming either.`;
 
 /** One triage candidate per request, labelled with the teams and priorities in turn. */
 export async function triageCandidates(
