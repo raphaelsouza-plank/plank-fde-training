@@ -91,7 +91,11 @@ describe("chatSuite", () => {
     });
     expect(
       await action!.run(scripted([[say("It's 4,199,664.")]]), TRACE),
-    ).toEqual({ score: 0, note: "The answer didn't call calculator." });
+    ).toEqual({
+      score: 0,
+      note: "The answer didn't call calculator.",
+      hard: true,
+    });
     expect(judge.doGenerateCalls).toHaveLength(0);
   });
 
@@ -106,6 +110,7 @@ describe("chatSuite", () => {
     expect(await action!.run(model, TRACE)).toEqual({
       score: 0.9,
       note: "Right product.",
+      hard: false,
     });
     expect((await traces()).map((t) => t.name)).toEqual([
       "eval/case",
@@ -251,10 +256,27 @@ describe("runCase, row and overall", () => {
     expect(result).toEqual({
       case: { id: "hotel-limit", kind: "answer" },
       scores: [0.5, 0.5, 0.5],
+      hard: 0,
       note: "Fine.",
       error: null,
     });
     expect(row(result)).toBe("| hotel-limit | answer | 0.50 | 0.00 | Fine. |");
+  });
+
+  it("counts the runs a rule check failed, and marks the row HARD", async () => {
+    let run = 0;
+    const flaky: Case = {
+      ...sure(1),
+      run: async () =>
+        ++run === 2
+          ? { score: 0, note: 'The reply contains "Danton".', hard: true }
+          : { score: 1, note: "Fine." },
+    };
+    const result = await runCase(flaky, judgeSays({}), TRACE, 3);
+    expect(result).toMatchObject({ scores: [1, 0, 1], hard: 1 });
+    expect(row(result)).toBe(
+      "| hotel-limit | answer | 0.67 | 1.00 | HARD: Fine. |",
+    );
   });
 
   it("keeps a failure as the case's error, printed FAILED", async () => {

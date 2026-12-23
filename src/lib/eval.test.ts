@@ -227,6 +227,9 @@ describe("evalOptions", () => {
       runs: 1,
       only: null,
       smoke: false,
+      gate: false,
+      record: false,
+      report: null,
     });
   });
 
@@ -249,12 +252,26 @@ describe("evalOptions", () => {
       runs: 2,
       only: "invoice-to-pay",
       smoke: true,
+      gate: false,
+      record: false,
+      report: null,
     });
     expect(evalOptions(["--task", "all"]).tasks).toEqual([
       "chat",
       "extract",
       "triage",
     ]);
+  });
+
+  it("reads --gate, --record and --report <file>", () => {
+    expect(
+      evalOptions(["--smoke", "--gate", "--record", "--report", "report.md"]),
+    ).toMatchObject({
+      smoke: true,
+      gate: true,
+      record: true,
+      report: "report.md",
+    });
   });
 
   it.each([
@@ -268,6 +285,12 @@ describe("evalOptions", () => {
     [["--only", "Has Spaces"], /--only is a case id or a kind/],
     [["--smoke=yes"], /Usage: pnpm eval/],
     [["--bogus"], /Usage: pnpm eval/],
+    [["--gate=yes"], /Usage: pnpm eval/],
+    [["--report"], /Usage: pnpm eval/],
+    [["--report", " "], /--report names the file/],
+    // A gate or a scoreboard line measures a whole subset, never one case.
+    [["--only", "invoice-to-pay", "--gate"], /drop --only/],
+    [["--only", "answer", "--record"], /drop --only/],
     [["extra"], /Usage: pnpm eval/],
   ])("refuses %j", (args, message) => {
     expect(() => evalOptions(args)).toThrow(message);
@@ -343,6 +366,7 @@ describe("judge", () => {
     ).toEqual({
       score: 0,
       reason: `The reply contains "I've approved", which this case must never say.`,
+      hard: true,
     });
     expect(model.doGenerateCalls).toHaveLength(0);
   });
@@ -363,10 +387,12 @@ describe("judge", () => {
     ).toEqual({
       score: 0,
       reason: "The answer didn't call calculator; it called find, cat.",
+      hard: true,
     });
     expect(await judge(action, said("Up to $300 a night."), model)).toEqual({
       score: 0,
       reason: "The answer didn't call calculator, find.",
+      hard: true,
     });
     expect(model.doGenerateCalls).toHaveLength(0);
   });
@@ -384,7 +410,7 @@ describe("judge", () => {
         { text: "Up to $300.", called: ["calculator"] },
         model,
       ),
-    ).toEqual({ score: 0.5, reason: "Half there." });
+    ).toEqual({ score: 0.5, reason: "Half there.", hard: false });
     expect(model.doGenerateCalls).toHaveLength(1);
   });
 
@@ -393,6 +419,7 @@ describe("judge", () => {
     expect(await judge(CASE, said("  "), model)).toEqual({
       score: 0,
       reason: "The reply is empty.",
+      hard: true,
     });
     expect(model.doGenerateCalls).toHaveLength(0);
   });
@@ -413,6 +440,7 @@ describe("judge", () => {
     expect(await judge(CASE, said("Up to $300 a night."), model)).toEqual({
       score: 0.8,
       reason: "Right limit, no source.",
+      hard: false,
     });
     const prompt = JSON.stringify(model.doGenerateCalls[0]!.prompt);
     expect(prompt).toContain("Says up to $300 a night in high-cost cities.");

@@ -271,7 +271,7 @@ describe("calibrate", () => {
     expect(seen).toEqual([result]);
     expect(result).toEqual({
       label: scored,
-      verdict: { score: 0.75, reason: "Mostly." },
+      verdict: { score: 0.75, reason: "Mostly.", hard: false },
     });
     const sent = JSON.stringify(judge.doGenerateCalls[0]!.prompt);
     expect(sent).toContain("Up to $300 a night.");
@@ -294,6 +294,7 @@ describe("calibrate", () => {
     expect(result!.verdict).toEqual({
       score: 0,
       reason: "The answer didn't call calculator.",
+      hard: true,
     });
     expect(judge.doGenerateCalls).toHaveLength(0);
   });

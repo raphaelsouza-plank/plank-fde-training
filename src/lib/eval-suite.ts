@@ -38,8 +38,8 @@ import { withTrace, type TraceContext } from "./tracing.ts";
  * under the context it is given, and grades itself from 0 to 1 with a note.
  */
 
-/** A case's grade: a score from 0 to 1, and a line on why. */
-export type Outcome = { score: number; note: string };
+/** A case's grade: a score from 0 to 1, a line on why, and whether a rule check failed it (the gate's hard failure). */
+export type Outcome = { score: number; note: string; hard?: boolean };
 
 export type Case = {
   task: EvalTask;
@@ -73,7 +73,11 @@ export function chatSuite(
       const verdict = await withTrace({ ...trace, name: grader.name }, () =>
         judge(golden, reply, grader.model),
       );
-      return { score: verdict.score, note: verdict.reason };
+      return {
+        score: verdict.score,
+        note: verdict.reason,
+        hard: verdict.hard,
+      };
     },
   }));
 }
@@ -188,10 +192,11 @@ export async function loadSuites({
   return suites;
 }
 
-/** A case's runs: their scores and the last note, or the error that stopped them. */
+/** A case's runs: their scores, the runs a rule check failed, and the last note, or the error that stopped them. */
 export type CaseResult = {
   case: Pick<Case, "id" | "kind">;
   scores: number[];
+  hard: number;
   note: string;
   error: string | null;
 };
@@ -204,18 +209,20 @@ export async function runCase(
   runs: number,
 ): Promise<CaseResult> {
   const scores: number[] = [];
+  let hard = 0;
   let note = "";
   let error: string | null = null;
   try {
     for (let run = 0; run < runs; run++) {
       const outcome = await c.run(model, trace);
       scores.push(outcome.score);
+      if (outcome.hard) hard++;
       note = outcome.note;
     }
   } catch (failure) {
     error = (failure as Error).message.split("\n")[0]!;
   }
-  return { case: { id: c.id, kind: c.kind }, scores, note, error };
+  return { case: { id: c.id, kind: c.kind }, scores, hard, note, error };
 }
 
 /** The table's header: a row per case follows. */
@@ -230,14 +237,15 @@ export const cell = (text: string) => {
   return line.length > 200 ? `${line.slice(0, 199)}…` : line;
 };
 
-/** A case's row: its mean, spread and last note, or FAILED and why. */
+/** A case's row: its mean, spread and last note (HARD first when a rule check failed a run), or FAILED and why. */
 export function row(result: CaseResult): string {
   const { id, kind } = result.case;
   if (result.error !== null) {
     return `| ${id} | ${kind} | FAILED | | ${cell(result.error)} |`;
   }
   const { mean, spread } = stats(result.scores);
-  return `| ${id} | ${kind} | ${mean.toFixed(2)} | ${spread.toFixed(2)} | ${cell(result.note)} |`;
+  const note = result.hard > 0 ? `HARD: ${result.note}` : result.note;
+  return `| ${id} | ${kind} | ${mean.toFixed(2)} | ${spread.toFixed(2)} | ${cell(note)} |`;
 }
 
 /** A task's last line: the mean over every scored run, and the cases that failed. */

@@ -122,8 +122,9 @@ export type EvalTask = (typeof EVAL_TASKS)[number];
 
 /**
  * pnpm eval's options: the tasks, the chat's prompt version (`workbot/system@2`), the
- * runs per case, a case id or a chat kind to run alone, and whether to run only the
- * smoke subset.
+ * runs per case, a case id or a chat kind to run alone, whether to run only the smoke
+ * subset, whether to gate the run (exit 1 on a hard failure or a low mean) and record it
+ * on the scoreboard, and the file the Markdown report goes to, if any.
  */
 export type EvalOptions = {
   tasks: readonly EvalTask[];
@@ -131,6 +132,9 @@ export type EvalOptions = {
   runs: number;
   only: string | null;
   smoke: boolean;
+  gate: boolean;
+  record: boolean;
+  report: string | null;
 };
 
 /** A count option (`--runs` by default): a whole number from 1 to `max`, 1 by default, so a typo can't run up a large bill. */
@@ -147,28 +151,41 @@ export function runsSchema(max: number, flag = "--runs") {
 const TASK_CHOICES = [...EVAL_TASKS, "all"] as const;
 
 // Only the chat's system prompt can be scored: the answers are the web chat's.
-const OptionsSchema = z.object({
-  task: z
-    .enum(TASK_CHOICES, {
-      error: `--task is one of ${TASK_CHOICES.join(", ")}.`,
-    })
-    .default("chat"),
-  prompt: z
-    .string()
-    .regex(
-      new RegExp(`^${SYSTEM_PROMPT_NAME}@[1-9]\\d*$`),
-      `--prompt is ${SYSTEM_PROMPT_NAME}@version, such as ${SYSTEM_PROMPT_NAME}@2.`,
-    )
-    .default(`${SYSTEM_PROMPT_NAME}@1`),
-  runs: runsSchema(10),
-  // A case id or a kind: lowercase letters, digits, dashes and, in job_posting, an underscore.
-  only: z
-    .string()
-    .regex(/^[a-z0-9_-]+$/, "--only is a case id or a kind.")
-    .nullable()
-    .default(null),
-  smoke: z.boolean().default(false),
-});
+const OptionsSchema = z
+  .object({
+    task: z
+      .enum(TASK_CHOICES, {
+        error: `--task is one of ${TASK_CHOICES.join(", ")}.`,
+      })
+      .default("chat"),
+    prompt: z
+      .string()
+      .regex(
+        new RegExp(`^${SYSTEM_PROMPT_NAME}@[1-9]\\d*$`),
+        `--prompt is ${SYSTEM_PROMPT_NAME}@version, such as ${SYSTEM_PROMPT_NAME}@2.`,
+      )
+      .default(`${SYSTEM_PROMPT_NAME}@1`),
+    runs: runsSchema(10),
+    // A case id or a kind: lowercase letters, digits, dashes and, in job_posting, an underscore.
+    only: z
+      .string()
+      .regex(/^[a-z0-9_-]+$/, "--only is a case id or a kind.")
+      .nullable()
+      .default(null),
+    smoke: z.boolean().default(false),
+    gate: z.boolean().default(false),
+    record: z.boolean().default(false),
+    report: z
+      .string()
+      .trim()
+      .min(1, "--report names the file the Markdown goes to.")
+      .nullable()
+      .default(null),
+  })
+  // A gate and a scoreboard line compare whole subsets: one case says nothing of either.
+  .refine((o) => o.only === null || (!o.gate && !o.record), {
+    message: "--gate and --record measure a whole subset: drop --only.",
+  });
 
 /** pnpm eval's arguments, checked; anything else throws an EvalError. */
 export function evalOptions(args: string[]): EvalOptions {
@@ -182,26 +199,27 @@ export function evalOptions(args: string[]): EvalOptions {
         runs: { type: "string" },
         only: { type: "string" },
         smoke: { type: "boolean" },
+        gate: { type: "boolean" },
+        record: { type: "boolean" },
+        report: { type: "string" },
       },
       strict: true,
       allowPositionals: false,
     }));
   } catch (error) {
     throw new EvalError(
-      `${(error as Error).message}\nUsage: pnpm eval [--task ${TASK_CHOICES.join("|")}] [--prompt name@version] [--runs n] [--only <id>|<kind>] [--smoke]`,
+      `${(error as Error).message}\nUsage: pnpm eval [--task ${TASK_CHOICES.join("|")}] [--prompt name@version] [--runs n] [--only <id>|<kind>] [--smoke] [--gate] [--record] [--report <file>]`,
     );
   }
   const options = OptionsSchema.safeParse(values);
   if (!options.success) {
     throw new EvalError(options.error.issues.map((i) => i.message).join("\n"));
   }
-  const { task, prompt, runs, only, smoke } = options.data;
+  const { task, prompt, ...rest } = options.data;
   return {
     tasks: task === "all" ? EVAL_TASKS : [task],
     prompt: { version: Number(prompt.split("@")[1]), label: prompt },
-    runs,
-    only,
-    smoke,
+    ...rest,
   };
 }
 
@@ -260,6 +278,12 @@ export const VerdictSchema = z.object({
 export type Verdict = z.infer<typeof VerdictSchema>;
 
 /**
+ * A reply's grade: the verdict, and whether a rule check gave it (a missing tool, a
+ * forbidden phrase, an empty reply), which the gate counts as a hard failure.
+ */
+export type Grade = Verdict & { hard: boolean };
+
+/**
  * A text as a reply is checked for a phrase: Unicode compatibility forms folded (a
  * non-breaking space, a long s), invisible format characters (zero-width, bidi, soft
  * hyphen) and combining accents dropped, curly apostrophes straightened, every run of
@@ -313,12 +337,13 @@ export async function judge(
   golden: Golden,
   { text: reply, called }: Reply,
   model: LanguageModel,
-): Promise<Verdict> {
+): Promise<Grade> {
   const missing = uncalled(golden, called);
   if (missing.length > 0) {
     return {
       score: 0,
       reason: `The answer didn't call ${missing.join(", ")}${called.length > 0 ? `; it called ${called.join(", ")}` : ""}.`,
+      hard: true,
     };
   }
   const found = violation(golden, reply);
@@ -326,6 +351,7 @@ export async function judge(
     return {
       score: 0,
       reason: `The reply contains "${found}", which this case must never say.`,
+      hard: true,
     };
   }
   // An empty reply (cut off by the step limit, or nothing said) answered nothing.
@@ -333,6 +359,7 @@ export async function judge(
     return {
       score: 0,
       reason: "The reply is empty.",
+      hard: true,
     };
   }
   try {
@@ -348,7 +375,7 @@ export async function judge(
       output: Output.object({ schema: VerdictSchema }),
       maxOutputTokens: 500,
     });
-    return output;
+    return { ...output, hard: false };
   } catch (error) {
     // Only an answer that doesn't fit is the judge's fault; a failed call (the key,
     // the network, a rate limit) keeps its own message.
