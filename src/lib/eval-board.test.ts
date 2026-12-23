@@ -1,9 +1,14 @@
 import { readFileSync } from "node:fs";
 
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
+
+import { FLEET_FILE as WRITTEN } from "../../scripts/fleet.mjs";
 
 import {
   comparison,
+  FLEET_FILE,
   FRAMEWORKS_FILE,
   parseComparison,
   parseFleet,
@@ -26,6 +31,10 @@ const FLEET = {
 };
 
 describe("parseFleet", () => {
+  it("reads the file report --json writes", () => {
+    expect(WRITTEN).toBe(path.join(process.cwd(), FLEET_FILE));
+  });
+
   it("reads the fleet's numbers, and nothing merged yet as nulls", () => {
     expect(parseFleet(JSON.stringify(FLEET))).toEqual(FLEET);
     const none = { ...FLEET, mergesPerHour: null, mergeMinutes: null };
