@@ -911,3 +911,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Customer Configuration (one settings card per customer).** Everything that changes from
+one company to the next (its name, its teams, who gets which kind of document, which
+help pages customers may read) will move onto one card that WorkBot reads. Setting
+WorkBot up for a second company will mean filling in a new card, not editing 21 files.

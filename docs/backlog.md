@@ -1124,6 +1124,23 @@ Invariants:
 
 ## Todo
 
+### Customer Configuration
+
+High · M · Improvement
+
+1. As the developer, I can set WorkBot up for another customer by editing one file, content/customer.json (the company's name and what it is, the assistant's name, the teams and what gets filed to each, where a document of each kind is filed, and the knowledge base sections customers may read), and every prompt, the triage, the request form's teams and the document filing follow it.
+2. As the developer, a mistake in that file stops WorkBot as it loads, with a message that names it: a team id that isn't lowercase letters a to z, a team named twice, or a filing rule that names no team.
+3. The Score's new-customer command in docs/architecture.md, run as written, finds no file in src or cli (21 before); grep -rn Fieldstone src cli finds nothing outside tests and fixtures; and the Score row shows the count after the change.
+4. pnpm test shows customer.json parsing, a filing rule that names no team rejected, a team named twice rejected, and the system prompt built for another customer holding that customer's name and not Fieldstone Supply's.
+5. pnpm eval --task all --smoke --runs 1 scores each task within the noise of the last recorded smoke run (chat 0.962, extract 1, triage 0.75).
+
+Invariants:
+
+- Every team a request, a triage reply or a filing rule names is one of the configured teams; any other is rejected before it reaches the database.
+- WorkBot never runs on an invalid customer.json: the parse fails loudly, and nothing falls back to a built-in customer.
+- customer.json holds nothing that can't be shown in a browser, since it is bundled into the client too.
+- The request's columns don't change.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason
