@@ -1158,6 +1158,21 @@ Invariants:
 
 ## Todo
 
+### Architecture Principles
+
+High · M · Improvement
+
+1. As the developer, I can read in docs/architecture.md the before and after of both migrations: for the investigation, the module's lines (705 before, the count after), prompts (3 to 1), agents (3 to 1), the judge's score (0.98 to 0.99 on the 19 golden answer cases), dollars a question (0.0091 to 0.0010) and seconds a question (12.4 to 6.0), from pnpm compare:agents on commit 3a90e56; for the customer, the files a new customer edits (21 to 1).
+2. As the developer, I can read D19 at the end of brain/architecture/decisions.md: one agent on the small model in place of the investigation's analyst and two specialists, with the evidence (the table and the rule fixed before the run), what we kept and its price (the web closes at the first document read, so a question that needs the web after the documents goes without it; browse_site once a question; /research keeps the large model on its own route), and what reversing it takes (reverting commit fdd1c9c, or re-running the comparison from 3a90e56).
+3. As the developer or a coding agent, I can open brain/architecture/principles.md and find the 7 principles as rules (one deployable made of modules; Postgres with JSONB, no document database; no RAG by default; thin routes, plain functions and typed queries; one agent with good tools, a second only when an eval shows it helps; what varies by customer in configuration; boring technology), each with a test someone can run today (a command or a measurement) and where WorkBot stands on it, citing the Score in docs/architecture.md and the D-numbers, followed by the 4 questions to ask of any change: "How many places does adding a field touch?", "What happens when a provider is down?", "Can one engineer run the whole thing locally?", "Can an agent regenerate this part from configuration?".
+4. The brain index (brain/README.md) has a row for the new note, Reviewed 2026-12-23, and pnpm test scripts passes.
+
+Invariants:
+
+- No code changes: the diff touches only Markdown under docs/ and brain/.
+- Every figure and test in the new text can be reproduced from the repo today: a command's output, a commit, or a file it links, and every link points to a file that exists.
+- D1 to D18 keep their numbers and text; D19 is added at the end.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

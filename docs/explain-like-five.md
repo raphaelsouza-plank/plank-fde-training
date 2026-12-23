@@ -932,3 +932,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Architecture Principles (the house rules on the fridge).** WorkBot's 7 building rules,
+such as "one app, not many" and "a second helper only when a test shows it helps", will
+be written down in one place, each with a check anyone can run today. Four questions to
+ask of every change go with them, and the reason for swapping the detective team for one
+detective gets its own numbered decision.
