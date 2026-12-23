@@ -1122,8 +1122,6 @@ Invariants:
 - Every number in the Score table names its source (a file, a command or a trace query), so a reviewer who reruns it gets the same number.
 - No paid API call is made for this ticket.
 
-## Todo
-
 ### Customer Configuration
 
 High · M · Improvement
@@ -1140,6 +1138,8 @@ Invariants:
 - WorkBot never runs on an invalid customer.json: the parse fails loudly, and nothing falls back to a built-in customer.
 - customer.json holds nothing that can't be shown in a browser, since it is bundled into the client too.
 - The request's columns don't change.
+
+## Todo
 
 ## Backlog
 
