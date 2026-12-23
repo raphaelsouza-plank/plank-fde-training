@@ -51,6 +51,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -971,6 +972,28 @@ export async function mergeBatch(size, io) {
   }
   /** @typedef {(typeof tasks)[number]} Task */
 
+  /**
+   * Whether the task's issue is closed now: read again just before a merge or an extra
+   * session, since a person can close it while the batch's reviews run.
+   */
+  const closedNow = (/** @type {number} */ number) => {
+    const closed =
+      io
+        .gh([
+          "issue",
+          "view",
+          String(number),
+          "--json",
+          "state",
+          "--jq",
+          ".state",
+        ])
+        .trim() === "CLOSED";
+    if (closed)
+      io.log(`Skipping #${number}: its issue was closed during the batch`);
+    return closed;
+  };
+
   /** A pull request's head as GitHub has it now. */
   const headOf = (/** @type {number} */ number) =>
     io
@@ -1004,6 +1027,7 @@ export async function mergeBatch(size, io) {
    */
   const again = async (task, reason, text) => {
     const { issue, entry, pull } = task;
+    if (closedNow(issue.number)) return;
     if (entry.fix) {
       return toPerson(
         task,
@@ -1227,6 +1251,7 @@ export async function mergeBatch(size, io) {
         }
         head = updated.head;
       }
+      if (closedNow(task.issue.number)) return;
       try {
         // Only at the head the review read, or that head with main merged in.
         io.gh([
@@ -1812,6 +1837,17 @@ async function review(pull, head) {
   }
 }
 
+/**
+ * Removes the env files from a worktree: an earlier fleet linked .env.local into the
+ * check's, and git's checkout leaves an ignored file alone. The link goes, never what
+ * it points to.
+ */
+export function withoutEnvFiles(/** @type {string} */ dir) {
+  for (const name of [".env", ".env.local"]) {
+    rmSync(path.join(dir, name), { force: true });
+  }
+}
+
 /** Where main is checked after each batch: a worktree beside the repository. */
 const CHECK_DIR = path.join(WORKTREES, "main");
 /** Every check's log, kept: a check can fail for reasons outside its batch. */
@@ -1823,6 +1859,7 @@ function checkout() {
   if (!existsSync(CHECK_DIR)) {
     git(["worktree", "add", "--quiet", "--detach", CHECK_DIR, "origin/main"]);
   }
+  withoutEnvFiles(CHECK_DIR);
   git(["-C", CHECK_DIR, "checkout", "--quiet", "--detach", "origin/main"]);
 }
 

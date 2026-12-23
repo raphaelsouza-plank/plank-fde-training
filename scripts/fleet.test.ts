@@ -2,7 +2,14 @@
 // Task form's fields, no two tasks change the same file, every one names the test to
 // write first, and filing checks everything before it files and never files a task twice.
 
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -41,6 +48,7 @@ import {
   startCloud,
   UncertainStartError,
   verdictOf,
+  withoutEnvFiles,
   VERDICTS,
 } from "./fleet.mjs";
 
@@ -817,6 +825,40 @@ describe("board and the queue, with a closed issue", () => {
     );
   });
 
+  it("merges nothing and starts no extra session for an issue closed while the batch's reviews ran", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: {
+        1001: reviewOf("APPROVE"),
+        1002: reviewOf("REQUEST CHANGES"),
+      },
+      closedLater: [1, 2],
+    });
+    await mergeBatch(6, q.io);
+    expect(q.reviewed).toEqual([1001, 1002]);
+    expect(q.ghCalls("pr merge")).toEqual([]);
+    expect(q.fixes).toEqual([]);
+    expect(q.lines).toEqual(
+      expect.arrayContaining([
+        "Skipping #1: its issue was closed during the batch",
+        "Skipping #2: its issue was closed during the batch",
+      ]),
+    );
+  });
+
+  it("removes an env file an earlier fleet linked into the check worktree, never what it points to", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "fleet-check-"));
+    const target = path.join(dir, "outside.env");
+    writeFileSync(target, "KEY=value\n");
+    symlinkSync(target, path.join(dir, ".env.local"));
+    withoutEnvFiles(dir);
+    expect(existsSync(path.join(dir, ".env.local"))).toBe(false);
+    expect(readFileSync(target, "utf8")).toBe("KEY=value\n");
+    // Nothing there is fine too.
+    expect(() => withoutEnvFiles(dir)).not.toThrow();
+  });
+
   it("starts no agent on a closed issue", async () => {
     const fleet = fakeFleet({ issues: [issue(1, "CLOSED"), issue(2)] });
     await dispatchRound({ local: 2, cloud: 2 }, fleet.io);
@@ -879,6 +921,7 @@ function fakeQueue({
   files = {} as Record<number, string[]>,
   behind = {} as Record<number, { ci?: "pass" | "fail"; parent?: string }>,
   closed = [] as number[],
+  closedLater = [] as number[],
 } = {}) {
   const issues = Object.keys(state).map((n) =>
     issue(Number(n), closed.includes(Number(n)) ? "CLOSED" : "OPEN"),
@@ -896,6 +939,10 @@ function fakeQueue({
     gh(args: string[], input?: string) {
       calls.push({ args, input });
       if (args[1] === "list") return fleet.io.gh(args);
+      // An issue's state as GitHub has it now: closedLater were closed mid-batch.
+      if (args[0] === "issue" && args[1] === "view") {
+        return closedLater.includes(Number(args[2])) ? "CLOSED\n" : "OPEN\n";
+      }
       if (args[0] === "api" && args[1].includes("/compare/main...")) {
         const head = args[1].split("...")[1];
         const k =
