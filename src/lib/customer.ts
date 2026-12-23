@@ -43,19 +43,20 @@ const FilingSchema = z.strictObject({
   other: z.string(),
 });
 
-/** Adds an issue for each value that appears more than once. */
+/** Adds an issue for each value that appears more than once, at `path`, its index, then `field`. */
 function unique(
   ids: readonly string[],
   what: string,
   path: (string | number)[],
   ctx: z.RefinementCtx,
+  field: string[] = [],
 ) {
   ids.forEach((id, index) => {
     if (ids.indexOf(id) !== index) {
       ctx.addIssue({
         code: "custom",
         message: `The ${what} "${id}" is named twice.`,
-        path: [...path, index],
+        path: [...path, index, ...field],
       });
     }
   });
@@ -80,12 +81,13 @@ export const CustomerSchema = z
   })
   .superRefine((customer, ctx) => {
     const teams = customer.teams.map((team) => team.id);
-    unique(teams, "team", ["teams"], ctx);
+    unique(teams, "team", ["teams"], ctx, ["id"]);
     unique(
       customer.owners.map((owner) => owner.id),
       "owner",
       ["owners"],
       ctx,
+      ["id"],
     );
     unique(customer.readableSections, "section", ["readableSections"], ctx);
     for (const [kind, team] of Object.entries(customer.filing)) {

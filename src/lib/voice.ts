@@ -32,7 +32,7 @@ export const NextLineSchema = z.object({
     .string()
     .max(SAY_MAX_LENGTH)
     .describe(
-      `What WorkBot says next, read aloud to the caller: at most ${SAY_MAX_LENGTH} ` +
+      `What ${customer.assistant} says next, read aloud to the caller: at most ${SAY_MAX_LENGTH} ` +
         "characters, plain spoken sentences, no lists and no markdown. When done is " +
         "true it is not said: a line naming the filed request replaces it.",
     ),
@@ -68,7 +68,7 @@ function escape(text: string): string {
 function transcript(turns: Turn[]): string {
   const lines = turns.map(
     (turn) =>
-      `${turn.speaker === "caller" ? "Caller" : "WorkBot"}: ${escape(turn.text)}`,
+      `${turn.speaker === "caller" ? "Caller" : customer.assistant}: ${escape(turn.text)}`,
   );
   return `<transcript>\n${lines.join("\n")}\n</transcript>`;
 }
@@ -96,7 +96,7 @@ export async function voiceTurn(
     const { output } = await generateText({
       model,
       instructions: INSTRUCTIONS,
-      prompt: `${transcript(turns)}\n\nYou have asked ${asked} of at most ${MAX_QUESTIONS} questions. Write WorkBot's next line.`,
+      prompt: `${transcript(turns)}\n\nYou have asked ${asked} of at most ${MAX_QUESTIONS} questions. Write ${customer.assistant}'s next line.`,
       output: Output.object({ schema: NextLineSchema }),
       maxOutputTokens: LINE_MAX_OUTPUT_TOKENS,
       timeout: LINE_TIMEOUT_MS,

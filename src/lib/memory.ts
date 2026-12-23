@@ -240,16 +240,16 @@ export async function extractMemories(
   const { output } = await generateText({
     model,
     instructions: [
-      `You keep a short memory about the person chatting with WorkBot, the internal assistant at ${customer.name}.`,
+      `You keep a short memory about the person chatting with ${customer.assistant}, the internal assistant at ${customer.name}.`,
       `From the exchange below, list at most ${MAX_NEW_MEMORIES} new, lasting facts about the person: who they are, their work, or their preferences.`,
       'Write each fact as one short sentence about "the person", such as "The person works on the design team."',
-      "Leave out anything about WorkBot, one-off questions, and anything the person didn't say about themselves. Never include passwords, keys or other secrets. If there is nothing new, return an empty list.",
+      `Leave out anything about ${customer.assistant}, one-off questions, and anything the person didn't say about themselves. Never include passwords, keys or other secrets. If there is nothing new, return an empty list.`,
       known.length > 0
         ? `Already known, so leave these out:\n${known.map((memory) => `- ${oneLine(memory.text)}`).join("\n")}`
         : "Nothing is known about the person yet.",
     ].join("\n\n"),
     // Angle brackets are escaped, so no tag in the exchange, nested or not, can close it.
-    prompt: `<exchange>\nThe person: ${escape(clip(exchange.user))}\nWorkBot: ${escape(clip(exchange.assistant))}\n</exchange>`,
+    prompt: `<exchange>\nThe person: ${escape(clip(exchange.user))}\n${customer.assistant}: ${escape(clip(exchange.assistant))}\n</exchange>`,
     output: Output.object({ schema: ExtractionSchema }),
     maxOutputTokens: EXTRACTION_MAX_OUTPUT_TOKENS,
   });
