@@ -8,6 +8,18 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
 - `src/components/`: shared app components
 - `src/lib/`: shared logic and utilities that render nothing
 - `src/lib/config.ts`: the only module that reads `process.env`
+- `src/lib/customer.ts`: the customer WorkBot is set up for, parsed from
+  `content/customer.json` as the module loads: its name and what it is, the assistant's
+  name, its teams (each with the lines the triage files to it), `filing` (the team for an
+  invoice, a complaint, a question, any other email, a letter, a job posting, and
+  `other` for a record that can't be read), its document owners (each with what to ask
+  it, when the system prompt names it), the sections customers may read and the research
+  remit. Team and owner ids are lowercase a to z and unique, and every filing rule names
+  a team; a mistake throws on load with a message naming it, and there is no built-in
+  fallback. The JSON is bundled into the browser with `request-model.ts`, so it holds
+  nothing secret. `teamList` is the team ids as a phrase for the prompts, `routingLines` the triage's `team: line` rules, `askableOwners` the owners with `answers` (the system prompt names them and they own the policies), and `ids` and `labelsOf` turn a list into `z.enum` ids and an id-to-label record. The section names it checks `readableSections` against are in `src/lib/sections.ts`, a module with no imports, which `knowledge.ts` re-exports. Every module
+  that names the company, its teams or its owners reads them from here, and
+  `systemPromptFor(customer)` in `src/lib/system-prompt.ts` builds the chat's prompt
 - `content/knowledge/<section>/<slug>.md`: the knowledge base, 52 Markdown documents in
   5 sections (`policies`, `manuals`, `it`, `faq`, `people`), each with front matter
   (`title`, `owner`, `updated`, and `summary` for policies) and `##` headings that stand
@@ -278,8 +290,8 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   its fields scored wrong, and the run goes on), `row`, `summary` (`EVAL_THRESHOLD`, 0.9), `renderAs` and
   `pageOf` (a text document as an escaped monospace page)
 - `src/lib/documents.ts`: documents as requests. `toRequest({ type, data })` (a union by
-  kind, so each branch sees its own record) makes the request: an invoice goes to
-  finance, titled "Pay <vendor> invoice <number>, <currency> <total>"; an email that is a
+  kind, so each branch sees its own record) makes the request, filed to the team the
+  customer's `filing` names (today): an invoice goes to finance, titled "Pay <vendor> invoice <number>, <currency> <total>"; an email that is a
   complaint or a question goes to support, any other email to operations, with its
   urgency as the priority; a letter, a form or a job posting goes to operations; the
   title is cut to 120 characters and the details to 2,000. `ingest(source, name, model)`
@@ -330,7 +342,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   integration would map a team to its addresses); one step per message, so a retry never
   sends one twice. An item with a message about it in the last 20 hours is skipped, so
   the daily run and a manual one don't nudge it twice, and a record that can't make a
-  request still gets its reminder, sent to operations-reviewers. Notifications link to
+  request still gets its reminder, sent to the reviewers of the customer's `filing.other` team (operations-reviewers). Notifications link to
   the document's row, `/admin/inbox#<id>`. `functions.ts` lists what `/api/inngest` serves: document-approval,
   its failure handler, reminders and watch. `watch.ts` runs every hour
   (`cron("0 * * * *")`) and on `watch/requested`: its `check` step reads the traces of
@@ -621,7 +633,7 @@ text)` writes into `dir` and refuses a name that would land outside it.
   Their descriptions say when to call each, find first and then cat on the paths that
   look right; the order comes from the descriptions and the system prompt, not code. A
   path outside the allowed sections throws "There is no document at", the same as a
-  wrong path. `customerSections` is `["faq", "policies"]`; `employeeTools` and
+  wrong path. `customerSections` is the customer's `readableSections`, `["faq", "policies"]`; `employeeTools` and
   `customerTools` in `src/lib/tools.ts` are the two sets built from them. The older
   pair over the policies, which nothing uses now: `searchKnowledgeBase()` (`search_knowledge_base`,
   through `searchPolicies` in `src/lib/policies.ts`: whole-word matching, each matching
@@ -659,8 +671,9 @@ text)` writes into `dir` and refuses a name that would land outside it.
   than the two endings
 - `src/lib/intake.ts`: a message in free form, such as an email, becomes a request.
   `triage(message, model)` returns a `Triage` (title, body, team, priority), and the
-  `TriageSchema` field descriptions are the only place the routing and priority rules
-  live, one line per rule: to move vendor questions to another team, edit that line.
+  `TriageSchema` field descriptions carry the routing and priority rules, one line per
+  rule; the routing lines come from each team's `files` in `content/customer.json`: to
+  move vendor questions to another team, move that line there.
   `intake(message, model)` parses the triage through `NewRequestSchema` (a title over 120
   characters throws `InvalidTriageError` and stores nothing) and creates the request.
   `POST /api/intake` takes `{ message }` (10 to 10,000 characters) and triages on the

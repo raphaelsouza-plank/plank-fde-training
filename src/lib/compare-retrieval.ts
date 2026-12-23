@@ -4,6 +4,7 @@ import { generateText, type LanguageModel, type LanguageModelUsage } from "ai";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for
 // `pnpm compare:retrieval`.
+import { customer } from "./customer.ts";
 import type { Embedder } from "./embeddings.ts";
 import { investigate } from "./investigate.ts";
 import { find, SECTIONS, type Found } from "./knowledge.ts";
@@ -212,7 +213,7 @@ export const RETRIEVAL_QUESTIONS: RetrievalQuestion[] = [
   },
   {
     question:
-      "If I put 8% of my salary into my pension, how much does the company add, and when does a change to my contribution start?",
+      "If I put 8% of my salary into my pension, how much does my employer add, and when does a change to my contribution start?",
     kind: "spans",
     facts: [
       {
@@ -326,7 +327,7 @@ export function grade(answer: string, question: RetrievalQuestion): Grade {
   };
 }
 
-export const TOP_FIVE_PROMPT = `You answer an employee's question from excerpts of the company's knowledge base, and only from them.
+export const TOP_FIVE_PROMPT = `You answer an employee's question from excerpts of ${customer.name}'s knowledge base, and only from them.
 
 Each excerpt starts with its source in brackets, as [path#heading]. After each fact you use, cite its excerpt's source in brackets the same way, such as [policies/refunds#Refunds above the $200 limit].
 

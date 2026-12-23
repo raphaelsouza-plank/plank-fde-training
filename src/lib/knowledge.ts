@@ -10,7 +10,9 @@ import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for `pnpm chat`
 // and `pnpm knowledge:index`.
+import { customer, ids, labelsOf } from "./customer.ts";
 import { query } from "./db.ts";
+import { SECTION_LABELS, SECTIONS, type Section } from "./sections.ts";
 import { EMBEDDING_DIMENSIONS, type Embedder } from "./embeddings.ts";
 
 /**
@@ -28,40 +30,17 @@ import { EMBEDDING_DIMENSIONS, type Embedder } from "./embeddings.ts";
  * raw text.
  */
 
-/** The sections, in the order they are listed. */
-export const SECTIONS = ["policies", "manuals", "it", "faq", "people"] as const;
-export type Section = (typeof SECTIONS)[number];
-
-export const SECTION_LABELS: Record<Section, string> = {
-  policies: "Policies",
-  manuals: "Manuals",
-  it: "IT",
-  faq: "FAQ",
-  people: "People",
-};
+export { SECTION_LABELS, SECTIONS, type Section };
 
 /** Lowercase words joined by single hyphens, e.g. "remote-work". */
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-/** The teams that own documents. */
-export const OWNERS = [
-  "finance",
-  "people",
-  "security",
-  "legal",
-  "operations",
-  "it",
-] as const;
-export type Owner = (typeof OWNERS)[number];
+/** The teams that own documents: the customer's `owners` (`content/customer.json`). */
+export const OWNERS = ids(customer.owners);
+/** An owner id from the customer's configuration, checked by `z.enum(OWNERS)`. */
+export type Owner = string;
 
-export const OWNER_LABELS: Record<Owner, string> = {
-  finance: "Finance",
-  people: "People",
-  security: "Security",
-  legal: "Legal",
-  operations: "Operations",
-  it: "IT",
-};
+export const OWNER_LABELS: Record<Owner, string> = labelsOf(customer.owners);
 
 /**
  * The front matter every document opens with. Unknown keys are rejected. `summary` is

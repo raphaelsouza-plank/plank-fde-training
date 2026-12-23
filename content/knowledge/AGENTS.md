@@ -26,12 +26,12 @@ A new section needs a new folder and an entry in `SECTIONS` in `src/lib/knowledg
 Every file opens with YAML front matter between `---` lines. Any key not listed here is
 rejected (`DocumentFrontMatterSchema`):
 
-| Field     | What it holds                                                                          |
-| --------- | -------------------------------------------------------------------------------------- |
-| `title`   | The document's name, unique in its section. The page shows it as the `#` heading.      |
-| `owner`   | The team that owns it: `finance`, `people`, `security`, `legal`, `operations` or `it`. |
-| `updated` | The date the content last changed, quoted: `"YYYY-MM-DD"`.                             |
-| `summary` | One sentence on what it covers. Required in `policies`, which `/policies` lists.       |
+| Field     | What it holds                                                                                                                                |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`   | The document's name, unique in its section. The page shows it as the `#` heading.                                                            |
+| `owner`   | The team that owns it, one of the `owners` in `content/customer.json`: today `finance`, `people`, `security`, `legal`, `operations` or `it`. |
+| `updated` | The date the content last changed, quoted: `"YYYY-MM-DD"`.                                                                                   |
+| `summary` | One sentence on what it covers. Required in `policies`, which `/policies` lists.                                                             |
 
 ```md
 ---

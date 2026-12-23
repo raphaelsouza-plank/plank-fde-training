@@ -22,6 +22,7 @@ import {
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the scripts.
+import { customer } from "../customer.ts";
 import type { Embedder } from "../embeddings.ts";
 import type { Finding } from "../investigate.ts";
 import { parametersOf, type CallUsage } from "../providers.ts";
@@ -113,7 +114,7 @@ const ResearchState = Annotation.Root({
 type State = typeof ResearchState.State;
 
 const PLAN_PROMPT =
-  "You plan research in the company's knowledge base. In a few short lines, say which " +
+  `You plan research in ${customer.name}'s knowledge base. In a few short lines, say which ` +
   "searches you will run and what you need to find to answer the question. Don't " +
   "answer it yet.";
 

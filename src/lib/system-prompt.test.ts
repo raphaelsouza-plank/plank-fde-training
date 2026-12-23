@@ -17,7 +17,7 @@ describe("SYSTEM_PROMPT", () => {
     expect(identity).toMatch(/^You are WorkBot/);
     expect(identity).toMatch(/employees/);
     expect(sources).toMatch(
-      /company's documents.*find first, then read the paths that look right with cat/,
+      /Fieldstone Supply's documents.*find first, then read the paths that look right with cat/i,
     );
     expect(sources).toMatch(/no document covers a question/);
     expect(safety).toMatch(/limit, amount or deadline/);

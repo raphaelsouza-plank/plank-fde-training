@@ -856,6 +856,17 @@ a question costs beyond its 5 minutes, and nobody has measured whether the extra
 help. Those two are the next fixes, in that order, because a question happens far more
 often than a new customer.
 
+**Customer Configuration (one settings card per customer).** Everything that changes from
+one company to the next now sits on one card, `content/customer.json`: the company's
+name, the assistant's name, its six teams and what gets filed to each, which team gets
+an invoice, a complaint or a letter, who owns its documents, and which help pages
+customers may read. Every prompt, the request form's team list, the sorting of free-form
+messages and the filing of documents read that card, so a second company means filling
+in a new card, not editing 21 files. A mistake on the card, such as a team named twice
+or a document sent to a team that doesn't exist, stops WorkBot as it starts, with a
+message that names the mistake. The prompts now call the company Fieldstone Supply
+where they used to say "the company".
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares

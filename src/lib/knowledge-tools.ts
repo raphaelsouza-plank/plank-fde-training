@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for `pnpm chat`.
+import { customer } from "./customer.ts";
 import { getEmbedder, type Embedder } from "./embeddings.ts";
 import {
   chunksOf,
@@ -30,11 +31,8 @@ import { tool, type Tool } from "./tool.ts";
  * `searchKnowledgeBase` and `readPolicy` are the older pair over the policies only.
  */
 
-/** The sections a customer may see: the web chat's knowledge tools are scoped to these. */
-export const customerSections = [
-  "faq",
-  "policies",
-] as const satisfies readonly Section[];
+/** The sections a customer may see, the customer's `readableSections`: the web chat's knowledge tools are scoped to these. */
+export const customerSections: readonly Section[] = customer.readableSections;
 
 /** Chunks `find` returns, and characters of each it shows. */
 export const FIND_RESULTS = 10;
@@ -94,7 +92,7 @@ export function knowledgeTools(
     name: "find",
     description:
       "Searches the knowledge base for passages that answer a question. Call it first " +
-      "for any question about the company: policies, how-tos, IT, pay and benefits, " +
+      `for any question about ${customer.name}: policies, how-tos, IT, pay and benefits, ` +
       `common questions. Returns the ${FIND_RESULTS} best passages, each with its path ` +
       "(section/document#heading), a score and its first lines. Then read the paths " +
       "that look right in full with cat before you answer.",
@@ -275,7 +273,7 @@ export function searchKnowledgeBase(policies: Policy[] = readPolicies()) {
   return tool({
     name: "search_knowledge_base",
     description:
-      "Searches the company policies for a question's words. Returns the matching " +
+      `Searches ${customer.name}'s policies for a question's words. Returns the matching ` +
       "policies, best match first, with their slug and the lines that matched. Call " +
       "it first, before reading any policy.",
     input: z.object({

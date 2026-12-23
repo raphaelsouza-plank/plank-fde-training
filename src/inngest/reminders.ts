@@ -1,5 +1,6 @@
 import { cron } from "inngest";
 
+import { customer } from "@/lib/customer";
 import { waitingSince } from "@/lib/inbox";
 import { notifiedSince, notify } from "@/lib/notify";
 import { type Team } from "@/lib/request-model";
@@ -19,17 +20,17 @@ export const STALE_REQUEST_DAYS = 7;
  */
 export const QUIET_HOURS = 20;
 
-/** The team a waiting document's reviewers belong to; operations when unknown. */
+/** The team a waiting document's reviewers belong to; the customer's `filing.other` when unknown. */
 function reviewTeam(item: {
   kind: Parameters<typeof teamOf>[0] | null;
   record: Record<string, unknown> | null;
 }): Team {
-  if (!item.kind || !item.record) return "operations";
+  if (!item.kind || !item.record) return customer.filing.other;
   try {
     return teamOf(item.kind, item.record);
   } catch {
     // A record that can't make a request still gets its reminder.
-    return "operations";
+    return customer.filing.other;
   }
 }
 

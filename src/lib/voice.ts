@@ -3,6 +3,7 @@ import "server-only";
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
+import { customer } from "@/lib/customer";
 import { intake, MESSAGE_MAX_LENGTH } from "@/lib/intake";
 import { TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
 import { type Turn } from "@/lib/voice-model";
@@ -31,7 +32,7 @@ export const NextLineSchema = z.object({
     .string()
     .max(SAY_MAX_LENGTH)
     .describe(
-      `What WorkBot says next, read aloud to the caller: at most ${SAY_MAX_LENGTH} ` +
+      `What ${customer.assistant} says next, read aloud to the caller: at most ${SAY_MAX_LENGTH} ` +
         "characters, plain spoken sentences, no lists and no markdown. When done is " +
         "true it is not said: a line naming the filed request replaces it.",
     ),
@@ -51,7 +52,7 @@ export type VoiceTurn = {
 };
 
 const INSTRUCTIONS = [
-  "You are WorkBot on a phone line for a company's internal request desk. A caller reports a problem or asks for something; you gather what a request needs, then it is filed.",
+  `You are ${customer.assistant} on a phone line for ${customer.name}'s internal request desk. A caller reports a problem or asks for something; you gather what a request needs, then it is filed.`,
   "You speak: answer in one or two short spoken sentences. Never use lists, headings, bullet points or markdown.",
   "Ask one question at a time, only about what is missing: what happened or is needed, where, and how badly it blocks the caller (a deadline, a workaround).",
   `Ask at most ${MAX_QUESTIONS} questions in the whole call. Once the caller has said enough, or you have asked ${MAX_QUESTIONS}, set done to true.`,
@@ -67,7 +68,7 @@ function escape(text: string): string {
 function transcript(turns: Turn[]): string {
   const lines = turns.map(
     (turn) =>
-      `${turn.speaker === "caller" ? "Caller" : "WorkBot"}: ${escape(turn.text)}`,
+      `${turn.speaker === "caller" ? "Caller" : customer.assistant}: ${escape(turn.text)}`,
   );
   return `<transcript>\n${lines.join("\n")}\n</transcript>`;
 }
@@ -95,7 +96,7 @@ export async function voiceTurn(
     const { output } = await generateText({
       model,
       instructions: INSTRUCTIONS,
-      prompt: `${transcript(turns)}\n\nYou have asked ${asked} of at most ${MAX_QUESTIONS} questions. Write WorkBot's next line.`,
+      prompt: `${transcript(turns)}\n\nYou have asked ${asked} of at most ${MAX_QUESTIONS} questions. Write ${customer.assistant}'s next line.`,
       output: Output.object({ schema: NextLineSchema }),
       maxOutputTokens: LINE_MAX_OUTPUT_TOKENS,
       timeout: LINE_TIMEOUT_MS,
