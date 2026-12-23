@@ -171,7 +171,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   A wrong field is a question, not a verdict: the expected value may be the one to fix.
   Add every corrected document, with its expected fields, so the number shows when a
   prompt or model change made extraction worse
-- `pnpm eval [--task chat|extract|triage|all] [--prompt name@version] [--runs n] [--only <id>|<kind>] [--smoke]`:
+- `pnpm eval [--task chat|extract|triage|all] [--prompt name@version] [--runs n] [--only <id>|<kind>] [--smoke] [--gate] [--record] [--report <file>]`:
   the eval suite (`cli/eval.ts`, cases in `src/lib/eval-suite.ts`), each task on its
   production route (`modelFor`, so `ROUTES` can move it), the chat by default: the chat's
   cases of `content/eval/golden.json` answered with the prompt version
@@ -187,7 +187,20 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   subset only: 10 chat cases, 2 of each kind, 4 documents and 4 triage messages. A row
   per case (mean, spread, last note), then each task's overall mean, its SD and standard
   error, ending "a change under 0.0x is noise at this size" (`detectable`, 2.8 standard
-  errors): a smaller change between two runs is noise. It exits 1 when a case failed. Every call is traced under the tenant `eval`. `read-example-page` reaches
+  errors): a smaller change between two runs is noise. It exits 1 when a case failed.
+  `--gate` exits 1 on a hard failure (a case that errored, or a reply scored 0 by the
+  missing-tool, forbidden-phrase or empty-reply check) or a task's mean under 0.7, and
+  compares each task's mean with the scoreboard's last run of the same subset: a drop past
+  the detectable change prints a warning, a smaller one is called noise. `--record`
+  appends one line per task to `content/eval/scoreboard.jsonl` (the time, the commit, the
+  subset, the prompt or model, cases, scored runs, mean, SD, failed cases and hard
+  failures), which /admin/evals shows; `--report <file>` writes the Markdown a pull
+  request comment carries (`src/lib/eval-gate.ts`). The three refuse `--only`, and a
+  malformed scoreboard line stops the run, with its number, before any call. Record with
+  `DATABASE_URL=memory://`, as CI runs it, so the prompt's version 1 is the code's, not
+  the one `.data/pg` stored. Two branches that append to the scoreboard conflict at
+  merge: record a baseline before the fleet starts, and nothing more until it ends. The
+  fleet's merge queue runs `--smoke --gate` on main after `pnpm check`. Every call is traced under the tenant `eval`. `read-example-page` reaches
   https://example.com, on purpose. It spends ANTHROPIC_API_KEY credit: about $0.21 for
   `--task all --runs 1` (about $0.18 of it the chat: $0.09 of Haiku answers and $0.09 of
   Sonnet judging), about $0.36 for `--task chat --runs 2`, about $0.06 with `--smoke`, at

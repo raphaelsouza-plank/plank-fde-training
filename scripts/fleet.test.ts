@@ -2,7 +2,14 @@
 // Task form's fields, no two tasks change the same file, every one names the test to
 // write first, and filing checks everything before it files and never files a task twice.
 
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -12,7 +19,6 @@ import {
   agentArgs,
   approve,
   CHECKS,
-  EVAL_BAR,
   FIELDS,
   LABEL,
   board,
@@ -20,7 +26,8 @@ import {
   brief,
   dispatch,
   dispatchRound,
-  evalMean,
+  fleetNumbers,
+  gateArgs,
   fileTasks,
   fixBrief,
   guarded,
@@ -41,6 +48,7 @@ import {
   startCloud,
   UncertainStartError,
   verdictOf,
+  withoutEnvFiles,
   VERDICTS,
 } from "./fleet.mjs";
 
@@ -151,6 +159,28 @@ describe("docs/fleet-tasks.md", () => {
       ).toMatch(/Source: Day 21 review/);
     }
     expect(kept + day21.length).toBe(tasks.length);
+  });
+});
+
+describe("docs/eval-tasks.md", () => {
+  it("holds F-51 and F-52, numbered after the 50 Day 22 tasks, each a closed brief that names no key", () => {
+    const tasks = parseTasks(
+      readFileSync(path.join(ROOT, "docs/eval-tasks.md"), "utf8"),
+    );
+    expect(parseTasks(taskFile)).toHaveLength(50);
+    expect(tasks.map((t) => t.title)).toEqual([
+      "F-51 Run the eval gate on pull requests",
+      "F-52 Name a source by its path in the system prompt",
+    ]);
+    expect(tasks.map((t) => t.changes)).toEqual([
+      [".github/workflows/eval.yml", "scripts/eval-workflow.test.ts"],
+      ["src/lib/system-prompt.ts", "src/lib/system-prompt.test.ts"],
+    ]);
+    for (const task of tasks) {
+      // A measurement is the maintainer's: no agent runs an eval or reads an env file.
+      expect(task.fields.Constraints).toContain("Never run `pnpm eval`");
+      expect(task.fields.Constraints).not.toMatch(/\.env/);
+    }
   });
 });
 
@@ -598,6 +628,10 @@ describe("brief", () => {
       );
       expect(text).toContain(".github/pull_request_template.md");
       expect(text).toContain("### Goal\n\nFix it.");
+      // No key in its worktree: a measurement is the maintainer's to run.
+      expect(text).toContain("This worktree holds no API key and no env file");
+      expect(text).toContain("never run `pnpm eval`");
+      expect(text).toContain("which command the maintainer must run");
     }
   });
 
@@ -753,6 +787,100 @@ describe("board, with the merge queue", () => {
   });
 });
 
+describe("board and the queue, with a closed issue", () => {
+  it("shows a closed issue's open pull request as closed, and the queue neither reviews, merges nor fixes it", async () => {
+    const q = fakeQueue({
+      pulls: [
+        pull(1, { statusCheckRollup: [GREEN] }),
+        pull(2, { statusCheckRollup: [RED] }),
+        pull(3, { state: "MERGED" }),
+      ],
+      state: {
+        "1": entryOf(1),
+        "2": entryOf(2, { reviewed: sha(2), verdicts: ["REQUEST CHANGES"] }),
+        "3": entryOf(3, { reverted: [1003] }),
+      },
+      verdicts: { 1001: reviewOf("APPROVE") },
+      closed: [1, 2, 3],
+    });
+    expect(
+      board(q.io.state as never, q.io).map(
+        (row) => `#${row.issue.number} ${row.state}: ${row.text}`,
+      ),
+    ).toEqual([
+      "#1 closed: closed (PR #1001 open)",
+      "#2 closed: closed (PR #1002 open)",
+      "#3 closed: closed",
+    ]);
+    const done = await mergeBatch(6, q.io);
+    expect(done).toEqual({ reviewed: 0, merged: 0, reverted: 0 });
+    expect(q.reviewed).toEqual([]);
+    expect(q.fixes).toEqual([]);
+    expect(q.ghCalls("pr merge")).toEqual([]);
+    expect(q.lines).toEqual(
+      expect.arrayContaining([
+        "Skipping PR #1001: #1 is closed",
+        "Skipping PR #1002: #2 is closed",
+      ]),
+    );
+  });
+
+  it("merges nothing and starts no extra session for an issue closed while the batch's reviews ran", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: {
+        1001: reviewOf("APPROVE"),
+        1002: reviewOf("REQUEST CHANGES"),
+      },
+      closedLater: [1, 2],
+    });
+    await mergeBatch(6, q.io);
+    expect(q.reviewed).toEqual([1001, 1002]);
+    expect(q.ghCalls("pr merge")).toEqual([]);
+    expect(q.fixes).toEqual([]);
+    expect(q.lines).toEqual(
+      expect.arrayContaining([
+        "Skipping #1: its issue was closed during the batch",
+        "Skipping #2: its issue was closed during the batch",
+      ]),
+    );
+  });
+
+  it("starts no review for an issue closed after the board was read", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: { 1002: reviewOf("APPROVE") },
+      closedBefore: [1],
+    });
+    await mergeBatch(6, q.io);
+    expect(q.reviewed).toEqual([1002]);
+  });
+
+  it("removes an env file an earlier fleet linked into the check worktree, never what it points to", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "fleet-check-"));
+    const target = path.join(dir, "outside.env");
+    writeFileSync(target, "KEY=value\n");
+    symlinkSync(target, path.join(dir, ".env.local"));
+    writeFileSync(path.join(dir, ".env.production"), "KEY=value\n");
+    writeFileSync(path.join(dir, ".env.example"), "KEY=\n");
+    withoutEnvFiles(dir);
+    expect(existsSync(path.join(dir, ".env.local"))).toBe(false);
+    expect(existsSync(path.join(dir, ".env.production"))).toBe(false);
+    expect(existsSync(path.join(dir, ".env.example"))).toBe(true);
+    expect(readFileSync(target, "utf8")).toBe("KEY=value\n");
+    // Nothing there is fine too.
+    expect(() => withoutEnvFiles(dir)).not.toThrow();
+  });
+
+  it("starts no agent on a closed issue", async () => {
+    const fleet = fakeFleet({ issues: [issue(1, "CLOSED"), issue(2)] });
+    await dispatchRound({ local: 2, cloud: 2 }, fleet.io);
+    expect(fleet.started.map((s) => s.number)).toEqual([2]);
+  });
+});
+
 describe("startCloud", () => {
   // Real `script` (macOS's) around a fake claude that needs a terminal, as claude
   // --cloud does, and prints a session's link in two writes a second apart.
@@ -807,8 +935,13 @@ function fakeQueue({
   fixFails = false,
   files = {} as Record<number, string[]>,
   behind = {} as Record<number, { ci?: "pass" | "fail"; parent?: string }>,
+  closed = [] as number[],
+  closedLater = [] as number[],
+  closedBefore = [] as number[],
 } = {}) {
-  const issues = Object.keys(state).map((n) => issue(Number(n)));
+  const issues = Object.keys(state).map((n) =>
+    issue(Number(n), closed.includes(Number(n)) ? "CLOSED" : "OPEN"),
+  );
   const fleet = fakeFleet({ issues, pulls, state, live });
   const calls: { args: string[]; input?: string }[] = [];
   const reviewed: number[] = [];
@@ -822,6 +955,14 @@ function fakeQueue({
     gh(args: string[], input?: string) {
       calls.push({ args, input });
       if (args[1] === "list") return fleet.io.gh(args);
+      // An issue's state as GitHub has it now: closedLater were closed mid-batch.
+      if (args[0] === "issue" && args[1] === "view") {
+        const n = Number(args[2]);
+        const closed =
+          closedBefore.includes(n) ||
+          (closedLater.includes(n) && reviewed.length > 0);
+        return closed ? "CLOSED\n" : "OPEN\n";
+      }
       if (args[0] === "api" && args[1].includes("/compare/main...")) {
         const head = args[1].split("...")[1];
         const k =
@@ -981,7 +1122,7 @@ describe("/pr-review", () => {
   });
 });
 
-describe("verdictOf, evalMean and parseCounts", () => {
+describe("verdictOf, gateArgs and parseCounts", () => {
   it("reads the verdict from the review's last line only, and fails loudly without one", () => {
     expect(verdictOf(reviewOf("APPROVE"))).toBe("APPROVE");
     expect(verdictOf(reviewOf("APPROVE WITH SUGGESTIONS"))).toBe(
@@ -998,22 +1139,18 @@ describe("verdictOf, evalMean and parseCounts", () => {
     }
   });
 
-  it("reads the answer eval's overall mean, or null when nothing was scored", () => {
-    expect(
-      evalMean(
-        "| a | answer | 0.80 |\nOverall mean 0.72 over 5 answers (workbot/system@1).",
-      ),
-    ).toBe(0.72);
-    // The last summary line, never a row that quotes one.
-    expect(
-      evalMean(
-        "| x | 'Overall mean 0.99 over 5 answers' |\nOverall mean 0.10 over 1 answer (workbot/system@1).",
-      ),
-    ).toBe(0.1);
-    expect(
-      evalMean("No answers were scored (workbot/system@1). 5 case(s) FAILED."),
-    ).toBeNull();
-    expect(EVAL_BAR).toBe(0.5);
+  it("runs the eval gate on the smoke subset with the repository's env file by its path, never linking it into a worktree", () => {
+    expect(gateArgs("/repo")).toEqual([
+      "--env-file-if-exists=/repo/.env.local",
+      "--conditions=react-server",
+      "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+      "cli/eval.ts",
+      "--smoke",
+      "--gate",
+    ]);
+    // Nothing in the fleet links, copies or writes an env file anywhere.
+    const source = readFileSync(path.join(ROOT, "scripts/fleet.mjs"), "utf8");
+    expect(source).not.toMatch(/symlinkSync|linkSync|copyFileSync|cpSync/);
   });
 
   it("takes whole numbers of 0 or more, with defaults, and a batch of at least 1", async () => {
@@ -1808,7 +1945,25 @@ describe("report", () => {
       "Brief to merge: median 1h 10m, p90 1h 50m, over 10 merges.",
     ]);
 
+    expect(fleetNumbers(board(fleet.io.state as never, fleet.io))).toEqual({
+      tasks: 11,
+      merged: 10,
+      person: 0,
+      failed: 0,
+      closed: 0,
+      mergesPerHour: 3,
+      mergeMinutes: 200,
+      reverts: 1,
+      reverted: [11],
+      briefToMerge: { median: 70, p90: 110, merges: 10 },
+    });
+
     const none = fakeFleet({ issues: [issue(1)], state: { "1": entryOf(1) } });
+    expect(fleetNumbers(board(none.io.state as never, none.io))).toMatchObject({
+      mergesPerHour: null,
+      briefToMerge: null,
+      reverts: 0,
+    });
     expect(
       report(board(none.io.state as never, none.io))
         .split("\n")

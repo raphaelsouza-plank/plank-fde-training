@@ -30,7 +30,7 @@ the entry up to date when you change the command.
 - `pnpm chat`: WorkBot in the terminal (`cli/chat.ts`), with `/research` and `/investigate`
 - `pnpm try:anthropic "<prompt>"`: stream one real reply (needs `ANTHROPIC_API_KEY`)
 - `pnpm explain "<question>"`: the explainer in the terminal; spends your Claude Code subscription
-- `pnpm eval [--task chat|extract|triage|all] [--smoke] [--only <id>|<kind>]`: the eval suite, each task on its production route; spends ANTHROPIC_API_KEY credit: ask first
+- `pnpm eval [--task chat|extract|triage|all] [--smoke] [--only <id>|<kind>] [--gate] [--record] [--report <file>]`: the eval suite, each task on its production route; `--gate` fails on a hard failure or a mean under 0.7, `--record` appends to `content/eval/scoreboard.jsonl` (shown on /admin/evals); spends ANTHROPIC_API_KEY credit: ask first
 - `pnpm eval:calibrate [--collect n]`: the judge against a person's scores in `content/eval/labels.json`; `--collect n` writes n replies for a person to score; spends credit: ask first
 - `pnpm eval:generate --task chat|triage|extract --count n`: candidate cases into `content/eval/candidates/` (git ignores it), for review; spends credit: ask first
 - `pnpm extract <file or url>` and `pnpm extract:eval`: document extraction and its eval; spend credit: ask first

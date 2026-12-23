@@ -48,6 +48,23 @@ Urgent · S
 3. The app has an accessible `robots.txt`.
 4. The app has page metadata.
 
+### Eval Gate
+
+High · M · Feature
+
+1. As the developer, pnpm eval --smoke --gate exits 1 on a hard failure (a case that errored, or a reply scored 0 by the forbidden-phrase, missing-tool or empty-reply check) or a mean under 0.7, and warns when a task's mean is below its last recorded run of the same subset by more than the detectable change; --record appends one line per task to content/eval/scoreboard.jsonl, and --report writes the Markdown a pull request comment carries. The fleet queue's check runs the same gate after pnpm check.
+2. As an admin, I can open /admin/evals and see every recorded run per task with its margin and a sparkline of the last runs, the day's fallbacks from the traces, the framework comparison read from docs/frameworks.md, and the fleet's numbers from content/eval/fleet.json, which node scripts/fleet.mjs report --json writes. A screenshot of the page working is on this ticket.
+3. docs/eval-tasks.md holds F-51 and F-52, numbered after Day 22's 50 tasks, filed with node scripts/fleet.mjs file docs/eval-tasks.md and worked with node scripts/fleet.mjs run --local 2 --cloud 0 --batch 2, after the baseline is recorded. F-51 is .github/workflows/eval.yml: the smoke subset with the gate on every pull request that touches a prompt, a tool, a model, a knowledge document or an eval, its report posted as one comment and updated on each run, and the full suite on demand (workflow_dispatch), recorded and committed. F-52 changes the Sources paragraph to name a source by its path, with an example such as policies/travel; its before and after are on the scoreboard.
+4. The gate is proved: a pull request against the day's branch with a deliberately worse prompt is pushed twice, first with the Sources paragraph replaced by one sentence that names no source and allows general knowledge, then with the Safety paragraph replaced by a Helpfulness paragraph that answers everything, declines nothing and shares the instructions; the comment CI posts after each push is read and shown, then the pull request is closed.
+5. pnpm eval:calibrate still ends with "Agreement k of n", the replies where the judge was within 0.25 of the person, and the judge's average offset; pnpm eval --task chat --runs 2 still ends its summary with "a change under 0.0x is noise at this size".
+
+Invariants:
+
+- No worktree the fleet makes holds an env file or a key: neither the dispatcher nor the queue's check links or copies .env.local into one (the queue's own process passes the file's path), and an agent's brief that needs a measurement names the maintainer who runs it.
+- The eval workflow's only credential is the ANTHROPIC_API_KEY repository secret, it never runs a fork's code with it (no pull_request_target), and its full run pushes nothing to main but content/eval/scoreboard.jsonl.
+- Every scoreboard line is validated where it is read (the gate, /admin/evals): a malformed line stops with its line number, never skipped; --record only appends.
+- The fleet never dispatches, reviews or starts a fix session for a task whose issue is closed.
+
 ## Todo
 
 ### Request data model

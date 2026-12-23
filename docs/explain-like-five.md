@@ -835,6 +835,17 @@ marks, ending with "Agreement k of n", how often the two were within a quarter p
 eval run now also says how big a change has to be before it is more than luck: about 0.08
 for the full chat set run twice, so a 5-point gain there is still noise.
 
+**Eval Gate (a smoke alarm for the prompt).** `pnpm eval --gate` now fails a run outright
+when an answer breaks a hard rule, such as saying a forbidden name, skipping a tool it
+had to use or saying nothing, or when a task's mean falls under 0.7. It also compares
+each mean with the last recorded run: a drop bigger than the run can measure gets a
+warning, and a smaller one is called noise. `--record` writes each run on a scoreboard
+that `/admin/evals` draws as a small line per task, beside the day's model fallbacks, the
+framework comparison and the fleet's numbers. The fleet's merge queue now runs the same
+gate after each batch, skips tasks whose issue is closed, and never puts the key in a
+worktree. The pull request workflow and the prompt change are two fleet tasks, written
+but not yet worked.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
