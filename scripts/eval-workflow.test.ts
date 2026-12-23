@@ -3,7 +3,7 @@
 // its report as one comment each run updates, and the full suite recorded on main by
 // hand. A trigger, a secret or a permission added past that fails here.
 
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -74,7 +74,7 @@ const PATHS = [
   "src/lib/eval*.ts",
   "cli/eval.ts",
   "content/eval/*.json",
-  "content/expected/**",
+  "content/eval/documents/**",
 ];
 
 describe("eval workflow triggers", () => {
@@ -85,6 +85,12 @@ describe("eval workflow triggers", () => {
     expect([...(workflow.on.pull_request?.paths ?? [])].sort()).toEqual(
       [...PATHS].sort(),
     );
+  });
+
+  it("names only paths that match a file", () => {
+    for (const pattern of workflow.on.pull_request?.paths ?? []) {
+      expect(globSync(pattern, { cwd: ROOT }), pattern).not.toEqual([]);
+    }
   });
 
   it("has no pull_request_target trigger", () => {
@@ -187,7 +193,7 @@ describe("the workflow_dispatch job", () => {
     });
   });
 
-  it("commits the scoreboard alone as github-actions[bot] and pushes it to main", () => {
+  it("commits the scoreboard alone as github-actions[bot] and pushes it to a branch of its own, never main", () => {
     const step = stepRunning(job, "git commit");
     const script = step.run ?? "";
     expect(script).toContain('git config user.name "github-actions[bot]"');
@@ -198,7 +204,10 @@ describe("the workflow_dispatch job", () => {
     expect(adds).toEqual([SCOREBOARD_FILE]);
     expect(script).not.toMatch(/git commit[^\n]*\s-a\b/);
     expect(script).not.toContain("--all");
-    expect(script).toContain("git push origin HEAD:main");
+    expect(script).toContain('git push origin "HEAD:refs/heads/$BRANCH"');
+    expect(step.env?.BRANCH).toBe("eval/full-${{ github.run_id }}");
+    expect(script).not.toMatch(/HEAD:(refs\/heads\/)?main\b/);
+    expect(script).toContain("$GITHUB_STEP_SUMMARY");
   });
 
   it("doesn't let the pull request job run by hand, nor this one on a pull request", () => {

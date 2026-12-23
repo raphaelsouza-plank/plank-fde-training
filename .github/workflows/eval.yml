@@ -3,7 +3,9 @@ name: Eval
 # The eval gate (cli/eval.ts, src/lib/eval-gate.ts). On a pull request that changes a
 # prompt, a tool, a model, a knowledge document or an eval, it runs the smoke subset and
 # posts the report as one comment, which each later run edits. Run by hand on main, it
-# runs the full suite, records it on the scoreboard and commits the scoreboard to main.
+# runs the full suite, records it on the scoreboard and pushes that commit to a branch of
+# its own, eval/full-<run id>, with a link in the run's summary: a person opens the pull
+# request, so main's required check runs on it, and merges it.
 # Each run spends ANTHROPIC_API_KEY credit: see the `pnpm eval` entry in docs/commands.md.
 
 on:
@@ -26,7 +28,7 @@ on:
       - src/lib/eval*.ts
       - cli/eval.ts
       - content/eval/*.json
-      - content/expected/**
+      - content/eval/documents/**
   workflow_dispatch:
 
 concurrency:
@@ -79,7 +81,9 @@ jobs:
             gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@eval-report.md > /dev/null
           fi
 
-  # By hand, on main only: the full suite, recorded on the scoreboard and committed.
+  # By hand, on main only: the full suite, recorded on the scoreboard and pushed to a
+  # branch. main takes changes only through a pull request whose check passes, and a pull
+  # request this job's token opened would start no check, so a person opens it.
   full:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -98,11 +102,14 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DATABASE_URL: memory://
-      - name: Commit the scoreboard
+      - name: Push the scoreboard to a branch
+        env:
+          BRANCH: eval/full-${{ github.run_id }}
+          REPO: ${{ github.repository }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add content/eval/scoreboard.jsonl
           git commit -m "Record the eval on the scoreboard"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          git push origin "HEAD:refs/heads/$BRANCH"
+          echo "Scoreboard pushed to $BRANCH: [open its pull request](https://github.com/$REPO/compare/main...$BRANCH?expand=1), then merge it once check passes." >> "$GITHUB_STEP_SUMMARY"
