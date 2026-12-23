@@ -2,6 +2,7 @@
 
 import {
   Bot,
+  ChartLine,
   FileStack,
   Inbox,
   LayoutDashboard,
@@ -25,6 +26,7 @@ export const ADMIN_LINKS: NavLink[] = [
   { href: "/admin/assistant", label: "Assistant", icon: Bot },
   { href: "/admin/prompts", label: "Prompts", icon: MessageSquareText },
   { href: "/admin/traces", label: "Traces", icon: ReceiptText },
+  { href: "/admin/evals", label: "Evals", icon: ChartLine },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 

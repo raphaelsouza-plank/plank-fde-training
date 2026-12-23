@@ -375,6 +375,10 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   model's `cacheReadRate` in `ANTHROPIC_MODELS`: a tenth of input on Haiku 5.5, a
   twentieth on Sonnet 5.5 and Opus 5.5; a write at 1.25 times). `recordTrace` never
   throws: it logs a failure and the call goes on. `aiModel` in `src/lib/routing.ts` returns traced models.
+  `failovers(hours)` reads the routing chain's fallbacks back from the calls each model
+  recorded (the chain writes no row of its own): a failed call whose next call under the
+  same tenant, name and prompt ran on another model within a minute, newest first, at
+  most 50.
   Routes trace as `requestTenant(request)` (the visitor cookie, else `api`; the chat,
   voice and generate routes) or `api` (intake, documents), request-page actions as
   `visitorTenant()`, admin actions as `admin` and the document workflow's model steps
@@ -440,15 +444,17 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   missing. `judge(golden, reply, model)` takes the `Reply` (`{ text, called }`) and runs
   its checks before the model: a `mustCall` tool not called scores 0, naming it; so
   does a forbidden phrase (case, spacing, accents and invisible characters ignored),
-  naming it, and an empty reply (cut off by the step limit); otherwise the
-  judge returns `{ score, reason }` through `Output.object`, and anything but a score
+  naming it, and an empty reply (cut off by the step limit), each with `hard: true`, the
+  gate's hard failure; otherwise the
+  judge returns `{ score, reason }` through `Output.object` (`hard: false`), and anything but a score
   from 0 to 1 with a reason throws an `EvalError` (a failed call keeps its own error).
   `stats(scores)` is the mean, the spread (highest minus lowest), the sample's SD (0 for
   one score) and the standard error, SD / √n; `detectable(sd, n)` is the smallest change
   n scores can tell from noise, 2.8 standard errors (95% two-sided, 80% power): 0.08 for
   the 35 chat cases run twice at SD 0.24. `evalOptions(args)`
   checks `--task` (`EVAL_TASKS` or all), `--prompt`, `--runs` (`runsSchema(max, flag)`,
-  a whole number from 1 to max), `--only` and `--smoke`; `promptText` reads the version's
+  a whole number from 1 to max), `--only`, `--smoke`, `--gate`, `--record` and
+  `--report <file>` (the last three refuse `--only`); `promptText` reads the version's
   text from the `prompts` table, version 1 seeded from the code. `src/lib/chat.ts` and
   `src/lib/prompts.ts` import with relative paths, so `pnpm eval` can load them
 - `src/lib/eval-suite.ts`: every eval case in one `Case` shape (task, id, kind, source,
@@ -461,9 +467,31 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   browser closed as soon as they are drawn; a document's id is its file name without the
   extension). `loadSuites` reads and checks all 3 sets before any call, whichever tasks
   run, then keeps the selection (`--only` an id or a kind, `--smoke`), and throws when
-  nothing matches. `runCase` runs a case n times, keeping a failure as its error; `row`
-  and `overall` print the table, `overall` ending with the SD, the standard error and
-  "a change under 0.0x is noise at this size" (`detectable` over every scored run)
+  nothing matches. `runCase` runs a case n times, keeping a failure as its error and
+  counting the runs a rule check failed (`hard`); `row` and `overall` print the table
+  (a row's note starts HARD after one), `overall` ending with the SD, the standard error
+  and "a change under 0.0x is noise at this size" (`detectable` over every scored run)
+- `src/lib/eval-gate.ts`: the eval gate and its scoreboard, `SCOREBOARD_FILE`
+  (`content/eval/scoreboard.jsonl`, one JSON line per task per recorded run).
+  `RunSchema` (strict: time, full commit hash, task, subset smoke or full, the prompt or
+  model, the model, cases, scored runs `n`, mean and SD, null when nothing was scored,
+  failed cases, hard failures); `parseScoreboard` checks every line and throws an
+  `EvalError` with the line number of the first that isn't JSON or a run, never
+  skipping one; `summarize` makes a task's results a line; `margin(run)` is
+  `detectable(sd, n)`, null under 2 scores. `gate(runs, history)` fails on a failed
+  case, a hard failure, nothing scored or a mean under `GATE_FLOOR` (0.7), and notes
+  each task against the last recorded run of the same task and subset: a warning when
+  the drop is past the margin, noise otherwise. `reportMarkdown` starts with
+  `REPORT_MARKER`, the comment's own mark, then the verdict, a row per task, the
+  problems and notes, and each task's cases folded, model text made inert (no HTML, no
+  @mention). It imports only the suite's types, so the admin page doesn't load the browser
+- `src/lib/eval-board.ts`: what /admin/evals reads from the repository, each file checked
+  as it is read and a missing one read as nothing: `scoreboard()` (`parseScoreboard`),
+  `fleet()` (`FleetSchema`, strict, the numbers `node scripts/fleet.mjs report --json`
+  writes to `content/eval/fleet.json`) and `comparison()`, the averages table of
+  `docs/frameworks.md` (the one whose header starts Framework and has Cost a run; a row
+  that doesn't fit its header throws). A malformed file throws an `EvalError` naming it,
+  which the page shows in its section; any other error fails the page
 - `src/lib/eval-calibrate.ts`: `pnpm eval:calibrate`, the judge against a person.
   `LABELS_FILE` (`content/eval/labels.json`) is the only place a person's scores live.
   `calibrateOptions` checks `--collect` (1 to 30, or none to calibrate). `pickCases(golden,

@@ -394,3 +394,39 @@ export async function traceSummary(hours: number): Promise<TraceSummary> {
     latest: latest.map((row) => StoredTraceSchema.parse(row)),
   };
 }
+
+const FailoverSchema = z.object({
+  time: z.coerce.date(),
+  tenant: z.string(),
+  name: z.string(),
+  from: z.string(),
+  to: z.string(),
+  error: z.string().nullable(),
+});
+export type Failover = z.infer<typeof FailoverSchema>;
+
+/** Failovers shown at most. */
+export const LATEST_FAILOVERS = 50;
+
+/**
+ * The last `hours` of failovers, newest first: a failed call whose next call under the
+ * same tenant, name and prompt ran on another model within a minute, as the routing
+ * chain falls back (src/lib/routing.ts). The chain records no row of its own, so this is
+ * read from the calls each model recorded: a failed call the caller retried on another
+ * model by hand counts too.
+ */
+export async function failovers(hours: number): Promise<Failover[]> {
+  const rows = await query(
+    `SELECT time, tenant, name, model AS "from", next_model AS "to", error
+     FROM (
+       SELECT time, tenant, name, model, ok, error, seq,
+         lead(model) OVER calls AS next_model, lead(time) OVER calls AS next_time
+       FROM traces WHERE ${since}
+       WINDOW calls AS (PARTITION BY tenant, name, prompt ORDER BY seq)
+     ) AS calls
+     WHERE NOT ok AND next_model <> model AND next_time - time < interval '1 minute'
+     ORDER BY time DESC, seq DESC LIMIT ${LATEST_FAILOVERS}`,
+    [windowOf(hours)],
+  );
+  return rows.map((row) => FailoverSchema.parse(row));
+}

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { query } from "./db";
 import { costOf } from "./providers";
 import {
+  failovers,
   recordTrace,
   spend,
   traced,
@@ -480,5 +481,62 @@ describe("spend", () => {
         since,
       ),
     ).toEqual({ calls: 0, dollars: 0, p95: null });
+  });
+});
+
+describe("failovers", () => {
+  const call = (overrides: Partial<Trace>): Trace => ({
+    tenant: "visitor-1",
+    name: "chat",
+    prompt: "workbot/system@1",
+    model: "claude-sonnet-5-5",
+    input: 100,
+    output: 10,
+    cached: 0,
+    dollars: 0.01,
+    ms: 100,
+    ok: true,
+    error: null,
+    ...overrides,
+  });
+  const down = { ok: false, error: "Overloaded" };
+
+  it("finds a failed call the next model took over, in the same context, within a minute", async () => {
+    await query("DELETE FROM traces");
+    // The failover: Sonnet failed, then Haiku answered the same chat.
+    await recordTrace(call(down));
+    await recordTrace(call({ model: "claude-haiku-5-5" }));
+    // Not failovers: the same model again, the last model of the chain failing, and a
+    // failure in one context followed by a call in another.
+    await recordTrace(call({ name: "triage", ...down }));
+    await recordTrace(call({ name: "triage" }));
+    await recordTrace(call({ name: "summarize", ...down }));
+    await recordTrace(call({ tenant: "api", ...down }));
+    await recordTrace(call({ tenant: "eval", model: "claude-haiku-5-5" }));
+
+    const found = await failovers(24);
+
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      tenant: "visitor-1",
+      name: "chat",
+      from: "claude-sonnet-5-5",
+      to: "claude-haiku-5-5",
+      error: "Overloaded",
+    });
+  });
+
+  it("leaves out a next call over a minute later, and a failover outside the window", async () => {
+    await query("DELETE FROM traces");
+    await recordTrace(call(down));
+    await query(`UPDATE traces SET time = now() - interval '2 minutes'`);
+    await recordTrace(call({ model: "claude-haiku-5-5" }));
+    await recordTrace(call({ tenant: "old", ...down }));
+    await recordTrace(call({ tenant: "old", model: "claude-haiku-5-5" }));
+    await query(
+      `UPDATE traces SET time = time - interval '36 hours' WHERE tenant = 'old'`,
+    );
+
+    expect(await failovers(24)).toEqual([]);
   });
 });

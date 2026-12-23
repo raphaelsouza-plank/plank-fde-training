@@ -38,6 +38,7 @@ describe("AdminNav", () => {
       "/admin/assistant",
       "/admin/prompts",
       "/admin/traces",
+      "/admin/evals",
       "/admin/settings",
     ]);
   });
