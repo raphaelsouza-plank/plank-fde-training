@@ -212,11 +212,14 @@ describe("reportMarkdown", () => {
       {
         run: labelled,
         table:
-          "| a | </details><img src=x> ping @octocat ![p](https://e.test/p.png) [l](https://e.test) |",
+          "| a | </details><img src=x> ping @octocat ![p](https://e.test/p.png) [l](https://e.test) \\[b\\](https://e.test) &#64;hubot |",
       },
     ]);
     expect(text).not.toContain("</summary><b>");
     expect(text).not.toContain("![p](");
+    // A backslash of its own can't cancel the escape, and an entity stays text.
+    expect(text).toContain("\\\\\\[b\\\\\\](https://e.test)");
+    expect(text).toContain("&amp;#64;hubot");
     expect(text).toContain(
       "\\!\\[p\\](https://e.test/p.png) \\[l\\](https://e.test)",
     );

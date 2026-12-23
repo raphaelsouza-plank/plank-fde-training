@@ -173,13 +173,15 @@ export function gate(runs: readonly Run[], history: readonly Run[]): Verdict {
 }
 
 /**
- * Model text in the report: no HTML, no Markdown link or image (a tracking pixel), and
- * no @mention that would notify someone.
+ * Model text in the report: no HTML or entity, no Markdown link or image (a tracking
+ * pixel), and no @mention that would notify someone. A bare URL still links, as GitHub
+ * links any URL; it never loads.
  */
 const inert = (text: string) =>
   text
+    .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
-    .replace(/[[\]!]/g, "\\$&")
+    .replace(/[\\[\]!]/g, "\\$&")
     .replaceAll("@", "@\u200b");
 
 /** A score with 2 decimals, or a dash for none. */
