@@ -901,3 +901,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Architecture Score (a price tag on every room).** One drawing will show all of
+WorkBot, now with its settings, the public website and the two helpers the coding tools
+use. Beside it, a table will put a counted price on each of seven building rules: how many
+files a new customer means editing, and what a question costs when one agent hands it to
+two others. The two most expensive rows become the next two fixes.
