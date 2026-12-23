@@ -846,6 +846,15 @@ gate after each batch, skips tasks whose issue is closed, and never puts the key
 worktree. The pull request workflow and the prompt change are two fleet tasks, written
 but not yet worked.
 
+**Architecture Score (a price tag on every room).** The map of WorkBot in
+`docs/architecture.md` now also shows its settings file, the public website as a second
+thing that goes live, and the two helpers the coding tools use to read the database and
+the analytics. Beside it, a table puts a counted price on each of seven building rules,
+with the command that counted it. A new customer today means editing 20 files, where 1
+should do. Every investigation runs three agents where one might do, for up to 3.30
+dollars a question, and nobody has measured whether the extra two help. Those two are the
+next fixes, in that order, because a question happens far more often than a new customer.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
@@ -901,9 +910,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Architecture Score (a price tag on every room).** One drawing will show all of
-WorkBot, now with its settings, the public website and the two helpers the coding tools
-use. Beside it, a table will put a counted price on each of seven building rules: how many
-files a new customer means editing, and what a question costs when one agent hands it to
-two others. The two most expensive rows become the next two fixes.

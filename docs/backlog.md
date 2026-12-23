@@ -1107,8 +1107,6 @@ Invariants:
 - Every scoreboard line is validated where it is read (the gate, /admin/evals): a malformed line stops with its line number, never skipped; --record only appends.
 - The fleet never dispatches, reviews or starts a fix session for a task whose issue is closed.
 
-## Todo
-
 ### Architecture Score
 
 High · S · Improvement
@@ -1123,6 +1121,8 @@ Invariants:
 - No code or configuration changes: only docs/architecture.md, plus the backlog and explain entries the loop adds.
 - Every number in the Score table names its source (a file, a command or a trace query), so a reviewer who reruns it gets the same number.
 - No paid API call is made for this ticket.
+
+## Todo
 
 ## Backlog
 
