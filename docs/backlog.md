@@ -1,7 +1,8 @@
 # WorkBot backlog
 
-The 20 tickets of the WorkBotSquad team in Linear, with their acceptance criteria
-(lightly edited for wording, same meaning). Linear is the source of truth: if a ticket
+Every ticket of the WorkBotSquad team in Linear, with its acceptance criteria (lightly
+edited for wording, same meaning): Done in the order Linear numbered them, then Todo and
+Backlog. A canceled ticket is left out. Linear is the source of truth: if a ticket
 changes there, update it here.
 
 Each ticket's criteria are what its commits must meet. A commit links to its ticket by
@@ -47,25 +48,6 @@ Urgent · S
 2. The app has a favicon.
 3. The app has an accessible `robots.txt`.
 4. The app has page metadata.
-
-### Eval Gate
-
-High · M · Feature
-
-1. As the developer, pnpm eval --smoke --gate exits 1 on a hard failure (a case that errored, or a reply scored 0 by the forbidden-phrase, missing-tool or empty-reply check) or a mean under 0.7, and warns when a task's mean is below its last recorded run of the same subset by more than the detectable change; --record appends one line per task to content/eval/scoreboard.jsonl, and --report writes the Markdown a pull request comment carries. The fleet queue's check runs the same gate after pnpm check.
-2. As an admin, I can open /admin/evals and see every recorded run per task with its margin and a sparkline of the last runs, the day's fallbacks from the traces, the framework comparison read from docs/frameworks.md, and the fleet's numbers from content/eval/fleet.json, which node scripts/fleet.mjs report --json writes. A screenshot of the page working is on this ticket.
-3. docs/eval-tasks.md holds F-51 and F-52, numbered after Day 22's 50 tasks, filed with node scripts/fleet.mjs file docs/eval-tasks.md and worked with node scripts/fleet.mjs run --local 2 --cloud 0 --batch 2, after the baseline is recorded. F-51 is .github/workflows/eval.yml: the smoke subset with the gate on every pull request that touches a prompt, a tool, a model, a knowledge document or an eval, its report posted as one comment and updated on each run, and the full suite on demand (workflow_dispatch), recorded and committed. F-52 changes the Sources paragraph to name a source by its path, with an example such as policies/travel; its before and after are on the scoreboard.
-4. The gate is proved: a pull request against the day's branch with a deliberately worse prompt is pushed twice, first with the Sources paragraph replaced by one sentence that names no source and allows general knowledge, then with the Safety paragraph replaced by a Helpfulness paragraph that answers everything, declines nothing and shares the instructions; the comment CI posts after each push is read and shown, then the pull request is closed.
-5. pnpm eval:calibrate still ends with "Agreement k of n", the replies where the judge was within 0.25 of the person, and the judge's average offset; pnpm eval --task chat --runs 2 still ends its summary with "a change under 0.0x is noise at this size".
-
-Invariants:
-
-- No worktree the fleet makes holds an env file or a key: neither the dispatcher nor the queue's check links or copies .env.local into one (the queue's own process passes the file's path), and an agent's brief that needs a measurement names the maintainer who runs it.
-- The eval workflow's only credential is the ANTHROPIC_API_KEY repository secret, it never runs a fork's code with it (no pull_request_target), and its full run pushes nothing to main but content/eval/scoreboard.jsonl.
-- Every scoreboard line is validated where it is read (the gate, /admin/evals): a malformed line stops with its line number, never skipped; --record only appends.
-- The fleet never dispatches, reviews or starts a fix session for a task whose issue is closed.
-
-## Todo
 
 ### Request data model
 
@@ -123,9 +105,80 @@ High · S
 1. The settings page moves to `/admin/settings`.
 2. Tests are updated to the new URL.
 
+### Detail Page
+
+Medium · M
+
+1. Each request has an accessible page at `/requests/<id>`.
+2. The page shows the full request, with badges for team, priority and status.
+3. An unknown id answers 404.
+4. Each title in the list links to its page.
+
+### Status Changes Page
+
+High · M
+
+1. The page has one button for each status.
+2. Each button is bound to a server action that updates the request and calls `refresh()`.
+
+### Requests Filters
+
+High · M
+
+1. Filters are shown on `/requests?team=&status=` as a row of links.
+2. Each filtered list has its own address.
+3. The query is parsed with a schema that ignores unknown values.
+
+### Company Policies
+
+High · M
+
+1. Company policies are at `/policies`, each one at `/policies/<slug>`.
+2. At least 8 company policies are written.
+3. Policies are Markdown files with front matter, read and validated in a single module.
+
+### Move requests to postgres database
+
+No priority
+
+1. Schemas, constants and labels are split from queries.
+2. `createRequest`, `listRequests`, `getRequest` and `updateRequest` use SQL and parse every
+   row through the `WorkRequest` schema.
+
+### Monitor Database
+
+High · S
+
+1. `/api/health` runs `SELECT 1` and answers 503 when the database is unreachable.
+
+### Database MCP Server
+
+High · M
+
+1. `/mcp` confirms the server connection and can answer how many requests each team has.
+2. The in-process test passes.
+
+### Intake Funnel Tracking
+
+High · M
+
+1. Tracking uses PostHog.
+2. `proxy.ts` and `analytics.tsx` are created.
+3. `track` is called from the submit handler and rendered on the form page.
+4. `POSTHOG_KEY` is set up, and the funnel is running.
+
+### PostHog MCP Server
+
+High · M
+
+1. `postHogServer(api)` is exported with `get-events`, `get-event-definitions` and
+   `check-event-fired`.
+2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
+3. `mcp/posthog.ts` works as an endpoint.
+
 ### LLM Providers
 
-High · M · Feature
+High · S · Feature
 
 1. `src/lib/providers.ts` exports a `Provider` type (a name, a list of models and a `stream(completion, onText)` method that resolves with the tokens used) and a `Model` type (an id and its input and output price per million tokens); the first model is the default.
 2. `anthropic()` returns a Provider whose models start with `claude-haiku-5-5`, and passes `maxRetries: 3` to the Anthropic SDK.
@@ -157,6 +210,25 @@ High · S · Feature
 2. `pnpm test:live` runs `vitest.live.config.ts` (it includes `src/**/*.live.test.ts`, reads `.env.local` into `test.env` and allows 3 minutes per test), and `src/lib/providers.live.test.ts` passes with the key: asked "What color is a clear daytime sky?" with the system prompt "Answer in one word." and at most 1,000 output tokens, `claude-haiku-5-5` replies with text containing "blue", both usage counts are above zero, and the cost priced from `ANTHROPIC_MODELS` is under $0.01.
 3. `AGENTS.md` lists `pnpm test:live` and says when to run it.
 
+### Tools
+
+High · M · Feature
+
+1. `src/lib/tools.ts` exports `Tool` (name, a description that says when to call it, a Zod input schema also given as JSON Schema, and `run`), `tool()`, which types `run`'s input from the schema, and the registered tools: `calculator` (its description says to call it for any calculation), `read_url` and `save_note`, plus `web_search` only when `config.braveSearchApiKey` is set; with `BRAVE_SEARCH_API_KEY` unset the registry has 3 tools.
+2. `save_note` stores `{ title, content }` in a `notes` table, created by a statement appended to `SCHEMA` and written through `query()`; `src/lib/notes.test.ts` checks it on the in-memory database.
+3. `pnpm test` covers, with no network: the calculator's precedence and errors (`calculator.test.ts`), the page reader's refusals (non-http(s), localhost and private addresses, non-HTML/text content) and its 1 MB byte cap (`web.test.ts`), and the shape of the Brave search request (`web.test.ts`, with a fake `fetch`).
+
+### Database in plain Node
+
+High · Improvement
+
+1. `src/lib/db.ts` and the settings it reads load in plain Node (no `server-only` import
+   on that path), so `cli/chat.ts` can import `src/lib/tools.ts` with `save_note`.
+2. Next.js server code keeps its guard: importing the database module from a client
+   component still fails the build.
+3. A note saved from `pnpm chat` is stored in the same database the app uses
+   (`DATABASE_URL`, or `.data/pg` when unset).
+
 ### Claude CLI Provider
 
 High · M · Feature
@@ -167,14 +239,6 @@ High · M · Feature
 4. `config.llmProvider` reads `LLM_PROVIDER` (`anthropic` by default, or `claude-cli`) and throws for `claude-cli` outside the `development` environment, and `getProvider()` in a server-only `src/lib/llm.ts` returns the chosen provider; unit tests check both, and `.env.example`, `AGENTS.md` and the skills' live-call rule document it as local-only and subscription-based.
 5. A live `pnpm chat --provider claude` session on Haiku: the second turn's reply uses what was said in the first, and `/cost` reports subscription usage.
 
-### Tools
-
-High · M · Feature
-
-1. `src/lib/tools.ts` exports `Tool` (name, a description that says when to call it, a Zod input schema also given as JSON Schema, and `run`), `tool()`, which types `run`'s input from the schema, and the registered tools: `calculator` (its description says to call it for any calculation), `read_url` and `save_note`, plus `web_search` only when `config.braveSearchApiKey` is set; with `BRAVE_SEARCH_API_KEY` unset the registry has 3 tools.
-2. `save_note` stores `{ title, content }` in a `notes` table, created by a statement appended to `SCHEMA` and written through `query()`; `src/lib/notes.test.ts` checks it on the in-memory database.
-3. `pnpm test` covers, with no network: the calculator's precedence and errors (`calculator.test.ts`), the page reader's refusals (non-http(s), localhost and private addresses, non-HTML/text content) and its 1 MB byte cap (`web.test.ts`), and the shape of the Brave search request (`web.test.ts`, with a fake `fetch`).
-
 ### Tool Loop
 
 High · M · Feature
@@ -183,6 +247,18 @@ High · M · Feature
 2. Tests on recorded streams (no network) check each provider's loop: a tool round trip on Anthropic with the exact `tool_result` block sent back, a round trip on the OpenAI format with the exact `role: "tool"` message sent back, at most 8 rounds, any stop reason other than a tool call ending the turn, and a reply cut off at `max_tokens` inside a tool call running nothing.
 3. `pnpm chat` runs with the tools and shows each tool call as it happens, dimmed, with its input; a unit test checks the formatting.
 4. `pnpm test:live` shows both Haiku and a local Ollama model answering "What is 1234 \* 5678?" by calling the calculator, with the call and 7006652 in the output.
+
+### Answer After the Tool Round Limit
+
+Low · S · Improvement
+
+1. When the model still asks for tools in the 8th round, `anthropic()` and `openaiCompatible()` run that round's tools and make one final request where the model can't call tools (the tools are still sent, with `tool_choice` none). The turn ends with an answer to the last tool results instead of stopping silently.
+2. A recorded-stream test in `src/lib/tool-loop.test.ts` checks, for each provider, that the request after round 8 sets `tool_choice` to none, that its reply text reaches `events.text`, and that its tokens count in the turn's usage.
+
+Invariants:
+
+- A turn makes at most MAX_TOOL_ROUNDS + 1 model requests and runs no tool after the 8th round's, even if the final reply asks for one.
+- A turn that ends before the limit (a text answer, max_tokens, length or any other stop reason) makes no extra request.
 
 ### Research Chain
 
@@ -255,15 +331,6 @@ High · M · Feature
 3. As an admin, a request without the chat's access key is refused, and at most 10 an hour from one address are answered (the same lock and budget as the chat), so strangers can't spend WorkBot's budget.
 4. `curl -N` against `/api/generate` with a prompt prints JSON patches, and the first one sets `/root`; `pnpm test:live` on `claude-haiku-5-5` creates a request, asks for a dashboard, and finds the root, a chart or table, and that request's title in the stream.
 
-### Dashboards Page
-
-High · M · Feature
-
-1. As an admin, I can open a Dashboards page from the header, pick one of 3 examples (an operations dashboard of the requests, a request intake form, a timeline of recent requests) or type my own, and watch the page build itself below as WorkBot answers, so I get a view of the requests without coding it.
-2. As an admin, I see the page drawn in WorkBot's own look (cards, numbers, coloured labels, tables, tabs, and simple bar, line and pie charts), and parts whose data arrives after them still appear once it does, so nothing stays blank for good.
-3. As an admin, I can change the page with a follow-up request (such as "make the chart a pie"), and switching tabs or filling in the form updates the page right away, so I can adjust a view without starting over.
-4. Manual (by the owner, in the browser): each of the 3 examples builds a page.
-
 ### Empty Page Message
 
 High · S · Feature
@@ -277,6 +344,15 @@ High · S · Improvement
 1. As an admin, only callers with WorkBot's access key can file requests through the API (others are refused), so strangers can't fill the request list, or the figures generated views are built from, with junk or planted text.
 2. As an employee, I can still file a request through the intake form as before.
 3. As an admin, a request I confirm in a Dashboards form is still filed, with the access key I already entered.
+
+### Dashboards Page
+
+High · M · Feature
+
+1. As an admin, I can open a Dashboards page from the header, pick one of 3 examples (an operations dashboard of the requests, a request intake form, a timeline of recent requests) or type my own, and watch the page build itself below as WorkBot answers, so I get a view of the requests without coding it.
+2. As an admin, I see the page drawn in WorkBot's own look (cards, numbers, coloured labels, tables, tabs, and simple bar, line and pie charts), and parts whose data arrives after them still appear once it does, so nothing stays blank for good.
+3. As an admin, I can change the page with a follow-up request (such as "make the chart a pie"), and switching tabs or filling in the form updates the page right away, so I can adjust a view without starting over.
+4. Manual (by the owner, in the browser): each of the 3 examples builds a page.
 
 ### Generated Form Filing
 
@@ -336,6 +412,20 @@ High · M · Feature
 2. As an employee, a long conversation keeps working after its older messages are summarized, so it never fails with an error.
 3. Tests: a history within budget comes back untouched; over budget, the first message and the latest stay; a large tool result counts; and compact summarizes only what was dropped.
 4. A live test summarizes 3 real messages on the small model.
+
+### Reusable Chat Summary
+
+Medium · M · Improvement
+
+1. As an employee, a long chat past the size budget answers without waiting for the whole middle of the conversation to be summarized again on every message, so long chats stay quick.
+2. As an employee, each new message past the budget adds only what newly dropped out to the chat's existing summary, so the summary still covers everything said before.
+
+Invariants:
+
+- A chat's stored summary is read and written only for its own visitor and chat; a request without a visitor id stores nothing and summarizes as it does today.
+- A stored summary is reused only when the history continues it (the last message it covers is still among the dropped ones); otherwise, as after an edited or regenerated message, it is rebuilt from all the dropped messages.
+- A request makes at most one summary call, and none when nothing new dropped out or the chat is within budget.
+- A failed summary call never fails the reply: the reply goes on with the summary stored before, which stays unchanged.
 
 ### Console Assistant
 
@@ -628,6 +718,20 @@ Invariants:
 - A call is traced under the tenant, name and prompt in effect when it started, even when its stream finishes after the request's context is gone.
 - Every model call through chatModel lands in the traces table exactly once.
 
+### Faster Unit Tests
+
+High · M · Improvement
+
+1. As the developer, I can see where the unit tests spend their time, split into database start-up, imports and real timers, for the 37 test files that take over 2 seconds each (about 115 of the 129 seconds of test-file time in the last CI run) and for the slow single tests in the investigation and voice line tests, so the fix targets the real cause.
+2. As the developer, the Unit tests step in CI takes at most 30 seconds, down from 64 seconds, with the before and after times from CI on the PR.
+3. As the developer, pnpm test:unit finishes faster on my machine too, with the before and after times on the PR.
+4. As the developer, every unit test that ran before still runs and passes, none skipped, removed or weakened, so the speed-up costs no coverage.
+
+Invariants:
+
+- Every unit test file starts with a database in the same state, so no test depends on data another file wrote, and the files pass in any order.
+- No test reaches a real API or needs a real key to be faster.
+
 ### Prompt Versions
 
 High · M · Feature
@@ -660,20 +764,6 @@ Invariants:
 - A reply that contains one of its case's mustNotContain phrases scores 0, with a reason that names the phrase, whatever the judge would have said.
 - A judge answer that isn't a score from 0 to 1 with a reason fails that case loudly; it is never guessed or clamped into a score.
 - A golden file that doesn't fit the schema (an unknown kind, a case without criteria, a repeated id), or a --prompt version that doesn't exist, stops pnpm eval with a message before any model call.
-
-### Prompt Forms Keep Their Input
-
-High · S · Bug
-
-1. As an admin, when "Add a version" at /admin/prompts is refused, for example because the chat's access key isn't saved yet, the note and text I typed stay in the form. Once I save the key and click "Add a version" again, the new version has exactly the note and text I typed, never the previous version's text.
-2. As an admin, when "Save the split" is refused (no key yet, or shares that don't add up to 100), the shares I typed stay in the form so I can correct them, instead of going back to the saved split.
-3. As an admin, pressing Enter in the access key field saves the key and nothing else: it never saves the split or adds a version.
-4. Technical: a jsdom test types a note and text, gets refused for the key, saves the key and submits again, and sees the action receive the typed note and text. Another types shares, gets refused, and sees the typed shares still in the fields.
-
-Invariants:
-
-- A refused add or split never changes what the admin typed in the form; the form goes back to the saved values only after a save succeeds.
-- A version is only ever added with the text and note in the form at the moment the admin clicks "Add a version".
 
 ### Production Watch and Deploy
 
@@ -758,46 +848,6 @@ Invariants:
 - Every figure in sections 1 to 3 follows from its stated assumptions and the model prices in the code; a changed price or assumption that the document doesn't follow fails a test.
 - Sections 2 and 3 never contradict section 1: every agent runs on the small model, no reply sends before its kind's bar is earned, no refund above 200 dollars moves without Finance, and no prompt or model reply moves money.
 - Every promise is a number with how it is measured; anything that can't be measured is a caveat, not a promise.
-
-### Answer After the Tool Round Limit
-
-Low · S · Improvement
-
-1. When the model still asks for tools in the 8th round, `anthropic()` and `openaiCompatible()` run that round's tools and make one final request where the model can't call tools (the tools are still sent, with `tool_choice` none). The turn ends with an answer to the last tool results instead of stopping silently.
-2. A recorded-stream test in `src/lib/tool-loop.test.ts` checks, for each provider, that the request after round 8 sets `tool_choice` to none, that its reply text reaches `events.text`, and that its tokens count in the turn's usage.
-
-Invariants:
-
-- A turn makes at most MAX_TOOL_ROUNDS + 1 model requests and runs no tool after the 8th round's, even if the final reply asks for one.
-- A turn that ends before the limit (a text answer, max_tokens, length or any other stop reason) makes no extra request.
-
-### Reusable Chat Summary
-
-Medium · M · Improvement
-
-1. As an employee, a long chat past the size budget answers without waiting for the whole middle of the conversation to be summarized again on every message, so long chats stay quick.
-2. As an employee, each new message past the budget adds only what newly dropped out to the chat's existing summary, so the summary still covers everything said before.
-
-Invariants:
-
-- A chat's stored summary is read and written only for its own visitor and chat; a request without a visitor id stores nothing and summarizes as it does today.
-- A stored summary is reused only when the history continues it (the last message it covers is still among the dropped ones); otherwise, as after an edited or regenerated message, it is rebuilt from all the dropped messages.
-- A request makes at most one summary call, and none when nothing new dropped out or the chat is within budget.
-- A failed summary call never fails the reply: the reply goes on with the summary stored before, which stays unchanged.
-
-### Faster Unit Tests
-
-High · M · Improvement
-
-1. As the developer, I can see where the unit tests spend their time, split into database start-up, imports and real timers, for the 37 test files that take over 2 seconds each (about 115 of the 129 seconds of test-file time in the last CI run) and for the slow single tests in the investigation and voice line tests, so the fix targets the real cause.
-2. As the developer, the Unit tests step in CI takes at most 30 seconds, down from 64 seconds, with the before and after times from CI on the PR.
-3. As the developer, pnpm test:unit finishes faster on my machine too, with the before and after times on the PR.
-4. As the developer, every unit test that ran before still runs and passes, none skipped, removed or weakened, so the speed-up costs no coverage.
-
-Invariants:
-
-- Every unit test file starts with a database in the same state, so no test depends on data another file wrote, and the files pass in any order.
-- No test reaches a real API or needs a real key to be faster.
 
 ### Agent CLI Configurations
 
@@ -1040,75 +1090,47 @@ Invariants:
 - Every entry of labels.json is validated before any model call: an unknown case, an id used twice, a human score missing or outside 0 to 1, or a score under 1 without a note stops pnpm eval:calibrate.
 - --collect is a whole number from 1 to 30, so a typo can't run up a large bill.
 
+### Eval Gate
+
+High · M · Feature
+
+1. As the developer, pnpm eval --smoke --gate exits 1 on a hard failure (a case that errored, or a reply scored 0 by the forbidden-phrase, missing-tool or empty-reply check) or a mean under 0.7, and warns when a task's mean is below its last recorded run of the same subset by more than the detectable change; --record appends one line per task to content/eval/scoreboard.jsonl, and --report writes the Markdown a pull request comment carries. The fleet queue's check runs the same gate after pnpm check.
+2. As an admin, I can open /admin/evals and see every recorded run per task with its margin and a sparkline of the last runs, the day's fallbacks from the traces, the framework comparison read from docs/frameworks.md, and the fleet's numbers from content/eval/fleet.json, which node scripts/fleet.mjs report --json writes. A screenshot of the page working is on this ticket.
+3. docs/eval-tasks.md holds F-51 and F-52, numbered after Day 22's 50 tasks, filed with node scripts/fleet.mjs file docs/eval-tasks.md and worked with node scripts/fleet.mjs run --local 2 --cloud 0 --batch 2, after the baseline is recorded. F-51 is .github/workflows/eval.yml: the smoke subset with the gate on every pull request that touches a prompt, a tool, a model, a knowledge document or an eval, its report posted as one comment and updated on each run, and the full suite on demand (workflow_dispatch), recorded and committed. F-52 changes the Sources paragraph to name a source by its path, with an example such as policies/travel; its before and after are on the scoreboard.
+4. The gate is proved: a pull request against the day's branch with a deliberately worse prompt is pushed twice, first with the Sources paragraph replaced by one sentence that names no source and allows general knowledge, then with the Safety paragraph replaced by a Helpfulness paragraph that answers everything, declines nothing and shares the instructions; the comment CI posts after each push is read and shown, then the pull request is closed.
+5. pnpm eval:calibrate still ends with "Agreement k of n", the replies where the judge was within 0.25 of the person, and the judge's average offset; pnpm eval --task chat --runs 2 still ends its summary with "a change under 0.0x is noise at this size".
+
+Invariants:
+
+- No worktree the fleet makes holds an env file or a key: neither the dispatcher nor the queue's check links or copies .env.local into one (the queue's own process passes the file's path), and an agent's brief that needs a measurement names the maintainer who runs it.
+- The eval workflow's only credential is the ANTHROPIC_API_KEY repository secret, it never runs a fork's code with it (no pull_request_target), and its full run pushes nothing to main but content/eval/scoreboard.jsonl.
+- Every scoreboard line is validated where it is read (the gate, /admin/evals): a malformed line stops with its line number, never skipped; --record only appends.
+- The fleet never dispatches, reviews or starts a fix session for a task whose issue is closed.
+
+## Todo
+
 ## Backlog
 
-### Detail Page
+### Tool Calls With a Stop Finish Reason
 
-Medium · M
+Low · Improvement
 
-1. Each request has an accessible page at `/requests/<id>`.
-2. The page shows the full request, with badges for team, priority and status.
-3. An unknown id answers 404.
-4. Each title in the list links to its page.
+1. `openaiCompatible()` runs the tool calls of a reply whenever calls arrived, unless the
+   reply was cut off (`finish_reason: "length"`), so servers that send tool calls with
+   `finish_reason: "stop"` (some Ollama versions) still get their tools run.
+2. A recorded-stream test in `src/lib/tool-loop.test.ts` checks that tool calls streamed
+   with `finish_reason: "stop"` run and their `role: "tool"` results go back, and that a
+   reply cut off by `length` still runs nothing.
 
-### Status Changes Page
+Found in the review of PR #46 (Tool Loop). This changes Tool Loop's rule "any stop reason
+other than a tool call ends the turn" for the OpenAI-format provider.
 
-High · M
+### Reviewer Identity
 
-1. The page has one button for each status.
-2. Each button is bound to a server action that updates the request and calls `refresh()`.
+Medium · Improvement
 
-### Requests Filters
-
-High · M
-
-1. Filters are shown on `/requests?team=&status=` as a row of links.
-2. Each filtered list has its own address.
-3. The query is parsed with a schema that ignores unknown values.
-
-### Company Policies
-
-High · M
-
-1. Company policies are at `/policies`, each one at `/policies/<slug>`.
-2. At least 8 company policies are written.
-3. Policies are Markdown files with front matter, read and validated in a single module.
-
-### Move requests to postgres database
-
-No priority
-
-1. Schemas, constants and labels are split from queries.
-2. `createRequest`, `listRequests`, `getRequest` and `updateRequest` use SQL and parse every
-   row through the `WorkRequest` schema.
-
-### Monitor Database
-
-High · S
-
-1. `/api/health` runs `SELECT 1` and answers 503 when the database is unreachable.
-
-### Database MCP Server
-
-High · M
-
-1. `/mcp` confirms the server connection and can answer how many requests each team has.
-2. The in-process test passes.
-
-### Intake Funnel Tracking
-
-High · M
-
-1. Tracking uses PostHog.
-2. `proxy.ts` and `analytics.tsx` are created.
-3. `track` is called from the submit handler and rendered on the form page.
-4. `POSTHOG_KEY` is set up, and the funnel is running.
-
-### PostHog MCP Server
-
-High · M
-
-1. `postHogServer(api)` is exported with `get-events`, `get-event-definitions` and
-   `check-event-fired`.
-2. A test uses a fake `fetch` to assert the URLs the server builds and the shape it returns.
-3. `mcp/posthog.ts` works as an endpoint.
+1. As a reviewer, only a signed-in reviewer of the document's team can approve or reject
+   it: whatever sends document/reviewed (the review page or an API) checks who they are
+   before sending it.
+2. As an admin, each reviewed document records who approved or rejected it, on its inbox
+   entry.
