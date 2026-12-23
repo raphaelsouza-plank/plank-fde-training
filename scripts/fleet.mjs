@@ -50,6 +50,7 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -973,22 +974,27 @@ export async function mergeBatch(size, io) {
   /** @typedef {(typeof tasks)[number]} Task */
 
   /**
-   * Whether the task's issue is closed now: read again just before a merge or an extra
-   * session, since a person can close it while the batch's reviews run.
+   * Whether the task's issue is closed now: read again just before a review, a merge or
+   * an extra session, since a person can close it while the batch runs. Anything but
+   * OPEN or CLOSED stops the queue rather than passing as open.
    */
   const closedNow = (/** @type {number} */ number) => {
     const closed =
-      io
-        .gh([
-          "issue",
-          "view",
-          String(number),
-          "--json",
-          "state",
-          "--jq",
-          ".state",
-        ])
-        .trim() === "CLOSED";
+      z
+        .enum(["OPEN", "CLOSED"])
+        .parse(
+          io
+            .gh([
+              "issue",
+              "view",
+              String(number),
+              "--json",
+              "state",
+              "--jq",
+              ".state",
+            ])
+            .trim(),
+        ) === "CLOSED";
     if (closed)
       io.log(`Skipping #${number}: its issue was closed during the batch`);
     return closed;
@@ -1110,28 +1116,31 @@ export async function mergeBatch(size, io) {
 
   // The reviews run side by side: each is a claude -p session with its own reviewers.
   const reviews = await Promise.all(
-    ready.slice(0, size).map((task) =>
-      io.review(task.pull.number, task.pull.headRefOid).then(
-        (text) => ({ task, text }),
-        (error) => {
-          // The subscription's limit is no change's fault, and every review would fail
-          // the same way until it resets: the queue stops.
-          if (LIMIT.test(String(error))) {
-            throw new Error(
-              `Claude's usage limit stopped the reviews: run the queue again once it resets (${String(error).trim().slice(-200)})`,
+    ready
+      .slice(0, size)
+      .filter((task) => !closedNow(task.issue.number))
+      .map((task) =>
+        io.review(task.pull.number, task.pull.headRefOid).then(
+          (text) => ({ task, text }),
+          (error) => {
+            // The subscription's limit is no change's fault, and every review would fail
+            // the same way until it resets: the queue stops.
+            if (LIMIT.test(String(error))) {
+              throw new Error(
+                `Claude's usage limit stopped the reviews: run the queue again once it resets (${String(error).trim().slice(-200)})`,
+              );
+            }
+            // Never run again on the same head: a person looks at why.
+            task.entry.reviewed = task.pull.headRefOid;
+            save();
+            toPerson(
+              task,
+              `its review session failed (${error instanceof Error ? error.message.slice(0, 200) : error})`,
             );
-          }
-          // Never run again on the same head: a person looks at why.
-          task.entry.reviewed = task.pull.headRefOid;
-          save();
-          toPerson(
-            task,
-            `its review session failed (${error instanceof Error ? error.message.slice(0, 200) : error})`,
-          );
-          return null;
-        },
+            return null;
+          },
+        ),
       ),
-    ),
   );
 
   /** @type {{ task: Task, sha: string, subject: string }[]} */
@@ -1838,13 +1847,15 @@ async function review(pull, head) {
 }
 
 /**
- * Removes the env files from a worktree: an earlier fleet linked .env.local into the
- * check's, and git's checkout leaves an ignored file alone. The link goes, never what
- * it points to.
+ * Removes every env file from a worktree but .env.example: an earlier fleet linked
+ * .env.local into the check's, and git's checkout leaves an ignored file alone. A link
+ * goes, never what it points to.
  */
 export function withoutEnvFiles(/** @type {string} */ dir) {
-  for (const name of [".env", ".env.local"]) {
-    rmSync(path.join(dir, name), { force: true });
+  for (const name of readdirSync(dir)) {
+    if (/^\.env(\..+)?$/.test(name) && name !== ".env.example") {
+      rmSync(path.join(dir, name), { force: true });
+    }
   }
 }
 

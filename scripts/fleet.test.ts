@@ -847,13 +847,28 @@ describe("board and the queue, with a closed issue", () => {
     );
   });
 
+  it("starts no review for an issue closed after the board was read", async () => {
+    const q = fakeQueue({
+      pulls: [1, 2].map((n) => pull(n, { statusCheckRollup: [GREEN] })),
+      state: { "1": entryOf(1), "2": entryOf(2) },
+      verdicts: { 1002: reviewOf("APPROVE") },
+      closedBefore: [1],
+    });
+    await mergeBatch(6, q.io);
+    expect(q.reviewed).toEqual([1002]);
+  });
+
   it("removes an env file an earlier fleet linked into the check worktree, never what it points to", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "fleet-check-"));
     const target = path.join(dir, "outside.env");
     writeFileSync(target, "KEY=value\n");
     symlinkSync(target, path.join(dir, ".env.local"));
+    writeFileSync(path.join(dir, ".env.production"), "KEY=value\n");
+    writeFileSync(path.join(dir, ".env.example"), "KEY=\n");
     withoutEnvFiles(dir);
     expect(existsSync(path.join(dir, ".env.local"))).toBe(false);
+    expect(existsSync(path.join(dir, ".env.production"))).toBe(false);
+    expect(existsSync(path.join(dir, ".env.example"))).toBe(true);
     expect(readFileSync(target, "utf8")).toBe("KEY=value\n");
     // Nothing there is fine too.
     expect(() => withoutEnvFiles(dir)).not.toThrow();
@@ -922,6 +937,7 @@ function fakeQueue({
   behind = {} as Record<number, { ci?: "pass" | "fail"; parent?: string }>,
   closed = [] as number[],
   closedLater = [] as number[],
+  closedBefore = [] as number[],
 } = {}) {
   const issues = Object.keys(state).map((n) =>
     issue(Number(n), closed.includes(Number(n)) ? "CLOSED" : "OPEN"),
@@ -941,7 +957,11 @@ function fakeQueue({
       if (args[1] === "list") return fleet.io.gh(args);
       // An issue's state as GitHub has it now: closedLater were closed mid-batch.
       if (args[0] === "issue" && args[1] === "view") {
-        return closedLater.includes(Number(args[2])) ? "CLOSED\n" : "OPEN\n";
+        const n = Number(args[2]);
+        const closed =
+          closedBefore.includes(n) ||
+          (closedLater.includes(n) && reviewed.length > 0);
+        return closed ? "CLOSED\n" : "OPEN\n";
       }
       if (args[0] === "api" && args[1].includes("/compare/main...")) {
         const head = args[1].split("...")[1];
