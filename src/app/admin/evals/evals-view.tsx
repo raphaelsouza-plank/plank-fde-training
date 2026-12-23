@@ -10,10 +10,10 @@ import {
 } from "@/components/ui/table";
 import { EVAL_TASKS } from "@/lib/eval";
 import type { Fleet, Table as MarkdownTable } from "@/lib/eval-board";
-import { margin, type Run } from "@/lib/eval-gate";
+import { fixed, margin, type Run } from "@/lib/eval-gate";
 import type { Failover } from "@/lib/tracing";
 
-import { shortTenant } from "../traces/traces-view";
+import { shortTenant, Stat } from "../traces/traces-view";
 import { Sparkline } from "./sparkline";
 
 /** A section's data, or why it couldn't be read: shown, never left out quietly. */
@@ -31,9 +31,6 @@ const TIME = new Intl.DateTimeFormat("en-US", {
   timeStyle: "short",
   timeZone: "UTC",
 });
-
-const fixed = (value: number | null) =>
-  value === null ? "—" : value.toFixed(2);
 
 /** Said where a section has nothing to show yet. */
 export const EMPTY = {
@@ -196,15 +193,6 @@ function Comparison({ table }: { table: MarkdownTable | null }) {
         ))}
       </TableBody>
     </Table>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border p-4">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
-    </div>
   );
 }
 

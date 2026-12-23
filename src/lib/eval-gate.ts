@@ -1,5 +1,7 @@
 import "server-only";
 
+import { readFile } from "node:fs/promises";
+
 import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the CLIs.
@@ -72,6 +74,16 @@ export function parseScoreboard(text: string): Run[] {
   });
 }
 
+/** The scoreboard at `file`, every line checked; none before the first is recorded. */
+export async function readScoreboard(file: string): Promise<Run[]> {
+  try {
+    return parseScoreboard(await readFile(file, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
 /** A task's results as one scoreboard line. */
 export function summarize(
   task: EvalTask,
@@ -136,7 +148,7 @@ export function gate(runs: readonly Run[], history: readonly Run[]): Verdict {
     const last = history.findLast(
       (h) => h.task === run.task && h.subset === run.subset && h.mean !== null,
     );
-    if (last === undefined || last.mean === null) {
+    if (last?.mean == null) {
       notes.push(`${name(run)}: no recorded run to compare with.`);
       continue;
     }
@@ -164,7 +176,8 @@ export function gate(runs: readonly Run[], history: readonly Run[]): Verdict {
 const inert = (text: string) =>
   text.replaceAll("<", "&lt;").replaceAll("@", "@\u200b");
 
-const fixed = (value: number | null) =>
+/** A score with 2 decimals, or a dash for none. */
+export const fixed = (value: number | null) =>
   value === null ? "—" : value.toFixed(2);
 
 /**

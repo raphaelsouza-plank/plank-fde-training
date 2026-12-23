@@ -6,7 +6,7 @@ import path from "node:path";
 import { z } from "zod";
 
 import { EvalError } from "./eval-cases";
-import { parseScoreboard, type Run } from "./eval-gate";
+import { readScoreboard, type Run } from "./eval-gate";
 
 /**
  * What /admin/evals reads from the repository's files, each checked where it is read:
@@ -57,11 +57,10 @@ async function read(file: string): Promise<string | null> {
 }
 
 /** The scoreboard's runs, oldest first; none before the first is recorded. */
-export async function scoreboard(): Promise<Run[]> {
-  const text = await read(
+export function scoreboard(): Promise<Run[]> {
+  return readScoreboard(
     path.join(process.cwd(), "content", "eval", "scoreboard.jsonl"),
   );
-  return text === null ? [] : parseScoreboard(text);
 }
 
 /** The fleet's numbers, checked; anything else throws an EvalError naming the file. */

@@ -1878,26 +1878,25 @@ describe("report", () => {
       "Brief to merge: median 1h 10m, p90 1h 50m, over 10 merges.",
     ]);
 
-    expect(fleetNumbers(board(fleet.io.state as never, fleet.io), NOW)).toEqual(
-      {
-        at: NOW.toISOString(),
-        tasks: 11,
-        merged: 10,
-        person: 0,
-        failed: 0,
-        closed: 0,
-        mergesPerHour: 3,
-        mergeMinutes: 200,
-        reverts: 1,
-        reverted: [11],
-        briefToMerge: { median: 70, p90: 110, merges: 10 },
-      },
-    );
+    expect(fleetNumbers(board(fleet.io.state as never, fleet.io))).toEqual({
+      tasks: 11,
+      merged: 10,
+      person: 0,
+      failed: 0,
+      closed: 0,
+      mergesPerHour: 3,
+      mergeMinutes: 200,
+      reverts: 1,
+      reverted: [11],
+      briefToMerge: { median: 70, p90: 110, merges: 10 },
+    });
 
     const none = fakeFleet({ issues: [issue(1)], state: { "1": entryOf(1) } });
-    expect(
-      fleetNumbers(board(none.io.state as never, none.io), NOW),
-    ).toMatchObject({ mergesPerHour: null, briefToMerge: null, reverts: 0 });
+    expect(fleetNumbers(board(none.io.state as never, none.io))).toMatchObject({
+      mergesPerHour: null,
+      briefToMerge: null,
+      reverts: 0,
+    });
     expect(
       report(board(none.io.state as never, none.io))
         .split("\n")

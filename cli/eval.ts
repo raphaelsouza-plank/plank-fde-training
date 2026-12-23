@@ -18,7 +18,7 @@
  * it while `pnpm dev` has the database open.
  */
 import { execFileSync } from "node:child_process";
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { appendFile, writeFile } from "node:fs/promises";
 import { argv, stderr, stdout } from "node:process";
 
 import { terminalText } from "../src/lib/chat-commands.ts";
@@ -32,7 +32,7 @@ import {
 } from "../src/lib/eval.ts";
 import {
   gate,
-  parseScoreboard,
+  readScoreboard,
   reportMarkdown,
   SCOREBOARD_FILE,
   summarize,
@@ -58,34 +58,25 @@ if (!config.anthropicApiKey) {
   fail("pnpm eval needs ANTHROPIC_API_KEY (in .env.local).");
 }
 
-/** The scoreboard's runs: none before the first is recorded. */
-async function scoreboard(): Promise<Run[]> {
-  try {
-    return parseScoreboard(await readFile(SCOREBOARD_FILE, "utf8"));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-}
-
 // Every check runs before the first model call: a bad option, case file, version or
 // scoreboard line stops here with its message.
-const { options, prompt, suites, history, commit } = await (async () => {
-  const options = evalOptions(argv.slice(2));
-  const measured = options.gate || options.record || options.report !== null;
-  const history = measured ? await scoreboard() : [];
-  const commit = measured
-    ? execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
-    : "";
-  const prompt = await promptText(options.prompt);
-  const suites = await loadSuites({
-    tasks: options.tasks,
-    selection: options,
-    prompt: prompt.text,
-    grader: { model: modelFor("judge"), name: JUDGE_LABEL },
-  });
-  return { options, prompt, suites, history, commit };
-})().catch((error: unknown) => fail((error as Error).message));
+const { options, prompt, suites, measuring, history, commit } =
+  await (async () => {
+    const options = evalOptions(argv.slice(2));
+    const measuring = options.gate || options.record || options.report !== null;
+    const history = measuring ? await readScoreboard(SCOREBOARD_FILE) : [];
+    const commit = measuring
+      ? execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
+      : "";
+    const prompt = await promptText(options.prompt);
+    const suites = await loadSuites({
+      tasks: options.tasks,
+      selection: options,
+      prompt: prompt.text,
+      grader: { model: modelFor("judge"), name: JUDGE_LABEL },
+    });
+    return { options, prompt, suites, measuring, history, commit };
+  })().catch((error: unknown) => fail((error as Error).message));
 
 // Rows hold the models' words: cleaned like a chat reply before they reach the terminal.
 const clean = terminalText();
@@ -110,7 +101,7 @@ for (const task of EVAL_TASKS) {
   }
   stdout.write(`\n${overall(results, label)}\n`);
   failed ||= results.some((r) => r.error !== null);
-  if (commit !== "") {
+  if (measuring) {
     const about = {
       at,
       commit,

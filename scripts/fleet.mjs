@@ -1387,9 +1387,8 @@ export const FLEET_FILE = path.join(ROOT, "content", "eval", "fleet.json");
  * a task's brief (its agent's start) to its merge. Null where nothing merged yet.
  *
  * @param {ReturnType<typeof board>} rows
- * @param {Date} now
  */
-export function fleetNumbers(rows, now) {
+export function fleetNumbers(rows) {
   const count = (/** @type {string} */ state) =>
     rows.filter((row) => row.state === state).length;
   const at = (/** @type {string} */ time) => Date.parse(time) / 60_000;
@@ -1405,7 +1404,6 @@ export function fleetNumbers(rows, now) {
   );
   const span = Math.max(...merges.map(({ merged }) => merged)) - first;
   return {
-    at: now.toISOString(),
     tasks: rows.length,
     merged: count("merged"),
     person: count("person"),
@@ -1439,8 +1437,8 @@ export function fleetNumbers(rows, now) {
  *
  * @param {ReturnType<typeof board>} rows
  */
-export function report(rows, now = new Date()) {
-  const n = fleetNumbers(rows, now);
+export function report(rows) {
+  const n = fleetNumbers(rows);
   return [
     `Fleet report: ${n.tasks} tasks, ${n.merged} merged, ${n.person} waiting for a person, ${n.failed} failed, ${n.closed} closed.`,
     n.mergesPerHour === null
@@ -2108,7 +2106,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       args[0] === "--json" &&
       args.length === 1
     ) {
-      const numbers = fleetNumbers(board(readState(), io), new Date());
+      const numbers = {
+        at: new Date().toISOString(),
+        ...fleetNumbers(board(readState(), io)),
+      };
       writeFileSync(FLEET_FILE, `${JSON.stringify(numbers, null, 2)}\n`);
       console.log(`Wrote the fleet's numbers to ${FLEET_FILE}.`);
     } else if (command === "merge") {

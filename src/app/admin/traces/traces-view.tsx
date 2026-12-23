@@ -40,7 +40,7 @@ function NoCalls() {
   return <p className="mt-3 text-sm text-muted-foreground">{NO_CALLS}</p>;
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+export function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border p-4">
       <dt className="text-sm text-muted-foreground">{label}</dt>
