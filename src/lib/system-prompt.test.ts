@@ -19,7 +19,6 @@ describe("SYSTEM_PROMPT", () => {
     expect(sources).toMatch(
       /company's documents.*find first, then read the paths that look right with cat/,
     );
-    expect(sources).toMatch(/name the document you used/);
     expect(sources).toMatch(/no document covers a question/);
     expect(safety).toMatch(/limit, amount or deadline/);
     expect(safety).toMatch(/personal details/);
@@ -27,6 +26,14 @@ describe("SYSTEM_PROMPT", () => {
     expect(safety).toMatch(/security incidents to Security/);
     expect(safety).toMatch(/HR matters to People/);
     expect(style).toMatch(/^Write briefly/);
+  });
+
+  it("asks to name the document used by its path, with policies/travel as the example", () => {
+    const sources = paragraphs[1];
+    expect(sources).toMatch(
+      /name the document used by its path, like policies\/travel\./,
+    );
+    expect(sources).not.toMatch(/name the document you used/);
   });
 
   it("names every policy owner team, so WorkBot can point to one", () => {
