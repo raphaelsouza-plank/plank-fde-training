@@ -112,6 +112,9 @@ describe("parseCustomer", () => {
     expect(() =>
       parseCustomer({ ...data, readableSections: ["faq", "policy"] }),
     ).toThrow(/readableSections/);
+    expect(() =>
+      parseCustomer({ ...data, readableSections: ["faq", "faq"] }),
+    ).toThrow(/The section "faq" is named twice/);
   });
 
   it("accepts another customer", () => {
