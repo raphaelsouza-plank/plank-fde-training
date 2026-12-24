@@ -14,7 +14,7 @@ never reads it.
 | Note                                                | What it covers                                                                                 | Reviewed   |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------- |
 | [WorkBot](product/workbot.md)                       | Its surfaces, who uses each, and what WorkBot does not do                                      | 2026-12-17 |
-| [Decisions](architecture/decisions.md)              | Every architecture decision, numbered D1, D2, …, and what reverses each                        | 2026-12-22 |
+| [Decisions](architecture/decisions.md)              | Every architecture decision, numbered D1, D2, …, and what reverses each                        | 2026-12-24 |
 | [Principles](architecture/principles.md)            | The 7 principles WorkBot is built to, a check for each, and the 4 questions to ask of a change | 2026-12-23 |
 | [Fieldstone Supply](customers/fieldstone-supply.md) | The customer's teams, its documents, what it asked for and was promised                        | 2026-12-23 |
 | [Writing](style/writing.md)                         | How we write docs, comments, tickets and PRs                                                   | 2026-12-17 |

@@ -222,6 +222,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 | An agent that pauses for a person | LangGraph.js, when the first one is built (D16)                          | Checkpoints in the Postgres the app already has; a graph drawn and tested with a scripted model |
 | Database                          | Postgres with pgvector; Neon in production, PGlite locally and in tests  | One store for rows, word search and vectors; tests run a real Postgres in memory                |
 | Durable jobs                      | Inngest                                                                  | Steps that retry alone, waits of days, cron, and a dashboard of every run                       |
+| The customer's tickets            | GitHub's remote MCP server, with a sync of our own (D20)                 | One token reaches one repository; the copy in Postgres answers without waiting on GitHub        |
 | Search by meaning                 | Voyage AI voyage-3.5                                                     | Optional: without the key, search falls back to words                                           |
 | Web search and pages              | Brave Search, `fetch` with SSRF checks, Chrome through `playwright-core` | Public pages only, checked after DNS and on every redirect                                      |
 | Validation                        | Zod                                                                      | One schema checks a request, a model's reply and a database row                                 |
@@ -385,4 +386,4 @@ and where its commits are, is D19 in
 7. **Count wrong keys on the chat:** charge a wrong key on `/api/chat` and `/api/generate` a turn of the hourly budget, as the other API routes do.
 8. **One agent for an investigation:** the first migration under Score, measured before it was made. Done (see The 2 migrations).
 9. **The customer in configuration:** the second migration under Score. Done (see The 2 migrations).
-10. **The customer's ticketing system:** not built yet; the route for each system is in [docs/integrations.md](integrations.md).
+10. **The customer's ticketing system:** done: GitHub issues through GitHub's MCP server, with a sync of our own (D20); the 3 routes are compared in [docs/integrations.md](integrations.md).
