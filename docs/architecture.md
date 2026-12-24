@@ -128,7 +128,7 @@ everything else finishes inside its request.
 
 ## Data
 
-1. **Postgres holds every row**, 12 tables in `src/lib/schema.ts`: `requests`, `notes`, `recordings`, `documents`, `inbox`, `notifications` and `prompts` are the work; `memories`, `chat_notes` and `chat_prompts` are per-chat state; `chat_requests` and `traces` are limits and cost.
+1. **Postgres holds every row**, 15 tables in `src/lib/schema.ts`: `requests`, `notes`, `recordings`, `documents`, `inbox`, `notifications` and `prompts` are the work; `tickets` and `syncs` are the copy of the customer's GitHub issues and its last pull, and `filings` the writes to them, one per key; `memories`, `chat_notes` and `chat_prompts` are per-chat state; `chat_requests` and `traces` are limits and cost.
 2. **The knowledge base lives in Git** as 52 Markdown files; the `chunks` table (made by `src/lib/knowledge.ts`, not the schema, so the app runs without pgvector) is an index of them that can be rebuilt.
 3. **No chat transcript is stored.** The browser keeps the conversation and sends it with each message; the server keeps only facts about the visitor (`memories`, erasable at /admin/settings) and each chat's memory note and prompt version.
 4. **Traces hold no content**, only tenant, model, tokens, dollars, time and errors, so watching cost never copies what people wrote; analytics events go to PostHog under ids.

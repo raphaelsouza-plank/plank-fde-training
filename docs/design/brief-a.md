@@ -138,7 +138,7 @@ Resending an order also costs money. It is left out of this design until it has 
 | --------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Tickets, conversations, customer history, macros, each kind's switch and confidence bar | The help desk                                       | The system of record the support team works in; the design reads a ticket by id and writes replies and notes |
 | Orders and payments                                                                     | The order system and the payment provider           | Their owners keep them right; the design reads an order when needed and never copies it                      |
-| Ticket state (step, kind, outcome, judge score)                                         | Postgres, a new `tickets` table (to build)          | So a dashboard and the learn loop read one table, as `/admin/inbox` reads `inbox`                            |
+| Ticket state (step, kind, outcome, judge score)                                         | Postgres, a new `support_tickets` table (to build)  | So a dashboard and the learn loop read one table, as `/admin/inbox` reads `inbox`                            |
 | Refund proposals and decisions                                                          | Postgres, a new `refund_proposals` table (to build) | The ledger that the policy check, Finance's approval and the idempotency key all hang on                     |
 | Policies and FAQ                                                                        | Git, `content/knowledge`, indexed in `chunks`       | Reviewed like code, already searched by WorkBot's knowledge tools                                            |
 | Model calls (tokens, dollars, time, errors; no content)                                 | Postgres, `traces`                                  | Cost and failure alerts, as WorkBot's watch already does                                                     |
@@ -164,7 +164,7 @@ WorkBot's stack, with the help desk kept as the channel.
 | Order lookup, refund tools      | `lookup_order`, `propose_refund`, `issue_refund`, `add_note`                                                                                              | To build |
 | Finance approval page           | `src/app/admin/refunds/page.tsx`, behind a sign-in WorkBot doesn't have yet                                                                               | To build |
 | Policy check                    | `checkRefund(proposal, order, refunded)`, a pure function                                                                                                 | To build |
-| Tables                          | `tickets`, `refund_proposals`                                                                                                                             | To build |
+| Tables                          | `support_tickets`, `refund_proposals`                                                                                                                     | To build |
 
 ### Decision framework
 
@@ -250,9 +250,9 @@ Each promise is a number, and each is measured.
 
 | Promise         | Target                                                                               | Measured by                                                             |
 | --------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| Routing time    | 95% of tickets triaged and routed within 10 seconds, from week 1                     | The `tickets` table (to build): received to triaged                     |
-| Draft ready     | 95% of tickets of a kind in shadow or on have a draft within 60 seconds, from week 2 | The `tickets` table: received to drafted                                |
-| Checked replies | 100% of replies sent on their own scored at or above their kind's bar                | The `tickets` table: the judge's score of every sent reply              |
+| Routing time    | 95% of tickets triaged and routed within 10 seconds, from week 1                     | The `support_tickets` table (to build): received to triaged             |
+| Draft ready     | 95% of tickets of a kind in shadow or on have a draft within 60 seconds, from week 2 | The `support_tickets` table: received to drafted                        |
+| Checked replies | 100% of replies sent on their own scored at or above their kind's bar                | The `support_tickets` table: the judge's score of every sent reply      |
 | Refunds         | 0 refunds above 200 dollars without a Finance approval                               | The `refund_proposals` table (to build): every refund over it names one |
 | Cost            | 30 dollars a day of model cost or less, at 10,000 tickets                            | `traces`, with the hourly watch alerting ops when a day passes it       |
 
@@ -265,7 +265,7 @@ targets are set with you once the first weeks' numbers are in.
 | --------------- | ----------------------------------- | ------------------------------------------------------------------------------------- |
 | Agent time      | Weekly per kind, from week 2        | The help desk's handle time with and without a draft, against week 1                  |
 | Error rate      | Every morning per kind, from week 3 | The learn loop: the share of a random 10% sample of automatic replies the judge fails |
-| Automation rate | Every morning per kind, from week 3 | The `tickets` table: the share of each kind's tickets sent on their own               |
+| Automation rate | Every morning per kind, from week 3 | The `support_tickets` table: the share of each kind's tickets sent on their own       |
 
 ### What we caveat
 

@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { query } from "./db";
+import { fakeGitHub } from "./fixtures/fake-github";
+import { withMcp } from "./mcp";
+import {
+  findTickets,
+  lastSync,
+  listTickets,
+  once,
+  pullTickets,
+} from "./tickets";
+
+// The unit project runs against an in-memory database; every test starts empty.
+beforeEach(async () => {
+  await query("DELETE FROM tickets");
+  await query("DELETE FROM syncs");
+  await query("DELETE FROM filings");
+});
+
+/** Pulls the fake's issues once, over a connection of its own. */
+const pull = (github: ReturnType<typeof fakeGitHub>) =>
+  withMcp(github.connect, (mcp) => pullTickets(mcp, github.repo));
+
+const sinces = (github: ReturnType<typeof fakeGitHub>) =>
+  github.calls.filter((c) => c.name === "list_issues").map((c) => c.args.since);
+
+describe("pullTickets", () => {
+  it("backfills every issue over 2 pages with no since, in one shape", async () => {
+    const github = fakeGitHub({ pageSize: 2 });
+    github.add({
+      title: "Printer jams on floor 2",
+      body: "Every morning",
+      labels: ["hardware"],
+    });
+    github.add({ title: "Login page is slow" });
+    github.add({ title: "Lights flicker in room 4" });
+
+    expect(await pull(github)).toBe(3);
+
+    expect(sinces(github)).toEqual([undefined, undefined]);
+    const after = github.calls
+      .filter((c) => c.name === "list_issues")
+      .map((c) => c.args.after);
+    expect(after).toEqual([undefined, "2"]);
+    const tickets = await listTickets();
+    expect(tickets).toHaveLength(3);
+    expect(tickets.find((t) => t.number === 1)).toMatchObject({
+      title: "Printer jams on floor 2",
+      body: "Every morning",
+      state: "open",
+      labels: ["hardware"],
+      link: "https://github.com/acme/tickets/issues/1",
+    });
+  });
+
+  it("then pulls only what changed since the newest stored update, closures included", async () => {
+    const github = fakeGitHub({ pageSize: 2 });
+    github.add({ title: "Printer jams on floor 2" });
+    github.add({ title: "Login page is slow" });
+    const newest = github.add({ title: "Lights flicker in room 4" });
+    await pull(github);
+    github.calls.length = 0;
+    github.close(1);
+
+    // GitHub's since is inclusive: the newest row of the last pull comes again.
+    expect(await pull(github)).toBe(2);
+
+    expect(sinces(github)).toEqual([newest.updated_at]);
+    const closed = (await listTickets()).find((t) => t.number === 1);
+    expect(closed?.state).toBe("closed");
+    expect(await listTickets()).toHaveLength(3);
+  });
+
+  it("records the time of a pull that brings nothing new", async () => {
+    const github = fakeGitHub();
+    expect(await pull(github)).toBe(0);
+    const sync = await lastSync();
+    expect(sync?.count).toBe(0);
+    expect(sync?.pulled_at).toBeInstanceOf(Date);
+  });
+});
+
+describe("findTickets", () => {
+  it("finds tickets holding every word, case ignored, and nothing for a miss", async () => {
+    const github = fakeGitHub();
+    github.add({ title: "Printer jams on floor 2", body: "Paper tray" });
+    github.add({ title: "Printer toner is low" });
+    await pull(github);
+
+    expect((await findTickets("printer PAPER")).map((t) => t.number)).toEqual([
+      1,
+    ]);
+    expect(await findTickets("projector")).toEqual([]);
+    // LIKE's wildcards are matched as themselves.
+    expect(await findTickets("%")).toEqual([]);
+  });
+});
+
+describe("once", () => {
+  const made = { number: 7, link: "https://github.com/acme/tickets/issues/7" };
+
+  it("writes once per kind and key, and returns the record the second time", async () => {
+    let writes = 0;
+    const write = async () => ((writes += 1), made);
+    const nothing = async () => null;
+    expect(await once("file", "REQ-1", write, nothing)).toMatchObject({
+      status: "made",
+    });
+    expect(await once("file", "REQ-1", write, nothing)).toEqual({
+      ...made,
+      status: "repeated",
+    });
+    expect(writes).toBe(1);
+  });
+
+  it("says a claim younger than 5 minutes is in flight, then takes over a stale one after looking", async () => {
+    await query(`INSERT INTO filings (kind, key) VALUES ('file', 'REQ-2')`);
+    const write = async () => made;
+    await expect(
+      once("file", "REQ-2", write, async () => null),
+    ).rejects.toThrow("in flight");
+
+    await query(
+      `UPDATE filings SET claimed_at = now() - interval '6 minutes' WHERE key = 'REQ-2'`,
+    );
+    const looked: Date[] = [];
+    const result = await once("file", "REQ-2", write, async (since) => {
+      looked.push(since);
+      return null;
+    });
+    expect(result.status).toBe("made");
+    expect(looked).toHaveLength(1);
+  });
+
+  it("gives the key back when a write fails before anything was made", async () => {
+    const failing = async () => {
+      throw new Error("502 Bad Gateway");
+    };
+    await expect(
+      once("file", "REQ-3", failing, async () => null),
+    ).rejects.toThrow("502");
+    expect(await query(`SELECT * FROM filings WHERE key = 'REQ-3'`)).toEqual(
+      [],
+    );
+    expect(
+      await once(
+        "file",
+        "REQ-3",
+        async () => made,
+        async () => null,
+      ),
+    ).toMatchObject({
+      status: "made",
+    });
+  });
+});
