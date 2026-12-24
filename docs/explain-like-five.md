@@ -886,6 +886,15 @@ touches 10 files, when Anthropic is down every model feature is down, one engine
 run it all on a laptop, and a new customer is one file. The swap of the detective team
 for one detective is now decision 19, with its numbers before and after.
 
+**Integration Routes (choosing the road before the drive).** Before WorkBot talks to the
+customer's own ticket system, the road there is written down, one system to a row. Tickets
+will be GitHub issues in WorkBot's own repository, reached through GitHub's own
+connector with one key, and a copy of them will be kept in WorkBot's database every 15
+minutes, so a search never waits on GitHub. Only filing a ticket and commenting on one
+will write to GitHub, once each per name the caller gives. The other roads, Composio and
+Nango, are described from their manuals, because no account was opened for them, and
+nothing on this road is built yet.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares

@@ -1171,6 +1171,20 @@ Invariants:
 - Every figure and test in the new text can be reproduced from the repo today: a command's output, a commit, or a file it links, and every link points to a file that exists.
 - D1 to D18 keep their numbers and text; D19 is added at the end.
 
+### Integration Routes
+
+High · S · Improvement
+
+1. As the developer, I can open docs/integrations.md and read a table of each customer system, its route, what the route needs (an account, a token or an OAuth app), and whether its result will be measured or taken from documentation: ticketing as GitHub issues in this repository through GitHub's remote MCP server with a fine-grained token and the issues toolset (measured, built next); a CRM through Composio and a ticketing sync through Nango (from documentation: each needs an account, and none was opened); calendar reminders (out of scope: no calendar account, so the Day 18 reminders keep their own schedule); and a person's own authorization (out of scope: every filing is attributed to the token's account).
+2. As the developer, I can read in the same document that, of what a platform adds beyond auth, WorkBot needs one piece today, the sync, and that it will be built in-house in Postgres.
+3. As the developer, I can see a flow diagram of the planned route: GitHub issues, the sync every 15 minutes, the tickets table, find_ticket reading it, and file_ticket and comment_on_ticket writing through GitHub's MCP server once per idempotency key, with each arrow that carries a write marked; the document says plainly that none of it is built yet, and docs/architecture.md links to it.
+
+Invariants:
+
+- No code changes: the diff touches only Markdown under docs/.
+- Every route is labelled measured, from documentation, or out of scope, and nothing is called measured or built that has not been run.
+- No token, key or secret appears in the document; it names what each route needs, never a value.
+
 ## Todo
 
 ## Backlog
