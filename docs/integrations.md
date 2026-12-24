@@ -6,8 +6,7 @@ syncs itself (D20 in
 [brain/architecture/decisions.md](../brain/architecture/decisions.md)). The route and its
 sync are built: `src/lib/github.ts`, `src/lib/tickets.ts` and
 `src/inngest/sync-tickets.ts`, described in [modules](modules.md). Below, the 3 routes
-that could reach it are compared, the one built measured and the 2 platforms, Composio
-and Nango, from their documentation, because each needs an account and none was opened.
+that could reach it are compared: the one built, and 2 platforms, Composio and Nango.
 
 ## The route for each system
 
@@ -47,8 +46,8 @@ GitHub's own MCP server, with the sync built in-house, for 3 reasons:
 
 1. **It is the only route measured end to end.** It filed, repeated under one key,
    commented and closed in the live test twice, and synced all 56 issues, with nothing to buy.
-2. **What the platforms add, WorkBot doesn't need yet.** Their main gain is a sign-in per
-   person with tokens that refresh themselves; WorkBot has one repository, one token and
+2. **What the platforms add, WorkBot doesn't need yet.** They add a tool catalog, triggers,
+   syncs and, above all, a sign-in per person with tokens that refresh themselves; WorkBot has one repository, one token and
    no sign-in (D7), so every filing is the token's account either way. Each would add an
    account, a vendor and a bill per connection, and its tool shapes would be its own, as
    GitHub's are.
@@ -59,15 +58,6 @@ GitHub's own MCP server, with the sync built in-house, for 3 reasons:
 person's own sign-in, so a filing carries who asked, or more systems needing syncs than
 one in-house job can keep: then a platform's catalog, refresh and syncs pay for their
 account.
-
-## What a platform would add
-
-A platform such as Composio or Nango adds managed auth, a catalog of tools, triggers from
-the app into the agent, and syncs. With one repository and one token, WorkBot needs no
-managed auth, and GitHub's server already supplies the tools. Of the rest, WorkBot needed
-one piece: the sync, so the assistant reads a table instead of waiting on GitHub. It is
-built in-house in Postgres, as the rest of WorkBot's data is (D1 in
-[brain/architecture/decisions.md](../brain/architecture/decisions.md)).
 
 ## The flow
 
@@ -103,6 +93,4 @@ flowchart LR
 - **Who may write.** The 3 tools are only in `employeeTools`, the set for the terminal
   (`pnpm chat`), not in the web chat's `customerTools`, so a write needs someone running
   WorkBot on their own machine. Every write ends with a line naming WorkBot and its key.
-  Who asked is not recorded: WorkBot has no sign-in (D7 in
-  [brain/architecture/decisions.md](../brain/architecture/decisions.md)), and each
-  filing is attributed to the token's account.
+  Each filing is attributed to the token's account (see Per-user auth above).

@@ -294,14 +294,12 @@ holds the system as a whole; this note is the why.
   (`GITHUB_TOKEN`, `GITHUB_REPO`), and keeps a copy of the issues in Postgres that an
   Inngest job pulls every 15 minutes ([src/lib/github.ts](../../src/lib/github.ts),
   [src/lib/tickets.ts](../../src/lib/tickets.ts)). It was the only route measured end to
-  end: the live test filed, repeated under one key, commented and closed twice, and the
-  sync copied all 56 issues, with nothing to buy. The 3 routes are compared in
-  [docs/integrations.md](../../docs/integrations.md#the-3-routes-compared).
+  end; the 3 routes and the reasons are in
+  [docs/integrations.md](../../docs/integrations.md#the-choice).
 - **Ticket:** Integration Routes, GitHub Tickets, Integration Comparison.
-- **Turned down:** Composio, a catalog of tools with a sign-in per person; Nango, managed
-  auth with prebuilt syncs into its own cache. Both from their documentation only: each
-  adds an account, a vendor and a bill per connection, for a sign-in per person and token
-  refresh that WorkBot, with one token and no sign-in (D7), can't use yet.
+- **Turned down:** Composio and Nango, read from their documentation only: each adds an
+  account, a vendor and a bill per connection, for a sign-in per person and token refresh
+  that WorkBot, with one token and no sign-in (D7), can't use yet.
 - **Price:** every filing is the token's account, not the person who asked; nothing
   refreshes the token, so when it expires the tools fail with GitHub's 401 and the copy
   ages until a person makes a new one; the tool shapes are GitHub's, so a

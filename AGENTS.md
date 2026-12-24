@@ -92,12 +92,9 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
 - **Environment variables.** Only `src/lib/config.ts` reads `process.env`. It validates each
   variable and exports typed values; everything else imports `config` from `@/lib/config`. Never import it
   into a client component, because secrets must stay on the server.
-- **Tickets: terminal only.** The ticket tools (`find_ticket`, `file_ticket`,
-  `comment_on_ticket`) go in `employeeTools`, the terminal's set, never the web chat's
-  `customerTools`, and each real write waits for the person at the terminal to confirm it.
-  `GITHUB_TOKEN` and `GITHUB_REPO` are read only in `src/lib/config.ts`; without both, no
-  ticket tool is offered and the sync does nothing. No product tool closes, reassigns or
-  deletes a ticket (D20, `docs/integrations.md`).
+- **Tickets: terminal only.** The ticket tools go in `employeeTools`, never the web
+  chat's `customerTools`. `GITHUB_TOKEN` and `GITHUB_REPO` are read only in
+  `src/lib/config.ts`; without both, no ticket tool is offered (D20).
 - **Live API calls: as few as possible, ideally one.** A call that uses a real API key
   (`pnpm try:anthropic`, or any request that reaches Anthropic or another paid API) spends
   the key owner's credit and quota. Tests, the gate and CI never make one: they pass a fake
