@@ -52,7 +52,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   about $0.05), and `-t "claude researcher"` and `-t "openai researcher"` the
   researcher on the Claude Agent SDK and on the OpenAI Agents SDK, each on Haiku and the
   refunds topic, billed to ANTHROPIC_API_KEY (at most 10 calls each, about $0.01, $0.05
-  at most), and `-t explainer` the
+  at most), `-t "GitHub tickets"` the ticket tools on GitHub's real MCP server with GITHUB_TOKEN
+  and GITHUB_REPO (free; it files one issue in that repository, files it again under the
+  same key and gets the first back, comments once, then closes the issue), and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed
