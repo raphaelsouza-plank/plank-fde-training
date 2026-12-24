@@ -1185,8 +1185,6 @@ Invariants:
 - Every route is labelled measured, from documentation, or out of scope, and nothing is called measured or built that has not been run.
 - No token, key or secret appears in the document; it names what each route needs, never a value.
 
-## Todo
-
 ### GitHub Tickets
 
 High · M · Feature
@@ -1203,6 +1201,8 @@ Invariants:
 - No product tool closes, reassigns or deletes a ticket.
 - Without GITHUB_TOKEN and GITHUB_REPO, no ticket tool is offered, the sync does nothing and nothing calls GitHub; the token is read only in src/lib/config.ts and never reaches a browser, a trace or a log.
 - Issue text reaches the model wrapped as untrusted, and the ticket tools are in the terminal's tool set only, never the web chat's.
+
+## Todo
 
 ## Backlog
 

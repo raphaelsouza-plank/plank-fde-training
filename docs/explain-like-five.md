@@ -895,6 +895,18 @@ will write to GitHub, once each per name the caller gives. The other roads, Comp
 Nango, are described from their manuals, because no account was opened for them, and
 nothing on this road is built yet.
 
+**GitHub Tickets (a copy of the job board in WorkBot's own drawer).** WorkBot in the
+terminal can now look up tickets, file a new one and comment on one, where tickets are
+GitHub issues in this repository. A search reads a copy WorkBot keeps in its own
+database, refreshed every 15 minutes with only what changed, so it never waits on
+GitHub; `/admin/tickets` shows that copy, when it was last pulled, and a Sync now button.
+Every filing and comment carries a name you give it, such as REQ-88: asking twice under
+the same name gives back the first one instead of writing again, even when two asks
+race or the first one's answer got lost, and the last line says WorkBot wrote it under
+that name. A dry run only describes what it would write. WorkBot can't close, reassign
+or delete a ticket, the web chat never gets these tools, and without a GitHub key they
+don't appear at all; the test against the real GitHub is still waiting for that key.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
@@ -950,8 +962,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**GitHub Tickets (a copy of the job board in WorkBot's own drawer).** WorkBot in the
-terminal will look up, file and comment on tickets in GitHub, using a copy of them it
-refreshes every 15 minutes, so a search never waits on GitHub. Each filing will carry a
-name you give it, such as REQ-88, so asking twice files only once.
