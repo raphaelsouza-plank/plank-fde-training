@@ -99,8 +99,16 @@ export function githubTools(
   confirm?: Confirm,
 ): Tool[] {
   const repoArgs = { owner: repo.owner, repo: repo.repo };
-  // Never called without a confirm: the write tools are left out below.
-  const ask = confirm ?? (async () => false);
+  /**
+   * Why a write stops before it is made: a dry run, or the person said no; null to go
+   * on. The write tools are offered only with a confirm, so it is always there.
+   */
+  const hold = async (what: string, dryRun: boolean, key: string) => {
+    if (dryRun) return `Dry run: would ${what}`;
+    if (!confirm) throw new Error("No one can confirm a write here.");
+    if (await confirm(`WorkBot wants to ${what}`)) return null;
+    return `Not written: the person at the terminal declined, so nothing was written under ${key}.`;
+  };
 
   /**
    * The issue with exactly this title and body (the body ends with the key's signature),
@@ -141,7 +149,7 @@ export function githubTools(
       }
     });
 
-  return [
+  const [findTicket, ...writes] = [
     tool({
       name: "find_ticket",
       description:
@@ -165,7 +173,7 @@ export function githubTools(
       run: async ({ words }) => {
         const [tickets, sync] = await Promise.all([
           findTickets(repo, words),
-          lastSync(),
+          lastSync(repo),
         ]);
         const age = sync
           ? `The copy was last pulled at ${sync.pulled_at.toISOString()}.`
@@ -201,10 +209,8 @@ export function githubTools(
         const line = signature("file", key);
         const full = `${body}\n\n${line}`;
         const what = `file "${title}" in ${repo.owner}/${repo.repo} under ${key}, with this body:\n${full}`;
-        if (dry_run) return `Dry run: would ${what}`;
-        if (!(await ask(`WorkBot wants to ${what}`))) {
-          return `Not filed: the person at the terminal declined, so nothing was written under ${key}.`;
-        }
+        const held = await hold(what, dry_run, key);
+        if (held) return held;
         const result = await once(
           "file",
           key,
@@ -246,10 +252,8 @@ export function githubTools(
         const line = signature("comment", key);
         const full = `${text}\n\n${line}`;
         const what = `comment on ${issueLink(repo, number)} under ${key}:\n${full}`;
-        if (dry_run) return `Dry run: would ${what}`;
-        if (!(await ask(`WorkBot wants to ${what}`))) {
-          return `Not commented: the person at the terminal declined, so nothing was written under ${key}.`;
-        }
+        const held = await hold(what, dry_run, key);
+        if (held) return held;
         const result = await once(
           "comment",
           key,
@@ -268,7 +272,8 @@ export function githubTools(
         return report("Commented on", key, result);
       },
     }),
-  ].filter((tool) => confirm || tool.name === "find_ticket");
+  ];
+  return confirm ? [findTicket, ...writes] : [findTicket];
 }
 
 /** Whether two texts are the same but for surrounding space and line endings. */

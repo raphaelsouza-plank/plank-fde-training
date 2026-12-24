@@ -166,7 +166,7 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   it on the first pull; GitHub's `since` is inclusive, so that issue comes again),
   upserts each, deletes nothing, and records the pull's time and count in `syncs`.
   `listTickets(repo)` (at most 200, newest first), `findTickets(repo, words)` (every word in the
-  title or body, `ILIKE` with its wildcards escaped, at most 10) and `lastSync` read it.
+  title or body, `ILIKE` with its wildcards escaped, at most 10) and `lastSync(repo)` (the repository's last pull, kept in `syncs` by its id prefix) read it.
   `once(kind, key, write, find)` makes a write at most once per kind and key: an insert
   claims the key, so of 2 calls at once one writes and the other is told the write is in
   flight; the same key again returns the recorded number and link, the first result

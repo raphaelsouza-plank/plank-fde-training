@@ -186,7 +186,8 @@ export const SCHEMA: readonly string[] = [
     link text NOT NULL,
     updated_at timestamptz NOT NULL
   )`,
-  // When each source was last pulled, and how many tickets that pull brought.
+  // When each repository was last pulled (source is its `owner/repo#` id prefix), and
+  // how many tickets that pull brought.
   `CREATE TABLE IF NOT EXISTS syncs (
     source text PRIMARY KEY,
     pulled_at timestamptz NOT NULL,

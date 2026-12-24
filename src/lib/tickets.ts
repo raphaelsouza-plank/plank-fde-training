@@ -176,7 +176,7 @@ export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
   await query(
     `INSERT INTO syncs (source, pulled_at, count) VALUES ($1, now(), $2)
      ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at, count = excluded.count`,
-    [SOURCE, count],
+    [prefix(repo), count],
   );
   return count;
 }
@@ -225,14 +225,17 @@ export async function findTickets(
   );
 }
 
-/** The copy's last pull: when, and how many issues it brought; null before the first. */
-export async function lastSync(): Promise<{
+/**
+ * The repository's last pull: when, and how many issues it brought; null before the
+ * first.
+ */
+export async function lastSync(repo: Repo): Promise<{
   pulled_at: Date;
   count: number;
 } | null> {
   const [row] = await query<{ pulled_at: Date; count: number }>(
     `SELECT pulled_at, count FROM syncs WHERE source = $1`,
-    [SOURCE],
+    [prefix(repo)],
   );
   return row ?? null;
 }
@@ -308,40 +311,31 @@ export async function once(
 }
 
 /**
- * Claims `key` for the caller holding `claim`: the time of the key's first claim, and
- * whether this call took over a stale one; or the recorded result of a write already
- * made. A claim in flight throws. A row given back between the insert and the read is
- * claimed again, once.
+ * Claims `key` for the caller holding `claim`, in one statement: a new row, or a claim
+ * with no result for STALE_CLAIM_MINUTES taken over. It returns the time of the key's
+ * first claim and whether this call took over; or the recorded result of a write
+ * already made. Any other claim is in flight, and throws.
  */
 async function claimKey(
   kind: string,
   key: string,
   claim: string,
 ): Promise<{ since: Date; taken: boolean } | Once> {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const [claimed] = await query<{ created_at: Date }>(
-      `INSERT INTO filings (kind, key, claim) VALUES ($1, $2, $3)
-       ON CONFLICT (kind, key) DO NOTHING RETURNING created_at`,
-      [kind, key, claim],
-    );
-    if (claimed) return { since: claimed.created_at, taken: false };
-    const [row] = await query<{ number: number | null; link: string | null }>(
-      `SELECT number, link FROM filings WHERE kind = $1 AND key = $2`,
-      [kind, key],
-    );
-    if (!row) continue;
-    if (row.link && row.number !== null) {
-      return { number: row.number, link: row.link, status: "repeated" };
-    }
-    const [taken] = await query<{ created_at: Date }>(
-      `UPDATE filings SET claimed_at = now(), claim = $4
-       WHERE kind = $1 AND key = $2 AND link IS NULL
-         AND claimed_at < now() - make_interval(mins => $3)
-       RETURNING created_at`,
-      [kind, key, STALE_CLAIM_MINUTES, claim],
-    );
-    if (taken) return { since: taken.created_at, taken: true };
-    break;
+  const [claimed] = await query<{ created_at: Date; taken: boolean }>(
+    `INSERT INTO filings (kind, key, claim) VALUES ($1, $2, $3)
+     ON CONFLICT (kind, key) DO UPDATE SET claimed_at = now(), claim = excluded.claim
+       WHERE filings.link IS NULL
+         AND filings.claimed_at < now() - make_interval(mins => $4)
+     RETURNING created_at, xmax <> 0 AS taken`,
+    [kind, key, claim, STALE_CLAIM_MINUTES],
+  );
+  if (claimed) return { since: claimed.created_at, taken: claimed.taken };
+  const [row] = await query<{ number: number | null; link: string | null }>(
+    `SELECT number, link FROM filings WHERE kind = $1 AND key = $2`,
+    [kind, key],
+  );
+  if (row?.link && row.number !== null) {
+    return { number: row.number, link: row.link, status: "repeated" };
   }
   throw new Error(
     `A ${kind} under ${key} is in flight; try again in ${STALE_CLAIM_MINUTES} minutes.`,

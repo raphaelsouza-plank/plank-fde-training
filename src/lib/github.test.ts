@@ -170,7 +170,7 @@ describe("file_ticket", () => {
   it("asks the person before filing, and writes nothing when they decline", async () => {
     const { github, tools, asked } = setUp(false);
     expect(await tools.file_ticket.run(input)).toBe(
-      "Not filed: the person at the terminal declined, so nothing was written under REQ-88.",
+      "Not written: the person at the terminal declined, so nothing was written under REQ-88.",
     );
     expect(asked).toEqual([
       expect.stringContaining(

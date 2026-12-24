@@ -75,7 +75,7 @@ describe("pullTickets", () => {
   it("records the time of a pull that brings nothing new", async () => {
     const github = fakeGitHub();
     expect(await pull(github)).toBe(0);
-    const sync = await lastSync();
+    const sync = await lastSync(github.repo);
     expect(sync?.count).toBe(0);
     expect(sync?.pulled_at).toBeInstanceOf(Date);
   });

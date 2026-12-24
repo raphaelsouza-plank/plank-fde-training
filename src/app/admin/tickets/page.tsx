@@ -43,9 +43,8 @@ async function Tickets() {
   await connection();
   // Only the configured repository's rows: none when no repository is set up.
   const github = config.github;
-  const [tickets, sync] = await Promise.all([
-    github ? listTickets(github) : [],
-    lastSync(),
-  ]);
+  const [tickets, sync] = github
+    ? await Promise.all([listTickets(github), lastSync(github)])
+    : [[], null];
   return <TicketsView tickets={tickets} sync={sync} />;
 }
