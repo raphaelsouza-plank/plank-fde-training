@@ -909,6 +909,17 @@ it would write. WorkBot can't close, reassign or delete a ticket, the web chat n
 gets these tools, and without a GitHub key they don't appear at all. A test against the
 real GitHub filed one issue, got the same one back under the same name, and closed it.
 
+**Integration Comparison (a shopping list with price tags).** There were three ways
+WorkBot could reach the customer's tickets: GitHub's own server, which it uses, or one of
+two platforms, Composio and Nango. Now one table lays them side by side on how fast the
+first call comes, sign-in per person, who decides the shapes, what breaks when a key runs
+out, what they cover and what they cost. Every line says whether we tried it (GitHub's
+server: a test run, a sync of 56 issues, and one knock with a fake key, which got a plain
+"no" in half a second) or only read about it (the two platforms, from their own pages).
+GitHub's server won because it is the only one we ran end to end and it needs nothing to
+buy; a platform is worth a second look when a customer brings Jira or Linear, or when each
+person should file under their own name.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares

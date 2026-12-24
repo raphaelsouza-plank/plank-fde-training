@@ -286,3 +286,29 @@ holds the system as a whole; this note is the why.
   from 3a90e56 on a set with web questions, and move the investigate row in `ROUTE_TABLE`
   ([src/lib/routing.ts](../../src/lib/routing.ts)) if it shows the delegation or the large
   model helps.
+
+## D20. GitHub's MCP server for tickets, with a sync of our own
+
+- **Decision:** WorkBot reaches the customer's ticketing system, GitHub issues in one
+  repository, through GitHub's own remote MCP server with one fine-grained token
+  (`GITHUB_TOKEN`, `GITHUB_REPO`), and keeps a copy of the issues in Postgres that an
+  Inngest job pulls every 15 minutes ([src/lib/github.ts](../../src/lib/github.ts),
+  [src/lib/tickets.ts](../../src/lib/tickets.ts)). It was the only route measured end to
+  end; the 3 routes and the reasons are in
+  [docs/integrations.md](../../docs/integrations.md#the-choice).
+- **Ticket:** Integration Routes, GitHub Tickets, Integration Comparison.
+- **Turned down:** Composio and Nango, read from their documentation only: each adds an
+  account, a vendor and a bill per connection, for a sign-in per person and token refresh
+  that WorkBot, with one token and no sign-in (D7), can't use yet.
+- **Price:** every filing is the token's account, not the person who asked; nothing
+  refreshes the token, so when it expires the tools fail with GitHub's 401 and the copy
+  ages until a person makes a new one; the tool shapes are GitHub's, so a
+  change on their side breaks the parser (labels arrived as strings, not objects); and the
+  sync is our code to keep, paging, cursor and all.
+- **Revisit:** when a second ticketing system arrives (a customer on Jira or Linear), when
+  WorkBot gets a sign-in and a filing should carry who asked, or when more systems need
+  syncs than one in-house job can keep.
+- **To reverse:** unset `GITHUB_TOKEN` and `GITHUB_REPO`: no ticket tool is offered and
+  the sync does nothing. To go further, `git revert` the squash commit 5cbd669 (GitHub
+  Tickets), which removes the tools, the sync, /admin/tickets and the 3 tables from the
+  schema; the tables already made stay in the database until dropped by hand.

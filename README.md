@@ -34,12 +34,20 @@ release.
   creates its tables on first use.
 - **Workflows:** Inngest Cloud connects through Inngest's Vercel integration, which sets
   `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` and syncs the functions from
-  `/api/inngest` on every deploy: document approval, the reminders, and the hourly
-  watch that alerts ops on failures and spend. Without the signing key a deployment
+  `/api/inngest` on every deploy: document approval, the reminders, the hourly
+  watch that alerts ops on failures and spend, and the ticket sync every 15 minutes. Without the signing key a deployment
   refuses Inngest's calls.
 - **Keys:** `.env.example` lists every key and what it does. A deployment needs at least
   `DATABASE_URL`, `ANTHROPIC_API_KEY` and `CHAT_API_SECRET`; the rest are optional.
   `CLAUDE_CODE_OAUTH_TOKEN` and `LLM_PROVIDER=claude-cli` are for local use only.
+- **Tickets:** WorkBot finds, files and comments on GitHub issues in one repository,
+  through GitHub's own MCP server, and keeps a copy that syncs every 15 minutes
+  (`/admin/tickets`). It needs `GITHUB_TOKEN`, a fine-grained token for that repository
+  with the Issues permission and an expiry, and `GITHUB_REPO` (`owner/repo`); without
+  both, no ticket tool is offered and the sync does nothing. Both are read only in
+  `src/lib/config.ts`, and the ticket tools are in the terminal (`pnpm chat`) only, never
+  the web chat. The 3 routes it could take are compared in
+  [docs/integrations.md](docs/integrations.md).
 - **Environments:** each one has its own Vercel project or environment, its own keys and
   its own database, never shared. Preview deployments (every branch and pull request)
   are staging; the production branch, `main`, is production. Give staging its own
