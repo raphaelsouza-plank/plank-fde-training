@@ -198,7 +198,7 @@ describe("compact", () => {
     expect(model).not.toHaveBeenCalled();
   });
 
-  it("over budget: summarizes only what was dropped, strips the kept replies' thinking, and ends the summary at the last dropped message", async () => {
+  it("over budget: summarizes only what was dropped and ends the summary at the last dropped message", async () => {
     const model = summarizer();
     const { messages, summary } = await compact(history, () => model, {
       budget: 1_000,
@@ -211,11 +211,6 @@ describe("compact", () => {
     expect(messages.map((m) => m.id)).toEqual(
       [0, 4, 5, 6].map((i) => history[i]!.id),
     );
-    for (const message of messages) {
-      expect(message.parts.some((part) => part.type === "reasoning")).toBe(
-        false,
-      );
-    }
     // The summarizer read the dropped messages, not the kept ones.
     const prompt = sent(model);
     expect(prompt).toContain("Read the venue page.");

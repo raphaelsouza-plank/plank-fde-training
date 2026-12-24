@@ -106,6 +106,22 @@ export function systemMessages(
 }
 
 /**
+ * A message without its reasoning parts. Anthropic signs a reply's thinking against
+ * everything before it, and a history coming back from the browser can differ from what
+ * the model saw: tool outputs cut short in a saved conversation, or a system prompt that
+ * changed since (an expired memory note or prompt pin, a summary). Earlier turns don't
+ * need their thinking, so the history is always sent without it; the reply's own
+ * thinking still goes back unchanged between the steps of its tool loop.
+ */
+function withoutReasoning(message: UIMessage): UIMessage {
+  if (!message.parts.some((part) => part.type === "reasoning")) return message;
+  return {
+    ...message,
+    parts: message.parts.filter((part) => part.type !== "reasoning"),
+  };
+}
+
+/**
  * Streams the model's reply to validated UI messages as a UI message stream response:
  * with the given system prompt (`systemMessages`) and `tools`, for up to MAX_TOOL_ROUNDS steps, the same 8
  * rounds as the terminal's tool loop, and CHAT_MAX_OUTPUT_TOKENS per step.
@@ -129,12 +145,15 @@ export async function streamChat(options: {
   const result = streamText({
     model: options.model,
     system: systemMessages(options.system, options.memoryNote, options.summary),
-    messages: await convertToModelMessages(options.messages, {
-      tools: options.tools,
-      // A tool call the client stopped before its result arrived is left out; the
-      // model API refuses a call with no result.
-      ignoreIncompleteToolCalls: true,
-    }),
+    messages: await convertToModelMessages(
+      options.messages.map(withoutReasoning),
+      {
+        tools: options.tools,
+        // A tool call the client stopped before its result arrived is left out; the
+        // model API refuses a call with no result.
+        ignoreIncompleteToolCalls: true,
+      },
+    ),
     tools: options.tools,
     stopWhen: isStepCount(MAX_TOOL_ROUNDS),
     maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,

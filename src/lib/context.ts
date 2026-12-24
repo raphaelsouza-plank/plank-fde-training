@@ -16,10 +16,7 @@ import { customer } from "./customer.ts";
  * the last message it covers) and, while the history still continues it, folds in only
  * the messages dropped since, or makes no call at all when none were.
  *
- * A reply's thinking is signed against everything before it, so once messages are
- * dropped, the kept replies' thinking can no longer verify. `compact` then removes it
- * from every kept message, the same way on every request from then on, so a compacted
- * chat never fails on it. A chat within budget is sent exactly as it came.
+ * The kept messages' thinking is removed later, from every history, by `streamChat`.
  */
 
 /** The history's size at most, in estimated tokens, before older messages are summarized. */
@@ -196,19 +193,10 @@ export function coverHashes(dropped: UIMessage[]): string[] {
   );
 }
 
-/** A message without its reasoning parts: the thinking a dropped history voids. */
-function withoutReasoning(message: UIMessage): UIMessage {
-  if (!message.parts.some((part) => part.type === "reasoning")) return message;
-  return {
-    ...message,
-    parts: message.parts.filter((part) => part.type !== "reasoning"),
-  };
-}
-
 /**
  * The history to send, within `budget`: within it, `messages` as they came and no
- * summary (no model call). Over it, the first message and the newest that fit, without
- * any reasoning parts (see the module comment), and a summary of the messages between.
+ * summary (no model call). Over it, the first message and the newest that fit, and a
+ * summary of the messages between.
  *
  * The summary builds on `previous` while the history continues it, that is while the
  * dropped messages still start with the ones it covers, unchanged: as is when nothing was dropped
@@ -245,7 +233,7 @@ export async function compact(
     }
   }
   return {
-    messages: kept.map(withoutReasoning),
+    messages: kept,
     summary: text ? { text, through: hashes.at(-1)! } : (earlier ?? null),
   };
 }
