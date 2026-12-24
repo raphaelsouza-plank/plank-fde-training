@@ -1215,8 +1215,6 @@ Invariants:
 - Every entry in the comparison is marked measured, from documentation or unknown, and a measured entry comes only from something WorkBot ran (the live test, the read-only sync, or one GitHub call with an invalid token); nothing about Composio or Nango is marked measured.
 - The ticket makes no Anthropic or other paid call, opens no account, and changes no product code.
 
-## Todo
-
 ### Project Overview
 
 High · M · Improvement
@@ -1231,6 +1229,8 @@ Invariants:
 - The overview states only what the repository's docs, brain or folder tree show: no feature, number or decision that isn't there.
 - The overview holds no ticket id, test count or emoji.
 - The ticket makes no live or paid call and changes no product code.
+
+## Todo
 
 ## Backlog
 
