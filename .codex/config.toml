@@ -63,6 +63,10 @@ name = "issue"
 enabled = true
 
 [[skills.config]]
+name = "overview"
+enabled = true
+
+[[skills.config]]
 name = "pr-review"
 enabled = true
 

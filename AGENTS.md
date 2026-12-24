@@ -213,6 +213,10 @@ pushes or opens a PR, except `/deliver`, which pushes and opens the PR but never
   `/setup`, `/implement` and `/deliver` run it with the Skill tool: `/setup` adds each new
   ticket under "Not built yet", `/implement` writes its full entry in the ticket's PR, and
   `/deliver` updates it when a review fix changes the feature
+- `/overview [topic]`: writes or refreshes `docs/overview.md`, a short, half-technical
+  overview of the project (what it does, how its parts fit, what each folder is for, the
+  key decisions), or answers a question about one part in the chat. It is run by hand,
+  before a presentation; no other skill runs it
 - `/component <Name>`: a shared UI component from shadcn/ui primitives, with a colocated test
 - `/api-route <name> [methods]`: an API route with Zod schemas, a 400 on bad input, and tests
 - `/pre-deploy`: typecheck, unit tests, stray `console.log` under `src/` and missing env

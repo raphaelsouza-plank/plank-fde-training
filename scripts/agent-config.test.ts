@@ -222,8 +222,8 @@ describe("the folder guides", () => {
 });
 
 describe("the skills", () => {
-  it("are all 10, each enabled in Codex by name", () => {
-    expect(skills).toHaveLength(10);
+  it("are all 11, each enabled in Codex by name", () => {
+    expect(skills).toHaveLength(11);
     const entries = codex
       .filter(([header]) => header === "skills.config")
       .map(([, keys]) => keys);
