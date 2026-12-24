@@ -1187,6 +1187,23 @@ Invariants:
 
 ## Todo
 
+### GitHub Tickets
+
+High · M · Feature
+
+1. As an employee using WorkBot in the terminal, I can ask it to find tickets, and it searches a synced copy of this repository's GitHub issues, without waiting on GitHub, and answers with each ticket's number, title, state and link, or says that nothing matched.
+2. As an employee, I can ask WorkBot to file a ticket or comment on one under a key I name, such as REQ-88: it writes once per key, the same key again returns the first result, each write ends with a line naming WorkBot and the key, it reports the number and the link, and a dry run describes the write and makes none.
+3. As an admin, I can open /admin/tickets and see the copied tickets with their state and when the copy was last pulled, and press Sync now to pull again; the copy also refreshes every 15 minutes, pulling only what changed since the latest stored update, closed issues included.
+4. pnpm test shows, on a fake GitHub MCP server in memory: a sync that pages by 2 over 3 issues and then pulls only the changes; a filing made once per key when two calls race; and a crashed or unanswered filing found in GitHub by its signature line instead of being made again.
+5. pnpm test:live passes against GitHub's real MCP server with GITHUB_TOKEN: it files an issue in this repository, repeats the filing under the same key and gets the first one back, comments once, and closes its issue.
+
+Invariants:
+
+- A write never happens twice under one key, whether two calls race, a claim goes stale or a response is lost, and a dry run never writes.
+- No product tool closes, reassigns or deletes a ticket.
+- Without GITHUB_TOKEN and GITHUB_REPO, no ticket tool is offered, the sync does nothing and nothing calls GitHub; the token is read only in src/lib/config.ts and never reaches a browser, a trace or a log.
+- Issue text reaches the model wrapped as untrusted, and the ticket tools are in the terminal's tool set only, never the web chat's.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

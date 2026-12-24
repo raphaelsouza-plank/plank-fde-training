@@ -950,3 +950,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**GitHub Tickets (a copy of the job board in WorkBot's own drawer).** WorkBot in the
+terminal will look up, file and comment on tickets in GitHub, using a copy of them it
+refreshes every 15 minutes, so a search never waits on GitHub. Each filing will carry a
+name you give it, such as REQ-88, so asking twice files only once.
