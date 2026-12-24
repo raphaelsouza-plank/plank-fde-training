@@ -194,7 +194,8 @@ export const SCHEMA: readonly string[] = [
   )`,
   // One row per write to a ticketing system, by kind (file, comment) and the caller's
   // key: claimed first, then given the number and link the write made, so the same key
-  // again returns that result. created_at is the first claim, claimed_at the latest.
+  // again returns that result. created_at is the first claim, claimed_at the latest,
+  // and claim the latest claimer's random token: only that caller may give the key back.
   `CREATE TABLE IF NOT EXISTS filings (
     kind text NOT NULL,
     key text NOT NULL,
@@ -202,6 +203,7 @@ export const SCHEMA: readonly string[] = [
     link text,
     created_at timestamptz NOT NULL DEFAULT now(),
     claimed_at timestamptz NOT NULL DEFAULT now(),
+    claim text NOT NULL,
     PRIMARY KEY (kind, key)
   )`,
 ];

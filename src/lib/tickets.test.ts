@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "./db";
 import { fakeGitHub } from "./fixtures/fake-github";
@@ -43,7 +43,7 @@ describe("pullTickets", () => {
       .filter((c) => c.name === "list_issues")
       .map((c) => c.args.after);
     expect(after).toEqual([undefined, "2"]);
-    const tickets = await listTickets();
+    const tickets = await listTickets(github.repo);
     expect(tickets).toHaveLength(3);
     expect(tickets.find((t) => t.number === 1)).toMatchObject({
       title: "Printer jams on floor 2",
@@ -67,9 +67,9 @@ describe("pullTickets", () => {
     expect(await pull(github)).toBe(2);
 
     expect(sinces(github)).toEqual([newest.updated_at]);
-    const closed = (await listTickets()).find((t) => t.number === 1);
+    const closed = (await listTickets(github.repo)).find((t) => t.number === 1);
     expect(closed?.state).toBe("closed");
-    expect(await listTickets()).toHaveLength(3);
+    expect(await listTickets(github.repo)).toHaveLength(3);
   });
 
   it("records the time of a pull that brings nothing new", async () => {
@@ -88,12 +88,12 @@ describe("findTickets", () => {
     github.add({ title: "Printer toner is low" });
     await pull(github);
 
-    expect((await findTickets("printer PAPER")).map((t) => t.number)).toEqual([
-      1,
-    ]);
-    expect(await findTickets("projector")).toEqual([]);
+    expect(
+      (await findTickets(github.repo, "printer PAPER")).map((t) => t.number),
+    ).toEqual([1]);
+    expect(await findTickets(github.repo, "projector")).toEqual([]);
     // LIKE's wildcards are matched as themselves.
-    expect(await findTickets("%")).toEqual([]);
+    expect(await findTickets(github.repo, "%")).toEqual([]);
   });
 });
 
@@ -115,7 +115,9 @@ describe("once", () => {
   });
 
   it("says a claim younger than 5 minutes is in flight, then takes over a stale one after looking", async () => {
-    await query(`INSERT INTO filings (kind, key) VALUES ('file', 'REQ-2')`);
+    await query(
+      `INSERT INTO filings (kind, key, claim) VALUES ('file', 'REQ-2', 'crashed')`,
+    );
     const write = async () => made;
     await expect(
       once("file", "REQ-2", write, async () => null),
@@ -153,5 +155,73 @@ describe("once", () => {
     ).toMatchObject({
       status: "made",
     });
+  });
+});
+
+describe("once, with a claim taken over", () => {
+  it("never lets a slow writer give back the claim of the caller who took it over", async () => {
+    const made = {
+      number: 9,
+      link: "https://github.com/acme/tickets/issues/9",
+    };
+    let failA!: () => void;
+    // A claims and starts a write that hangs, then fails after B has taken over.
+    const a = once(
+      "file",
+      "REQ-5",
+      () =>
+        new Promise<never>((_, reject) => {
+          failA = () => reject(new Error("timed out"));
+        }),
+      async () => null,
+    );
+    await vi.waitFor(() => expect(failA).toBeDefined());
+    await query(
+      `UPDATE filings SET claimed_at = now() - interval '6 minutes' WHERE key = 'REQ-5'`,
+    );
+    let finishB!: () => void;
+    const b = once(
+      "file",
+      "REQ-5",
+      () => new Promise((resolve) => (finishB = () => resolve(made))),
+      async () => null,
+    );
+    await vi.waitFor(() => expect(finishB).toBeDefined());
+
+    failA();
+    await expect(a).rejects.toThrow("timed out");
+    // B's claim still stands, so a third caller can't write too.
+    await expect(
+      once(
+        "file",
+        "REQ-5",
+        async () => made,
+        async () => null,
+      ),
+    ).rejects.toThrow("in flight");
+    finishB();
+    expect(await b).toMatchObject({ status: "made", number: 9 });
+  });
+});
+
+describe("the copy of one repository", () => {
+  it("pulls, lists and finds only the configured repository's issues", async () => {
+    const github = fakeGitHub();
+    github.add({ title: "Printer jams on floor 2" });
+    // A row from a repository WorkBot was set up for before, updated later.
+    await query(
+      `INSERT INTO tickets (id, source, number, title, body, state, assignee, labels, link, updated_at)
+       VALUES ('old/repo#1', 'github', 1, 'Printer is old', '', 'open', null, '[]', 'https://github.com/old/repo/issues/1', now() + interval '1 day')`,
+    );
+
+    expect(await pull(github)).toBe(1);
+
+    expect(sinces(github)).toEqual([undefined]);
+    expect((await listTickets(github.repo)).map((t) => t.title)).toEqual([
+      "Printer jams on floor 2",
+    ]);
+    expect(
+      (await findTickets(github.repo, "printer")).map((t) => t.title),
+    ).toEqual(["Printer jams on floor 2"]);
   });
 });

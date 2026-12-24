@@ -141,8 +141,8 @@ export async function* issuePages(
  */
 export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
   const [{ since }] = await query<{ since: Date | null }>(
-    `SELECT max(updated_at) AS since FROM tickets WHERE source = $1`,
-    [SOURCE],
+    `SELECT max(updated_at) AS since FROM tickets WHERE starts_with(id, $1)`,
+    [prefix(repo)],
   );
   let count = 0;
   for await (const page of issuePages(mcp, repo, {
@@ -157,7 +157,7 @@ export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
            assignee = excluded.assignee, labels = excluded.labels, link = excluded.link,
            updated_at = excluded.updated_at`,
         [
-          `${repo.owner}/${repo.repo}#${ticket.number}`,
+          `${prefix(repo)}${ticket.number}`,
           SOURCE,
           ticket.number,
           ticket.title,
@@ -187,27 +187,41 @@ const COLUMNS =
 const TICKET_LIMIT = 200;
 const FIND_LIMIT = 10;
 
-/** The copy, most recently updated first. */
-export async function listTickets(): Promise<Ticket[]> {
+/** A ticket's id is this followed by its number, so a repository's rows share it. */
+function prefix({ owner, repo }: Repo): string {
+  return `${owner}/${repo}#`;
+}
+
+/** The repository's copy, most recently updated first. */
+export async function listTickets(repo: Repo): Promise<Ticket[]> {
   return query<Ticket>(
-    `SELECT ${COLUMNS} FROM tickets ORDER BY updated_at DESC LIMIT ${TICKET_LIMIT}`,
+    `SELECT ${COLUMNS} FROM tickets WHERE starts_with(id, $1)
+     ORDER BY updated_at DESC LIMIT ${TICKET_LIMIT}`,
+    [prefix(repo)],
   );
 }
 
 /**
- * The tickets whose title or body holds every one of `words` (case ignored), most
- * recently updated first, at most FIND_LIMIT.
+ * The repository's tickets whose title or body holds every one of `words` (case
+ * ignored), most recently updated first, at most FIND_LIMIT.
  */
-export async function findTickets(words: string): Promise<Ticket[]> {
+export async function findTickets(
+  repo: Repo,
+  words: string,
+): Promise<Ticket[]> {
   const terms = words.split(/\s+/).filter(Boolean);
   if (terms.length === 0) return [];
   const conditions = terms.map(
-    (_, i) => `(title || ' ' || body) ILIKE '%' || $${i + 1} || '%'`,
+    (_, i) => `(title || ' ' || body) ILIKE '%' || $${i + 2} || '%'`,
   );
   return query<Ticket>(
-    `SELECT ${COLUMNS} FROM tickets WHERE ${conditions.join(" AND ")}
+    `SELECT ${COLUMNS} FROM tickets
+     WHERE starts_with(id, $1) AND ${conditions.join(" AND ")}
      ORDER BY updated_at DESC LIMIT ${FIND_LIMIT}`,
-    terms.map((term) => term.replace(/[\\%_]/g, (c) => `\\${c}`)),
+    [
+      prefix(repo),
+      ...terms.map((term) => term.replace(/[\\%_]/g, (c) => `\\${c}`)),
+    ],
   );
 }
 
@@ -248,48 +262,29 @@ export async function once(
   write: () => Promise<Written>,
   find: (since: Date) => Promise<Written | null>,
 ): Promise<Once> {
+  // This call's token: the takeover and the release match it, so a slow writer whose
+  // claim was taken over can't give back the claim of the caller who took it.
+  const claim = crypto.randomUUID();
   const record = async (written: Written, status: Once["status"]) => {
+    // The first result wins: a slow writer never overwrites the record of its taker.
     await query(
-      `UPDATE filings SET number = $3, link = $4 WHERE kind = $1 AND key = $2`,
+      `UPDATE filings SET number = $3, link = $4
+       WHERE kind = $1 AND key = $2 AND link IS NULL`,
       [kind, key, written.number, written.link],
     );
     return { ...written, status };
   };
+
+  const claimed = await claimKey(kind, key, claim);
+  if ("status" in claimed) return claimed;
+  const { since, taken } = claimed;
   /** What `find` turns up from the first claim, recorded; null when nothing was made. */
   const look = async () => {
     const found = await find(since);
     return found && record(found, "found");
   };
-
-  const claimed = await query<{ created_at: Date }>(
-    `INSERT INTO filings (kind, key) VALUES ($1, $2)
-     ON CONFLICT (kind, key) DO NOTHING RETURNING created_at`,
-    [kind, key],
-  );
-  let since: Date;
-  if (claimed.length > 0) {
-    since = claimed[0].created_at;
-  } else {
-    const [row] = await query<{ number: number | null; link: string | null }>(
-      `SELECT number, link FROM filings WHERE kind = $1 AND key = $2`,
-      [kind, key],
-    );
-    if (row?.link && row.number !== null) {
-      return { number: row.number, link: row.link, status: "repeated" };
-    }
-    const taken = await query<{ created_at: Date }>(
-      `UPDATE filings SET claimed_at = now()
-       WHERE kind = $1 AND key = $2 AND link IS NULL
-         AND claimed_at < now() - make_interval(mins => $3)
-       RETURNING created_at`,
-      [kind, key, STALE_CLAIM_MINUTES],
-    );
-    if (taken.length === 0) {
-      throw new Error(
-        `A ${kind} under ${key} is in flight; try again in ${STALE_CLAIM_MINUTES} minutes.`,
-      );
-    }
-    since = taken[0].created_at;
+  // A claim taken over from a crashed write: look before writing.
+  if (taken) {
     const found = await look();
     if (found) return found;
   }
@@ -303,10 +298,52 @@ export async function once(
     const found = await look();
     if (found) return found;
     await query(
-      `DELETE FROM filings WHERE kind = $1 AND key = $2 AND link IS NULL`,
-      [kind, key],
+      `DELETE FROM filings
+       WHERE kind = $1 AND key = $2 AND link IS NULL AND claim = $3`,
+      [kind, key, claim],
     );
     throw error;
   }
   return record(made, "made");
+}
+
+/**
+ * Claims `key` for the caller holding `claim`: the time of the key's first claim, and
+ * whether this call took over a stale one; or the recorded result of a write already
+ * made. A claim in flight throws. A row given back between the insert and the read is
+ * claimed again, once.
+ */
+async function claimKey(
+  kind: string,
+  key: string,
+  claim: string,
+): Promise<{ since: Date; taken: boolean } | Once> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const [claimed] = await query<{ created_at: Date }>(
+      `INSERT INTO filings (kind, key, claim) VALUES ($1, $2, $3)
+       ON CONFLICT (kind, key) DO NOTHING RETURNING created_at`,
+      [kind, key, claim],
+    );
+    if (claimed) return { since: claimed.created_at, taken: false };
+    const [row] = await query<{ number: number | null; link: string | null }>(
+      `SELECT number, link FROM filings WHERE kind = $1 AND key = $2`,
+      [kind, key],
+    );
+    if (!row) continue;
+    if (row.link && row.number !== null) {
+      return { number: row.number, link: row.link, status: "repeated" };
+    }
+    const [taken] = await query<{ created_at: Date }>(
+      `UPDATE filings SET claimed_at = now(), claim = $4
+       WHERE kind = $1 AND key = $2 AND link IS NULL
+         AND claimed_at < now() - make_interval(mins => $3)
+       RETURNING created_at`,
+      [kind, key, STALE_CLAIM_MINUTES, claim],
+    );
+    if (taken) return { since: taken.created_at, taken: true };
+    break;
+  }
+  throw new Error(
+    `A ${kind} under ${key} is in flight; try again in ${STALE_CLAIM_MINUTES} minutes.`,
+  );
 }
