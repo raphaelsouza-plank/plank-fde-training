@@ -89,6 +89,7 @@ describe("decision D20", () => {
   it("is cited where the route is described", () => {
     expect(read("docs/architecture.md")).toMatch(/D20/);
     for (const file of ["AGENTS.md", "README.md"]) {
+      expect(read(file), file).toMatch(/GitHub issues in one repository/);
       expect(read(file), file).toMatch(/`GITHUB_TOKEN`/);
       expect(read(file), file).toMatch(/`GITHUB_REPO`/);
     }
