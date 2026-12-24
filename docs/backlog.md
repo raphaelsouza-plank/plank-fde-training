@@ -1204,6 +1204,19 @@ Invariants:
 
 ## Todo
 
+### Integration Comparison
+
+High · M · Improvement
+
+1. As a developer choosing how WorkBot reaches a customer's ticketing system, I can read one table in docs/integrations.md that compares GitHub's own MCP server, Composio and Nango on time to a first call, per-user auth, schema control, what breaks when a token expires, coverage and cost, with every entry marked measured (naming the command or test it came from), from documentation (naming the page) or unknown, followed by the route chosen and why.
+2. As a developer, I can read D20 in the brain's decisions: the ticketing route (GitHub's MCP server plus a sync built in-house), what was turned down, what it costs us, and when to revisit Composio or Nango, with D1 to D19 unchanged.
+3. As a developer new to the repo, the README, docs/architecture.md and AGENTS.md describe the ticketing route as built: what it reaches, where GITHUB_TOKEN and GITHUB_REPO are read, and that the ticket tools are in the terminal only, never the web chat.
+
+Invariants:
+
+- Every entry in the comparison is marked measured, from documentation or unknown, and a measured entry comes only from something WorkBot ran (the live test, the read-only sync, or one GitHub call with an invalid token); nothing about Composio or Nango is marked measured.
+- The ticket makes no Anthropic or other paid call, opens no account, and changes no product code.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

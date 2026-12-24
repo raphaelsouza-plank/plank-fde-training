@@ -964,3 +964,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Integration Comparison (a shopping list with price tags).** There were three ways
+WorkBot could reach the customer's tickets: GitHub's own server, which it uses now, or one
+of two platforms, Composio and Nango. This will lay the three side by side on how fast the
+first call comes, sign-in, cost and what breaks when a key runs out, saying for each line
+whether we tried it or only read about it, and write down why we chose GitHub's server.
