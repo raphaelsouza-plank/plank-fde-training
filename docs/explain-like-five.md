@@ -983,3 +983,7 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Chat Thinking Fix (picking up an old conversation).** A chat you open again from the
+list, after WorkBot used a tool in it, fails on your next message with "Something went
+wrong". WorkBot should answer it, as it does in a chat that never closed.

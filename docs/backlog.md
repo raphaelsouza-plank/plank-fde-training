@@ -1232,6 +1232,20 @@ Invariants:
 
 ## Todo
 
+### Chat Thinking Fix
+
+High · M · Bug
+
+1. As an employee, I can reopen a saved chat in which WorkBot used a tool, send another message, and get WorkBot's answer instead of "Something went wrong. Try again."
+2. As an employee, I can reopen a saved chat after its memory note or prompt version expired (30 days unused) and still get an answer to my next message.
+3. pnpm test shows, with a fake fetch and no live call: a reopened chat with tool outputs cut to 500 characters and reasoning parts sends no thinking block to the provider; a history whose reasoning parts were edited is still accepted; the reply's own multi-step tool loop keeps its thinking between steps.
+
+Invariants:
+
+- No reasoning part from the history a request sends to /api/chat reaches the model provider, whatever the client sends.
+- The thinking of the reply being written is passed back unchanged between the steps of its own tool loop (up to 8 steps).
+- Saved conversations in the browser are unchanged: tool outputs are still cut to 500 characters.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason
