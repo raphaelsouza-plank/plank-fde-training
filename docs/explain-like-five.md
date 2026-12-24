@@ -941,3 +941,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Integration Routes (choosing the road before the drive).** Before WorkBot talks to the
+customer's own ticket system, the plan for how it gets there will be written down: GitHub
+issues through GitHub's own connector, with a copy of the tickets kept close by. The other
+roads, through Composio or Nango, will be described from their manuals, because no
+account was opened for them.
