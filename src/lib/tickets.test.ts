@@ -92,6 +92,13 @@ describe("findTickets", () => {
       (await findTickets(github.repo, "printer PAPER")).map((t) => t.number),
     ).toEqual([1]);
     expect(await findTickets(github.repo, "projector")).toEqual([]);
+    // A NUL byte, which Postgres text refuses, neither fails the search nor the pull.
+    expect(await findTickets(github.repo, "printer\u0000")).toHaveLength(2);
+    github.add({ title: "Nul\u0000 in the title", body: "and\u0000 the body" });
+    expect(await pull(github)).toBeGreaterThan(0);
+    expect(
+      (await findTickets(github.repo, "Nul in")).map((t) => t.body),
+    ).toEqual(["and the body"]);
     // LIKE's wildcards are matched as themselves.
     expect(await findTickets(github.repo, "%")).toEqual([]);
   });

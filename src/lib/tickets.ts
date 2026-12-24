@@ -59,6 +59,11 @@ const IssuePage = z.object({
   }),
 });
 
+/** Text without NUL bytes, which a Postgres text column refuses. */
+function noNul(text: string): string {
+  return text.replaceAll("\u0000", "");
+}
+
 /** An assignee's login, whichever way GitHub sends it. */
 function login(
   assignee: string | { login: string } | undefined,
@@ -160,8 +165,8 @@ export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
           `${prefix(repo)}${ticket.number}`,
           SOURCE,
           ticket.number,
-          ticket.title,
-          ticket.body,
+          noNul(ticket.title),
+          noNul(ticket.body),
           ticket.state,
           ticket.assignee,
           // Bound as text and cast, so neither driver encodes the JSON a second time.
@@ -209,7 +214,7 @@ export async function findTickets(
   repo: Repo,
   words: string,
 ): Promise<Ticket[]> {
-  const terms = words.split(/\s+/).filter(Boolean);
+  const terms = noNul(words).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return [];
   const conditions = terms.map(
     (_, i) => `(title || ' ' || body) ILIKE '%' || $${i + 2} || '%'`,
