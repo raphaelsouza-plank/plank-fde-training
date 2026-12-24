@@ -1215,6 +1215,21 @@ Invariants:
 - Every entry in the comparison is marked measured, from documentation or unknown, and a measured entry comes only from something WorkBot ran (the live test, the read-only sync, or one GitHub call with an invalid token); nothing about Composio or Nango is marked measured.
 - The ticket makes no Anthropic or other paid call, opens no account, and changes no product code.
 
+### Project Overview
+
+High · M · Improvement
+
+1. As a developer preparing a presentation, I can run /overview and get docs/overview.md, a half-technical overview of WorkBot shorter than docs/explain-like-five.md, in 8 sections: WorkBot in one paragraph; what a person can do; how it fits together, with one diagram and the path of one chat message; the map of the repository, naming each folder or group of files and what it does for the project; 8 to 10 key decisions, each with its reason and its price; safety and cost; how it is built; and what is not built yet.
+2. As a developer, I can run /overview with a topic, such as "tickets", and get an answer in the same style in the chat, with no file changed.
+3. As a developer using Codex or OpenCode, I find the same /overview skill there as in Claude Code.
+4. pnpm test shows the overview has the 8 sections, every repository path it names exists, and every decision it cites (D1 to D20) exists in the brain.
+
+Invariants:
+
+- The overview states only what the repository's docs, brain or folder tree show: no feature, number or decision that isn't there.
+- The overview holds no ticket id, test count or emoji.
+- The ticket makes no live or paid call and changes no product code.
+
 ## Todo
 
 ## Backlog

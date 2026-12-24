@@ -920,6 +920,14 @@ GitHub's server won because it is the only one we ran end to end and it needs no
 buy; a platform is worth a second look when a customer brings Jira or Linear, or when each
 person should file under their own name.
 
+**Project Overview (the map at the mall entrance).** WorkBot now has a short guide to
+itself, `docs/overview.md`, for someone technical who is seeing it for the first time: what
+it does, one drawing of how its parts connect, what each folder is for, the 10 decisions
+that shape it most with what each one costs, and what is still missing. A new command,
+`/overview`, writes the guide from the project's own notes and refreshes it before a
+presentation; given a topic, such as "tickets", it answers in the chat instead. A check
+fails if the guide names a folder or a decision that doesn't exist.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
