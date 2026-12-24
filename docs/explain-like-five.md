@@ -975,3 +975,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Project Overview (the map at the mall entrance).** WorkBot will get a short guide to
+itself for someone seeing it for the first time: what it does, how its parts fit, what
+each folder is for and why it was built this way. A new command, `/overview`, will write
+it and keep it current, and can answer a question about one part in the same style.
