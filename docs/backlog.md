@@ -1171,8 +1171,6 @@ Invariants:
 - Every figure and test in the new text can be reproduced from the repo today: a command's output, a commit, or a file it links, and every link points to a file that exists.
 - D1 to D18 keep their numbers and text; D19 is added at the end.
 
-## Todo
-
 ### Integration Routes
 
 High · S · Improvement
@@ -1186,6 +1184,8 @@ Invariants:
 - No code changes: the diff touches only Markdown under docs/.
 - Every route is labelled measured, from documentation, or out of scope, and nothing is called measured or built that has not been run.
 - No token, key or secret appears in the document; it names what each route needs, never a value.
+
+## Todo
 
 ## Backlog
 

@@ -46,7 +46,7 @@ flowchart LR
   file["file_ticket"]
   comment["comment_on_ticket"]
 
-  gh <-- "read / write" --> mcp
+  gh <-->|"read / write"| mcp
   mcp -- "read: issues changed since the last pull" --> sync
   sync -- upsert --> table
   table -- read --> find
