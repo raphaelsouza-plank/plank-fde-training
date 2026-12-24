@@ -44,8 +44,10 @@ release.
   through GitHub's own MCP server, and keeps a copy that syncs every 15 minutes
   (`/admin/tickets`). It needs `GITHUB_TOKEN`, a fine-grained token for that repository
   with the Issues permission and an expiry, and `GITHUB_REPO` (`owner/repo`); without
-  both, no ticket tool is offered and the sync does nothing. The 3 routes it could take
-  are compared in [docs/integrations.md](docs/integrations.md).
+  both, no ticket tool is offered and the sync does nothing. Both are read only in
+  `src/lib/config.ts`, and the ticket tools are in the terminal (`pnpm chat`) only, never
+  the web chat. The 3 routes it could take are compared in
+  [docs/integrations.md](docs/integrations.md).
 - **Environments:** each one has its own Vercel project or environment, its own keys and
   its own database, never shared. Preview deployments (every branch and pull request)
   are staging; the production branch, `main`, is production. Give staging its own
