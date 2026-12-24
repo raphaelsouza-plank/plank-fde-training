@@ -29,9 +29,14 @@ Each line is one thing a person can do, and where.
   waits up to 3 days for a person to approve or reject it.
 - **Watch the system** on the admin pages: request counts, prompt versions and their
   split, the cost of every model call, eval scores, tickets, and what the assistant
-  remembers about a visitor (erasable).
+  remembers about a visitor (erasable); `/admin/assistant` puts the assistant inside the
+  console.
 - **Work in the terminal** with `pnpm chat`: every knowledge section, `/research`,
   `/investigate`, and the ticket tools that find, file and comment on GitHub issues.
+- **Read documents, the web and recordings** from the terminal: `pnpm extract` turns a
+  file or page into a record, `pnpm scrape` lists suppliers from a web page (20 pages at
+  most), `pnpm browse` runs a browser agent (50 steps at most) and `pnpm video` writes
+  notes on a recording, a frame every few seconds.
 
 ## How it fits together
 

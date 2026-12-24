@@ -66,6 +66,19 @@ describe("docs/overview.md", () => {
     for (const path of paths) expect(existsSync(path), path).toBe(true);
   });
 
+  it("names the terminal's document, web and video tools, and the console's assistant", () => {
+    const can = section(doc, "What a person can do");
+    for (const name of [
+      "pnpm chat",
+      "pnpm extract",
+      "pnpm scrape",
+      "pnpm browse",
+      "pnpm video",
+      "/admin/assistant",
+    ])
+      expect(can, name).toContain(`\`${name}\``);
+  });
+
   it("maps every required folder", () => {
     const map = section(doc, "The map of the repository");
     for (const folder of FOLDERS) expect(map, folder).toContain(`\`${folder}`);
