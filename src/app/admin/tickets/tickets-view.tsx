@@ -1,0 +1,68 @@
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { type Ticket } from "@/lib/tickets";
+
+/**
+ * The copy of the customer's tickets: when it was last pulled, then each ticket with its
+ * number (a link to GitHub), title, state, labels and last update, newest first.
+ */
+export function TicketsView({
+  tickets,
+  sync,
+}: {
+  tickets: Ticket[];
+  sync: { pulled_at: Date; count: number } | null;
+}) {
+  return (
+    <section className="mt-6">
+      <p className="text-sm text-muted-foreground">
+        {sync
+          ? `Last pulled ${sync.pulled_at.toISOString().slice(0, 16).replace("T", " ")} UTC, bringing ${sync.count} ${sync.count === 1 ? "issue" : "issues"}.`
+          : "Never pulled yet."}
+      </p>
+      {tickets.length === 0 ? (
+        <p className="mt-6 text-sm text-muted-foreground">
+          No tickets in the copy.
+        </p>
+      ) : (
+        <Table className="mt-4">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Number</TableHead>
+              <TableHead>Title</TableHead>
+              <TableHead>State</TableHead>
+              <TableHead>Labels</TableHead>
+              <TableHead>Updated</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {tickets.map((ticket) => (
+              <TableRow key={ticket.link}>
+                <TableCell>
+                  <a
+                    href={ticket.link}
+                    className="underline underline-offset-4"
+                  >
+                    #{ticket.number}
+                  </a>
+                </TableCell>
+                <TableCell>{ticket.title}</TableCell>
+                <TableCell>{ticket.state}</TableCell>
+                <TableCell>{ticket.labels.join(", ")}</TableCell>
+                <TableCell>
+                  {ticket.updated_at.toISOString().slice(0, 10)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
+  );
+}
