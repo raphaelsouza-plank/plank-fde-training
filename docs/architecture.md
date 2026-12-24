@@ -385,4 +385,4 @@ and where its commits are, is D19 in
 7. **Count wrong keys on the chat:** charge a wrong key on `/api/chat` and `/api/generate` a turn of the hourly budget, as the other API routes do.
 8. **One agent for an investigation:** the first migration under Score, measured before it was made. Done (see The 2 migrations).
 9. **The customer in configuration:** the second migration under Score. Done (see The 2 migrations).
-10. **The customer's ticketing system:** GitHub issues through GitHub's MCP server, with a synced copy in Postgres and 3 product-level tools. Not built yet: the route for each system, and why, is in [docs/integrations.md](integrations.md).
+10. **The customer's ticketing system:** not built yet; the route for each system is in [docs/integrations.md](integrations.md).

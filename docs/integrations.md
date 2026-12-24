@@ -33,10 +33,8 @@ It will be built in-house in Postgres, as the rest of WorkBot's data is (D1 in
 
 ## The planned flow
 
-The sync pulls GitHub's issues into a table that `find_ticket` searches, so a search never
-calls GitHub. The 2 writes, `file_ticket` and `comment_on_ticket`, go through GitHub's
-MCP server, once per idempotency key. The arrows marked **write** are the only ones that
-change anything in GitHub.
+The arrows marked **write** are the only ones that change anything in GitHub; each goes
+through once per idempotency key.
 
 ```mermaid
 flowchart LR
@@ -47,19 +45,11 @@ flowchart LR
   find["find_ticket"]
   file["file_ticket"]
   comment["comment_on_ticket"]
-  agent["WorkBot's assistant"]
 
-  gh -- read --> mcp
-  mcp -- "read: list issues since the last pull" --> sync
+  gh <-- "read / write" --> mcp
+  mcp -- "read: issues changed since the last pull" --> sync
   sync -- upsert --> table
   table -- read --> find
-  find --> agent
-  agent --> file
-  agent --> comment
   file -- "write, once per idempotency key" --> mcp
   comment -- "write, once per idempotency key" --> mcp
-  mcp -- write --> gh
 ```
-
-The upserts into the tickets table change only WorkBot's own copy; nothing in that path
-writes to GitHub.
