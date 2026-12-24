@@ -15,8 +15,6 @@ import { customer } from "./customer.ts";
  * A summary is reused: `compact` takes the chat's previous one (`Summary`, the account and
  * the last message it covers) and, while the history still continues it, folds in only
  * the messages dropped since, or makes no call at all when none were.
- *
- * The kept messages' thinking is removed later, from every history, by `streamChat`.
  */
 
 /** The history's size at most, in estimated tokens, before older messages are summarized. */

@@ -769,8 +769,7 @@ text)` writes into `dir` and refuses a name that would land outside it.
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
   first message and the newest that fit (`fitContext`, cut between turns), and a summary
   of the rest from the small model (`summarize`), which goes in the instructions as
-  "Earlier in this conversation". The kept messages' reasoning parts are removed later,
-  with every history's, by `streamChat`.
+  "Earlier in this conversation".
   `compact` reuses the chat's previous `Summary` (its text and `through`, a sha256 of
   the dropped messages it covers, their content in order, from `coverHashes`) while the
   dropped messages still start with those, unchanged: no call when nothing new dropped
@@ -786,8 +785,8 @@ text)` writes into `dir` and refuses a name that would land outside it.
   asks the small model (`modelFor("extract")`) for up to 3 new facts per
   exchange. `/api/chat` reads them before the reply and extracts in `after()`, once the
   reply has gone out. Each chat's note is rendered once and kept in `chat_notes`
-  (`chatMemoryNote`): a system prompt that changes mid-chat voids the model's signed
-  thinking and fails the next turn, so new facts reach only new chats; a caller without a visitor id gets no memory. `/admin/settings`
+  (`chatMemoryNote`), so a chat keeps one set of instructions and its prompt cache, and
+  new facts reach only new chats; a caller without a visitor id gets no memory. `/admin/settings`
   lists them by kind, with Server Functions (`src/app/admin/settings/actions.ts`) to
   forget one by its id, or all, always scoped to the request's own visitor
 - `src/lib/visitor.ts`: who a browser is across visits. `src/proxy.ts` gives each

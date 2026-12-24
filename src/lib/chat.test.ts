@@ -188,6 +188,7 @@ describe("systemMessages", () => {
 /**
  * The real Anthropic provider over a fake fetch: each request's body is kept, and each
  * answer is one scripted reply as Anthropic's event stream, thinking first. No network.
+ * (The same encoding as `anthropicStream` in tool-loop.test.ts, plus signed thinking.)
  */
 function fakeAnthropic(replies: ("tool" | "text")[]) {
   const bodies: { messages: { role: string; content: unknown }[] }[] = [];
@@ -196,7 +197,26 @@ function fakeAnthropic(replies: ("tool" | "text")[]) {
   const fetch = async (_url: RequestInfo | URL, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body)));
     const turn = bodies.length;
-    const reply = replies[turn - 1] ?? "text";
+    const block =
+      replies[turn - 1] === "tool"
+        ? {
+            start: {
+              type: "tool_use",
+              id: `toolu-${turn}`,
+              name: "lookup",
+              input: {},
+            },
+            delta: {
+              type: "input_json_delta",
+              partial_json: '{"q":"refunds"}',
+            },
+            stop: "tool_use",
+          }
+        : {
+            start: { type: "text", text: "" },
+            delta: { type: "text_delta", text: "The answer." },
+            stop: "end_turn",
+          };
     const events = [
       {
         type: "message_start",
@@ -207,6 +227,7 @@ function fakeAnthropic(replies: ("tool" | "text")[]) {
           model: "claude-haiku-5-5",
           content: [],
           stop_reason: null,
+          stop_sequence: null,
           usage: { input_tokens: 1, output_tokens: 1 },
         },
       },
@@ -226,40 +247,12 @@ function fakeAnthropic(replies: ("tool" | "text")[]) {
         delta: { type: "signature_delta", signature: `sig-${turn}` },
       },
       { type: "content_block_stop", index: 0 },
-      reply === "tool"
-        ? {
-            type: "content_block_start",
-            index: 1,
-            content_block: {
-              type: "tool_use",
-              id: `toolu-${turn}`,
-              name: "lookup",
-              input: {},
-            },
-          }
-        : {
-            type: "content_block_start",
-            index: 1,
-            content_block: { type: "text", text: "" },
-          },
-      reply === "tool"
-        ? {
-            type: "content_block_delta",
-            index: 1,
-            delta: {
-              type: "input_json_delta",
-              partial_json: '{"q":"refunds"}',
-            },
-          }
-        : {
-            type: "content_block_delta",
-            index: 1,
-            delta: { type: "text_delta", text: "The answer." },
-          },
+      { type: "content_block_start", index: 1, content_block: block.start },
+      { type: "content_block_delta", index: 1, delta: block.delta },
       { type: "content_block_stop", index: 1 },
       {
         type: "message_delta",
-        delta: { stop_reason: reply === "tool" ? "tool_use" : "end_turn" },
+        delta: { stop_reason: block.stop, stop_sequence: null },
         usage: { output_tokens: 5 },
       },
       { type: "message_stop" },

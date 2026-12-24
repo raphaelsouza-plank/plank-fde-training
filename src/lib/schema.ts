@@ -53,7 +53,7 @@ export const SCHEMA: readonly string[] = [
   // Insertion order, to break ties between memories kept in the same instant.
   `ALTER TABLE memories ADD COLUMN IF NOT EXISTS seq bigint GENERATED ALWAYS AS IDENTITY`,
   // Each chat's memory note, as rendered on its first message: every later turn sends the
-  // same words, since a changed system prompt voids the model's earlier thinking blocks.
+  // same words, so a chat keeps one set of instructions and its prompt cache.
   `CREATE TABLE IF NOT EXISTS chat_notes (
     visitor text NOT NULL,
     chat text NOT NULL,

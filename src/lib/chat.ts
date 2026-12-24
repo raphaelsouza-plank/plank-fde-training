@@ -114,7 +114,6 @@ export function systemMessages(
  * thinking still goes back unchanged between the steps of its tool loop.
  */
 function withoutReasoning(message: UIMessage): UIMessage {
-  if (!message.parts.some((part) => part.type === "reasoning")) return message;
   return {
     ...message,
     parts: message.parts.filter((part) => part.type !== "reasoning"),
@@ -142,18 +141,16 @@ export async function streamChat(options: {
   /** The request's signal: a client that disconnects stops the model and the tools. */
   signal?: AbortSignal;
 }): Promise<Response> {
+  const history = options.messages.map(withoutReasoning);
   const result = streamText({
     model: options.model,
     system: systemMessages(options.system, options.memoryNote, options.summary),
-    messages: await convertToModelMessages(
-      options.messages.map(withoutReasoning),
-      {
-        tools: options.tools,
-        // A tool call the client stopped before its result arrived is left out; the
-        // model API refuses a call with no result.
-        ignoreIncompleteToolCalls: true,
-      },
-    ),
+    messages: await convertToModelMessages(history, {
+      tools: options.tools,
+      // A tool call the client stopped before its result arrived is left out; the
+      // model API refuses a call with no result.
+      ignoreIncompleteToolCalls: true,
+    }),
     tools: options.tools,
     stopWhen: isStepCount(MAX_TOOL_ROUNDS),
     maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,

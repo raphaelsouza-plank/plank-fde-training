@@ -99,10 +99,10 @@ holds the system as a whole; this note is the why.
   every later turn sends the same note ([src/lib/memory.ts](../../src/lib/memory.ts)).
 - **Ticket:** Stable Memory Note.
 - **Turned down:** refreshing the note every turn.
-- **Price:** a fact learned mid-chat reaches only the next chat. A system prompt that
-  changes mid-chat voids the model's signed thinking and fails the next turn.
-- **To reverse:** only once the model accepts a changed system prompt with thinking on;
-  then drop `chat_notes` and render the note each turn.
+- **Price:** a fact learned mid-chat reaches only the next chat.
+- **To reverse:** drop `chat_notes` and render the note each turn, giving up one set of
+  instructions per chat and its prompt cache. Signed thinking no longer forbids it: the
+  history goes to the model without its thinking.
 
 ## D9. Summaries instead of the full history
 
