@@ -75,6 +75,5 @@ title and a one-line note that `/overview` writes it:
 - **Shorter than `docs/explain-like-five.md`,** with no hard limit: one entry per part,
   never one per ticket.
 
-`scripts/overview-doc.test.ts` checks the 8 sections, that every path in backticks
-exists, that every decision cited exists, and the absence of ticket ids and emoji. Run
-`pnpm test scripts` after writing.
+`scripts/overview-doc.test.ts` checks the sections, the paths, the decisions and the
+rules above: run `pnpm test scripts` after writing.

@@ -31,8 +31,7 @@ Each line is one thing a person can do, and where.
   split, the cost of every model call, eval scores, tickets, and what the assistant
   remembers about a visitor (erasable).
 - **Work in the terminal** with `pnpm chat`: every knowledge section, `/research`,
-  `/investigate`, and the ticket tools, which write to GitHub only after the person
-  confirms.
+  `/investigate`, and the ticket tools that find, file and comment on GitHub issues.
 
 ## How it fits together
 
@@ -152,8 +151,8 @@ Each decision is the choice, why, and what it costs; the full record is in
 Every paid route has a key and a budget, outside text is treated as data, and every model
 call is priced.
 
-- **Paid routes:** the chat and the API need the access key; the chat allows 20 messages
-  in 5 minutes per browser and 10 requests an hour per IP.
+- **Paid routes:** the chat and the API need the access key and keep to the budgets in
+  step 2 of the chat path above.
 - **Secrets:** only `src/lib/config.ts` reads them, and nothing that runs in the browser
   imports it.
 - **Untrusted text:** web pages and ticket text reach the model wrapped as data, not
@@ -195,8 +194,7 @@ Each line is a known gap; the plan for each is in
 - **A circuit breaker:** nothing stops calling a service that keeps failing.
 - **A response cache:** the same question asked twice costs two model calls.
 - **A shared rate limit:** each server instance counts its own burst.
-- **Sign-in:** no accounts, so some admin pages are open, and a ticket is filed under the
-  token's account.
+- **Sign-in:** no accounts, so some admin pages are open.
 - **Transcripts:** no server-side record of a conversation, for support or replay.
 - **Sending messages:** reminders and alerts go to an outbox that nothing delivers yet.
 - **A limit on wrong keys for the chat:** a wrong key there isn't counted against any
