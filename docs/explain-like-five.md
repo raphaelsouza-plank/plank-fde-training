@@ -499,6 +499,14 @@ again from the start. If the helper fails, the chat goes on with the recap it ha
 recaps live in the server's memory, so after a restart a long chat writes its recap once
 more.
 
+**Chat Thinking Fix (picking up an old conversation).** Before, a saved conversation
+you opened again from the list failed on your next message with "Something went wrong",
+if WorkBot had used a tool in it. Your browser keeps only the first 500 characters of
+what a tool found, and the model refused its own earlier thinking once that text had
+changed. Now WorkBot sends the earlier turns without their thinking, every time, so a
+reopened chat answers, even one left unused for 30 days whose notes were started over.
+Within one reply, WorkBot still keeps its thinking from one tool to the next.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door

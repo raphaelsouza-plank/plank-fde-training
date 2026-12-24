@@ -173,8 +173,8 @@ export async function POST(request: Request) {
   // Read together before the reply, and kept for the whole chat, so its system prompt
   // never changes mid-conversation: the system prompt's version for this tenant (an A/B
   // split set at /admin/prompts) and, with a visitor id, the memory note the chat started
-  // with. Going on without either would change the prompt mid-chat and fail the next
-  // turn, so a failure is a 503. No visitor id (an API call without the cookie): no
+  // with. Going on without either would change the chat's instructions mid-chat, so a
+  // failure is a 503. No visitor id (an API call without the cookie): no
   // memory read or kept.
   const tenant = await visitorTenant();
   const unreadable = (what: string) => (error: unknown) => {

@@ -74,7 +74,13 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   whole chain again, so the sentence comes after about 6 seconds and each model writes
   3 failed rows. Not routed: the explainer on the Claude Agent SDK and the
   framework comparison
-- `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK: the route takes
+- `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK. `streamChat`
+  sends the history without any reasoning parts, from every message, whatever the
+  browser sent: Anthropic signs a reply's thinking against everything before it, and a
+  history can come back changed (a saved conversation keeps tool outputs cut to 500
+  characters; an expired memory note or prompt pin, or a summary, changes the system
+  prompt), which would fail the request with an invalid signature. The reply's own
+  thinking still goes back unchanged between the steps of its tool loop. The route takes
   its models from `src/lib/routing.ts` (the chat, summarize and extract tasks); when no
   model answers, the stream's `onError` tells the browser only `MODEL_UNAVAILABLE` (in
   `src/lib/chat-errors.ts`, which the page shows with a Retry button), and a turn with no
@@ -763,8 +769,7 @@ text)` writes into `dir` and refuses a name that would land outside it.
 - `src/lib/context.ts`: keeps a long web chat within 24,000 estimated tokens: the
   first message and the newest that fit (`fitContext`, cut between turns), and a summary
   of the rest from the small model (`summarize`), which goes in the instructions as
-  "Earlier in this conversation". Once anything is dropped, the kept replies' reasoning
-  parts are removed too: their signed thinking can't verify against a cut history.
+  "Earlier in this conversation".
   `compact` reuses the chat's previous `Summary` (its text and `through`, a sha256 of
   the dropped messages it covers, their content in order, from `coverHashes`) while the
   dropped messages still start with those, unchanged: no call when nothing new dropped
@@ -780,8 +785,8 @@ text)` writes into `dir` and refuses a name that would land outside it.
   asks the small model (`modelFor("extract")`) for up to 3 new facts per
   exchange. `/api/chat` reads them before the reply and extracts in `after()`, once the
   reply has gone out. Each chat's note is rendered once and kept in `chat_notes`
-  (`chatMemoryNote`): a system prompt that changes mid-chat voids the model's signed
-  thinking and fails the next turn, so new facts reach only new chats; a caller without a visitor id gets no memory. `/admin/settings`
+  (`chatMemoryNote`), so a chat keeps one set of instructions and its prompt cache, and
+  new facts reach only new chats; a caller without a visitor id gets no memory. `/admin/settings`
   lists them by kind, with Server Functions (`src/app/admin/settings/actions.ts`) to
   forget one by its id, or all, always scoped to the request's own visitor
 - `src/lib/visitor.ts`: who a browser is across visits. `src/proxy.ts` gives each

@@ -170,9 +170,8 @@ const PURGE_EVERY = 50;
 /**
  * The memory note for one chat: rendered from the visitor's memories on the chat's first
  * request, stored, and the same words on every later turn, even "" with no memories.
- * The model signs its thinking against the system prompt; a note that changed
- * mid-conversation (a fact learned after the first reply) would void those signatures
- * and fail the next request. So new facts reach only new chats, and forgetting a fact
+ * A chat keeps one set of instructions, and its prompt cache stays warm, so new facts
+ * reach only new chats, and forgetting a fact
  * (`forget`, `forgetAll`) leaves chats already open as they were: their notes keep it
  * until they end. The chat id comes from the browser, so it is stored as a hash,
  * whatever its length.
