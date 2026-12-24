@@ -157,32 +157,40 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
 - `src/lib/tickets.ts`: the copy of the customer's tickets, in the `tickets` table (id
   `owner/repo#number`, source, number, title, body, state in lower case, assignee, labels
   as a JSONB array, link, updated_at), and the `syncs` and `filings` tables.
-  `issuePages(mcp, repo, { since })` pages GitHub's `list_issues` by 100, oldest change
-  first, closed issues included, parsing each page strictly (`parseAnswer` throws on
+  `issuePages(mcp, repo, { since, newestFirst })` pages GitHub's `list_issues` by 100,
+  oldest change first (newest with `newestFirst`), closed issues included (labels come as
+  names, and `state` takes only OPEN or CLOSED, so it is left out), parsing each page strictly (`parseAnswer` throws on
   anything but the expected JSON); GitHub sends no link, so `issueLink` builds it.
-  `pullTickets` asks only for what changed since the newest stored `updated_at` (all of
+  Every read is of one repository's rows, by the `owner/repo#` id prefix.
+  `pullTickets` asks only for what changed since the repository's newest stored `updated_at` (all of
   it on the first pull; GitHub's `since` is inclusive, so that issue comes again),
   upserts each, deletes nothing, and records the pull's time and count in `syncs`.
-  `listTickets` (at most 200, newest first), `findTickets(words)` (every word in the
+  `listTickets(repo)` (at most 200, newest first), `findTickets(repo, words)` (every word in the
   title or body, `ILIKE` with its wildcards escaped, at most 10) and `lastSync` read it.
   `once(kind, key, write, find)` makes a write at most once per kind and key: an insert
   claims the key, so of 2 calls at once one writes and the other is told the write is in
-  flight; the same key again returns the recorded number and link. When the write
-  throws, and when it takes over a claim with no result for 5 minutes (a crashed write),
-  it first looks in the system with `find`, from the first claim's time, and records
-  what it finds; a write that failed and left nothing gives its key back
+  flight; the same key again returns the recorded number and link, the first result
+  recorded winning. When the write throws, and when it takes over a claim with no result
+  for 5 minutes (a crashed write), it first looks in the system with `find`, from the
+  first claim's time, and records what it finds; a write that failed and left nothing
+  gives its key back. Each claim carries a random token (`claim`), which the takeover
+  replaces and the give-back matches, so a slow writer whose claim was taken over can't
+  give back its taker's
 - `src/lib/github.ts`: the tickets on GitHub issues through GitHub's remote MCP server
   (`GITHUB_MCP_URL`, `X-MCP-Toolsets: issues`), with `config.github` (GITHUB_TOKEN and
-  GITHUB_REPO as owner/repo; null unless both are set). `githubTools(repo, connect)` are
-  3 tools: `find_ticket` (the copy, never GitHub, its lines wrapped by `untrusted`, with
+  GITHUB_REPO as owner/repo; null unless both are set). `githubTools(repo, connect,
+confirm)` are 3 tools, or only `find_ticket` without `confirm`, the question to the
+  person before each real write (`pnpm chat` asks "Write this? (y/N)"; a no writes
+  nothing): `find_ticket` (the copy, never GitHub, its lines wrapped by `untrusted`, with
   the copy's age), `file_ticket` and `comment_on_ticket` (a `key` of 1 to 64 letters,
   digits, dots, dashes or underscores, such as REQ-88; `dry_run` describes the write and
   makes none), each write through `once`, ending with its `signature` line, "Filed by
-  WorkBot (KEY)." or "Comment by WorkBot (KEY).", which is how `find` recognises it: a
-  lost filing among the issues updated since an hour before the claim, a lost comment
-  among the issue's comments. No tool closes, reassigns or deletes a ticket.
-  `configuredTicketTools()` is the 3 tools, or none without `config.github`;
-  `employeeTools` adds them, `customerTools` never does. `syncTickets()` pulls the copy,
+  WorkBot (KEY)." or "Comment by WorkBot (KEY).". `find` recognises a lost write by its
+  whole text, not the signature alone, which anyone could copy: a lost filing by its
+  title and body among the issues updated since an hour before the claim, newest first,
+  a lost comment by its body among the issue's comments. No tool closes, reassigns or deletes a ticket.
+  `configuredTicketTools(confirm)` is those tools, or none without `config.github`;
+  `employeeTools(noteOwner, confirm)` adds them, `customerTools` never does. `syncTickets()` pulls the copy,
   or skips. Every write is attributed to the token's account. Tests run on
   `src/lib/fixtures/fake-github.ts`, an in-memory fake of the server that pages by 2 and
   can fail a write before or after making it

@@ -903,9 +903,11 @@ GitHub; `/admin/tickets` shows that copy, when it was last pulled, and a Sync no
 Every filing and comment carries a name you give it, such as REQ-88: asking twice under
 the same name gives back the first one instead of writing again, even when two asks
 race or the first one's answer got lost, and the last line says WorkBot wrote it under
-that name. A dry run only describes what it would write. WorkBot can't close, reassign
-or delete a ticket, the web chat never gets these tools, and without a GitHub key they
-don't appear at all; the test against the real GitHub is still waiting for that key.
+that name. Before any real write it shows you the ticket or comment and asks "Write
+this? (y/N)", so a web page it read can't make it post; a dry run only describes what
+it would write. WorkBot can't close, reassign or delete a ticket, the web chat never
+gets these tools, and without a GitHub key they don't appear at all. A test against the
+real GitHub filed one issue, got the same one back under the same name, and closed it.
 
 ## Comparing agent frameworks
 
