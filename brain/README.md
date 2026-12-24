@@ -9,6 +9,10 @@ The brain is not the knowledge base. `content/knowledge/` holds the customer's o
 documents, which WorkBot's assistant answers from; the brain is for us, and the assistant
 never reads it.
 
+For the whole project on one page (what it does, how its parts fit, what each folder is
+for and the key decisions), read [docs/overview.md](../docs/overview.md), which
+`/overview` writes from these notes.
+
 ## Index
 
 | Note                                                | What it covers                                                                                 | Reviewed   |
