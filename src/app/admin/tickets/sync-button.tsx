@@ -22,7 +22,8 @@ export function SyncButton() {
     INITIAL,
   );
   const [draft, setDraft] = useState("");
-  const [saved, setSaved] = useState(0);
+  // The answer the key was saved after: its prompt is answered, a later one is not.
+  const [savedFor, setSavedFor] = useState<SyncState | null>(null);
   const keyId = useId();
 
   function onSaveKey(event: FormEvent<HTMLFormElement>) {
@@ -31,17 +32,19 @@ export function SyncButton() {
     if (!key) return;
     saveAccessKey(key);
     setDraft("");
-    setSaved((count) => count + 1);
+    setSavedFor(state);
   }
 
-  const needsKey = state.needsKey && saved === 0;
+  // A key saved since this answer hides its prompt; a wrong key's answer asks again.
+  const answered = savedFor === state;
+  const needsKey = state.needsKey && !answered;
   return (
     <div className="flex flex-col gap-2">
       <form action={run} className="flex flex-col gap-1">
         <PendingButton variant="outline" className="w-fit" busyLabel="Syncing…">
           Sync now
         </PendingButton>
-        {state.error && !(state.needsKey && saved > 0) ? (
+        {state.error && !(state.needsKey && answered) ? (
           <p role="alert" className="text-sm text-destructive">
             {state.error}
           </p>

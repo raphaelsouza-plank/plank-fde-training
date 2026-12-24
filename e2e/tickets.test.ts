@@ -12,7 +12,8 @@ describe("GET /admin/tickets (production build)", () => {
     expect(html).toContain(">Tickets</h1>");
     expect(html).toContain("Never pulled yet.");
     expect(html).toContain("No tickets in the copy.");
-    expect(html).toMatch(/<button[^>]*>Sync now<\/button>/);
+    // A submit button, so a click runs the form's action.
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Sync now<\/button>/);
   });
 
   it("is in the admin navigation", async () => {
