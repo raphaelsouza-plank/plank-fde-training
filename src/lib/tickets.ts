@@ -82,14 +82,15 @@ export function issueLink({ owner, repo }: Repo, number: number): string {
 }
 
 /**
- * The repository's issues, a page at a time, oldest change first: all of them, or with
+ * The repository's issues, a page at a time, oldest change first (or newest, with
+ * `newestFirst`): all of them, or with
  * `since` only those updated at or after it (GitHub's `since` is inclusive, so the
  * newest issue of the last pull comes again). Closed issues come too.
  */
 export async function* issuePages(
   mcp: Mcp,
   repo: Repo,
-  { since }: { since?: Date } = {},
+  { since, newestFirst = false }: { since?: Date; newestFirst?: boolean } = {},
 ): AsyncGenerator<Ticket[]> {
   let after: string | undefined;
   for (;;) {
@@ -97,7 +98,7 @@ export async function* issuePages(
       owner: repo.owner,
       repo: repo.repo,
       orderBy: "UPDATED_AT",
-      direction: "ASC",
+      direction: newestFirst ? "DESC" : "ASC",
       perPage: PER_PAGE,
       ...(since ? { since: since.toISOString() } : {}),
       ...(after ? { after } : {}),
@@ -169,8 +170,8 @@ export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
 const COLUMNS =
   "number, title, body, state, assignee, labels, link, updated_at";
 /** The most tickets a list or a search returns. */
-export const TICKET_LIMIT = 200;
-export const FIND_LIMIT = 10;
+const TICKET_LIMIT = 200;
+const FIND_LIMIT = 10;
 
 /** The copy, most recently updated first. */
 export async function listTickets(): Promise<Ticket[]> {
@@ -215,7 +216,7 @@ export type Written = { number: number; link: string };
 export type Once = Written & { status: "made" | "found" | "repeated" };
 
 /** A claim with no result after this long is a write that crashed. */
-export const STALE_CLAIM_MINUTES = 5;
+const STALE_CLAIM_MINUTES = 5;
 
 /**
  * Runs `write` at most once per `kind` and `key`. It claims the key with an insert, so
@@ -240,10 +241,11 @@ export async function once(
     );
     return { ...written, status };
   };
-  const inFlight = () =>
-    new Error(
-      `A ${kind} under ${key} is in flight; try again in ${STALE_CLAIM_MINUTES} minutes.`,
-    );
+  /** What `find` turns up from the first claim, recorded; null when nothing was made. */
+  const look = async () => {
+    const found = await find(since);
+    return found && record(found, "found");
+  };
 
   const claimed = await query<{ created_at: Date }>(
     `INSERT INTO filings (kind, key) VALUES ($1, $2)
@@ -268,10 +270,14 @@ export async function once(
        RETURNING created_at`,
       [kind, key, STALE_CLAIM_MINUTES],
     );
-    if (taken.length === 0) throw inFlight();
+    if (taken.length === 0) {
+      throw new Error(
+        `A ${kind} under ${key} is in flight; try again in ${STALE_CLAIM_MINUTES} minutes.`,
+      );
+    }
     since = taken[0].created_at;
-    const found = await find(since);
-    if (found) return record(found, "found");
+    const found = await look();
+    if (found) return found;
   }
 
   let made: Written;
@@ -280,8 +286,8 @@ export async function once(
   } catch (error) {
     // The write may have reached the system before it failed: look before giving the
     // key back. If even the look fails, keep the claim, so a later call looks again.
-    const found = await find(since);
-    if (found) return record(found, "found");
+    const found = await look();
+    if (found) return found;
     await query(
       `DELETE FROM filings WHERE kind = $1 AND key = $2 AND link IS NULL`,
       [kind, key],

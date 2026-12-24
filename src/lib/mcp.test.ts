@@ -28,9 +28,8 @@ async function twoTools() {
 }
 
 describe("connectMcp", () => {
-  it("lists the server's tools and joins a result's text parts", async () => {
+  it("joins a result's text parts", async () => {
     const mcp = await twoTools();
-    expect(mcp.tools.map((tool) => tool.name)).toEqual(["echo", "fail"]);
     expect(await mcp.call("echo", { text: "hello" })).toBe("hello\nagain");
     await mcp.close();
   });

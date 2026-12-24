@@ -5,24 +5,21 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { type Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 
 /**
- * A client for an MCP server someone else runs, such as GitHub's: connect, list its
- * tools, call one, close. A call returns the result's text parts joined, and throws the
+ * A client for an MCP server someone else runs, such as GitHub's: connect, call a tool,
+ * close. A call returns the result's text parts joined, and throws the
  * server's own message when the result is an error, so a failed call never reads as an
  * answer. The SDK cuts a call off after a minute.
  */
 export type Mcp = {
-  tools: { name: string; description?: string }[];
   call(name: string, args: Record<string, unknown>): Promise<string>;
   close(): Promise<void>;
 };
 
-/** Connects over `transport` and lists the server's tools. */
+/** Connects over `transport`. */
 export async function connectMcp(transport: Transport): Promise<Mcp> {
   const client = new Client({ name: "workbot", version: "1.0.0" });
   await client.connect(transport);
-  const { tools } = await client.listTools();
   return {
-    tools,
     async call(name, args) {
       const result = await client.callTool({ name, arguments: args });
       const parts = Array.isArray(result.content) ? result.content : [];

@@ -8,6 +8,12 @@ import {
 } from "@/components/ui/table";
 import { type Ticket } from "@/lib/tickets";
 
+const TIME = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+
 /**
  * The copy of the customer's tickets: when it was last pulled, then each ticket with its
  * number (a link to GitHub), title, state, labels and last update, newest first.
@@ -23,7 +29,7 @@ export function TicketsView({
     <section className="mt-6">
       <p className="text-sm text-muted-foreground">
         {sync
-          ? `Last pulled ${sync.pulled_at.toISOString().slice(0, 16).replace("T", " ")} UTC, bringing ${sync.count} ${sync.count === 1 ? "issue" : "issues"}.`
+          ? `Last pulled ${TIME.format(sync.pulled_at)} UTC, bringing ${sync.count} ${sync.count === 1 ? "issue" : "issues"}.`
           : "Never pulled yet."}
       </p>
       {tickets.length === 0 ? (
@@ -55,9 +61,7 @@ export function TicketsView({
                 <TableCell>{ticket.title}</TableCell>
                 <TableCell>{ticket.state}</TableCell>
                 <TableCell>{ticket.labels.join(", ")}</TableCell>
-                <TableCell>
-                  {ticket.updated_at.toISOString().slice(0, 10)}
-                </TableCell>
+                <TableCell>{TIME.format(ticket.updated_at)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

@@ -15,6 +15,7 @@ import {
   parseAnswer,
   pullTickets,
   type Repo,
+  type Once,
   type Written,
 } from "./tickets.ts";
 import { tool, type Tool } from "./tool.ts";
@@ -29,7 +30,7 @@ import { untrusted } from "./untrusted.ts";
  * deletes a ticket.
  */
 
-export const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
+const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
 
 /** Opens a connection to GitHub's server, narrowed to its issue tools. */
 export function githubConnect(token: string): Promise<Mcp> {
@@ -89,7 +90,11 @@ export function githubTools(repo: Repo, connect: () => Promise<Mcp>): Tool[] {
   const findIssue = (line: string, since: Date) =>
     withMcp(connect, async (mcp) => {
       const from = new Date(since.getTime() - SKEW_MS);
-      for await (const page of issuePages(mcp, repo, { since: from })) {
+      // Newest first: a write that just happened is on the first page.
+      for await (const page of issuePages(mcp, repo, {
+        since: from,
+        newestFirst: true,
+      })) {
         const issue = page.find((ticket) => lastLine(ticket.body) === line);
         if (issue) return { number: issue.number, link: issue.link };
       }
@@ -246,11 +251,7 @@ function lastLine(text: string): string {
 }
 
 /** The tool's answer for a write, saying whether it was made now or before. */
-function report(
-  verb: string,
-  key: string,
-  result: Written & { status: "made" | "found" | "repeated" },
-): string {
+function report(verb: string, key: string, result: Once): string {
   const when =
     result.status === "made"
       ? ""

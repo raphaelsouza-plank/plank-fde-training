@@ -149,7 +149,7 @@ web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgen
   instructions; a marker inside the text is removed, so the text can't close the block.
   `src/lib/tools.ts` re-exports it
 - `src/lib/mcp.ts`: a client for an MCP server someone else runs. `connectMcp(transport)`
-  connects and lists the tools; `call(name, args)` returns the result's text parts
+  connects; `call(name, args)` returns the result's text parts
   joined, and throws `<name>: <the server's message>` when the result is an error, so a
   failure never reads as an answer; the SDK cuts a call off after 60 seconds.
   `remote(url, token, headers)` is Streamable HTTP with a bearer token; `withMcp(connect,
