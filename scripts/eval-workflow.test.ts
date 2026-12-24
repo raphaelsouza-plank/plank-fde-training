@@ -68,6 +68,7 @@ const PATHS = [
   "src/lib/tools.ts",
   "src/lib/tool.ts",
   "src/lib/knowledge-tools.ts",
+  "src/lib/github.ts",
   "src/lib/routing.ts",
   "src/lib/providers.ts",
   "content/knowledge/**",
