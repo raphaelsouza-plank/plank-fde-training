@@ -1202,8 +1202,6 @@ Invariants:
 - Without GITHUB_TOKEN and GITHUB_REPO, no ticket tool is offered, the sync does nothing and nothing calls GitHub; the token is read only in src/lib/config.ts and never reaches a browser, a trace or a log.
 - Issue text reaches the model wrapped as untrusted, and the ticket tools are in the terminal's tool set only, never the web chat's.
 
-## Todo
-
 ### Integration Comparison
 
 High · M · Improvement
@@ -1216,6 +1214,8 @@ Invariants:
 
 - Every entry in the comparison is marked measured, from documentation or unknown, and a measured entry comes only from something WorkBot ran (the live test, the read-only sync, or one GitHub call with an invalid token); nothing about Composio or Nango is marked measured.
 - The ticket makes no Anthropic or other paid call, opens no account, and changes no product code.
+
+## Todo
 
 ## Backlog
 
