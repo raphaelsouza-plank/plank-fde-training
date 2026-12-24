@@ -1230,8 +1230,6 @@ Invariants:
 - The overview holds no ticket id, test count or emoji.
 - The ticket makes no live or paid call and changes no product code.
 
-## Todo
-
 ### Chat Thinking Fix
 
 High · M · Bug
@@ -1245,6 +1243,8 @@ Invariants:
 - No reasoning part from the history a request sends to /api/chat reaches the model provider, whatever the client sends.
 - The thinking of the reply being written is passed back unchanged between the steps of its own tool loop (up to 8 steps).
 - Saved conversations in the browser are unchanged: tool outputs are still cut to 500 characters.
+
+## Todo
 
 ## Backlog
 
