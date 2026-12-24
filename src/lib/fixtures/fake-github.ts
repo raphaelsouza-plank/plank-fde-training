@@ -94,7 +94,7 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
             body: issue.body,
             state: issue.state,
             updated_at: issue.updated_at,
-            labels: issue.labels.map((name) => ({ name })),
+            labels: issue.labels,
             assignees: [],
           })),
           pageInfo: {

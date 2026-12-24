@@ -34,7 +34,11 @@ const SOURCE = "github";
 /** Issues a page of GitHub's list_issues brings, its maximum. */
 const PER_PAGE = 100;
 
-/** One page of GitHub's list_issues, as its MCP server answers it. */
+/**
+ * One page of GitHub's list_issues, as its MCP server answers it (seen on the real
+ * server: labels are names; no assignee has been seen yet, so either a login or an
+ * object with one is taken).
+ */
 const IssuePage = z.object({
   issues: z.array(
     z.object({
@@ -43,8 +47,10 @@ const IssuePage = z.object({
       body: z.string().nullish(),
       state: z.string(),
       updated_at: z.string(),
-      labels: z.array(z.object({ name: z.string() })).nullish(),
-      assignees: z.array(z.object({ login: z.string() })).nullish(),
+      labels: z.array(z.string()).nullish(),
+      assignees: z
+        .array(z.union([z.string(), z.object({ login: z.string() })]))
+        .nullish(),
     }),
   ),
   pageInfo: z.object({
@@ -52,6 +58,14 @@ const IssuePage = z.object({
     endCursor: z.string().nullish(),
   }),
 });
+
+/** An assignee's login, whichever way GitHub sends it. */
+function login(
+  assignee: string | { login: string } | undefined,
+): string | null {
+  if (assignee === undefined) return null;
+  return typeof assignee === "string" ? assignee : assignee.login;
+}
 
 /** Parses a tool's JSON answer with `schema`, failing loudly on any other shape. */
 export function parseAnswer<T>(
@@ -109,8 +123,8 @@ export async function* issuePages(
       title: issue.title,
       body: issue.body ?? "",
       state: issue.state.toLowerCase(),
-      assignee: issue.assignees?.[0]?.login ?? null,
-      labels: (issue.labels ?? []).map((label) => label.name),
+      assignee: login(issue.assignees?.[0]),
+      labels: issue.labels ?? [],
       link: issueLink(repo, issue.number),
       updated_at: new Date(issue.updated_at),
     }));
