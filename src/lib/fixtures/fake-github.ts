@@ -83,7 +83,11 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
         calls.push({ name: "list_issues", args });
         const matching = issues
           .filter((issue) => !args.since || issue.updated_at >= args.since)
-          .sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+          .sort((a, b) =>
+            args.direction === "DESC"
+              ? b.updated_at.localeCompare(a.updated_at)
+              : a.updated_at.localeCompare(b.updated_at),
+          );
         const start = args.after ? Number(args.after) : 0;
         const page = matching.slice(start, start + pageSize);
         const end = start + page.length;

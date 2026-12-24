@@ -38,10 +38,11 @@ describe.skipIf(!github)("GitHub tickets", () => {
   it("files once per key, comments once, on GitHub's MCP server", async () => {
     await query("DELETE FROM filings WHERE key = $1", [KEY]);
     const tools = Object.fromEntries(
-      githubTools(github!, () => githubConnect(github!.token)).map((t) => [
-        t.name,
-        t,
-      ]),
+      githubTools(
+        github!,
+        () => githubConnect(github!.token),
+        async () => true,
+      ).map((t) => [t.name, t]),
     );
     const input = {
       title: "WorkBot live test: safe to ignore",

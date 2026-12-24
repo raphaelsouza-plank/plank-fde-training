@@ -14,13 +14,18 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-/** The 3 ticket tools over a fake GitHub, by name. */
-function setUp() {
+/**
+ * The 3 ticket tools over a fake GitHub, by name, and what the person was asked before
+ * each write; they answer `answer`.
+ */
+function setUp(answer = true) {
   const github = fakeGitHub();
+  const asked: string[] = [];
+  const confirm = async (what: string) => (asked.push(what), answer);
   const tools = Object.fromEntries(
-    githubTools(github.repo, github.connect).map((t) => [t.name, t]),
+    githubTools(github.repo, github.connect, confirm).map((t) => [t.name, t]),
   );
-  return { github, tools };
+  return { github, tools, asked };
 }
 const writes = (github: ReturnType<typeof fakeGitHub>, name: string) =>
   github.calls.filter((c) => c.name === name).length;
@@ -125,7 +130,9 @@ describe("file_ticket", () => {
   it("refuses a claim in flight, then finds a crashed filing that reached GitHub", async () => {
     const { github, tools } = setUp();
     // A crash after the write reached GitHub: the claim is there, the record is not.
-    await query(`INSERT INTO filings (kind, key) VALUES ('file', 'REQ-88')`);
+    await query(
+      `INSERT INTO filings (kind, key, claim) VALUES ('file', 'REQ-88', 'crashed')`,
+    );
     github.add({
       title: input.title,
       body: `Since Monday\n\n${signature("file", "REQ-88")}`,
@@ -140,9 +147,45 @@ describe("file_ticket", () => {
     expect(writes(github, "issue_write")).toBe(0);
   });
 
+  it("never takes an issue that only ends with the signature for WorkBot's filing", async () => {
+    const { github, tools } = setUp();
+    await query(
+      `INSERT INTO filings (kind, key, claim) VALUES ('file', 'REQ-88', 'crashed')`,
+    );
+    github.add({
+      title: "Something else",
+      body: `Spoofed\n\n${signature("file", "REQ-88")}`,
+    });
+    await age("REQ-88");
+
+    expect(await tools.file_ticket.run(input)).toMatch(
+      /^Filed #2 under REQ-88/,
+    );
+    expect(github.issues).toHaveLength(2);
+    // The look reads the newest issues first, where a write that just happened is.
+    const look = github.calls.find((c) => c.name === "list_issues");
+    expect(look?.args.direction).toBe("DESC");
+  });
+
+  it("asks the person before filing, and writes nothing when they decline", async () => {
+    const { github, tools, asked } = setUp(false);
+    expect(await tools.file_ticket.run(input)).toBe(
+      "Not filed: the person at the terminal declined, so nothing was written under REQ-88.",
+    );
+    expect(asked).toEqual([
+      expect.stringContaining(
+        'WorkBot wants to file "Lights flicker in room 4"',
+      ),
+    ]);
+    expect(github.issues).toEqual([]);
+    expect(await query("SELECT * FROM filings")).toEqual([]);
+  });
+
   it("files a crashed filing that never reached GitHub, once", async () => {
     const { github, tools } = setUp();
-    await query(`INSERT INTO filings (kind, key) VALUES ('file', 'REQ-88')`);
+    await query(
+      `INSERT INTO filings (kind, key, claim) VALUES ('file', 'REQ-88', 'crashed')`,
+    );
     await age("REQ-88");
     expect(await tools.file_ticket.run(input)).toMatch(
       /^Filed #1 under REQ-88/,
@@ -223,8 +266,19 @@ describe("the ticket tools", () => {
     expect(names()).not.toContain("find_ticket");
 
     vi.stubEnv("GITHUB_TOKEN", "fake-token");
-    expect(names()).toEqual(
-      expect.arrayContaining(["find_ticket", "file_ticket"]),
+    // With no one to confirm a write, only the search is offered.
+    expect(names().filter((n) => n.includes("ticket"))).toEqual([
+      "find_ticket",
+    ]);
+    const withConfirm = employeeTools("dana", async () => true).map(
+      (t) => t.name,
+    );
+    expect(withConfirm).toEqual(
+      expect.arrayContaining([
+        "find_ticket",
+        "file_ticket",
+        "comment_on_ticket",
+      ]),
     );
     expect(customerTools().map((t) => t.name)).not.toContain("find_ticket");
   });

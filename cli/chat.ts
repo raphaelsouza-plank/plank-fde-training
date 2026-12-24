@@ -28,6 +28,21 @@ import { employeeTools } from "../src/lib/tools.ts";
 import { aiModel } from "../src/lib/routing.ts";
 
 let session: Session;
+const rl = createInterface({ input: stdin, output: stdout });
+// Asks before every real ticket write, one question at a time: a reply can call two
+// tools at once, and readline answers one question at a time. The answer line goes
+// to the question, never to the chat loop below.
+let asking: Promise<unknown> = Promise.resolve();
+function confirmWrite(what: string): Promise<boolean> {
+  const answer = asking.then(async () => {
+    stdout.write(`\n${what}\n`);
+    const reply = await rl.question("Write this? (y/N) ");
+    return /^y(es)?$/i.test(reply.trim());
+  });
+  asking = answer.catch(() => {});
+  return answer;
+}
+
 try {
   const flags = parseChatArgs(process.argv.slice(2));
   const load = Object.hasOwn(PROVIDERS, flags.provider)
@@ -47,7 +62,7 @@ try {
       temperature: flags.temperature,
       maxTokens: flags.maxTokens,
     },
-    tools: employeeTools(userInfo().username),
+    tools: employeeTools(userInfo().username, confirmWrite),
   });
 } catch (error) {
   console.error(`chat: ${(error as Error).message}`);
@@ -60,7 +75,6 @@ const commands = new ChatCommands(session, undefined, {
   // the investigate task's model; aiModel traces it.
   agentModel: (id) => aiModel("anthropic", id),
 });
-const rl = createInterface({ input: stdin, output: stdout });
 rl.setPrompt("you> ");
 // Piped input can end while a reply is still streaming; prompting after that throws.
 let closed = false;

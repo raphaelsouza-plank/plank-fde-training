@@ -82,12 +82,32 @@ const COMMENTS_PER_PAGE = 100;
 /** How far before a claim the look for its write starts, for clock skew. */
 const SKEW_MS = 60 * 60_000;
 
-/** The ticket tools over `repo`, connecting with `connect` for each write. */
-export function githubTools(repo: Repo, connect: () => Promise<Mcp>): Tool[] {
-  const repoArgs = { owner: repo.owner, repo: repo.repo };
+/**
+ * Asks the person at the terminal whether to make a write, shown as `what`; true to
+ * make it. Every real write waits for it, so a web page the model read can't make one.
+ */
+export type Confirm = (what: string) => Promise<boolean>;
 
-  /** The issue whose body ends with `line`, updated since `since`, or null. */
-  const findIssue = (line: string, since: Date) =>
+/**
+ * The ticket tools over `repo`, connecting with `connect` for each write: find_ticket,
+ * and with `confirm`, file_ticket and comment_on_ticket. Without someone to confirm a
+ * write, no write tool is offered.
+ */
+export function githubTools(
+  repo: Repo,
+  connect: () => Promise<Mcp>,
+  confirm?: Confirm,
+): Tool[] {
+  const repoArgs = { owner: repo.owner, repo: repo.repo };
+  // Never called without a confirm: the write tools are left out below.
+  const ask = confirm ?? (async () => false);
+
+  /**
+   * The issue with exactly this title and body (the body ends with the key's signature),
+   * updated since `since`, or null. A match on the signature line alone would let anyone
+   * who can file an issue pass one off as WorkBot's.
+   */
+  const findIssue = (title: string, body: string, since: Date) =>
     withMcp(connect, async (mcp) => {
       const from = new Date(since.getTime() - SKEW_MS);
       // Newest first: a write that just happened is on the first page.
@@ -95,14 +115,16 @@ export function githubTools(repo: Repo, connect: () => Promise<Mcp>): Tool[] {
         since: from,
         newestFirst: true,
       })) {
-        const issue = page.find((ticket) => lastLine(ticket.body) === line);
+        const issue = page.find(
+          (ticket) => ticket.title === title && same(ticket.body, body),
+        );
         if (issue) return { number: issue.number, link: issue.link };
       }
       return null;
     });
 
-  /** The comment on issue `number` that ends with `line`, or null. */
-  const findComment = (number: number, line: string) =>
+  /** The comment on issue `number` with exactly this body, or null. */
+  const findComment = (number: number, body: string) =>
     withMcp(connect, async (mcp): Promise<Written | null> => {
       for (let page = 1; ; page += 1) {
         const text = await mcp.call("issue_read", {
@@ -113,7 +135,7 @@ export function githubTools(repo: Repo, connect: () => Promise<Mcp>): Tool[] {
           perPage: COMMENTS_PER_PAGE,
         });
         const comments = parseAnswer("issue_read", text, Comments);
-        const comment = comments.find((c) => lastLine(c.body ?? "") === line);
+        const comment = comments.find((c) => same(c.body ?? "", body));
         if (comment) return { number, link: comment.html_url };
         if (comments.length < COMMENTS_PER_PAGE) return null;
       }
@@ -142,7 +164,7 @@ export function githubTools(repo: Repo, connect: () => Promise<Mcp>): Tool[] {
       }),
       run: async ({ words }) => {
         const [tickets, sync] = await Promise.all([
-          findTickets(words),
+          findTickets(repo, words),
           lastSync(),
         ]);
         const age = sync
@@ -178,8 +200,10 @@ export function githubTools(repo: Repo, connect: () => Promise<Mcp>): Tool[] {
       run: async ({ title, body, key, dry_run }) => {
         const line = signature("file", key);
         const full = `${body}\n\n${line}`;
-        if (dry_run) {
-          return `Dry run: would file "${title}" in ${repo.owner}/${repo.repo} under ${key}, with this body:\n${full}`;
+        const what = `file "${title}" in ${repo.owner}/${repo.repo} under ${key}, with this body:\n${full}`;
+        if (dry_run) return `Dry run: would ${what}`;
+        if (!(await ask(`WorkBot wants to ${what}`))) {
+          return `Not filed: the person at the terminal declined, so nothing was written under ${key}.`;
         }
         const result = await once(
           "file",
@@ -195,7 +219,7 @@ export function githubTools(repo: Repo, connect: () => Promise<Mcp>): Tool[] {
               const { url } = parseAnswer("issue_write", text, Created);
               return { number: numberIn(url), link: url };
             }),
-          (since) => findIssue(line, since),
+          (since) => findIssue(title, full, since),
         );
         return report("Filed", key, result);
       },
@@ -221,8 +245,10 @@ export function githubTools(repo: Repo, connect: () => Promise<Mcp>): Tool[] {
       run: async ({ number, text, key, dry_run }) => {
         const line = signature("comment", key);
         const full = `${text}\n\n${line}`;
-        if (dry_run) {
-          return `Dry run: would comment on ${issueLink(repo, number)} under ${key}:\n${full}`;
+        const what = `comment on ${issueLink(repo, number)} under ${key}:\n${full}`;
+        if (dry_run) return `Dry run: would ${what}`;
+        if (!(await ask(`WorkBot wants to ${what}`))) {
+          return `Not commented: the person at the terminal declined, so nothing was written under ${key}.`;
         }
         const result = await once(
           "comment",
@@ -237,17 +263,18 @@ export function githubTools(repo: Repo, connect: () => Promise<Mcp>): Tool[] {
               const { url } = parseAnswer("add_issue_comment", answer, Created);
               return { number, link: url };
             }),
-          () => findComment(number, line),
+          () => findComment(number, full),
         );
         return report("Commented on", key, result);
       },
     }),
-  ];
+  ].filter((tool) => confirm || tool.name === "find_ticket");
 }
 
-/** The last non-empty line of a text, trimmed. */
-function lastLine(text: string): string {
-  return text.trim().split("\n").at(-1)?.trim() ?? "";
+/** Whether two texts are the same but for surrounding space and line endings. */
+function same(a: string, b: string): boolean {
+  const plain = (text: string) => text.replace(/\r\n/g, "\n").trim();
+  return plain(a) === plain(b);
 }
 
 /** The tool's answer for a write, saying whether it was made now or before. */
@@ -260,10 +287,10 @@ function report(verb: string, key: string, result: Once): string {
 }
 
 /** The ticket tools when GITHUB_TOKEN and GITHUB_REPO are set; none otherwise. */
-export function configuredTicketTools(): Tool[] {
+export function configuredTicketTools(confirm?: Confirm): Tool[] {
   const github = config.github;
   if (!github) return [];
-  return githubTools(github, () => githubConnect(github.token));
+  return githubTools(github, () => githubConnect(github.token), confirm);
 }
 
 /**

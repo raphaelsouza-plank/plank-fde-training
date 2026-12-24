@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { config } from "@/lib/config";
 import { pageMetadata } from "@/lib/metadata";
 import { lastSync, listTickets } from "@/lib/tickets";
 
@@ -40,6 +41,11 @@ export default function TicketsPage() {
 async function Tickets() {
   // The copy changes with every pull: never prerender it.
   await connection();
-  const [tickets, sync] = await Promise.all([listTickets(), lastSync()]);
+  // Only the configured repository's rows: none when no repository is set up.
+  const github = config.github;
+  const [tickets, sync] = await Promise.all([
+    github ? listTickets(github) : [],
+    lastSync(),
+  ]);
   return <TicketsView tickets={tickets} sync={sync} />;
 }
