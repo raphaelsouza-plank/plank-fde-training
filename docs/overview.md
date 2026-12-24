@@ -35,24 +35,25 @@ Each line is one thing a person can do, and where.
 
 ## How it fits together
 
-One Next.js app does the pages, the API and the AI calls; everything it keeps is in one
-Postgres.
+One Next.js app does the pages, the API and the AI calls, and the terminal runs the same
+code on a developer's machine; everything either keeps is in one Postgres.
 
 ```mermaid
 flowchart LR
   browser["Browser<br/>pages, chat, voice, admin"]
   terminal["Terminal<br/>pnpm chat and the other commands"]
   app["WorkBot app<br/>Next.js on Vercel"]
+  code["src/lib<br/>the same code, in the app or run locally"]
   db[("Postgres<br/>rows, search, vectors")]
   inngest["Inngest<br/>approval, reminders, watch, ticket sync"]
   anthropic["Anthropic<br/>Haiku, Sonnet, Opus"]
   outside["Outside services<br/>GitHub, Voyage AI, Brave Search, PostHog"]
 
-  browser --> app
-  terminal --> app
-  app --> db
-  app --> anthropic
-  app --> outside
+  browser --> app --> code
+  terminal -- "runs locally" --> code
+  code --> db
+  code --> anthropic
+  code --> outside
   app <-- "events and steps" --> inngest
 ```
 
@@ -130,9 +131,9 @@ Each decision is the choice, why, and what it costs; the full record is in
 - **A shared access key and an hourly budget per IP** (D5), and **a cookie instead of
   sign-in** (D7). Price: a new browser starts with no memory, and reviewers are team
   addresses, not people.
-- **Conversations stay in the browser; traces hold no content** (D6, D14). Nothing a
-  person wrote is kept on the server beyond the facts to remember, which they can erase.
-  Price: a bad answer can't be replayed from the server.
+- **Conversations stay in the browser; traces hold no content** (D6, D14). No chat
+  transcript is kept on the server: only the facts to remember, which a person can erase,
+  beside the requests and documents people file. Price: a bad answer can't be replayed from the server.
 - **Our own agent loop, with budgets** (D10, D16). Every agent stops at a step, dollar or
   time limit. Price: we own the loop's code; frameworks are used only where they earn it
   (the Claude Agent SDK for the explainer).
@@ -148,11 +149,13 @@ Each decision is the choice, why, and what it costs; the full record is in
 
 ## Safety and cost
 
-Every paid route has a key and a budget, outside text is treated as data, and every model
-call is priced.
+Most paid routes need a key and keep to a budget, outside text is treated as data, and
+every model call is priced.
 
-- **Paid routes:** the chat and the API need the access key and keep to the budgets in
-  step 2 of the chat path above.
+- **Paid routes:** the API routes (the chat, generated views, requests, intake, voice and
+  documents) and a few admin actions need the access key, with the budgets in step 2 of
+  the chat path. Not everything does: recordings on a request's page are held only by the
+  hourly budget per IP.
 - **Secrets:** only `src/lib/config.ts` reads them, and nothing that runs in the browser
   imports it.
 - **Untrusted text:** web pages and ticket text reach the model wrapped as data, not
@@ -194,7 +197,8 @@ Each line is a known gap; the plan for each is in
 - **A circuit breaker:** nothing stops calling a service that keeps failing.
 - **A response cache:** the same question asked twice costs two model calls.
 - **A shared rate limit:** each server instance counts its own burst.
-- **Sign-in:** no accounts, so some admin pages are open.
+- **Sign-in:** no accounts, so anyone who can open `/admin/inbox` can approve or reject a
+  document, and `/admin/traces` and `/admin/settings` are open.
 - **Transcripts:** no server-side record of a conversation, for support or replay.
 - **Sending messages:** reminders and alerts go to an outbox that nothing delivers yet.
 - **A limit on wrong keys for the chat:** a wrong key there isn't counted against any
