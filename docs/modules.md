@@ -144,6 +144,56 @@ web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgen
   (checked after DNS, on every redirect, and again on connect), HTML or plain text only,
   at most `MAX_PAGE_BYTES`; an error answer throws `ReadPageError` with its `status`.
   `readPage` (`read_url`) is `fetchPage` plus `htmlToText`; `searchWeb` is `web_search`
+- `src/lib/untrusted.ts`: `untrusted(source, text)` wraps text from outside (a web page,
+  a ticket) between `<untrusted-content>` markers, with a line saying it is data, not
+  instructions; a marker inside the text is removed, so the text can't close the block.
+  `src/lib/tools.ts` re-exports it
+- `src/lib/mcp.ts`: a client for an MCP server someone else runs. `connectMcp(transport)`
+  connects; `call(name, args)` returns the result's text parts
+  joined, and throws `<name>: <the server's message>` when the result is an error, so a
+  failure never reads as an answer; the SDK cuts a call off after 60 seconds.
+  `remote(url, token, headers)` is Streamable HTTP with a bearer token; `withMcp(connect,
+fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
+- `src/lib/tickets.ts`: the copy of the customer's tickets, in the `tickets` table (id
+  `owner/repo#number`, source, number, title, body, state in lower case, assignee, labels
+  as a JSONB array, link, updated_at), and the `syncs` and `filings` tables.
+  `issuePages(mcp, repo, { since, newestFirst })` pages GitHub's `list_issues` by 100,
+  oldest change first (newest with `newestFirst`), closed issues included (labels come as
+  names, and `state` takes only OPEN or CLOSED, so it is left out), parsing each page strictly (`parseAnswer` throws on
+  anything but the expected JSON); GitHub sends no link, so `issueLink` builds it.
+  Every read is of one repository's rows, by the `owner/repo#` id prefix.
+  `pullTickets` asks only for what changed since the repository's newest stored `updated_at` (all of
+  it on the first pull; GitHub's `since` is inclusive, so that issue comes again),
+  upserts each, deletes nothing, and records the pull's time and count in `syncs`.
+  `listTickets(repo)` (at most 200, newest first), `findTickets(repo, words)` (every word in the
+  title or body, `ILIKE` with its wildcards escaped, at most 10) and `lastSync(repo)` (the repository's last pull, kept in `syncs` by its id prefix) read it.
+  `once(kind, key, write, find)` makes a write at most once per kind and key: an insert
+  claims the key, so of 2 calls at once one writes and the other is told the write is in
+  flight; the same key again returns the recorded number and link, the first result
+  recorded winning. When the write throws, and when it takes over a claim with no result
+  for 5 minutes (a crashed write), it first looks in the system with `find`, from the
+  first claim's time, and records what it finds; a write that failed and left nothing
+  gives its key back. Each claim carries a random token (`claim`), which the takeover
+  replaces and the give-back matches, so a slow writer whose claim was taken over can't
+  give back its taker's
+- `src/lib/github.ts`: the tickets on GitHub issues through GitHub's remote MCP server
+  (`GITHUB_MCP_URL`, `X-MCP-Toolsets: issues`), with `config.github` (GITHUB_TOKEN and
+  GITHUB_REPO as owner/repo; null unless both are set). `githubTools(repo, connect,
+confirm)` are 3 tools, or only `find_ticket` without `confirm`, the question to the
+  person before each real write (`pnpm chat` asks "Write this? (y/N)"; a no writes
+  nothing): `find_ticket` (the copy, never GitHub, its lines wrapped by `untrusted`, with
+  the copy's age), `file_ticket` and `comment_on_ticket` (a `key` of 1 to 64 letters,
+  digits, dots, dashes or underscores, such as REQ-88; `dry_run` describes the write and
+  makes none), each write through `once`, ending with its `signature` line, "Filed by
+  WorkBot (KEY)." or "Comment by WorkBot (KEY).". `find` recognises a lost write by its
+  whole text, not the signature alone, which anyone could copy: a lost filing by its
+  title and body among the issues updated since an hour before the claim, newest first,
+  a lost comment by its body among the issue's comments. No tool closes, reassigns or deletes a ticket.
+  `configuredTicketTools(confirm)` is those tools, or none without `config.github`;
+  `employeeTools(noteOwner, confirm)` adds them, `customerTools` never does. `syncTickets()` pulls the copy,
+  or skips. Every write is attributed to the token's account. Tests run on
+  `src/lib/fixtures/fake-github.ts`, an in-memory fake of the server that pages by 2 and
+  can fail a write before or after making it
 - `src/lib/scrape.ts`: `scrape(url, Item, model, { pages, limit })` turns pages into
   records of the Zod schema `Item`: each page's text (cut to `limit`, 12,000 characters
   by default) goes to the model under its address, on the first line, with the
@@ -307,7 +357,7 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   to Inngest Cloud. `events.ts` holds the events, each an `eventType` with a Zod schema,
   each naming a document by `id`, its inbox row: `document/received`, `document/reviewed`
   (the decision, approved or rejected, and the corrected fields) and
-  `reminders/requested`. `document-approval.ts` is the workflow (`retries: 3`, per step):
+  `reminders/requested` (with `watch/requested` and `tickets/sync-requested`, which name nothing). `document-approval.ts` is the workflow (`retries: 3`, per step):
   the steps `classify` and `extract` (on the small model, the bytes read from the inbox
   row), then, when fields need review, `waitForEvent("review", { event: documentReviewed,
 match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the row
@@ -330,7 +380,10 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the daily run and a manual one don't nudge it twice, and a record that can't make a
   request still gets its reminder, sent to the reviewers of the customer's `filing.other` team (operations-reviewers). Notifications link to
   the document's row, `/admin/inbox#<id>`. `functions.ts` lists what `/api/inngest` serves: document-approval,
-  its failure handler, reminders and watch. `watch.ts` runs every hour
+  its failure handler, reminders, watch and sync-tickets. `sync-tickets.ts` runs every
+  15 minutes (`cron("*/15 * * * *")`) and on `tickets/sync-requested`: one `pull` step,
+  `syncTickets()` (`src/lib/github.ts`), which returns `{ skipped: true }` and calls
+  nothing without GITHUB_TOKEN and GITHUB_REPO. `watch.ts` runs every hour
   (`cron("0 * * * *")`) and on `watch/requested`: its `check` step reads the traces of
   the last hour and the last day (`traceTotals`, one query each) and keeps the alerts `alertsFor`
   finds, a failure rate over 10% across at least 10 calls in the hour, and a day's
@@ -620,7 +673,8 @@ text)` writes into `dir` and refuses a name that would land outside it.
   look right; the order comes from the descriptions and the system prompt, not code. A
   path outside the allowed sections throws "There is no document at", the same as a
   wrong path. `customerSections` is the customer's `readableSections`, `["faq", "policies"]`; `employeeTools` and
-  `customerTools` in `src/lib/tools.ts` are the two sets built from them. The older
+  `customerTools` in `src/lib/tools.ts` are the two sets built from them (`employeeTools`
+  adds the ticket tools when they are configured). The older
   pair over the policies, which nothing uses now: `searchKnowledgeBase()` (`search_knowledge_base`,
   through `searchPolicies` in `src/lib/policies.ts`: whole-word matching, each matching
   line counts once and each question word in the title three times; at most 5 policies

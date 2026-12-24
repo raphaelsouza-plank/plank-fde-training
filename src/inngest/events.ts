@@ -46,3 +46,9 @@ export const WatchRequestedSchema = z.object({});
 export const watchRequested = eventType("watch/requested", {
   schema: WatchRequestedSchema,
 });
+
+/** Someone asked for the tickets to be pulled now, as they are every 15 minutes. */
+export const TicketsSyncRequestedSchema = z.object({});
+export const ticketsSyncRequested = eventType("tickets/sync-requested", {
+  schema: TicketsSyncRequestedSchema,
+});

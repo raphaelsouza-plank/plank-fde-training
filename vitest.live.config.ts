@@ -9,7 +9,14 @@ import { defineConfig } from "vitest/config";
  */
 
 /** The only `.env.local` keys the live tests get; the rest (database, PostHog) stay out. */
-const LIVE_KEYS = ["ANTHROPIC_API_KEY", "LIVE_PROVIDER", "ROUTES"];
+const LIVE_KEYS = [
+  "ANTHROPIC_API_KEY",
+  "LIVE_PROVIDER",
+  "ROUTES",
+  // The ticket tools' live test (src/lib/github.live.test.ts).
+  "GITHUB_TOKEN",
+  "GITHUB_REPO",
+];
 
 /** One `[export ]KEY=value` line; `.` never crosses a line, nor does `[ \t]`. */
 const ENV_LINE =

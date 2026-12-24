@@ -172,4 +172,39 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS chat_prompts_used_at_idx ON chat_prompts (used_at)`,
   // Pins are pruned by used_at now: the created_at index only slowed every new pin.
   `DROP INDEX IF EXISTS chat_prompts_created_at_idx`,
+  // The copy of the customer's tickets (src/lib/tickets.ts), one shape for every source:
+  // the id is owner/repo#number, labels a JSONB array of names, updated_at the source's.
+  `CREATE TABLE IF NOT EXISTS tickets (
+    id text PRIMARY KEY,
+    source text NOT NULL,
+    number integer NOT NULL,
+    title text NOT NULL,
+    body text NOT NULL,
+    state text NOT NULL,
+    assignee text,
+    labels jsonb NOT NULL,
+    link text NOT NULL,
+    updated_at timestamptz NOT NULL
+  )`,
+  // When each repository was last pulled (source is its `owner/repo#` id prefix), and
+  // how many tickets that pull brought.
+  `CREATE TABLE IF NOT EXISTS syncs (
+    source text PRIMARY KEY,
+    pulled_at timestamptz NOT NULL,
+    count integer NOT NULL
+  )`,
+  // One row per write to a ticketing system, by kind (file, comment) and the caller's
+  // key: claimed first, then given the number and link the write made, so the same key
+  // again returns that result. created_at is the first claim, claimed_at the latest,
+  // and claim the latest claimer's random token: only that caller may give the key back.
+  `CREATE TABLE IF NOT EXISTS filings (
+    kind text NOT NULL,
+    key text NOT NULL,
+    number integer,
+    link text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    claimed_at timestamptz NOT NULL DEFAULT now(),
+    claim text NOT NULL,
+    PRIMARY KEY (kind, key)
+  )`,
 ];

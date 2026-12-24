@@ -214,6 +214,23 @@ export const config = {
     return optional(process.env.VOYAGE_API_KEY);
   },
   /**
+   * The GitHub repository the tickets live in, as { owner, repo }, with the token that
+   * reaches it, or null unless both GITHUB_TOKEN and GITHUB_REPO are set: then nothing
+   * syncs, files or comments. A GITHUB_REPO that isn't owner/repo throws.
+   */
+  get github(): { token: string; owner: string; repo: string } | null {
+    const token = optional(process.env.GITHUB_TOKEN);
+    const value = optional(process.env.GITHUB_REPO);
+    if (!token || !value) return null;
+    const match = /^([\w.-]+)\/([\w.-]+)$/.exec(value);
+    if (!match) {
+      throw new Error(
+        `Invalid GITHUB_REPO "${value}". Expected owner/repo, such as octo-org/tickets.`,
+      );
+    }
+    return { token, owner: match[1], repo: match[2] };
+  },
+  /**
    * Inngest Cloud's event key, which sending events needs, or null. Inngest's Vercel
    * integration sets it on Vercel; locally the dev server needs none.
    */

@@ -9,6 +9,7 @@ import {
   MessageSquareText,
   ReceiptText,
   Settings,
+  Ticket,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -23,6 +24,7 @@ export const ADMIN_LINKS: NavLink[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/requests", label: "Requests", icon: Inbox },
   { href: "/admin/inbox", label: "Inbox", icon: FileStack },
+  { href: "/admin/tickets", label: "Tickets", icon: Ticket },
   { href: "/admin/assistant", label: "Assistant", icon: Bot },
   { href: "/admin/prompts", label: "Prompts", icon: MessageSquareText },
   { href: "/admin/traces", label: "Traces", icon: ReceiptText },

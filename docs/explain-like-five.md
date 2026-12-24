@@ -895,6 +895,20 @@ will write to GitHub, once each per name the caller gives. The other roads, Comp
 Nango, are described from their manuals, because no account was opened for them, and
 nothing on this road is built yet.
 
+**GitHub Tickets (a copy of the job board in WorkBot's own drawer).** WorkBot in the
+terminal can now look up tickets, file a new one and comment on one, where tickets are
+GitHub issues in this repository. A search reads a copy WorkBot keeps in its own
+database, refreshed every 15 minutes with only what changed, so it never waits on
+GitHub; `/admin/tickets` shows that copy, when it was last pulled, and a Sync now button.
+Every filing and comment carries a name you give it, such as REQ-88: asking twice under
+the same name gives back the first one instead of writing again, even when two asks
+race or the first one's answer got lost, and the last line says WorkBot wrote it under
+that name. Before any real write it shows you the ticket or comment and asks "Write
+this? (y/N)", so a web page it read can't make it post; a dry run only describes what
+it would write. WorkBot can't close, reassign or delete a ticket, the web chat never
+gets these tools, and without a GitHub key they don't appear at all. A test against the
+real GitHub filed one issue, got the same one back under the same name, and closed it.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares

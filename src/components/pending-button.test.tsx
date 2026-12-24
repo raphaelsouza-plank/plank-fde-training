@@ -11,6 +11,20 @@ afterEach(() => {
 });
 
 describe("PendingButton", () => {
+  it("submits its form when clicked, with no type given", async () => {
+    let submitted = 0;
+    const user = userEvent.setup();
+    render(
+      <form action={() => void (submitted += 1)}>
+        <PendingButton busyLabel="Syncing…">Sync now</PendingButton>
+      </form>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Sync now" }));
+
+    expect(submitted).toBe(1);
+  });
+
   it("shows its label, enabled and not busy, while no action runs", () => {
     const html = renderToStaticMarkup(
       <form>
