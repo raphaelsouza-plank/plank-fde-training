@@ -98,6 +98,21 @@ down with the rule that made it, and a rulebook with the same rule twice or a te
 company doesn't have is refused before WorkBot starts. Nothing calls the rulebook yet:
 looking up a contact by phone in the chat comes later.
 
+**Map Sources to One Shape (one address book for every mailbag).** Tickets and people
+used to come in different shapes: GitHub issues, WorkBot's own requests, and the
+vendors, senders and writers named in invoices, emails and letters. Now each becomes the
+same kind of card. The same GitHub issue makes one card, whether WorkBot just filed it
+or a pull brought it, and an older copy never overwrites a newer one. A ticket with no
+team gets one from the rulebook, and `find_ticket` and the tickets page show the team
+and the rule that picked it ("team finance, set by rule route-finance"); a request that
+came with its team shows no rule. In the terminal, the new `find_contact` finds a person
+by a phone typed any way, "(555) 123-4567" or "+1 555 123 4567"; the web chat never
+gets it, since contacts are personal. An invoice over 5,000 now waits in the inbox for
+finance to check it, even when WorkBot was sure of every field. A person is keyed by
+their email, so a second document only fills in what was missing; someone with no
+email, and a job posting, make no contact, and requests filed before this change aren't
+copied in until their status changes.
+
 ## The company's rules
 
 **Company Policies (the rulebook shelf).** The company's rules are written down as

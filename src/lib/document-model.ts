@@ -74,6 +74,18 @@ export const InvoiceSchema = z.object({
     .describe(
       "The name of the company or person who sent the invoice and is owed.",
     ),
+  vendorEmail: z
+    .string()
+    .nullable()
+    .describe(
+      "The vendor's email address exactly as printed, or null when the invoice shows none.",
+    ),
+  vendorPhone: z
+    .string()
+    .nullable()
+    .describe(
+      "The vendor's phone number exactly as printed, or null when the invoice shows none.",
+    ),
   number: z
     .string()
     .nullable()

@@ -8,6 +8,8 @@ import { chromium, type Browser } from "playwright-core";
 
 export const INVOICE = {
   vendor: "Northwind Office Supply",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "INV-2026-0412",
   issued: "October 1, 2026",
   dueDate: "2026-10-31",

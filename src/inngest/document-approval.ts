@@ -3,7 +3,13 @@ import { z } from "zod";
 
 import { modelFor } from "@/lib/routing";
 import { documentSchemas, type DocumentKind } from "@/lib/document-model";
-import { saveDocument, toRequest, type DocumentRecord } from "@/lib/documents";
+import {
+  keepContact,
+  saveDocument,
+  toRequest,
+  withRules,
+  type DocumentRecord,
+} from "@/lib/documents";
 import { classify, content, extract } from "@/lib/extract";
 import { fileOf, getItem, updateItem } from "@/lib/inbox";
 import { notify } from "@/lib/notify";
@@ -27,13 +33,14 @@ const WORKFLOW = (prompt: string) => ({
  * so pages read the database, not the engine, and each step that needs the file reads
  * its bytes from the row: a step's result stays small, and a replay finds the same bytes.
  *
- * 1. classify and extract, on the small model;
+ * 1. classify and extract, on the small model, then the kind's rules (an invoice over
+ *    5,000 is flagged for finance, and its flag waits for review);
  * 2. when fields need review: ask-for-review (the row awaits review, the reviewers are
  *    told which fields to check), then waitForEvent("review") for that document's
  *    document/reviewed, up to REVIEW_TIMEOUT; no answer runs expire, a rejection runs
  *    reject, and an approval's corrected fields are merged into the record;
  * 3. file (the request toRequest makes), attach (the record on the request, as a
- *    document), store (the row, now stored) and notify (the uploader, with the link).
+ *    document), contact (the person it names, as a contact), store (the row, now stored) and notify (the uploader, with the link).
  *
  * The wait starts together with ask-for-review, so a reviewer who answers at once is
  * never missed. An approval's corrections are checked against the kind's schema. A
@@ -92,7 +99,14 @@ export function corrected(
   record: Record<string, unknown>,
   corrections: Record<string, unknown>,
 ): Record<string, unknown> {
-  const parsed = documentSchemas[kind].safeParse({ ...record, ...corrections });
+  // An invoice extracted before it had a vendor email and phone has neither: null.
+  const older =
+    kind === "invoice" ? { vendorEmail: null, vendorPhone: null } : {};
+  const parsed = documentSchemas[kind].safeParse({
+    ...older,
+    ...record,
+    ...corrections,
+  });
   if (!parsed.success) {
     throw new NonRetriableError(
       `The review's corrections don't fit the ${kind} schema: ${z.prettifyError(parsed.error)}`,
@@ -138,15 +152,20 @@ export const documentApproval = inngest.createFunction(
           modelFor("extract"),
         ),
       );
-      const record = result.data as Record<string, unknown>;
+      // The kind's rules first, so a flagged invoice waits for a person's review.
+      const { data: record, review } = withRules(
+        kind,
+        result.data as Record<string, unknown>,
+        result.review,
+      );
       await updateItem(id, {
         status: "extracted",
         record,
         confidence: result.confidence,
-        review: result.review,
+        review,
       });
       // The record, not the row: the engine keeps every step's result.
-      return { record, confidence: result.confidence, review: result.review };
+      return { record, confidence: result.confidence, review };
     });
 
     let record = extracted.record;
@@ -205,10 +224,10 @@ export const documentApproval = inngest.createFunction(
       return { id: request.id, title: request.title, team: request.team };
     });
 
-    // Two steps, one write each, so a retry of the second never saves the record twice.
-    await step.run("attach", async () => {
+    // One write a step, so a retry of a later one never saves the record twice.
+    const attached = await step.run("attach", async () => {
       const item = await itemOf(id);
-      await saveDocument({
+      const saved = await saveDocument({
         requestId: filed.id,
         type: kind,
         name: item.name,
@@ -216,7 +235,10 @@ export const documentApproval = inngest.createFunction(
         confidence: extracted.confidence,
         review: extracted.review,
       });
+      // The record as stored, after its rules: a Date doesn't survive serialization.
+      return { type: saved.type, data: saved.data };
     });
+    await step.run("contact", () => keepContact(attached));
     await step.run("store", async () => {
       await updateItem(id, { status: "stored", record, requestId: filed.id });
     });

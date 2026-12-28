@@ -5,6 +5,8 @@ import { DocumentFields, fieldLabel } from "./document-fields";
 
 const INVOICE = {
   vendor: "Acme Supplies Co.",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "INV-4471",
   issueDate: "2026-12-01",
   dueDate: null,
@@ -39,6 +41,8 @@ describe("DocumentFields", () => {
     );
     expect(labels).toEqual([
       "Vendor",
+      "Vendor email",
+      "Vendor phone",
       "Number",
       "Issue date",
       "Due date",

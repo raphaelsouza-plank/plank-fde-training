@@ -12,6 +12,8 @@ const DOCUMENT: StoredDocument = {
   name: "invoice-6.pdf",
   data: {
     vendor: "Acme Supplies Co.",
+    vendorEmail: null,
+    vendorPhone: null,
     number: "INV-4471",
     issueDate: "2026-12-01",
     dueDate: "2026-12-31",

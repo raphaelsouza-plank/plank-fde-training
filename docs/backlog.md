@@ -1276,6 +1276,23 @@ Invariants:
 - Every read is logged with its outcome (hit, stale or miss) and the age of what it served.
 - read_url's page text is always wrapped as untrusted and states its age, whether it came from the cache or the web.
 
+### Map Sources to One Shape
+
+High · M · Feature
+
+1. As an employee in the terminal chat, I can ask for a contact by a phone number typed any common way ("(555) 123-4567", "555.123.4567", "+1 555 123 4567") and WorkBot finds the one contact stored with that number.
+2. As a support agent, every ticket I look up shows the team it belongs to and the rule that set that team; a ticket that arrived with its team already set, such as a WorkBot request, shows no rule.
+3. As an admin, the same GitHub issue, whether it came in through a pull or as the issue WorkBot just filed, makes one ticket row, and an older version of it never overwrites a newer one.
+4. As a finance reviewer, an invoice over 5,000 saved from a document carries the finance flag and joins the inbox's review list, and its vendor (with email and phone when the document has them) becomes a contact, as does an email's sender and a letter's writer; a job posting makes no contact.
+5. find_ticket and find_contact read only the one Ticket and Contact shape (src/lib/unified.ts). Ids are source#key (github#164, workbot#<uuid>); the migration re-keys the existing owner/repo#N rows to github#N once and drops number; and the 3 routing rules run on records of kind "ticket", renamed from "request" in both src/lib/rules.ts and content/rules.json.
+
+Invariants:
+
+- A contact from a document is keyed by its lower-cased email, and a later document fills only the fields the row lacks: it never overwrites one.
+- A GitHub login and a document sender never merge into one contact: their ids carry different sources.
+- find_contact is offered only in employeeTools, never in the web chat's customerTools, since contacts hold personal data.
+- A ticket version older than its row's updated_at is dropped, never stored.
+
 ## Todo
 
 ## Backlog

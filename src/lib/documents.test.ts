@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "./db";
 import { type Email, type Invoice, type Letter } from "./document-model";
-import { ingest, listDocuments, saveDocument, toRequest } from "./documents";
+import {
+  ingest,
+  listDocuments,
+  saveDocument,
+  toRequest,
+  withRules,
+} from "./documents";
 import { ExtractError } from "./extract";
 import { createRequest, getRequest, listRequests } from "./requests";
 
@@ -42,6 +48,8 @@ function scripted(...replies: unknown[]) {
 
 const INVOICE: Invoice = {
   vendor: "Acme Supplies Co.",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "INV-4471",
   issueDate: "2026-12-01",
   dueDate: "2026-12-31",
@@ -181,6 +189,29 @@ describe("toRequest", () => {
     expect(request.title).toHaveLength(120);
     expect(request.title.endsWith("…")).toBe(true);
     expect(request.details.length).toBeLessThanOrEqual(2_000);
+  });
+});
+
+describe("withRules", () => {
+  it("flags an invoice over 5,000 and adds flags to its review list once", () => {
+    const big = { ...INVOICE, total: 5000.01 };
+    const once = withRules("invoice", big, ["total"]);
+    expect(once.review).toEqual(["total", "flags"]);
+    expect(once.data.flags).toEqual([
+      {
+        team: "finance",
+        reason: "An invoice over 5,000: the finance lead approves it.",
+      },
+    ]);
+    // Run again on its own output, as saveDocument does after the review: no second flag.
+    expect(withRules("invoice", once.data, once.review)).toEqual(once);
+  });
+
+  it("leaves an invoice of 5,000 or less, and any other kind, as it was", () => {
+    const at = { ...INVOICE, total: 5000 };
+    expect(withRules("invoice", at, [])).toEqual({ data: at, review: [] });
+    const email = { total: 9000 };
+    expect(withRules("email", email, [])).toEqual({ data: email, review: [] });
   });
 });
 

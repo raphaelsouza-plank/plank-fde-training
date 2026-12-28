@@ -6,10 +6,22 @@ import { z } from "zod";
 // runs it with --conditions=react-server, under which `server-only` is an empty module).
 import { query } from "./db.ts";
 import { type Mcp } from "./mcp.ts";
+import {
+  fromIssue,
+  fromLogin,
+  IssueSchema,
+  likeEscape,
+  noNul,
+  upsertContact,
+  upsertTicket,
+  type NewTicket,
+  type Ticket,
+} from "./unified.ts";
 
 /**
- * The customer's tickets, as WorkBot keeps them: a copy of GitHub's issues in the
- * `tickets` table, pulled by `pullTickets` and read by `findTickets`, so a search never
+ * The customer's tickets, as WorkBot keeps them: a copy of GitHub's issues (and
+ * WorkBot's own requests, src/lib/requests.ts) in the `tickets` table, in the one shape
+ * of src/lib/unified.ts, pulled by `pullTickets` and read by `findTickets`, so a search never
  * waits on GitHub and keeps answering when GitHub or the token fails. Writes go to
  * GitHub, each through `once`, so a key repeated by the model or the workflow engine
  * never writes twice.
@@ -18,59 +30,17 @@ import { type Mcp } from "./mcp.ts";
 /** The repository the tickets live in. */
 export type Repo = { owner: string; repo: string };
 
-/** A ticket in the one shape every source maps to. */
-export type Ticket = {
-  number: number;
-  title: string;
-  body: string;
-  state: string;
-  assignee: string | null;
-  labels: string[];
-  link: string;
-  updated_at: Date;
-};
-
-const SOURCE = "github";
 /** Issues a page of GitHub's list_issues brings, its maximum. */
 const PER_PAGE = 100;
 
-/**
- * One page of GitHub's list_issues, as its MCP server answers it (seen on the real
- * server: labels are names; no assignee has been seen yet, so either a login or an
- * object with one is taken).
- */
+/** One page of GitHub's list_issues, as its MCP server answers it. */
 const IssuePage = z.object({
-  issues: z.array(
-    z.object({
-      number: z.number().int().positive(),
-      title: z.string(),
-      body: z.string().nullish(),
-      state: z.string(),
-      updated_at: z.string(),
-      labels: z.array(z.string()).nullish(),
-      assignees: z
-        .array(z.union([z.string(), z.object({ login: z.string() })]))
-        .nullish(),
-    }),
-  ),
+  issues: z.array(IssueSchema),
   pageInfo: z.object({
     hasNextPage: z.boolean(),
     endCursor: z.string().nullish(),
   }),
 });
-
-/** Text without NUL bytes, which a Postgres text column refuses. */
-function noNul(text: string): string {
-  return text.replaceAll("\u0000", "");
-}
-
-/** An assignee's login, whichever way GitHub sends it. */
-function login(
-  assignee: string | { login: string } | undefined,
-): string | null {
-  if (assignee === undefined) return null;
-  return typeof assignee === "string" ? assignee : assignee.login;
-}
 
 /** Parses a tool's JSON answer with `schema`, failing loudly on any other shape. */
 export function parseAnswer<T>(
@@ -95,11 +65,6 @@ export function parseAnswer<T>(
   return result.data;
 }
 
-/** The web address of an issue: GitHub's list_issues sends none. */
-export function issueLink({ owner, repo }: Repo, number: number): string {
-  return `https://github.com/${owner}/${repo}/issues/${number}`;
-}
-
 /**
  * The repository's issues, a page at a time, oldest change first (or newest, with
  * `newestFirst`): all of them, or with
@@ -110,7 +75,7 @@ export async function* issuePages(
   mcp: Mcp,
   repo: Repo,
   { since, newestFirst = false }: { since?: Date; newestFirst?: boolean } = {},
-): AsyncGenerator<Ticket[]> {
+): AsyncGenerator<NewTicket[]> {
   let after: string | undefined;
   for (;;) {
     const text = await mcp.call("list_issues", {
@@ -123,125 +88,100 @@ export async function* issuePages(
       ...(after ? { after } : {}),
     });
     const page = parseAnswer("list_issues", text, IssuePage);
-    yield page.issues.map((issue) => ({
-      number: issue.number,
-      title: issue.title,
-      body: issue.body ?? "",
-      state: issue.state.toLowerCase(),
-      assignee: login(issue.assignees?.[0]),
-      labels: issue.labels ?? [],
-      link: issueLink(repo, issue.number),
-      updated_at: new Date(issue.updated_at),
-    }));
+    yield page.issues.map((issue) => fromIssue(repo, issue));
     if (!page.pageInfo.hasNextPage || !page.pageInfo.endCursor) return;
     after = page.pageInfo.endCursor;
   }
 }
 
 /**
- * Pulls what changed since the newest update already copied (everything on the first
- * pull, the backfill), upserts each issue over its row, and records the pull's time and
- * count. Returns how many issues the pull brought. Nothing is deleted: an issue deleted
- * in GitHub stays in the copy.
+ * Pulls what changed since the newest update the pulls have seen (everything on the
+ * first pull, the backfill), upserts each issue over its row (the rules route one with
+ * no team) and each assignee as a contact, and records the pull's time, count and that
+ * newest update. The cursor is the pulls' own: file_ticket's copy of a new issue is
+ * newer than issues changed since the last pull, and must not make the next one skip
+ * them. With none recorded yet, the pull brings everything again.
+ * Returns how many issues the pull brought. Nothing is deleted: an issue deleted in
+ * GitHub stays in the copy.
  */
 export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
-  const [{ since }] = await query<{ since: Date | null }>(
-    `SELECT max(updated_at) AS since FROM tickets WHERE starts_with(id, $1)`,
-    [prefix(repo)],
-  );
+  const since = (await lastSync(repo))?.newest ?? null;
+  let newest = since;
   let count = 0;
+  const assignees = new Set<string>();
   for await (const page of issuePages(mcp, repo, {
     since: since ?? undefined,
   })) {
     for (const ticket of page) {
-      await query(
-        `INSERT INTO tickets (id, source, number, title, body, state, assignee, labels, link, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::jsonb, $9, $10)
-         ON CONFLICT (id) DO UPDATE SET
-           title = excluded.title, body = excluded.body, state = excluded.state,
-           assignee = excluded.assignee, labels = excluded.labels, link = excluded.link,
-           updated_at = excluded.updated_at`,
-        [
-          `${prefix(repo)}${ticket.number}`,
-          SOURCE,
-          ticket.number,
-          noNul(ticket.title),
-          noNul(ticket.body),
-          ticket.state,
-          ticket.assignee,
-          // Bound as text and cast, so neither driver encodes the JSON a second time.
-          JSON.stringify(ticket.labels),
-          ticket.link,
-          ticket.updated_at,
-        ],
-      );
+      await upsertTicket(ticket);
+      if (ticket.assignee) assignees.add(ticket.assignee);
+      if (!newest || ticket.updated_at > newest) newest = ticket.updated_at;
       count += 1;
     }
   }
+  // Each login once, however many issues it is assigned.
+  for (const login of assignees) await upsertContact(fromLogin(login));
   await query(
-    `INSERT INTO syncs (source, pulled_at, count) VALUES ($1, now(), $2)
-     ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at, count = excluded.count`,
-    [prefix(repo), count],
+    `INSERT INTO syncs (source, pulled_at, count, newest) VALUES ($1, now(), $2, $3)
+     ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at,
+       count = excluded.count, newest = excluded.newest`,
+    [syncKey(repo), count, newest],
   );
   return count;
 }
 
 const COLUMNS =
-  "number, title, body, state, assignee, labels, link, updated_at";
+  "id, source, key, title, body, state, assignee, labels, link, team, priority, applied, updated_at";
 /** The most tickets a list or a search returns. */
 const TICKET_LIMIT = 200;
 const FIND_LIMIT = 10;
 
-/** A ticket's id is this followed by its number, so a repository's rows share it. */
-function prefix({ owner, repo }: Repo): string {
+/** What a repository's pulls are recorded under in `syncs`. */
+function syncKey({ owner, repo }: Repo): string {
   return `${owner}/${repo}#`;
 }
 
-/** The repository's copy, most recently updated first. */
-export async function listTickets(repo: Repo): Promise<Ticket[]> {
+/** Every source's tickets, most recently updated first. */
+export async function listTickets(): Promise<Ticket[]> {
   return query<Ticket>(
-    `SELECT ${COLUMNS} FROM tickets WHERE starts_with(id, $1)
-     ORDER BY updated_at DESC LIMIT ${TICKET_LIMIT}`,
-    [prefix(repo)],
+    `SELECT ${COLUMNS} FROM tickets ORDER BY updated_at DESC LIMIT ${TICKET_LIMIT}`,
   );
 }
 
 /**
- * The repository's tickets whose title or body holds every one of `words` (case
+ * The tickets, from every source, whose title or body holds every one of `words` (case
  * ignored), most recently updated first, at most FIND_LIMIT.
  */
-export async function findTickets(
-  repo: Repo,
-  words: string,
-): Promise<Ticket[]> {
+export async function findTickets(words: string): Promise<Ticket[]> {
   const terms = noNul(words).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return [];
   const conditions = terms.map(
-    (_, i) => `(title || ' ' || body) ILIKE '%' || $${i + 2} || '%'`,
+    (_, i) => `(title || ' ' || body) ILIKE '%' || $${i + 1} || '%'`,
   );
   return query<Ticket>(
     `SELECT ${COLUMNS} FROM tickets
-     WHERE starts_with(id, $1) AND ${conditions.join(" AND ")}
+     WHERE ${conditions.join(" AND ")}
      ORDER BY updated_at DESC LIMIT ${FIND_LIMIT}`,
-    [
-      prefix(repo),
-      ...terms.map((term) => term.replace(/[\\%_]/g, (c) => `\\${c}`)),
-    ],
+    terms.map(likeEscape),
   );
 }
 
 /**
- * The repository's last pull: when, and how many issues it brought; null before the
- * first.
+ * The repository's last pull: when, how many issues it brought and the newest update
+ * the pulls have seen (where the next one starts); null before the first.
  */
 export async function lastSync(repo: Repo): Promise<{
   pulled_at: Date;
   count: number;
+  newest: Date | null;
 } | null> {
-  const [row] = await query<{ pulled_at: Date; count: number }>(
-    `SELECT pulled_at, count FROM syncs WHERE source = $1`,
-    [prefix(repo)],
-  );
+  const [row] = await query<{
+    pulled_at: Date;
+    count: number;
+    newest: Date | null;
+  }>(`SELECT pulled_at, count, newest FROM syncs WHERE source = $1`, [
+    syncKey(repo),
+  ]);
   return row ?? null;
 }
 

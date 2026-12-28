@@ -173,7 +173,8 @@ export const SCHEMA: readonly string[] = [
   // Pins are pruned by used_at now: the created_at index only slowed every new pin.
   `DROP INDEX IF EXISTS chat_prompts_created_at_idx`,
   // The copy of the customer's tickets (src/lib/tickets.ts), one shape for every source:
-  // the id is owner/repo#number, labels a JSONB array of names, updated_at the source's.
+  // the id was owner/repo#number (re-keyed to source#key below), labels a JSONB array of
+  // names, updated_at the source's.
   `CREATE TABLE IF NOT EXISTS tickets (
     id text PRIMARY KEY,
     source text NOT NULL,
@@ -186,8 +187,8 @@ export const SCHEMA: readonly string[] = [
     link text NOT NULL,
     updated_at timestamptz NOT NULL
   )`,
-  // When each repository was last pulled (source is its `owner/repo#` id prefix), and
-  // how many tickets that pull brought.
+  // When each repository was last pulled (source is its `owner/repo#` id prefix), how
+  // many tickets that pull brought, and (newest, added below) where the next one starts.
   `CREATE TABLE IF NOT EXISTS syncs (
     source text PRIMARY KEY,
     pulled_at timestamptz NOT NULL,
@@ -228,4 +229,38 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS cache_reads_time_idx ON cache_reads (time)`,
   // For deleting values fetched over a day ago without scanning every page.
   `CREATE INDEX IF NOT EXISTS cache_fetched_at_idx ON cache (fetched_at)`,
+  // Tickets in the one shape of src/lib/unified.ts: the source's own key (an issue's
+  // number, a request's uuid), the team and priority, and what the rules changed.
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS key text`,
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS team text`,
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS priority text`,
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS applied jsonb NOT NULL DEFAULT '[]'`,
+  // Runs once, while tickets still has number: re-keys the owner/repo#N rows to
+  // github#N and drops number. The copy holds one repository; should rows of an earlier
+  // one share a number, only one is kept, since the next pull brings back what's gone.
+  `DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_name = 'tickets' AND column_name = 'number') THEN
+      DELETE FROM tickets a USING tickets b WHERE a.number = b.number AND a.id < b.id;
+      UPDATE tickets SET id = 'github#' || number, key = number::text;
+      ALTER TABLE tickets DROP COLUMN number;
+      ALTER TABLE tickets ALTER COLUMN key SET NOT NULL;
+    END IF;
+  END $$`,
+  // People from every source (src/lib/unified.ts): an id of source#key (github#<login>,
+  // document#<lower-cased email>), so a login and a sender never merge, and what the
+  // rules changed. The phone is in E.164 when the rules could read it.
+  `CREATE TABLE IF NOT EXISTS contacts (
+    id text PRIMARY KEY,
+    source text NOT NULL,
+    name text,
+    email text,
+    phone text,
+    company text,
+    applied jsonb NOT NULL DEFAULT '[]'
+  )`,
+  `CREATE INDEX IF NOT EXISTS contacts_phone_idx ON contacts (phone)`,
+  // The newest updated_at a repository's pulls have seen: where the next pull starts,
+  // so a copy file_ticket writes of a new issue can't move it past older changes.
+  `ALTER TABLE syncs ADD COLUMN IF NOT EXISTS newest timestamptz`,
 ];
