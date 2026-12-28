@@ -13,6 +13,7 @@ import {
   once,
   parseAnswer,
   pullTickets,
+  type Reconciled,
   type Repo,
   type Once,
   type Written,
@@ -348,4 +349,21 @@ export async function syncTickets(): Promise<
     (mcp) => pullTickets(mcp, github),
   );
   return { pulled };
+}
+
+/**
+ * Reconciles the copy with the configured repository (`pullTickets` with
+ * `{ full: true }`): every issue, open and closed, with how many the copy missed and
+ * the rows GitHub no longer has dropped. Skips, calling nothing, without GITHUB_TOKEN
+ * and GITHUB_REPO.
+ */
+export async function reconcileTickets(): Promise<
+  Reconciled | { skipped: true }
+> {
+  const github = config.github;
+  if (!github) return { skipped: true };
+  return withMcp(
+    () => githubConnect(github.token),
+    (mcp) => pullTickets(mcp, github, { full: true }),
+  );
 }

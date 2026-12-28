@@ -81,7 +81,7 @@ export const IssueSchema = z.object({
     .array(z.union([z.string(), z.object({ login: z.string() })]))
     .nullish(),
 });
-type Issue = z.infer<typeof IssueSchema>;
+export type Issue = z.infer<typeof IssueSchema>;
 
 /** The web address of issue `number` in `owner/repo`. */
 export function issueLink(
