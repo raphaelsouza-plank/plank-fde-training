@@ -115,13 +115,13 @@ describe("the site's rules", () => {
   it("keeps the product sentence the app's", () => {
     const product = constantString(read("site/src/app/page.tsx"), "PRODUCT");
     // The app writes its customer's assistant where the site writes the product's name.
-    const description =
-      /\bconst SITE_DESCRIPTION = `\$\{SITE_NAME\}([^`$]*)`;/
-        .exec(read("src/lib/metadata.ts"))
-        ?.at(1) ?? null;
+    const description = constantString(
+      read("src/lib/metadata.ts"),
+      "SITE_TAGLINE",
+    );
     expect(product).toEqual(expect.any(String));
     expect(description).toEqual(expect.any(String));
-    expect(product).toBe(`WorkBot${description}`);
+    expect(product).toBe(`WorkBot ${description}`);
   });
 
   it("reads string constants as their values", () => {

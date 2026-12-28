@@ -27,7 +27,7 @@ export default function SettingsPage() {
 
       <section aria-labelledby="memories-heading" className="mt-10">
         <h2 id="memories-heading" className="text-lg font-medium">
-          {`What ${customer.assistant} remembers`}
+          What {customer.assistant} remembers
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Facts the chat picked up about you, kept for this browser.

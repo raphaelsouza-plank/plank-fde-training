@@ -42,8 +42,10 @@ describe("What WorkBot remembers, on /admin/settings (production build)", () => 
         },
       })
     ).text();
+    // React marks where an interpolated value meets text; the reader sees one heading.
+    const text = html.replaceAll("<!-- -->", "");
 
-    expect(html).toContain(">What WorkBot remembers</h2>");
+    expect(text).toContain(">What WorkBot remembers</h2>");
     expect(html).toContain("remember anything about you yet");
     expect(html).toContain(">Deployment</h2>");
   });

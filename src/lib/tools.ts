@@ -53,7 +53,7 @@ const PAGE_MAX_AGE_MS = resolve(DEFAULTS, customer.settings, {
 }).pageMaxAgeMs;
 
 /** A span as the tool's description says it: "hour", "2 hours" or "90 minutes". */
-export function span(ms: number): string {
+function span(ms: number): string {
   const hours = ms / 3_600_000;
   if (hours === 1) return "hour";
   return Number.isInteger(hours)

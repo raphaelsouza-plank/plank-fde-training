@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import data from "../../content/rules.json" with { type: "json" };
 import { customer, readCustomerFile, unique } from "./customer.ts";
+import { parseLevel } from "./settings.ts";
 
 /**
  * The rules engine: the plain `when … then …` rules that tidy and route a record (a
@@ -127,11 +128,7 @@ export function parseRules(
   teams: readonly string[],
   taken: readonly string[] = [],
 ): Rule[] {
-  const result = rulesSchema(teams, taken).safeParse(input);
-  if (!result.success) {
-    throw new Error(`${file} is invalid:\n${z.prettifyError(result.error)}`);
-  }
-  return result.data.rules;
+  return parseLevel(rulesSchema(teams, taken), input, file).rules;
 }
 
 /** The product's rules, then the served customer's, in the order they run. */

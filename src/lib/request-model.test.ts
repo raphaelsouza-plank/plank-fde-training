@@ -4,7 +4,7 @@ import {
   RequestDraftSchema,
   requestModel,
   requestsHref,
-  type NewRequest,
+  type RequestDraft,
   type WorkRequest,
 } from "./request-model";
 
@@ -58,7 +58,7 @@ describe("the request schema", () => {
   });
 
   it("exports the inferred types", () => {
-    expectTypeOf<NewRequest>().toEqualTypeOf<{
+    expectTypeOf<RequestDraft>().toEqualTypeOf<{
       title: string;
       details: string;
       // A configured team id: z.enum(TEAMS) checks it at runtime.

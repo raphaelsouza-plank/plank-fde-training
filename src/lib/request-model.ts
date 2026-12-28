@@ -66,7 +66,6 @@ export type RequestDraft = z.output<typeof RequestDraftSchema>;
 export type Team = string;
 /** Input before parsing: details and priority may be left out. */
 export type NewRequestInput = z.input<typeof RequestDraftSchema>;
-export type NewRequest = RequestDraft;
 
 /** What the store assigns a request. */
 const stored = {
@@ -81,7 +80,9 @@ export type Priority = (typeof PRIORITIES)[number];
 export type Status = (typeof STATUSES)[number];
 
 /** The /requests list's filters, read from its query (`?team=&status=`) by RequestFiltersSchema. */
-export type RequestFilters = { team?: Team; status?: Status };
+export type RequestFilters = z.infer<
+  ReturnType<typeof requestModel>["RequestFiltersSchema"]
+>;
 
 /**
  * The schemas for a customer with these teams: a new request's (`team` one of them), a

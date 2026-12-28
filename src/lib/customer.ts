@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { config } from "./config.ts";
 import { SECTIONS } from "./sections.ts";
-import { OverridesSchema } from "./settings.ts";
+import { OverridesSchema, parseLevel } from "./settings.ts";
 
 /**
  * The customer this deployment serves, read from `content/customers/<CUSTOMER>.json`:
@@ -116,11 +116,7 @@ export function parseCustomer(
   input: unknown,
   file = "The customer file",
 ): Customer {
-  const result = CustomerSchema.safeParse(input);
-  if (!result.success) {
-    throw new Error(`${file} is invalid:\n${z.prettifyError(result.error)}`);
-  }
-  return result.data;
+  return parseLevel(CustomerSchema, input, file);
 }
 
 /**

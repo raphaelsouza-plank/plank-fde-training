@@ -40,7 +40,6 @@ export {
   PROVIDER_NAMES,
   SIZES,
   TASKS,
-  type Chain,
   type ProviderName,
   type Route,
   type Size,

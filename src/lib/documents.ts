@@ -18,7 +18,7 @@ import { classify, content, extract, type Source } from "@/lib/extract";
 import {
   DETAILS_MAX_LENGTH,
   TITLE_MAX_LENGTH,
-  type NewRequest,
+  type RequestDraft,
   type Priority,
   type WorkRequest,
 } from "@/lib/request-model";
@@ -72,7 +72,7 @@ function present(text: string | null): string | null {
   return text?.trim() ? text : null;
 }
 
-function invoiceRequest(invoice: Invoice): NewRequest {
+function invoiceRequest(invoice: Invoice): RequestDraft {
   const amount =
     invoice.total === null
       ? null
@@ -101,7 +101,7 @@ function invoiceRequest(invoice: Invoice): NewRequest {
   };
 }
 
-function emailRequest(email: Email): NewRequest {
+function emailRequest(email: Email): RequestDraft {
   const subject =
     present(email.subject) ?? email.actions[0] ?? `Email from ${email.from}`;
   const kind = {
@@ -121,7 +121,7 @@ function emailRequest(email: Email): NewRequest {
   };
 }
 
-function letterRequest(letter: Letter): NewRequest {
+function letterRequest(letter: Letter): RequestDraft {
   return {
     title:
       present(letter.subject) ??
@@ -143,7 +143,7 @@ function letterRequest(letter: Letter): NewRequest {
   };
 }
 
-function postingRequest(posting: JobPosting): NewRequest {
+function postingRequest(posting: JobPosting): RequestDraft {
   const where = [posting.company, posting.location].filter(Boolean).join(", ");
   const pay = posting.salary
     ? [
@@ -177,8 +177,8 @@ function postingRequest(posting: JobPosting): NewRequest {
  * as the priority; a letter or a form; a job posting. The title is cut to 120 characters
  * and the details to 2,000, and NewRequestSchema checks the rest.
  */
-export function toRequest(document: DocumentRecord): NewRequest {
-  let request: NewRequest;
+export function toRequest(document: DocumentRecord): RequestDraft {
+  let request: RequestDraft;
   switch (document.type) {
     case "invoice":
       request = invoiceRequest(document.data);
