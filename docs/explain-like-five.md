@@ -1012,3 +1012,10 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Map Sources to One Shape (one address book for every mailbag).** Tickets and contacts
+now come from different places: GitHub issues, WorkBot's own requests, and the people
+named in invoices, emails and letters. This will copy each one into the same kind of
+card, so the same GitHub issue makes one card, and a ticket shows its team and the rule
+that picked it. In the terminal, WorkBot will find a contact by a phone number however
+it's typed, like "(555) 123-4567" or "+1 555 123 4567".
