@@ -220,15 +220,31 @@ export const config = {
    */
   get github(): { token: string; owner: string; repo: string } | null {
     const token = optional(process.env.GITHUB_TOKEN);
+    const repo = this.githubRepo;
+    if (!token || !repo) return null;
+    return { token, ...repo };
+  },
+  /**
+   * GITHUB_REPO as { owner, repo }, or null when it isn't set; one that isn't
+   * owner/repo throws. The webhook needs only this, not the token.
+   */
+  get githubRepo(): { owner: string; repo: string } | null {
     const value = optional(process.env.GITHUB_REPO);
-    if (!token || !value) return null;
+    if (!value) return null;
     const match = /^([\w.-]+)\/([\w.-]+)$/.exec(value);
     if (!match) {
       throw new Error(
         `Invalid GITHUB_REPO "${value}". Expected owner/repo, such as octo-org/tickets.`,
       );
     }
-    return { token, owner: match[1], repo: match[2] };
+    return { owner: match[1], repo: match[2] };
+  },
+  /**
+   * The secret GitHub signs each webhook delivery with (X-Hub-Signature-256), or null:
+   * without it, /api/webhooks/github refuses every delivery with 401.
+   */
+  get githubWebhookSecret(): string | null {
+    return optional(process.env.GITHUB_WEBHOOK_SECRET);
   },
   /**
    * Inngest Cloud's event key, which sending events needs, or null. Inngest's Vercel

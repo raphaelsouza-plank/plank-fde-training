@@ -417,3 +417,29 @@ describe("config.alertDailyDollars", () => {
     },
   );
 });
+
+describe("GitHub settings", () => {
+  it("reads GITHUB_REPO alone for the webhook, and the secret, null when unset", async () => {
+    const config = await loadConfig();
+    vi.stubEnv("GITHUB_TOKEN", "");
+    vi.stubEnv("GITHUB_REPO", "acme/tickets");
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "  s3cret  ");
+    expect(config.github).toBeNull();
+    expect(config.githubRepo).toEqual({ owner: "acme", repo: "tickets" });
+    expect(config.githubWebhookSecret).toBe("s3cret");
+
+    vi.stubEnv("GITHUB_TOKEN", "ghp_test");
+    expect(config.github).toEqual({
+      token: "ghp_test",
+      owner: "acme",
+      repo: "tickets",
+    });
+
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", " ");
+    vi.stubEnv("GITHUB_REPO", "");
+    expect(config.githubWebhookSecret).toBeNull();
+    expect(config.githubRepo).toBeNull();
+    vi.stubEnv("GITHUB_REPO", "not a repo");
+    expect(() => config.githubRepo).toThrow("Invalid GITHUB_REPO");
+  });
+});
