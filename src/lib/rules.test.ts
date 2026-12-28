@@ -106,10 +106,12 @@ describe("normalizePhone", () => {
     "call me",
     "555-123-4567 x12",
     "(555) 123-4567 ext 89",
+    "555-123-4567 #12",
+    "555-1234, 555-9876",
     "07911 123456",
     "0044 20 7946 0958",
   ])(
-    "gives null for %j: fewer than 7 digits, a letter, or a leading 0 without +",
+    "gives null for %j: a character that isn't part of a phone, fewer than 7 digits, or a leading 0 without +",
     (raw) => {
       expect(normalizePhone(raw)).toBeNull();
     },

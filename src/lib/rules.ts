@@ -54,7 +54,7 @@ const ActionSchema = z.discriminatedUnion("type", [
     field: FieldSchema,
     value: z.union([z.string(), z.number(), z.boolean()]),
   }),
-  /** Rewrites the field's phone number in E.164, when it has 7 or more digits. */
+  /** Rewrites the field's phone number in E.164, when `normalizePhone` can read it. */
   z.strictObject({ type: z.literal("normalizePhone"), field: FieldSchema }),
   /** Sets `company` to the domain of `email`. */
   z.strictObject({ type: z.literal("companyFromEmail") }),
@@ -133,15 +133,17 @@ export type Applied = {
 };
 
 /**
- * A phone number in E.164 (`+15551234567`), or null when it can't be read as one: fewer
- * than 7 digits, any letter (an extension such as `x12` or `ext 3`), or a leading 0
- * without a `+` (a national trunk prefix, whose country isn't known). Ten digits are
- * taken as North American (+1); a number written with a leading + keeps its country
- * code; any other number is taken as already starting with one.
+ * A phone number in E.164 (`+15551234567`), or null when it can't be read as one: any
+ * character but digits, spaces, `( ) . -` and a leading `+` (an extension such as `x12`,
+ * a `#`, two numbers joined by a comma), fewer than 7 digits, or a leading 0 without a
+ * `+` (a national trunk prefix, whose country isn't known). Ten digits are taken as North
+ * American (+1); a number with a leading + keeps its country code; any other number is
+ * taken as already starting with one.
  */
 export function normalizePhone(raw: string): string | null {
-  if (/[a-z]/i.test(raw)) return null;
-  const international = raw.trim().startsWith("+");
+  const phone = /^\s*(\+)?[\d\s().-]+$/.exec(raw);
+  if (!phone) return null;
+  const international = phone[1] === "+";
   const digits = raw.replace(/\D/g, "");
   if (digits.length < 7 || (!international && digits.startsWith("0"))) {
     return null;
@@ -151,10 +153,11 @@ export function normalizePhone(raw: string): string | null {
 
 /** The domain of an email, `jane@Acme-Supply.co.uk` → `acme-supply.co.uk`, or null. */
 function domainOf(email: string): string | null {
-  const domain = /^[^@\s]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(
-    email.trim(),
-  )?.[1];
-  return domain ? domain.toLowerCase() : null;
+  return (
+    /^[^@\s]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i
+      .exec(email.trim())?.[1]
+      ?.toLowerCase() ?? null
+  );
 }
 
 function holds(condition: Rule["when"][number], record: RuleRecord): boolean {
@@ -189,7 +192,6 @@ function effect(
     }
     case "flag": {
       const flags = record.flags ?? [];
-      // A `flags` that isn't a list is left as it is, not replaced.
       if (!Array.isArray(flags)) return null;
       return {
         field: "flags",
