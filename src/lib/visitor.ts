@@ -38,5 +38,7 @@ export async function visitorId(): Promise<string | undefined> {
 
 /** Whom this request's model calls are traced for: its visitor, or `api` without one. */
 export async function visitorTenant(): Promise<string> {
+  // API_TENANT in src/lib/tracing.ts, written out: the proxy loads this module, and
+  // tracing would bring the database with it.
   return (await visitorId()) ?? "api";
 }

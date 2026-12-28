@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { API_TENANT } from "@/lib/tracing";
+
 import {
   isVisitorId,
   newVisitorId,
@@ -51,8 +53,8 @@ describe("newVisitorId", () => {
 });
 
 describe("visitorTenant", () => {
-  it("is the visitor's id, or api without one", async () => {
-    expect(await visitorTenant()).toBe("api");
+  it("is the visitor's id, or api without one: the shared tenant the cache keeps nothing for", async () => {
+    expect(await visitorTenant()).toBe(API_TENANT);
     const id = newVisitorId();
     jar.cookies.set(VISITOR_COOKIE, id);
     expect(await visitorTenant()).toBe(id);

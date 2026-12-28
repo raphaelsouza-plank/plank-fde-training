@@ -12,7 +12,13 @@ import { configuredTicketTools, type Confirm } from "./github.ts";
 import { NewNoteSchema, saveNote } from "./notes.ts";
 import { untrusted } from "./untrusted.ts";
 import { cached } from "./cache.ts";
-import { MAX_PAGE_CHARACTERS, PageSchema, readPage, searchWeb } from "./web.ts";
+import {
+  MAX_PAGE_CHARACTERS,
+  MAX_URL_LENGTH,
+  PageSchema,
+  readPage,
+  searchWeb,
+} from "./web.ts";
 
 /**
  * The tools WorkBot's model can call, and the two sets they come in: `employeeTools`
@@ -53,9 +59,9 @@ export const readUrl = tool({
   input: z.object({
     url: z
       .string()
-      .max(2_000)
+      .max(MAX_URL_LENGTH)
       .describe(
-        "The full http or https URL of the page, at most 2,000 characters",
+        `The full http or https URL of the page, at most ${MAX_URL_LENGTH.toLocaleString("en-US")} characters`,
       ),
   }),
   run: async ({ url }) => {

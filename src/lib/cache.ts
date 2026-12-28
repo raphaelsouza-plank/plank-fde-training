@@ -4,7 +4,7 @@ import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too (`pnpm chat`).
 import { query } from "./db.ts";
-import { currentTenant, UNTRACED } from "./tracing.ts";
+import { API_TENANT, currentTenant, UNTRACED } from "./tracing.ts";
 
 /**
  * A cache with a stated age, keyed by (tenant, key) in the `cache` table. The tenant is
@@ -21,7 +21,7 @@ const KEEP_HOURS = 24;
 /** About one read in this many deletes old reads and values. */
 const PURGE_EVERY = 100;
 
-/** A key of at most 2,100 characters: a URL of up to 2,000 plus a short prefix. */
+/** A key of at most 2,100 characters: a URL of up to MAX_URL_LENGTH plus a short prefix. */
 const KeySchema = z.string().min(1).max(2_100);
 const MaxAgeSchema = z.number().int().positive();
 
@@ -33,10 +33,10 @@ const EntrySchema = z.object({
 
 /**
  * Tenants that aren't one caller's own: `unknown` (outside any `withTrace`) and `api`
- * (`visitorTenant()` for every request without a visitor cookie). Nothing is kept for
- * them, so no caller can see or plant another's copy.
+ * (every request without a visitor cookie). Nothing is kept for them, so no caller can
+ * see or plant another's copy.
  */
-const SHARED_TENANTS = new Set([UNTRACED.tenant, "api"]);
+const SHARED_TENANTS = new Set([UNTRACED.tenant, API_TENANT]);
 
 /** Replacements running in this process, by tenant and key: one at a time each. */
 const replacing = new Map<string, Promise<void>>();
@@ -46,11 +46,9 @@ const replacing = new Map<string, Promise<void>>();
  * hit; an older one is stale: it is returned at once and `fetch` replaces it in the
  * background, a failure logged and the old value kept. With no value, a miss: `fetch`
  * runs and its value is kept, unless it throws, which passes to the caller and keeps
- * nothing; a value that can't be written down (undefined) throws too. A failed write
- * is logged and the value still returned. With no tenant of the caller's own
- * (`unknown`, or `api`, which every request without a visitor cookie shares), every
- * read is a miss and nothing is kept. The value goes through JSON, so a kept one comes
- * back `unknown`: the caller parses it.
+ * nothing; so does a value JSON can't hold (undefined). A failed write is logged and
+ * the value still returned. Under a shared tenant (`SHARED_TENANTS`), every read is a
+ * miss and nothing is kept. A kept value comes back `unknown`: the caller parses it.
  */
 export async function cached(
   key: string,

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cached, cacheSummary, replacements } from "./cache";
 import { query } from "./db";
-import { withTrace } from "./tracing";
+import { API_TENANT, withTrace } from "./tracing";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -164,8 +164,8 @@ describe("cached", () => {
 
   it("keeps nothing under api, the tenant every request without a visitor cookie shares", async () => {
     const fetch = vi.fn(async () => "fresh");
-    await as("api", () => cached("page:a", HOUR, fetch));
-    await as("api", () => cached("page:a", HOUR, fetch));
+    await as(API_TENANT, () => cached("page:a", HOUR, fetch));
+    await as(API_TENANT, () => cached("page:a", HOUR, fetch));
 
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(await query("SELECT * FROM cache")).toEqual([]);
