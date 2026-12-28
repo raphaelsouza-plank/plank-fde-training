@@ -48,7 +48,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   on that path imports the others with relative `./x.ts` paths, not `@/`, which plain
   Node can't resolve
 - `src/lib/rules.ts`: the rules engine, parsed from `content/rules.json` as the module
-  loads. Each rule has an id, the kind of record it runs `on` (`contact`, `request` or
+  loads. Each rule has an id, the kind of record it runs `on` (`contact`, `ticket` or
   `invoice`), the conditions that must all hold (`matches`, a pattern on a string field,
   case ignored, compiled once at load; `missing`, absent, null or blank; `over`, a
   number above a value) and its actions (`set` a field; `normalizePhone`, a field's
@@ -202,19 +202,41 @@ web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgen
   failure never reads as an answer; the SDK cuts a call off after 60 seconds.
   `remote(url, token, headers)` is Streamable HTTP with a bearer token; `withMcp(connect,
 fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
-- `src/lib/tickets.ts`: the copy of the customer's tickets, in the `tickets` table (id
-  `owner/repo#number`, source, number, title, body, state in lower case, assignee, labels
-  as a JSONB array, link, updated_at), and the `syncs` and `filings` tables.
+- `src/lib/unified.ts`: one shape for every source. A `Ticket` (id `source#key`,
+  `github#164` or `workbot#<uuid>`, source, key, title, body, state, assignee, labels,
+  link, team, priority, `applied`, updated_at) comes from `fromIssue(repo, issue)`, which
+  takes `IssueSchema`, GitHub's two shapes (list_issues' labels as names, issue_read's
+  get labels as objects and assignees as objects with a login, an empty list left out),
+  or `fromRequest(request, updatedAt)`, which keeps the team the request came with
+  (`createRequest` and `updateRequest` in `src/lib/requests.ts` store it each time). A
+  `Contact` (id `github#<login>` or `document#<lower-cased email>`, so a login and a
+  sender never merge; name, email, phone, company, `applied`) comes from
+  `fromLogin(login)` or `fromDocument(record)`: an invoice's vendor (`vendorEmail`,
+  `vendorPhone`), an email's From, a letter's writer, or null for a job posting or a
+  person with no email. `upsertTicket` runs the `ticket` rules (a ticket with no team is
+  routed by its title) and stores the row with their changes in `applied`, dropping a
+  version older than the row's `updated_at` (it returns false then). `upsertContact` runs
+  the `contact` rules (the phone in E.164, the company from the email) and, on a known
+  id, fills only the fields the row lacks, adding to `applied` only the changes it kept.
+  `findContacts(text)` matches the phone in E.164 when the text reads as one, otherwise
+  name, email or company with `ILIKE` (wildcards escaped), at most 10. `teamRule(ticket)`
+  is the rule that set a ticket's team, or null
+- `src/lib/tickets.ts`: the copy of the customer's tickets, in the `tickets` table, in
+  the shape of `src/lib/unified.ts`, and the `syncs` and `filings` tables.
   `issuePages(mcp, repo, { since, newestFirst })` pages GitHub's `list_issues` by 100,
-  oldest change first (newest with `newestFirst`), closed issues included (labels come as
-  names, and `state` takes only OPEN or CLOSED, so it is left out), parsing each page strictly (`parseAnswer` throws on
-  anything but the expected JSON); GitHub sends no link, so `issueLink` builds it.
-  Every read is of one repository's rows, by the `owner/repo#` id prefix.
-  `pullTickets` asks only for what changed since the repository's newest stored `updated_at` (all of
+  oldest change first (newest with `newestFirst`), closed issues included (`state`
+  takes only OPEN or CLOSED, so it is left out), parsing each page strictly
+  (`parseAnswer` throws on anything but the expected JSON) and mapping each issue with
+  `fromIssue`; GitHub sends no link, so `issueLink` builds it.
+  `pullTickets` asks only for what changed since the newest stored GitHub `updated_at` (all of
   it on the first pull; GitHub's `since` is inclusive, so that issue comes again),
-  upserts each, deletes nothing, and records the pull's time and count in `syncs`.
-  `listTickets(repo)` (at most 200, newest first), `findTickets(repo, words)` (every word in the
-  title or body, `ILIKE` with its wildcards escaped, at most 10) and `lastSync(repo)` (the repository's last pull, kept in `syncs` by its id prefix) read it.
+  upserts each with `upsertTicket` and each assignee with `upsertContact(fromLogin(…))`,
+  deletes nothing, and records the pull's time and count in `syncs`, under the
+  repository's `owner/repo#`. `listTickets()` (at most 200, newest first) and
+  `findTickets(words)` (every word in the title or body, `ILIKE` with its wildcards
+  escaped, at most 10) read every source; `lastSync(repo)` is the repository's last pull.
+  The schema's once-only block re-keyed the old `owner/repo#N` rows to `github#N` and
+  dropped `number`.
   `once(kind, key, write, find)` makes a write at most once per kind and key: an insert
   claims the key, so of 2 calls at once one writes and the other is told the write is in
   flight; the same key again returns the recorded number and link, the first result
@@ -229,8 +251,11 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   GITHUB_REPO as owner/repo; null unless both are set). `githubTools(repo, connect,
 confirm)` are 3 tools, or only `find_ticket` without `confirm`, the question to the
   person before each real write (`pnpm chat` asks "Write this? (y/N)"; a no writes
-  nothing): `find_ticket` (the copy, never GitHub, its lines wrapped by `untrusted`, with
-  the copy's age), `file_ticket` and `comment_on_ticket` (a `key` of 1 to 64 letters,
+  nothing): `find_ticket` (the copy, never GitHub, every source's tickets, each line its
+  id, state, team and the rule that set it, wrapped by `untrusted`, with the copy's age),
+  `file_ticket` (which then copies the issue it made, read with issue_read's get, onto
+  the row the next pull updates; a read that fails is logged, and the filing still
+  reported) and `comment_on_ticket` (a `key` of 1 to 64 letters,
   digits, dots, dashes or underscores, such as REQ-88; `dry_run` describes the write and
   makes none), each write through `once`, ending with its `signature` line, "Filed by
   WorkBot (KEY)." or "Comment by WorkBot (KEY).". `find` recognises a lost write by its
@@ -241,7 +266,7 @@ confirm)` are 3 tools, or only `find_ticket` without `confirm`, the question to 
   `employeeTools(noteOwner, confirm)` adds them, `customerTools` never does. `syncTickets()` pulls the copy,
   or skips. Every write is attributed to the token's account. Tests run on
   `src/lib/fixtures/fake-github.ts`, an in-memory fake of the server that pages by 2 and
-  can fail a write before or after making it
+  can fail a write before or after making it, and a read back
 - `src/lib/scrape.ts`: `scrape(url, Item, model, { pages, limit })` turns pages into
   records of the Zod schema `Item`: each page's text (cut to `limit`, 12,000 characters
   by default) goes to the model under its address, on the first line, with the
@@ -338,8 +363,8 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   fix or a replacement. Every field is required, nullable rather than optional, so the
   same schema works with OpenAI's `strict: true` and with @ai-sdk/anthropic's default
   `structuredOutputMode: "auto"`. Dates are strings the model writes as YYYY-MM-DD, with
-  no schema constraint, since only the model can read "October 1, 2026". Nothing reads
-  documents with it yet
+  no schema constraint, since only the model can read "October 1, 2026". An invoice has
+  its vendor's name, and the `vendorEmail` and `vendorPhone` it prints, or null
 - `src/lib/extract.ts`: a document into a record. A `Source` is `{ kind: "text", text }`,
   `{ kind: "url", url }` or `{ kind: "file", data, mediaType }` (`MEDIA_TYPES`: PDF, PNG,
   JPEG, WebP). `content(source)` makes the message parts: text cut at 20,000 characters
@@ -381,7 +406,11 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   title is cut to 120 characters and the details to 2,000. `ingest(source, name, model)`
   reads the source once, classifies it, extracts it, files the request and keeps the
   record with `saveDocument` in the `documents` table (request, type, name, time, and
-  data, confidence and review as jsonb, bound as the values themselves); `listDocuments`
+  data, confidence and review as jsonb, bound as the values themselves), after
+  `withRules(type, data, review)`: an invoice the rules flag (over 5,000, for the finance
+  lead) gets `flags` and "flags" on its review list, once; the document-approval
+  workflow runs it at extraction too, so the flag waits for a person in the inbox.
+  `saveDocument` also keeps the person the document names, `fromDocument`, as a contact; `listDocuments`
   reads them back, leaving out a row that doesn't parse. Two model calls (`INGEST_CALLS`), so each filing costs 2 of the IP's
   hourly turns. `POST /api/documents` takes JSON `{ text }` or `{ url }` (public http(s),
   checked with `checkUrl`), or a multipart file under `document` (one check tells them
@@ -723,7 +752,10 @@ text)` writes into `dir` and refuses a name that would land outside it.
   path outside the allowed sections throws "There is no document at", the same as a
   wrong path. `customerSections` is the customer's `readableSections`, `["faq", "policies"]`; `employeeTools` and
   `customerTools` in `src/lib/tools.ts` are the two sets built from them (`employeeTools`
-  adds the ticket tools when they are configured). The older
+  adds `find_contact`, over the contacts of `src/lib/unified.ts` by a phone typed any way
+  or a name, email or company, its lines wrapped by `untrusted`, and the ticket tools
+  when they are configured; contacts hold personal data, so `customerTools` never has
+  it). The older
   pair over the policies, which nothing uses now: `searchKnowledgeBase()` (`search_knowledge_base`,
   through `searchPolicies` in `src/lib/policies.ts`: whole-word matching, each matching
   line counts once and each question word in the title three times; at most 5 policies

@@ -16,11 +16,14 @@ import {
   type Team,
   type WorkRequest,
 } from "./request-model.ts";
+import { fromRequest, upsertTicket } from "./unified.ts";
 
 /**
  * Queries over the stored work requests, in the `requests` table (see
  * `src/lib/schema.ts`). Every row read back is parsed through WorkRequestSchema, so
  * callers only ever see valid requests. The model itself is `src/lib/request-model.ts`.
+ * Each request is also kept as a ticket (`workbot#<id>`, src/lib/unified.ts), written
+ * when it is created and whenever its status changes, so find_ticket finds it.
  */
 
 /** The request columns, named as WorkRequestSchema expects. */
@@ -51,7 +54,9 @@ export async function createRequest(
      RETURNING ${COLUMNS}`,
     [crypto.randomUUID(), title, details, team, priority],
   );
-  return toRequests(rows)[0]!;
+  const request = toRequests(rows)[0]!;
+  await upsertTicket(fromRequest(request));
+  return request;
 }
 
 /** The stored requests that match every given filter (all of them by default), newest first. */
@@ -106,7 +111,9 @@ export async function updateRequest(
     `UPDATE requests SET status = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
     [id, z.enum(STATUSES).parse(status)],
   );
-  return toRequests(rows)[0];
+  const request = toRequests(rows)[0];
+  if (request) await upsertTicket(fromRequest(request, new Date()));
+  return request;
 }
 
 const CountRowSchema = z.object({

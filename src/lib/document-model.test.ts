@@ -45,6 +45,8 @@ const jsonSchema = (kind: keyof typeof documentSchemas) =>
 
 const INVOICE: Invoice = {
   vendor: "Northwind Office Supply",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "INV-2026-0412",
   issueDate: "2026-10-01",
   dueDate: "2026-10-31",
@@ -117,6 +119,8 @@ describe("documentSchemas", () => {
     const fields = {
       invoice: [
         "vendor",
+        "vendorEmail",
+        "vendorPhone",
         "number",
         "issueDate",
         "dueDate",

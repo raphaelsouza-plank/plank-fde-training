@@ -32,6 +32,8 @@ beforeEach(async () => {
 
 const INVOICE = {
   vendor: "Acme Supplies Co.",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "INV-4471",
   issueDate: "2026-12-01",
   dueDate: "2026-12-31",
@@ -317,6 +319,67 @@ describe("document-approval", () => {
     expect(await getRequest(row!.requestId!)).toMatchObject({
       team: "finance",
     });
+  });
+});
+
+describe("an invoice the rules flag", () => {
+  it("waits for review with flags on its review list, then saves the flag and keeps the vendor as a contact", async () => {
+    await query("DELETE FROM contacts");
+    const big = {
+      ...INVOICE,
+      vendorEmail: "Billing@Acme-Supplies.com",
+      total: 6200,
+    };
+    const replies = [
+      { kind: "invoice" },
+      {
+        data: big,
+        confidence: Object.keys(big).map((field) => ({ field, score: 0.95 })),
+      },
+    ];
+    model.current = new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: "text", text: JSON.stringify(replies.shift()) }],
+        finishReason: { unified: "stop", raw: undefined },
+        usage: {
+          inputTokens: {
+            total: 10,
+            noCache: 10,
+            cacheRead: undefined,
+            cacheWrite: undefined,
+          },
+          outputTokens: { total: 20, text: 20, reasoning: undefined },
+        },
+        warnings: [],
+      }),
+    });
+    const item = await received();
+    const flag = {
+      team: "finance",
+      reason: "An invoice over 5,000: the finance lead approves it.",
+    };
+
+    const { result } = await answering({
+      data: { id: item.id, decision: "approved", corrected: {} },
+    }).execute({ events: receivedEvent(item.id) });
+
+    // Every field was sure, yet the flag sent it to the reviewers.
+    expect(await listNotifications("finance-reviewers")).toMatchObject([
+      { message: 'Check flags on "invoice-6.pdf", then approve or reject it.' },
+    ]);
+    const row = await getItem(item.id);
+    expect(row).toMatchObject({ status: "stored", review: ["flags"] });
+    expect(result).toMatchObject({ status: "stored" });
+    expect(await listDocuments(row!.requestId!)).toMatchObject([
+      { review: ["flags"], data: { total: 6200, flags: [flag] } },
+    ]);
+    expect(await query(`SELECT id, name, company FROM contacts`)).toEqual([
+      {
+        id: "document#billing@acme-supplies.com",
+        name: "Acme Supplies Co.",
+        company: "acme-supplies.com",
+      },
+    ]);
   });
 });
 

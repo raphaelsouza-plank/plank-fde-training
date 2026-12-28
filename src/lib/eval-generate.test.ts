@@ -204,6 +204,8 @@ describe("documentCandidates", () => {
       document: "<html>Invoice</html>",
       record: {
         vendor: "Acme",
+        vendorEmail: null,
+        vendorPhone: null,
         number: "INV-1",
         issueDate: null,
         dueDate: null,

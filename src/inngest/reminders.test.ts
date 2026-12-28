@@ -17,6 +17,8 @@ beforeEach(async () => {
 
 const INVOICE = {
   vendor: "Acme Supplies Co.",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "INV-4471",
   issueDate: "2026-12-01",
   dueDate: "2026-12-31",

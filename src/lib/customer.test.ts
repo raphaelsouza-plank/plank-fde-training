@@ -38,11 +38,14 @@ const acme = {
 async function withCustomer<T>(json: unknown, module: string): Promise<T> {
   vi.resetModules();
   vi.doMock("../../content/customer.json", () => ({ default: json }));
+  // Another customer's deployment brings rules of its own, which name its own teams.
+  vi.doMock("../../content/rules.json", () => ({ default: { rules: [] } }));
   return (await import(module)) as T;
 }
 
 afterEach(() => {
   vi.doUnmock("../../content/customer.json");
+  vi.doUnmock("../../content/rules.json");
   vi.resetModules();
 });
 

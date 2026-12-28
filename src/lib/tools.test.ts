@@ -63,7 +63,7 @@ describe("tool", () => {
 });
 
 describe("the tool sets", () => {
-  it("gives employees the knowledge tools, the calculator, read_url and save_note, without web_search when no Brave key is set", () => {
+  it("gives employees the knowledge tools, the calculator, read_url, save_note and find_contact, without web_search when no Brave key is set", () => {
     vi.stubEnv("BRAVE_SEARCH_API_KEY", undefined);
     expect(employeeTools(OWNER).map((entry) => entry.name)).toEqual([
       "find",
@@ -73,6 +73,7 @@ describe("the tool sets", () => {
       "calculator",
       "read_url",
       "save_note",
+      "find_contact",
     ]);
   });
 
@@ -87,6 +88,7 @@ describe("the tool sets", () => {
       "read_url",
       "save_note",
       "web_search",
+      "find_contact",
     ]);
     expect(
       createTools({ braveSearchApiKey: null, noteOwner: OWNER }),

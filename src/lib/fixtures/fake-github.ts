@@ -7,7 +7,8 @@ import { connectMcp, type Mcp } from "../mcp";
 /**
  * A fake of GitHub's MCP server for tests, in memory: list_issues (paged by `pageSize`,
  * with `since` inclusive and an `after` cursor, as GitHub's is), issue_write (create),
- * add_issue_comment and issue_read's get_comments, answering in GitHub's shapes. Each
+ * add_issue_comment and issue_read's get and get_comments, answering in GitHub's shapes
+ * (list_issues' labels as names, get's as objects). Each
  * connection gets a server of its own over the same issues. `fault` makes the next call
  * to a tool fail before it writes, or after (a write whose answer never arrived).
  */
@@ -19,6 +20,7 @@ export type FakeIssue = {
   state: "OPEN" | "CLOSED";
   updated_at: string;
   labels: string[];
+  assignees: string[];
   comments: { body: string; html_url: string }[];
 };
 
@@ -56,6 +58,7 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
       body: "",
       state: "OPEN",
       labels: [],
+      assignees: [],
       comments: [],
       updated_at: tick(),
       ...issue,
@@ -99,7 +102,7 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
             state: issue.state,
             updated_at: issue.updated_at,
             labels: issue.labels,
-            assignees: [],
+            assignees: issue.assignees,
           })),
           pageInfo: {
             hasNextPage: end < matching.length,
@@ -153,18 +156,32 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
       {
         inputSchema: {
           ...repoArgs,
-          method: z.enum(["get_comments"]),
+          method: z.enum(["get", "get_comments"]),
           issue_number: z.number(),
-          page: z.number(),
-          perPage: z.number(),
+          page: z.number().optional(),
+          perPage: z.number().optional(),
         },
       },
       async (args) => {
         calls.push({ name: "issue_read", args });
         const issue = issues.find((i) => i.number === args.issue_number);
         if (!issue) return failure(`404 Not Found: issue ${args.issue_number}`);
-        const start = (args.page - 1) * args.perPage;
-        return text(issue.comments.slice(start, start + args.perPage));
+        if (args.method === "get") {
+          if (faults.delete("issue_read")) return failure("502 Bad Gateway");
+          return text({
+            number: issue.number,
+            title: issue.title,
+            body: issue.body,
+            state: issue.state.toLowerCase(),
+            updated_at: issue.updated_at,
+            html_url: link(issue.number),
+            labels: issue.labels.map((name) => ({ id: 1, name })),
+            assignees: issue.assignees.map((login) => ({ login, id: 1 })),
+          });
+        }
+        const perPage = args.perPage ?? 30;
+        const start = ((args.page ?? 1) - 1) * perPage;
+        return text(issue.comments.slice(start, start + perPage));
       },
     );
     return server;

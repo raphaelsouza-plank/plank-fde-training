@@ -46,11 +46,12 @@ export default function TicketsPage() {
 async function Tickets() {
   // The copy changes with every pull: never prerender it.
   await connection();
-  // Only the configured repository's rows: none when no repository is set up.
+  // Every source's tickets; the last pull only when a repository is set up.
   const github = config.github;
-  const [tickets, sync] = github
-    ? await Promise.all([listTickets(github), lastSync(github)])
-    : [[], null];
+  const [tickets, sync] = await Promise.all([
+    listTickets(),
+    github ? lastSync(github) : null,
+  ]);
   return <TicketsView tickets={tickets} sync={sync} />;
 }
 

@@ -24,6 +24,8 @@ import {
   type WorkRequest,
 } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
+import { applyRules } from "@/lib/rules";
+import { fromDocument, upsertContact } from "@/lib/unified";
 
 /**
  * Documents as requests: a document is classified, extracted with its kind's schema
@@ -222,13 +224,41 @@ const COLUMNS = `id, request_id AS "requestId", type, name, data, confidence, re
 export const NAME_MAX_LENGTH = 200;
 
 /**
- * Stores a document's record for a request and returns it. The record, the confidence
+ * A document's record and review list after its kind's rules: an invoice the rules flag
+ * (one over 5,000, for the finance lead) gets `flags`, and "flags" joins the fields a
+ * person must review. Other kinds are returned as they are.
+ */
+export function withRules(
+  type: DocumentKind,
+  data: Record<string, unknown>,
+  review: string[],
+): { data: Record<string, unknown>; review: string[] } {
+  if (type !== "invoice") return { data, review };
+  const { record, applied } = applyRules("invoice", data);
+  const flagged = applied.some((change) => change.field === "flags");
+  return {
+    data: record,
+    review:
+      flagged && !review.includes("flags") ? [...review, "flags"] : review,
+  };
+}
+
+/**
+ * Stores a document's record for a request and returns it, after its kind's rules
+ * (`withRules`), and keeps the person it names as a contact (`fromDocument`). The record, the confidence
  * and the review list are bound as the values themselves: postgres.js and PGlite both
  * serialize a value bound to a jsonb column, so a JSON string would be encoded twice.
  */
 export async function saveDocument(
   document: NewDocument,
 ): Promise<StoredDocument> {
+  const { data, review } = withRules(
+    document.type,
+    document.data,
+    document.review,
+  );
+  const contact = fromDocument({ type: document.type, data } as DocumentRecord);
+  if (contact) await upsertContact(contact);
   const rows = await query(
     `INSERT INTO documents (id, request_id, type, name, data, confidence, review)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -238,9 +268,9 @@ export async function saveDocument(
       document.requestId,
       document.type,
       fit(document.name, NAME_MAX_LENGTH) || "Document",
-      document.data,
+      data,
       document.confidence,
-      document.review,
+      review,
     ],
   );
   return StoredDocumentSchema.parse(rows[0]);

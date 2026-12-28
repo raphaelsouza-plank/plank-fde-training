@@ -16,6 +16,7 @@ beforeEach(async () => {
   await query("DELETE FROM tickets");
   await query("DELETE FROM syncs");
   await query("DELETE FROM filings");
+  await query("DELETE FROM contacts");
 });
 
 /** Pulls the fake's issues once, over a connection of its own. */
@@ -43,9 +44,9 @@ describe("pullTickets", () => {
       .filter((c) => c.name === "list_issues")
       .map((c) => c.args.after);
     expect(after).toEqual([undefined, "2"]);
-    const tickets = await listTickets(github.repo);
+    const tickets = await listTickets();
     expect(tickets).toHaveLength(3);
-    expect(tickets.find((t) => t.number === 1)).toMatchObject({
+    expect(tickets.find((t) => t.key === "1")).toMatchObject({
       title: "Printer jams on floor 2",
       body: "Every morning",
       state: "open",
@@ -67,9 +68,9 @@ describe("pullTickets", () => {
     expect(await pull(github)).toBe(2);
 
     expect(sinces(github)).toEqual([newest.updated_at]);
-    const closed = (await listTickets(github.repo)).find((t) => t.number === 1);
+    const closed = (await listTickets()).find((t) => t.key === "1");
     expect(closed?.state).toBe("closed");
-    expect(await listTickets(github.repo)).toHaveLength(3);
+    expect(await listTickets()).toHaveLength(3);
   });
 
   it("records the time of a pull that brings nothing new", async () => {
@@ -88,19 +89,19 @@ describe("findTickets", () => {
     github.add({ title: "Printer toner is low" });
     await pull(github);
 
-    expect(
-      (await findTickets(github.repo, "printer PAPER")).map((t) => t.number),
-    ).toEqual([1]);
-    expect(await findTickets(github.repo, "projector")).toEqual([]);
+    expect((await findTickets("printer PAPER")).map((t) => t.key)).toEqual([
+      "1",
+    ]);
+    expect(await findTickets("projector")).toEqual([]);
     // A NUL byte, which Postgres text refuses, neither fails the search nor the pull.
-    expect(await findTickets(github.repo, "printer\u0000")).toHaveLength(2);
+    expect(await findTickets("printer\u0000")).toHaveLength(2);
     github.add({ title: "Nul\u0000 in the title", body: "and\u0000 the body" });
     expect(await pull(github)).toBeGreaterThan(0);
-    expect(
-      (await findTickets(github.repo, "Nul in")).map((t) => t.body),
-    ).toEqual(["and the body"]);
+    expect((await findTickets("Nul in")).map((t) => t.body)).toEqual([
+      "and the body",
+    ]);
     // LIKE's wildcards are matched as themselves.
-    expect(await findTickets(github.repo, "%")).toEqual([]);
+    expect(await findTickets("%")).toEqual([]);
   });
 });
 
@@ -208,27 +209,5 @@ describe("once, with a claim taken over", () => {
     ).rejects.toThrow("in flight");
     finishB();
     expect(await b).toMatchObject({ status: "made", number: 9 });
-  });
-});
-
-describe("the copy of one repository", () => {
-  it("pulls, lists and finds only the configured repository's issues", async () => {
-    const github = fakeGitHub();
-    github.add({ title: "Printer jams on floor 2" });
-    // A row from a repository WorkBot was set up for before, updated later.
-    await query(
-      `INSERT INTO tickets (id, source, number, title, body, state, assignee, labels, link, updated_at)
-       VALUES ('old/repo#1', 'github', 1, 'Printer is old', '', 'open', null, '[]', 'https://github.com/old/repo/issues/1', now() + interval '1 day')`,
-    );
-
-    expect(await pull(github)).toBe(1);
-
-    expect(sinces(github)).toEqual([undefined]);
-    expect((await listTickets(github.repo)).map((t) => t.title)).toEqual([
-      "Printer jams on floor 2",
-    ]);
-    expect(
-      (await findTickets(github.repo, "printer")).map((t) => t.title),
-    ).toEqual(["Printer jams on floor 2"]);
   });
 });

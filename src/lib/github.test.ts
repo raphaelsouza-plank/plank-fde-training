@@ -4,13 +4,15 @@ import { query } from "./db";
 import { fakeGitHub } from "./fixtures/fake-github";
 import { configuredTicketTools, githubTools, signature } from "./github";
 import { withMcp } from "./mcp";
-import { pullTickets } from "./tickets";
+import { createRequest } from "./requests";
+import { listTickets, pullTickets } from "./tickets";
 import { customerTools, employeeTools } from "./tools";
 
 beforeEach(async () => {
   await query("DELETE FROM tickets");
   await query("DELETE FROM syncs");
   await query("DELETE FROM filings");
+  await query("DELETE FROM requests");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -37,7 +39,7 @@ const age = (key: string) =>
   );
 
 describe("find_ticket", () => {
-  it("answers from the copy, with number, state, title and link, wrapped as untrusted", async () => {
+  it("answers from the copy, with id, state, team and the rule that set it, title and link, wrapped as untrusted", async () => {
     const { github, tools } = setUp();
     github.add({ title: "Printer jams on floor 2" });
     await withMcp(github.connect, (mcp) => pullTickets(mcp, github.repo));
@@ -48,9 +50,24 @@ describe("find_ticket", () => {
     expect(answer).toMatch(/The copy was last pulled at /);
     expect(answer).toContain("<untrusted-content>");
     expect(answer).toContain(
-      "#1 [open] Printer jams on floor 2 (https://github.com/acme/tickets/issues/1)",
+      "github#1 [open] [team operations, set by rule route-operations] Printer jams on floor 2 (https://github.com/acme/tickets/issues/1)",
     );
     expect(github.calls).toEqual([]);
+  });
+
+  it("finds a WorkBot request in the same shape, with the team it came with and no rule", async () => {
+    const { tools } = setUp();
+    const request = await createRequest({
+      title: "Printer toner for floor 3",
+      team: "finance",
+      priority: "low",
+    });
+
+    const answer = await tools.find_ticket.run({ words: "toner" });
+
+    expect(answer).toContain(
+      `workbot#${request.id} [open] [team finance] Printer toner for floor 3 (/requests/${request.id})`,
+    );
   });
 
   it("says nothing matched, and that the copy was never pulled", async () => {
@@ -89,6 +106,51 @@ describe("file_ticket", () => {
     expect(github.issues[0].body.split("\n").at(-1)).toBe(
       "Filed by WorkBot (REQ-88).",
     );
+  });
+
+  it("copies the issue it filed at once, and a later pull of it updates that one row", async () => {
+    const { github, tools } = setUp();
+    await tools.file_ticket.run({
+      ...input,
+      title: "Invoice from Lumen is wrong",
+    });
+
+    // Delivered: read back with issue_read's get, its labels as objects.
+    expect(
+      github.calls.filter((c) => c.name === "issue_read").map((c) => c.args),
+    ).toMatchObject([{ method: "get", issue_number: 1 }]);
+    expect(await listTickets()).toMatchObject([
+      {
+        id: "github#1",
+        key: "1",
+        title: "Invoice from Lumen is wrong",
+        team: "finance",
+        applied: [{ rule: "route-finance", field: "team", to: "finance" }],
+      },
+    ]);
+
+    // Listed: the next pull brings the same issue, changed, onto the same row.
+    github.issues[0]!.labels = ["billing"];
+    github.close(1);
+    await withMcp(github.connect, (mcp) => pullTickets(mcp, github.repo));
+    expect(await listTickets()).toMatchObject([
+      { id: "github#1", state: "closed", labels: ["billing"], team: "finance" },
+    ]);
+  });
+
+  it("still reports the filing when the copy can't read it back", async () => {
+    const { github, tools } = setUp();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    github.fault("issue_read", "before");
+
+    expect(await tools.file_ticket.run(input)).toMatch(
+      /^Filed #1 under REQ-88/,
+    );
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("filed #1, but couldn't copy it"),
+    );
+    expect(await listTickets()).toEqual([]);
+    error.mockRestore();
   });
 
   it("makes one issue when 2 filings with one key run at once", async () => {

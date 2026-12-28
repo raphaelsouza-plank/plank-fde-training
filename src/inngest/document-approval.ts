@@ -3,7 +3,12 @@ import { z } from "zod";
 
 import { modelFor } from "@/lib/routing";
 import { documentSchemas, type DocumentKind } from "@/lib/document-model";
-import { saveDocument, toRequest, type DocumentRecord } from "@/lib/documents";
+import {
+  saveDocument,
+  toRequest,
+  withRules,
+  type DocumentRecord,
+} from "@/lib/documents";
 import { classify, content, extract } from "@/lib/extract";
 import { fileOf, getItem, updateItem } from "@/lib/inbox";
 import { notify } from "@/lib/notify";
@@ -27,7 +32,8 @@ const WORKFLOW = (prompt: string) => ({
  * so pages read the database, not the engine, and each step that needs the file reads
  * its bytes from the row: a step's result stays small, and a replay finds the same bytes.
  *
- * 1. classify and extract, on the small model;
+ * 1. classify and extract, on the small model, then the kind's rules (an invoice over
+ *    5,000 is flagged for finance, and its flag waits for review);
  * 2. when fields need review: ask-for-review (the row awaits review, the reviewers are
  *    told which fields to check), then waitForEvent("review") for that document's
  *    document/reviewed, up to REVIEW_TIMEOUT; no answer runs expire, a rejection runs
@@ -138,15 +144,20 @@ export const documentApproval = inngest.createFunction(
           modelFor("extract"),
         ),
       );
-      const record = result.data as Record<string, unknown>;
+      // The kind's rules first, so a flagged invoice waits for a person's review.
+      const { data: record, review } = withRules(
+        kind,
+        result.data as Record<string, unknown>,
+        result.review,
+      );
       await updateItem(id, {
         status: "extracted",
         record,
         confidence: result.confidence,
-        review: result.review,
+        review,
       });
       // The record, not the row: the engine keeps every step's result.
-      return { record, confidence: result.confidence, review: result.review };
+      return { record, confidence: result.confidence, review };
     });
 
     let record = extracted.record;
