@@ -48,6 +48,15 @@ release.
   `src/lib/config.ts`, and the ticket tools are in the terminal (`pnpm chat`) only, never
   the web chat. The 3 routes it could take are compared in
   [docs/integrations.md](docs/integrations.md).
+- **Data layer:** tickets and contacts from every source are kept in one shape, sorted
+  by the rules in `content/rules.json`, and kept fresh three ways: the pull every
+  15 minutes, GitHub's webhook and a reconciliation every night (D21). To get changes
+  as they happen, add a webhook in the repository's Settings → Webhooks for each
+  deployment that has a public address. Point it at `/api/webhooks/github`, with
+  content type `application/json` and the Issues event, and set its secret as
+  `GITHUB_WEBHOOK_SECRET`. Without the secret, every delivery is refused and only the
+  pull brings changes. The shape, the paths, the rules and the reference run's figures
+  are in [docs/data-layer.md](docs/data-layer.md).
 - **Environments:** each one has its own Vercel project or environment, its own keys and
   its own database, never shared. Preview deployments (every branch and pull request)
   are staging; the production branch, `main`, is production. Give staging its own

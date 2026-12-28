@@ -96,6 +96,13 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   GitHub's MCP server. The ticket tools go in `employeeTools`, never the web chat's
   `customerTools`. `GITHUB_TOKEN` and `GITHUB_REPO` are read only in
   `src/lib/config.ts`; without both, no ticket tool is offered (D20).
+- **Data: one copy in one shape.** A new source of tickets or contacts gets a `from…`
+  mapper in `src/lib/unified.ts` and is stored only through `upsertTicket` or
+  `upsertContact`, which run the rules and keep the newest version. Tools read the
+  `Ticket` and `Contact` shapes, never a source's own. A rule goes in
+  `content/rules.json`, not in code. A cached value goes through `cached()`
+  (`src/lib/cache.ts`), under the caller's tenant, and states its age. A number in
+  `docs/data-layer.md` names the run it was measured in (D21).
 - **Live API calls: as few as possible, ideally one.** A call that uses a real API key
   (`pnpm try:anthropic`, or any request that reaches Anthropic or another paid API) spends
   the key owner's credit and quota. Tests, the gate and CI never make one: they pass a fake
