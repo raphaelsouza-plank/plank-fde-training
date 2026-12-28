@@ -991,3 +991,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Rules Engine (a house rulebook).** WorkBot will tidy and sort records by a short list of
+6 written rules: phone numbers in one standard form, a company guessed from the email
+address, a request sent to finance, support or operations by its title, and any invoice
+over 5,000 dollars flagged for the finance lead. Each change it makes is written down,
+so you can see which rule did what.
