@@ -91,15 +91,25 @@ describe("normalizePhone", () => {
     ["+1 555 123 4567", "+15551234567"],
     ["1-555-123-4567", "+15551234567"],
     ["+44 20 7946 0958", "+442079460958"],
-    ["0044 20 7946 0958", "+442079460958"],
+    ["+44 7911 123456", "+447911123456"],
     ["+55 11 91234-5678", "+5511912345678"],
     ["123-4567", "+1234567"],
+    ["+1234567890123456", "+1234567890123456"],
   ])("writes %s as %s", (raw, e164) => {
     expect(normalizePhone(raw)).toBe(e164);
   });
 
-  it.each(["", "12345", "123-456", "call me", "+1234567890123456"])(
-    "gives null for %j, which has fewer than 7 digits or more than 15",
+  it.each([
+    "",
+    "12345",
+    "123-456",
+    "call me",
+    "555-123-4567 x12",
+    "(555) 123-4567 ext 89",
+    "07911 123456",
+    "0044 20 7946 0958",
+  ])(
+    "gives null for %j: fewer than 7 digits, a letter, or a leading 0 without +",
     (raw) => {
       expect(normalizePhone(raw)).toBeNull();
     },
@@ -136,28 +146,28 @@ describe("applyRules, each rule alone", () => {
 
   it("company-from-email takes the company from the email's domain when there is none", () => {
     const { record, applied } = applyRules("contact", {
-      email: "jane@acme-supply.co.uk",
+      email: "Jane@Acme-Supply.co.uk",
       company: "",
     });
-    expect(record.company).toBe("Acme Supply");
+    expect(record.company).toBe("acme-supply.co.uk");
     expect(applied).toEqual([
       {
         rule: "company-from-email",
         field: "company",
         from: "",
-        to: "Acme Supply",
+        to: "acme-supply.co.uk",
       },
     ]);
   });
 
-  it("company-from-email keeps a company that is there, and skips free mail", () => {
+  it("company-from-email keeps a company that is there, and skips an email it can't read", () => {
     expect(
       applyRules("contact", { email: "jane@acme.com", company: "Fieldstone" })
         .applied,
     ).toEqual([]);
-    expect(applyRules("contact", { email: "jane@gmail.com" }).applied).toEqual(
-      [],
-    );
+    for (const email of ["jane", "jane@", "jane@localhost", 42]) {
+      expect(applyRules("contact", { email }).applied).toEqual([]);
+    }
   });
 
   it.each([
@@ -203,6 +213,14 @@ describe("applyRules, each rule alone", () => {
     for (const total of [5000, 120, null, "9000"]) {
       expect(applyRules("invoice", { total }).applied).toEqual([]);
     }
+  });
+
+  it("flag-large-invoice leaves a flags value that isn't a list as it is", () => {
+    const invoice = { total: 9000, flags: "urgent" };
+    expect(applyRules("invoice", invoice)).toEqual({
+      record: invoice,
+      applied: [],
+    });
   });
 });
 
@@ -259,7 +277,7 @@ describe("applyRules", () => {
     expect(record).toEqual({
       email: "sam@north-wind.com",
       phone: "+15551234567",
-      company: "North Wind",
+      company: "north-wind.com",
     });
     expect(applied).toEqual([
       {
@@ -272,7 +290,7 @@ describe("applyRules", () => {
         rule: "company-from-email",
         field: "company",
         from: undefined,
-        to: "North Wind",
+        to: "north-wind.com",
       },
     ]);
 

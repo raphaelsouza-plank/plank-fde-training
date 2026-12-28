@@ -56,9 +56,9 @@ const ActionSchema = z.discriminatedUnion("type", [
   }),
   /** Rewrites the field's phone number in E.164, when it has 7 or more digits. */
   z.strictObject({ type: z.literal("normalizePhone"), field: FieldSchema }),
-  /** Sets `company` from the domain of `email`, unless it is a free mail service. */
+  /** Sets `company` to the domain of `email`. */
   z.strictObject({ type: z.literal("companyFromEmail") }),
-  /** Adds `{ team, reason }` to the record's `flags`, for that team to look at. */
+  /** Adds `{ team, reason }` to the record's `flags` list, for that team to look at. */
   z.strictObject({
     type: z.literal("flag"),
     team: z.string(),
@@ -133,52 +133,28 @@ export type Applied = {
 };
 
 /**
- * A phone number in E.164 (`+15551234567`), or null when it has fewer than 7 digits or
- * more than 15. Ten digits are taken as North American (+1); a number written with a
- * leading + or 00 keeps its country code; any other number is taken as already
- * starting with one.
+ * A phone number in E.164 (`+15551234567`), or null when it can't be read as one: fewer
+ * than 7 digits, any letter (an extension such as `x12` or `ext 3`), or a leading 0
+ * without a `+` (a national trunk prefix, whose country isn't known). Ten digits are
+ * taken as North American (+1); a number written with a leading + keeps its country
+ * code; any other number is taken as already starting with one.
  */
 export function normalizePhone(raw: string): string | null {
-  const prefix = /^\s*(\+|00)/.exec(raw)?.[1];
-  let digits = raw.replace(/\D/g, "");
-  if (prefix === "00") digits = digits.slice(2);
-  if (digits.length < 7 || digits.length > 15) return null;
-  if (!prefix && digits.length === 10) return `+1${digits}`;
-  return `+${digits}`;
+  if (/[a-z]/i.test(raw)) return null;
+  const international = raw.trim().startsWith("+");
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 7 || (!international && digits.startsWith("0"))) {
+    return null;
+  }
+  return !international && digits.length === 10 ? `+1${digits}` : `+${digits}`;
 }
 
-/** Free mail services, whose domain names no company. */
-const FREE_MAIL = new Set([
-  "gmail",
-  "googlemail",
-  "outlook",
-  "hotmail",
-  "live",
-  "yahoo",
-  "icloud",
-  "aol",
-  "proton",
-  "protonmail",
-]);
-
-/** Second-level labels under a country code (`acme.co.uk`), which aren't the name. */
-const SECOND_LEVEL = new Set(["co", "com", "net", "org", "gov", "ac", "edu"]);
-
-/** The company an email's domain names, `jane@acme-supply.co.uk` → `Acme Supply`, or null. */
-function companyOf(email: string): string | null {
-  const domain = /^[^@\s]+@([a-z0-9.-]+\.[a-z]{2,})$/i.exec(email.trim())?.[1];
-  if (!domain) return null;
-  const labels = domain.toLowerCase().split(".");
-  const name =
-    labels.length > 2 && SECOND_LEVEL.has(labels.at(-2)!)
-      ? labels.at(-3)!
-      : labels.at(-2)!;
-  if (FREE_MAIL.has(name)) return null;
-  return name
-    .split("-")
-    .filter(Boolean)
-    .map((word) => word[0].toUpperCase() + word.slice(1))
-    .join(" ");
+/** The domain of an email, `jane@Acme-Supply.co.uk` → `acme-supply.co.uk`, or null. */
+function domainOf(email: string): string | null {
+  const domain = /^[^@\s]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(
+    email.trim(),
+  )?.[1];
+  return domain ? domain.toLowerCase() : null;
 }
 
 function holds(condition: Rule["when"][number], record: RuleRecord): boolean {
@@ -208,11 +184,13 @@ function effect(
     }
     case "companyFromEmail": {
       const email = record.email;
-      const to = typeof email === "string" ? companyOf(email) : null;
+      const to = typeof email === "string" ? domainOf(email) : null;
       return to === null ? null : { field: "company", to };
     }
     case "flag": {
-      const flags = Array.isArray(record.flags) ? record.flags : [];
+      const flags = record.flags ?? [];
+      // A `flags` that isn't a list is left as it is, not replaced.
+      if (!Array.isArray(flags)) return null;
       return {
         field: "flags",
         to: [...flags, { team: action.team, reason: action.reason }],

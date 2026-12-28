@@ -52,8 +52,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `invoice`), the conditions that must all hold (`matches`, a pattern on a string field,
   case ignored; `missing`, absent, null or blank; `over`, a number above a value) and its
   actions (`set` a field; `normalizePhone`, a field's phone in E.164; `companyFromEmail`,
-  `company` from the domain of `email`, never a free mail service; `flag`, a
-  `{ team, reason }` added to `flags`). A duplicate id, a pattern that isn't a regular
+  `company` set to the domain of `email`, lowercased; `flag`, a
+  `{ team, reason }` added to the `flags` list, left alone when `flags` isn't a list). A duplicate id, a pattern that isn't a regular
   expression, or a `set team` or `flag` naming a team not in `customer.ts` throws on load
   with a message naming it. `applyRules(on, record)` runs that kind's rules in file order
   over a copy, each seeing the changes before it, and returns `{ record, applied }`, one
@@ -62,8 +62,9 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   title (finance, then support, then operations, each only while `team` is missing, so
   the first match wins and a routed record is left alone) and a flag for the finance lead
   on an invoice whose `total` is over 5,000, in any currency. `normalizePhone(raw)` gives
-  E.164 or null below 7 digits or above 15; 10 digits are taken as North American, a
-  leading `+` or `00` keeps its country code
+  E.164, or null below 7 digits, with any letter (an extension such as `x12`) or with a
+  leading 0 and no `+`; 10 digits are taken as North American, a leading `+` keeps its
+  country code
 - `src/lib/routing.ts`: which model each task runs on. `TASKS` (chat, generate,
   research, summarize, extract, triage, read, judge), and `ROUTE_TABLE`, each task's
   routes in order: a route is `${ProviderName}/${Size}`, `anthropic/small` (Haiku 5.5)
