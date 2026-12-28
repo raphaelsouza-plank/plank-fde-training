@@ -1276,7 +1276,6 @@ Invariants:
 - Every read is logged with its outcome (hit, stale or miss) and the age of what it served.
 - read_url's page text is always wrapped as untrusted and states its age, whether it came from the cache or the web.
 
-
 ## Todo
 
 ## Backlog
