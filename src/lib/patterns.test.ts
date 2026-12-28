@@ -15,6 +15,12 @@ describe("backtracks", () => {
     "((a)|(a))*$",
     "((a+))+$",
     "(x(a|b)y)*",
+    // A parenthesis inside a character class closes no group.
+    "([)a]+)+$",
+    "([)]|a+)+$",
+    "(\\w+\\s?[)]?)+$",
+    "([)a]*)*$",
+    "([(]a+)+$",
   ])("refuses %s", (pattern) => {
     expect(backtracks(pattern)).toBe(true);
   });
@@ -26,6 +32,9 @@ describe("backtracks", () => {
     "\\(a|b\\)+",
     "^\\d{3}-\\d{4}$",
     "(a|b)",
+    "[(|)]+",
+    "([a|b])+",
+    "\\[(a)+\\]",
   ])("passes %s", (pattern) => {
     expect(backtracks(pattern)).toBe(false);
   });

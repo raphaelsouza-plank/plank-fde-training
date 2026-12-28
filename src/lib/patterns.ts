@@ -6,6 +6,12 @@
 const RISKY_GROUP =
   /\((?:[^()\\]|\\.)*[+*}?|](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d)/;
 
+/**
+ * An escape, or a character class, which matches one character: a parenthesis or a `|`
+ * inside its brackets opens, closes or splits no group.
+ */
+const ESCAPE_OR_CLASS = /\\.|\[(?:[^\]\\]|\\.)*\]/g;
+
 /** A group with no group inside it. */
 const INNER_GROUP = /\((?:[^()\\]|\\.)*\)/g;
 
@@ -16,10 +22,14 @@ const INNER_GROUP = /\((?:[^()\\]|\\.)*\)/g;
  * a proposed rule's patterns in `rule-proposal.ts`. It is conservative: it may refuse a
  * pattern that is fast, never pass one of those shapes. Each round folds the innermost
  * groups (one that repeats or alternates becomes `a+`, any other `a`), so it ends after
- * as many rounds as the pattern nests.
+ * as many rounds as the pattern nests. Each character class first becomes `a`, so a
+ * parenthesis inside one (`([)a]+)+`) can't hide a group.
  */
 export function backtracks(pattern: string): boolean {
-  for (let rest = pattern; ;) {
+  const classless = pattern.replace(ESCAPE_OR_CLASS, (token) =>
+    token.startsWith("[") ? "a" : token,
+  );
+  for (let rest = classless; ;) {
     if (RISKY_GROUP.test(rest)) return true;
     const folded = rest.replace(INNER_GROUP, (group) =>
       /[+*}?|]/.test(group) ? "a+" : "a",
