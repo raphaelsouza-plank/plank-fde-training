@@ -113,6 +113,20 @@ their email, so a second document only fills in what was missing; someone with n
 email, and a job posting, make no contact, and requests filed before this change aren't
 copied in until their status changes.
 
+**Keep the Copy Fresh (a doorbell and a nightly stock count).** WorkBot's copy of the
+GitHub tickets no longer waits up to 15 minutes for news: when an issue is opened,
+edited or closed, GitHub rings a doorbell (`/api/webhooks/github`) and the copy changes
+at once, and an issue deleted in GitHub disappears. The doorbell only opens for a
+message signed with the shared secret (`GITHUB_WEBHOOK_SECRET`), and only for this
+repository's issues; without the secret, every ring is turned away. The 15-minute pull
+still runs, and now also puts back any request or document contact that never made it
+into the copy. Every night at 3:00 UTC a full stock count goes through every open and
+closed issue, adds what the copy missed and throws out what GitHub no longer has. On
+/admin/tickets, Sync now and Reconcile now run either by hand, and a Freshness card shows
+how many tickets the copy holds, how many seconds it runs behind for the doorbell and for
+the pull, and what the last night's count found. It only works once the secret is set
+and the webhook is added in the repository's settings.
+
 ## The company's rules
 
 **Company Policies (the rulebook shelf).** The company's rules are written down as
@@ -1027,9 +1041,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Keep the Copy Fresh (a doorbell and a nightly stock count).** WorkBot's copy of the
-GitHub tickets will hear about a change the moment GitHub rings its doorbell, instead of
-waiting up to 15 minutes for the next pull. Every night it will count everything against
-GitHub, put back what it missed and throw out what was deleted, and /admin/tickets will
-show how many seconds the copy runs behind.

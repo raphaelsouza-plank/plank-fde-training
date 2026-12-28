@@ -1293,8 +1293,6 @@ Invariants:
 - find_contact is offered only in employeeTools, never in the web chat's customerTools, since contacts hold personal data.
 - A ticket version older than its row's updated_at is dropped, never stored.
 
-## Todo
-
 ### Keep the Copy Fresh
 
 High · M · Feature
@@ -1311,6 +1309,8 @@ Invariants:
 - Only issues events for GITHUB_REPO touch the copy; any other event or repository leaves every row as it was.
 - A payload that fails the Zod contract is answered 400 and stores nothing: it is never patched up and stored.
 - Lags in the sync log are whole seconds and never negative, and the backfill never counts as a pull.
+
+## Todo
 
 ## Backlog
 
