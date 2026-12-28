@@ -213,6 +213,32 @@ describe("POST /api/webhooks/github", () => {
     expect(await query("SELECT * FROM sync_log")).toEqual([]);
   });
 
+  it("answers 400 and stores nothing for a state that isn't open or closed, or a date over a day ahead", async () => {
+    const weird = await expectError(
+      await deliver(issuesEvent("opened", { state: "weird" })),
+      400,
+    );
+    expect(weird.issues.map((issue) => issue.path)).toContainEqual([
+      "issue",
+      "state",
+    ]);
+    const ahead = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    await expectError(
+      await deliver(issuesEvent("opened", { updated_at: ahead })),
+      400,
+    );
+    expect(await listTickets()).toEqual([]);
+  });
+
+  it("stores and logs an issue from the year 1, its lag held to the column's range", async () => {
+    const old = issuesEvent("opened", { updated_at: "0001-01-01T00:00:00Z" });
+    expect((await deliver(old)).status).toBe(204);
+    expect(await listTickets()).toHaveLength(1);
+    expect(await query("SELECT lag_s FROM sync_log")).toEqual([
+      { lag_s: 2_147_483_647 },
+    ]);
+  });
+
   it("logs one lag for a delivery GitHub sends twice", async () => {
     const body = issuesEvent("opened");
     expect((await deliver(body)).status).toBe(204);

@@ -114,6 +114,9 @@ export type Reconciled = {
   gone: number;
 };
 
+/** The largest lag the integer column holds. */
+const MAX_LAG_S = 2_147_483_647;
+
 /** How long the sync log keeps a row: the cards read only the last day. */
 const LOG_KEEP_DAYS = 7;
 
@@ -203,12 +206,14 @@ async function githubIds(): Promise<Set<string>> {
 
 /**
  * Logs a change to the copy with its lag: whole seconds from the issue's `updated_at`
- * to now on the database's clock, 0 when that clock is behind GitHub's.
+ * to now on the database's clock, 0 when that clock is behind GitHub's, and at most
+ * MAX_LAG_S (an issue from the year 1 still fits the column).
  */
 async function logLag(kind: "webhook" | "pull", updatedAt: Date) {
   await query(
     `INSERT INTO sync_log (kind, lag_s)
-     VALUES ($1, GREATEST(0, floor(extract(epoch FROM now() - $2::timestamptz)))::integer)`,
+     VALUES ($1, LEAST(${MAX_LAG_S}, GREATEST(0,
+       floor(extract(epoch FROM now() - $2::timestamptz))))::integer)`,
     [kind, updatedAt],
   );
 }

@@ -30,14 +30,27 @@ export function signatureMatches(
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/** How far ahead of this server's clock a delivery's `updated_at` may be. */
+const MAX_AHEAD_MS = 24 * 60 * 60 * 1000;
+
 /**
  * GitHub's issues event: the action, the issue in the shape the pulls parse
  * (IssueSchema), and the repository it belongs to. Fields GitHub adds are ignored.
  */
 export const IssueEventSchema = z.object({
   action: z.string().min(1),
-  // The pulls take GitHub's word for the date; a delivery must carry a real one.
-  issue: IssueSchema.extend({ updated_at: z.iso.datetime({ offset: true }) }),
+  // The pulls take GitHub's word; a delivery must carry a real state and date, and a
+  // date over a day ahead, which would freeze the row against every later version, is
+  // refused.
+  issue: IssueSchema.extend({
+    state: z.enum(["open", "closed"]),
+    updated_at: z.iso
+      .datetime({ offset: true })
+      .refine(
+        (date) => Date.parse(date) <= Date.now() + MAX_AHEAD_MS,
+        "updated_at can't be more than a day ahead.",
+      ),
+  }),
   repository: z.object({ full_name: z.string().min(1) }),
 });
 type IssueEvent = z.infer<typeof IssueEventSchema>;

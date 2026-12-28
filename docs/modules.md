@@ -16,7 +16,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `applyIssueChange` (`src/lib/tickets.ts`) only when its `repository.full_name` is
   `config.githubRepo` (GITHUB_REPO, case ignored; it needs no token), and otherwise
   changes nothing. `IssueEventSchema` is the delivery's contract (`IssueSchema`, with
-  `updated_at` required to be an ISO date with an offset), which the route's `types.ts`
+  `state` open or closed and `updated_at` an ISO date with an offset, at most a day
+  ahead, so one bad delivery can't freeze a row against every later version), which the route's `types.ts`
   reuses. The route answers 401 before parsing anything when the secret is unset, the
   signature is missing or wrong, or the body is over 1 MB (it can't be checked), 204 to
   a signed delivery of another event or repository, 400 to a signed body that isn't
@@ -249,7 +250,7 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   repository's `owner/repo#`. Each change the copy didn't already hold (`upsertTicket` writes only a
   version newer than the row's, so a change the webhook brought first is neither written
   nor logged again) is logged in `sync_log` as a `pull` with its lag in whole seconds (now minus its `updated_at`, on the
-  database's clock, never under 0); the backfill, and the cursor's own issue that
+  database's clock, never under 0 and held to the integer column's range); the backfill, and the cursor's own issue that
   `since` brings again, log none. `pullTickets(mcp, repo, { full: true })` is the
   reconciliation: two passes naming state OPEN and CLOSED, no `since`; it counts the
   issues the copy lacked or held older (`missed`), deletes the repository's rows GitHub
