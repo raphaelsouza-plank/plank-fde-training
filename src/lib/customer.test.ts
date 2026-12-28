@@ -47,7 +47,7 @@ async function withCustomer<T>(json: unknown, module: string): Promise<T> {
   vi.doMock("node:fs", async (original) => {
     const fs = await original<typeof import("node:fs")>();
     const readFileSync = ((file: string, ...rest: [BufferEncoding]) => {
-      if (String(file).endsWith(".rules.json")) return '{ "rules": [] }';
+      if (String(file).endsWith(".rules")) return "";
       if (String(file).includes("content/customers/")) {
         return JSON.stringify(json);
       }

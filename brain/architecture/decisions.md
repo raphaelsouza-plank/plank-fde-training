@@ -318,7 +318,7 @@ holds the system as a whole; this note is the why.
 - **Decision:** every source's records go into one Postgres copy in one shape: a
   `Ticket` for a GitHub issue or a WorkBot request, a `Contact` for a GitHub login or
   the person a document names, with `source#key` ids
-  ([src/lib/unified.ts](../../src/lib/unified.ts)). The rules in `content/rules.json`
+  ([src/lib/unified.ts](../../src/lib/unified.ts)). The rules in `content/rules.rules`
   run before a row is stored and leave an audit in `applied`
   ([src/lib/rules.ts](../../src/lib/rules.ts)). Three paths keep the copy fresh: a pull
   every 15 minutes, GitHub's signed webhook, and a nightly reconciliation that logs

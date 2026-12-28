@@ -1,19 +1,37 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import product from "../../content/rules.json" with { type: "json" };
 import { customer } from "./customer";
-import { applyRules, normalizePhone, parseRules, rules } from "./rules";
+import { printRules, readRules } from "./rule-language";
+import {
+  applyRules,
+  normalizePhone,
+  parseRules,
+  RuleSchema,
+  rules,
+  type RuleInput,
+} from "./rules";
 
-const own = JSON.parse(
-  readFileSync("content/customers/fieldstone-supply.rules.json", "utf8"),
-) as { rules: unknown[] };
-const data = { rules: [...product.rules, ...own.rules] } as {
-  rules: Record<string, unknown>[];
+const read = (file: string) =>
+  readRules(readFileSync(file, "utf8"), file).rules as RuleInput[];
+const product = { rules: read("content/rules.rules") };
+const data = {
+  rules: [
+    ...product.rules,
+    ...read("content/customers/fieldstone-supply.rules"),
+  ],
 };
-const FILE = "content/customers/fieldstone-supply.rules.json";
+const FILE = "content/customers/fieldstone-supply.rules";
 const TEAMS = customer.teams.map((team) => team.id);
+
+/** Parses rules as a file would hold them: written in the language first. */
+const parse = (
+  list: RuleInput[],
+  file: string,
+  teams: readonly string[],
+  taken?: readonly string[],
+) => parseRules(printRules(list), file, teams, taken);
 
 describe("the product's rules, then Fieldstone Supply's", () => {
   it("has the 6 rules, the product's 2 first, the routing ones in the order finance, support, operations", () => {
@@ -54,70 +72,58 @@ describe("parseRules", () => {
   const rule = data.rules[2];
 
   it("refuses a duplicate id, naming it", () => {
-    expect(() => parseRules({ rules: [rule, rule] }, FILE, TEAMS)).toThrow(
+    expect(() => parse([rule, rule], FILE, TEAMS)).toThrow(
       /"route-finance" is named twice/,
     );
   });
 
   it("refuses a routing rule to a team the customer doesn't have", () => {
-    const bad = {
+    const bad: RuleInput = {
       ...rule,
       then: [{ type: "set", field: "team", value: "marketing" }],
     };
-    expect(() => parseRules({ rules: [bad] }, FILE, TEAMS)).toThrow(
+    expect(() => parse([bad], FILE, TEAMS)).toThrow(
       /names "marketing", which is no team/,
     );
   });
 
   it("refuses a product rule that names a team, and a customer rule that reuses a product rule's id", () => {
-    expect(() =>
-      parseRules({ rules: [rule] }, "content/rules.json", []),
-    ).toThrow(
-      /content\/rules\.json is invalid[\s\S]*"route-finance" names the team "finance": a product rule names no team/,
+    expect(() => parse([rule], "content/rules.rules", [])).toThrow(
+      /content\/rules\.rules is invalid[\s\S]*"route-finance" names the team "finance": a product rule names no team/,
     );
     expect(() =>
-      parseRules({ rules: [{ ...rule, id: "phone-e164" }] }, FILE, TEAMS, [
-        "phone-e164",
-      ]),
+      parse([{ ...rule, id: "phone-e164" }], FILE, TEAMS, ["phone-e164"]),
     ).toThrow(/"phone-e164" is already a product rule/);
   });
 
   it("refuses a flag for a team the customer doesn't have", () => {
-    const bad = {
+    const bad: RuleInput = {
       ...data.rules[5],
       then: [{ type: "flag", team: "legalx", reason: "Check it." }],
     };
-    expect(() => parseRules({ rules: [bad] }, FILE, TEAMS)).toThrow(
+    expect(() => parse([bad], FILE, TEAMS)).toThrow(
       /"legalx", which is no team/,
     );
   });
 
-  it("refuses a pattern that isn't a regular expression and an unknown condition", () => {
+  it("refuses a pattern that isn't a regular expression and a kind of record that doesn't exist", () => {
     expect(() =>
-      parseRules(
-        {
-          rules: [
-            {
-              ...rule,
-              when: [{ type: "matches", field: "title", pattern: "(" }],
-            },
-          ],
-        },
+      parse(
+        [
+          {
+            ...rule,
+            when: [{ type: "matches", field: "title", pattern: "(" }],
+          },
+        ],
         FILE,
         TEAMS,
       ),
     ).toThrow(/isn't a regular expression/);
     expect(() =>
-      parseRules(
-        {
-          rules: [
-            { ...rule, when: [{ type: "under", field: "total", value: 1 }] },
-          ],
-        },
-        FILE,
-        TEAMS,
-      ),
-    ).toThrow(/content\/customers\/fieldstone-supply\.rules\.json is invalid/);
+      parseRules("rule late on tickets\n  then normalize phone\n", FILE, TEAMS),
+    ).toThrow(
+      /content\/customers\/fieldstone-supply\.rules is invalid[\s\S]*rules\[0\]\.on/,
+    );
   });
 });
 
@@ -359,5 +365,86 @@ describe("applyRules", () => {
     expect(applyRules("contact", { phone: "+15551234567" }).applied).toEqual(
       [],
     );
+  });
+});
+
+describe("a typo in a rules file", () => {
+  afterEach(() => {
+    vi.doUnmock("node:fs");
+    vi.resetModules();
+  });
+
+  it("stops the rules from loading, naming the file, the line and the column", async () => {
+    vi.resetModules();
+    vi.doMock("node:fs", async (original) => {
+      const fs = await original<typeof import("node:fs")>();
+      const readFileSync = ((file: string, ...rest: [BufferEncoding]) =>
+        String(file).endsWith("fieldstone-supply.rules")
+          ? 'rule route-finance on ticket\n  when team is missin\n  then set team to "finance"\n'
+          : fs.readFileSync(file, ...rest)) as typeof fs.readFileSync;
+      return { ...fs, readFileSync, default: { ...fs, readFileSync } };
+    });
+    await expect(import("./rules")).rejects.toThrow(
+      /content\/customers\/fieldstone-supply\.rules isn't a rules file: Line 2, col 16:/,
+    );
+  });
+});
+
+describe("RuleSchema: only rules the language can write", () => {
+  const base: RuleInput = {
+    id: "big-invoice",
+    on: "invoice",
+    when: [{ type: "over", field: "total", value: 5000 }],
+    then: [{ type: "flag", team: "finance", reason: "Check it." }],
+  };
+  const over = (value: number): RuleInput => ({
+    ...base,
+    when: [{ type: "over", field: "total", value }],
+  });
+
+  it.each([
+    ["a number in exponent form", over(1e21), /no exponent/],
+    ["a small number in exponent form", over(1e-7), /no exponent/],
+    ["minus zero", over(-0), /no exponent/],
+    [
+      "an id that starts with a digit",
+      { ...base, id: "2fa-check" },
+      /starts with a letter/,
+    ],
+    ["an id that is a keyword", { ...base, id: "on" }, /isn't a keyword/],
+    [
+      "a field with a space",
+      { ...base, when: [{ type: "missing", field: "first name" }] },
+      /starts with a letter/,
+    ],
+    [
+      "a field that is a keyword",
+      { ...base, when: [{ type: "missing", field: "set" }] },
+      /isn't a keyword/,
+    ],
+    [
+      "a team that isn't a name",
+      { ...base, then: [{ type: "flag", team: "-x", reason: "Check it." }] },
+      /starts with a letter/,
+    ],
+  ] as [string, RuleInput, RegExp][])("refuses %s", (_name, rule, message) => {
+    const result = RuleSchema.safeParse(rule);
+    expect(result.success).toBe(false);
+    expect(result.error?.message).toMatch(message);
+  });
+
+  it("prints every rule it accepts in a form that reads back the same", () => {
+    const rules: RuleInput[] = [
+      over(-12.5),
+      over(0),
+      {
+        ...base,
+        id: "a1",
+        then: [{ type: "set", field: "Due_on-2", value: 3 }],
+      },
+    ];
+    for (const rule of rules)
+      expect(RuleSchema.safeParse(rule).success).toBe(true);
+    expect(readRules(printRules(rules), "test.rules").rules).toEqual(rules);
   });
 });

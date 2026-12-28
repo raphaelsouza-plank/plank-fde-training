@@ -2,7 +2,7 @@
 
 WorkBot keeps one copy of the customer's records in Postgres: every source's tickets and
 contacts in one shape, refreshed by a pull, a webhook and a nightly reconciliation, sorted
-by the rules in `content/rules.json`, with the web pages `read_url` reads kept in a cache
+by the rules in `content/rules.rules` and the customer's own, with the web pages `read_url` reads kept in a cache
 that states their age. The decision is D21 in
 [brain/architecture/decisions.md](../brain/architecture/decisions.md#d21-one-copy-in-one-shape-kept-fresh-three-ways);
 the integration it builds on is D20, compared in [integrations](integrations.md).
@@ -78,8 +78,9 @@ the 58 issues had an assignee.
 
 ## The rule table
 
-The product's rules in `content/rules.json` (the 2 that name no team), then Fieldstone
-Supply's in `content/customers/fieldstone-supply.rules.json` (the 4 that do), run by
+The product's rules in `content/rules.rules` (the 2 that name no team), then Fieldstone
+Supply's in `content/customers/fieldstone-supply.rules` (the 4 that do), written in the
+rule language (`docs/config.md`), run by
 `applyRules` in `src/lib/rules.ts`. A file with an id used twice, a product rule that
 names a team, or a customer rule that names a team the customer doesn't have, is refused
 when it loads.

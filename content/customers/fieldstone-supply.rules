@@ -1,0 +1,21 @@
+# Fieldstone Supply's rules, run after the product's (content/rules.rules): the first
+# routing rule that matches a ticket's title wins.
+
+rule route-finance on ticket
+  when team is missing
+  and title matches "\b(invoices?|payments?|pay|refunds?|expenses?|reimburse\w*|billing|budgets?)\b"
+  then set team to "finance"
+
+rule route-support on ticket
+  when team is missing
+  and title matches "\b(complaints?|orders?|deliver\w*|customers?|returns?)\b"
+  then set team to "support"
+
+rule route-operations on ticket
+  when team is missing
+  and title matches "\b(printers?|laptops?|office|suppl\w*|vendors?|shipping|travel|contracts?)\b"
+  then set team to "operations"
+
+rule flag-large-invoice on invoice
+  when total over 5000
+  then flag finance because "An invoice over 5,000: the finance lead approves it."

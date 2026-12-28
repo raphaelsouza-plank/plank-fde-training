@@ -49,7 +49,7 @@ release.
   the web chat. The 3 routes it could take are compared in
   [docs/integrations.md](docs/integrations.md).
 - **Data layer:** tickets and contacts from every source are kept in one shape, sorted
-  by the rules in `content/rules.json` and the customer's own, and kept fresh three ways: the pull every
+  by the rules in `content/rules.rules` and the customer's own, and kept fresh three ways: the pull every
   15 minutes, GitHub's webhook and a reconciliation every night (D21). To get changes
   as they happen, add a webhook in the repository's Settings → Webhooks for each
   deployment that has a public address. Point it at `/api/webhooks/github`, with

@@ -8,12 +8,14 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Turn off ESLint rules that conflict with Prettier formatting.
   prettier,
-  // Omitting a key with a rest binding ({ key: _, ...rest }) is not an unused variable.
+  // Omitting a key with a rest binding ({ key: _, ...rest }) is not an unused variable,
+  // nor is a parameter named with a leading underscore, which a callback whose arity is
+  // checked (Ohm's semantic actions) has to name.
   {
     rules: {
       "@typescript-eslint/no-unused-vars": [
         "warn",
-        { ignoreRestSiblings: true },
+        { ignoreRestSiblings: true, argsIgnorePattern: "^_" },
       ],
     },
   },
