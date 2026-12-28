@@ -162,20 +162,29 @@ export function parseRules(
     .rules;
 }
 
+/** The product's rules, which name no team. */
+const productRules = (() => {
+  const { file, text } = readContentFile("content/rules.rules");
+  return parseRules(text, file, []);
+})();
+
+/**
+ * Parses rules text as the served customer's: it may name only the customer's teams and
+ * reuse no product rule's id. Throws as `parseRules` does.
+ */
+export function parseCustomerRules(text: string, file: string): Rule[] {
+  return parseRules(
+    text,
+    file,
+    customer.teams.map((team) => team.id),
+    productRules.map((rule) => rule.id),
+  );
+}
+
 /** The product's rules, then the served customer's, in the order they run. */
 export const rules = (() => {
-  const { file, text } = readContentFile("content/rules.rules");
-  const product = parseRules(text, file, []);
   const own = readCustomerFile(".rules");
-  return [
-    ...product,
-    ...parseRules(
-      own.text,
-      own.file,
-      customer.teams.map((team) => team.id),
-      product.map((rule) => rule.id),
-    ),
-  ];
+  return [...productRules, ...parseCustomerRules(own.text, own.file)];
 })();
 
 /** A record as the rules see it: named fields of any value. */
@@ -269,7 +278,7 @@ function effect(
 }
 
 /**
- * Runs the rules for `on` over a copy of `record`, in file order, each rule seeing the
+ * Runs the rules for `on` (all of them, or only `list`) over a copy of `record`, in order, each rule seeing the
  * changes of the ones before it (so the first routing rule that matches wins). Returns
  * the new record and every change made, with its rule's id; a value a rule would leave
  * as it was is not a change.
@@ -277,10 +286,11 @@ function effect(
 export function applyRules<T extends RuleRecord>(
   on: RecordKind,
   record: T,
+  list: readonly Rule[] = rules,
 ): { record: T & RuleRecord; applied: Applied[] } {
   const next: RuleRecord = { ...record };
   const applied: Applied[] = [];
-  for (const rule of rules) {
+  for (const rule of list) {
     if (rule.on !== on || !rule.when.every((c) => holds(c, next))) continue;
     for (const action of rule.then) {
       const change = effect(action, next);

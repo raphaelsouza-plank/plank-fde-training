@@ -19,7 +19,8 @@ import type { RuleInput } from "./rules.ts";
  * escape keeps its backslash, so a pattern's `\b` is written as it is. The language
  * checks the shape only: which kinds, teams and ids are allowed is the schema's job.
  */
-const grammar = ohm.grammar(String.raw`
+/** The grammar's Ohm source: what the model is shown when it proposes a rule. */
+export const GRAMMAR = String.raw`
   Rules {
     File = Rule*
     Rule = rule name on name When? Then
@@ -68,7 +69,9 @@ const grammar = ohm.grammar(String.raw`
     space += comment
     comment = "#" (~"\n" any)*
   }
-`);
+`;
+
+const grammar = ohm.grammar(GRAMMAR);
 
 const semantics = grammar.createSemantics().addOperation<unknown>("value", {
   File: (rules) => ({ rules: rules.children.map((rule) => rule.value()) }),
