@@ -1051,3 +1051,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Configuration in Levels (one app, two name tags).** WorkBot will read who it works for
+from a file instead of from its code. A second company, a dental clinic called Harbor
+Dental, can get its own assistant name, its own teams and its own choice of models just by
+adding its file and building the app with `CUSTOMER=harbor-dental`. Fieldstone Supply,
+the customer it serves today, keeps seeing WorkBot exactly as before.
