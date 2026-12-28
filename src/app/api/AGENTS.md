@@ -33,7 +33,9 @@ rather than redefining fields.
 | ---- | ---------------------------------------------------------------------------------------- |
 | 200  | A successful read (`GET`)                                                                |
 | 201  | A resource was created (`POST`); the body is the created resource                        |
+| 204  | A webhook delivery was taken, applied or ignored (`webhooks/github`); no body            |
 | 400  | Invalid input or a body that is not JSON: `{ error, issues }` from `ErrorResponseSchema` |
+| 401  | A missing or wrong key, or a webhook delivery whose signature doesn't match              |
 | 404  | The route exists but the resource it names does not                                      |
 | 405  | A method the route does not export; Next.js answers this itself                          |
 | 502  | A model's answer can't be used, e.g. intake's triage isn't a valid request; nothing kept |

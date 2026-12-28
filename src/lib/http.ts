@@ -10,8 +10,17 @@ export async function readBody(
   request: Request,
   max: number,
 ): Promise<string | null> {
+  const bytes = await readBytes(request, max);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
+}
+
+/** The request body as bytes, as `readBody` reads it: null when it is over `max` bytes. */
+export async function readBytes(
+  request: Request,
+  max: number,
+): Promise<Buffer | null> {
   if (Number(request.headers.get("Content-Length") ?? 0) > max) return null;
-  if (!request.body) return "";
+  if (!request.body) return Buffer.alloc(0);
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -25,5 +34,5 @@ export async function readBody(
     }
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return Buffer.concat(chunks);
 }
