@@ -24,7 +24,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   JSON or breaks the contract, 503 when the copy can't be written, and 204 once applied
 - `src/lib/customer.ts`: the customer this deployment serves, read from
   `content/customers/<CUSTOMER>.json` (`config.customer`, `fieldstone-supply` when
-  unset; `readCustomerFile` reads it and its `.rules.json`, and throws with the path
+  unset; `readCustomerFile` reads it and its `.rules`, and throws with the path
   when one is missing or isn't JSON) as the module loads: its name and what it is, the
   assistant's name, its teams (each with the lines the triage files to it), `filing` (the team for an
   invoice, a complaint, a question, any other email, a letter, a job posting, and
@@ -76,8 +76,9 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `PROVIDER_NAMES`, `Route`, `Chain`) lives here; `routing.ts` re-exports it. User
   preferences, a fourth level, are not built
 - `src/lib/rules.ts`: the rules engine, parsed as the module loads from the product's
-  rules, `content/rules.json`, which name no team, then the served customer's,
-  `content/customers/<id>.rules.json`, which may name its teams. Each rule has an id, the kind of record it runs `on` (`contact`, `ticket` or
+  rules, `content/rules.rules`, which name no team, then the served customer's,
+  `content/customers/<id>.rules`, which may name its teams, both in the rule language
+  (`src/lib/rule-language.ts`); `parseRules(text, file, teams, taken)` reads one. Each rule has an id, the kind of record it runs `on` (`contact`, `ticket` or
   `invoice`), the conditions that must all hold (`matches`, a pattern on a string field,
   case ignored, compiled once at load; `missing`, absent, null or blank; `over`, a
   number above a value) and its actions (`set` a field; `normalizePhone`, a field's
@@ -97,6 +98,18 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   digits, spaces, `( ) . -` or a leading `+` (an extension such as `x12`), for fewer
   than 7 digits, or for a leading 0 and no `+`; 10 digits are taken as North American, a
   leading `+` keeps its country code.
+- `src/lib/rule-language.ts`: the rule language the rules files are written in, an Ohm
+  grammar (`ohm-js`; the BNF is in `docs/config.md`). `readRules(text, file)` turns a
+  file into the plain rule objects `rules.ts` checks with its schema, and throws
+  `<file> isn't a rules file: Line L, col C: Expected …` at the first place the text
+  stops making sense. Keywords are lexical rules and a name is never one, so
+  `rule on on contact` fails where it stands; `#` starts a comment to the end of its
+  line; in a string `\"` and `\\` decode and any other escape keeps its backslash, so a
+  pattern's `\b` is written as it is. It checks the shape only: kinds, teams and ids are
+  the schema's job. `printRules(rules)` writes rules back, one block each, escaping a
+  quote and only a backslash that would read as an escape, so reading what it prints
+  gives the same rules; it throws on a line break in a string, which the language
+  can't hold
 - `src/lib/routing.ts`: which model each task runs on, from the resolved settings and
   nothing else (`src/lib/settings.ts`): a route is `${ProviderName}/${Size}`,
   `anthropic/small` (Haiku 5.5) or `anthropic/large` (Sonnet 5.5). `modelFor(task)`

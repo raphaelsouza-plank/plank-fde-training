@@ -58,11 +58,11 @@ describe("pnpm eval", () => {
     // A folder of its own, so the repository's scoreboard is never touched.
     const dir = mkdtempSync(join(tmpdir(), "eval-gate-"));
     mkdirSync(join(dir, "content/eval"), { recursive: true });
-    // The CLI reads the served customer from its working folder, as the scoreboard.
-    symlinkSync(
-      join(root, "content/customers"),
-      join(dir, "content/customers"),
-    );
+    // The CLI reads the served customer and the rules from its working folder, as the
+    // scoreboard.
+    for (const path of ["content/customers", "content/rules.rules"]) {
+      symlinkSync(join(root, path), join(dir, path));
+    }
     writeFileSync(
       join(dir, "content/eval/scoreboard.jsonl"),
       '{"task":"chat"}\n',

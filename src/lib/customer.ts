@@ -121,12 +121,12 @@ export function parseCustomer(
 
 /**
  * Reads the served customer's file `content/customers/<CUSTOMER><suffix>` as JSON:
- * `.json` for the customer, `.rules.json` for its rules. Throws with the file's path
+ * `.json` for the customer, `.rules` for its rules. Throws with the file's path
  * when it is missing or isn't JSON.
  */
-export function readCustomerFile(suffix: ".json" | ".rules.json"): {
+export function readCustomerFile(suffix: ".json" | ".rules"): {
   file: string;
-  data: unknown;
+  text: string;
 } {
   const file = `content/customers/${config.customer}${suffix}`;
   let text: string;
@@ -137,16 +137,18 @@ export function readCustomerFile(suffix: ".json" | ".rules.json"): {
       `CUSTOMER is "${config.customer}", but ${file} can't be read. Each customer needs its file and its rules file in content/customers.`,
     );
   }
-  try {
-    return { file, data: JSON.parse(text) };
-  } catch (error) {
-    throw new Error(`${file} isn't JSON: ${(error as Error).message}`);
-  }
+  return { file, text };
 }
 
 /** The customer this deployment serves. */
 export const customer = (() => {
-  const { file, data } = readCustomerFile(".json");
+  const { file, text } = readCustomerFile(".json");
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${file} isn't JSON: ${(error as Error).message}`);
+  }
   return parseCustomer(data, file);
 })();
 

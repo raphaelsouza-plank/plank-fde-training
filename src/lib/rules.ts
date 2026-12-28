@@ -1,15 +1,19 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { z } from "zod";
 
-import data from "../../content/rules.json" with { type: "json" };
 import { customer, readCustomerFile, unique } from "./customer.ts";
+import { readRules } from "./rule-language.ts";
 import { parseLevel } from "./settings.ts";
 
 /**
  * The rules engine: the plain `when … then …` rules that tidy and route a record (a
  * contact, a ticket or an invoice) before anyone reads it. The product's rules, in
- * `content/rules.json`, name no team, so they hold for every customer; the served
- * customer's, in `content/customers/<id>.rules.json`, run after them and may name its
- * teams. Both files are parsed once as the module loads, and a mistake (an id used
+ * `content/rules.rules`, name no team, so they hold for every customer; the served
+ * customer's, in `content/customers/<id>.rules`, run after them and may name its
+ * teams. Both are written in the rule language (`src/lib/rule-language.ts`) and parsed
+ * once as the module loads, and a mistake (a line that isn't the language, an id used
  * twice across them, a product rule that names a team, a customer rule that names a
  * team the customer doesn't have, a pattern that isn't a regular expression) throws
  * there, so WorkBot never runs on rules it can't trust. `applyRules` never changes the
@@ -81,6 +85,8 @@ const RuleSchema = z.strictObject({
 });
 
 export type Rule = z.infer<typeof RuleSchema>;
+/** A rule as written, before its pattern is compiled: what the rule language reads and prints. */
+export type RuleInput = z.input<typeof RuleSchema>;
 
 /** A rules file whose rules may name only `teams` (none for the product's) and no id in `taken`. */
 const rulesSchema = (teams: readonly string[], taken: readonly string[]) =>
@@ -93,7 +99,7 @@ const rulesSchema = (teams: readonly string[], taken: readonly string[]) =>
         if (taken.includes(id)) {
           ctx.addIssue({
             code: "custom",
-            message: `The rule "${id}" is already a product rule (content/rules.json).`,
+            message: `The rule "${id}" is already a product rule (content/rules.rules).`,
             path: ["rules", index, "id"],
           });
         }
@@ -119,26 +125,33 @@ const rulesSchema = (teams: readonly string[], taken: readonly string[]) =>
     });
 
 /**
- * Parses a rules file whose rules may name only `teams` and reuse no id in `taken`, or
- * throws an error that names `file` and lists every mistake in it.
+ * Parses a rules file's text whose rules may name only `teams` and reuse no id in
+ * `taken`, or throws an error that names `file`: the line and column where the text
+ * isn't the language, or every rule the schema refuses.
  */
 export function parseRules(
-  input: unknown,
+  text: string,
   file: string,
   teams: readonly string[],
   taken: readonly string[] = [],
 ): Rule[] {
-  return parseLevel(rulesSchema(teams, taken), input, file).rules;
+  return parseLevel(rulesSchema(teams, taken), readRules(text, file), file)
+    .rules;
 }
 
 /** The product's rules, then the served customer's, in the order they run. */
 export const rules = (() => {
-  const product = parseRules(data, "content/rules.json", []);
-  const own = readCustomerFile(".rules.json");
+  const file = "content/rules.rules";
+  const product = parseRules(
+    readFileSync(path.join(process.cwd(), file), "utf8"),
+    file,
+    [],
+  );
+  const own = readCustomerFile(".rules");
   return [
     ...product,
     ...parseRules(
-      own.data,
+      own.text,
       own.file,
       customer.teams.map((team) => team.id),
       product.map((rule) => rule.id),

@@ -107,8 +107,9 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   mapper in `src/lib/unified.ts` and is stored only through `upsertTicket` or
   `upsertContact`, which run the rules and keep the newest version. Tools read the
   `Ticket` and `Contact` shapes, never a source's own. A rule goes in
-  `content/rules.json` when it names no team, or in the customer's
-  `content/customers/<id>.rules.json` when it does, not in code. A cached value goes through `cached()`
+  `content/rules.rules` when it names no team, or in the customer's
+  `content/customers/<id>.rules` when it does, written in the rule language
+  (`docs/config.md`), not in code. A cached value goes through `cached()`
   (`src/lib/cache.ts`), under the caller's tenant, and states its age. A number in
   `docs/data-layer.md` names the run it was measured in (D21).
 - **Live API calls: as few as possible, ideally one.** A call that uses a real API key

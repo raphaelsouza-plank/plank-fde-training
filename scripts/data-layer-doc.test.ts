@@ -64,11 +64,14 @@ describe("docs/data-layer.md", () => {
   });
 
   it("lists the 6 rules, the product's then Fieldstone Supply's, in their order", () => {
+    // Each rule starts a line with `rule <id>` in the rule language.
     const rules = [
-      "content/rules.json",
-      "content/customers/fieldstone-supply.rules.json",
-    ].flatMap(
-      (file) => (JSON.parse(read(file)) as { rules: { id: string }[] }).rules,
+      "content/rules.rules",
+      "content/customers/fieldstone-supply.rules",
+    ].flatMap((file) =>
+      [...read(file).matchAll(/^rule ([a-z0-9-]+)/gm)].map(([, id]) => ({
+        id,
+      })),
     );
     const ids = [
       ...section("The rule table").matchAll(/^\| `([a-z0-9-]+)`/gm),

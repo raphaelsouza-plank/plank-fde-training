@@ -1,0 +1,16 @@
+# Harbor Dental's rules, run after the product's (content/rules.rules): the first
+# routing rule that matches a ticket's title wins.
+
+rule route-billing on ticket
+  when team is missing
+  and title matches "\b(invoices?|payments?|insurance|claims?|refunds?|billing)\b"
+  then set team to "billing"
+
+rule route-clinical on ticket
+  when team is missing
+  and title matches "\b(chairs?|x-rays?|steriliz\w*|sterilis\w*|instruments?|autoclaves?)\b"
+  then set team to "clinical"
+
+rule flag-large-invoice on invoice
+  when total over 2000
+  then flag billing because "An invoice over 2,000: the practice manager approves it."

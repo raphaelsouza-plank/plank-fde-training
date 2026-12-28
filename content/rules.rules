@@ -1,0 +1,9 @@
+# The product's rules, for every customer: they name no team. A customer's own rules,
+# in content/customers/<id>.rules, run after these. The language is in docs/config.md.
+
+rule phone-e164 on contact
+  then normalize phone
+
+rule company-from-email on contact
+  when company is missing
+  then company from email
