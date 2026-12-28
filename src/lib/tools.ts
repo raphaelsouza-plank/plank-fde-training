@@ -52,13 +52,13 @@ const PAGE_MAX_AGE_MS = resolve(DEFAULTS, customer.settings, {
   routes: null,
 }).pageMaxAgeMs;
 
-/** A span as the tool's description says it: "hour", "2 hours" or "90 minutes". */
-function span(ms: number): string {
+/** A span as the tool's description says it: "minute", "90 minutes", "hour" or "2 hours". */
+export function span(ms: number): string {
   const hours = ms / 3_600_000;
   if (hours === 1) return "hour";
-  return Number.isInteger(hours)
-    ? `${hours} hours`
-    : `${Math.max(1, Math.round(ms / 60_000))} minutes`;
+  if (Number.isInteger(hours)) return `${hours} hours`;
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  return minutes === 1 ? "minute" : `${minutes} minutes`;
 }
 
 export const readUrl = tool({

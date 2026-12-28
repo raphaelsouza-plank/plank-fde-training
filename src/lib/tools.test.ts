@@ -9,6 +9,7 @@ import {
   employeeTools,
   readUrl,
   saveNoteTool,
+  span,
   tool,
   untrusted,
   webSearch,
@@ -174,6 +175,15 @@ describe("the tools", () => {
     expect(await search.run(search.input.parse({ query: "a" }))).toBe(
       untrusted("web search results", "1. A\nhttps://a.example\nfirst"),
     );
+  });
+});
+
+describe("span", () => {
+  it("names read_url's page age in words, one minute or hour in the singular", () => {
+    expect(span(60_000)).toBe("minute");
+    expect(span(90 * 60_000)).toBe("90 minutes");
+    expect(span(3_600_000)).toBe("hour");
+    expect(span(2 * 3_600_000)).toBe("2 hours");
   });
 });
 
