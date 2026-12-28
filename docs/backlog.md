@@ -1244,8 +1244,6 @@ Invariants:
 - The thinking of the reply being written is passed back unchanged between the steps of its own tool loop (up to 8 steps).
 - Saved conversations in the browser are unchanged: tool outputs are still cut to 500 characters.
 
-## Todo
-
 ### Cache With a Stated Age
 
 High · M · Feature
@@ -1262,6 +1260,8 @@ Invariants:
 - A stale read never waits for its replacement; a replacement that fails leaves the cached value as it was and is logged, never stored.
 - Every read is logged with its outcome (hit, stale or miss) and the age of what it served.
 - read_url's page text is always wrapped as untrusted and states its age, whether it came from the cache or the web.
+
+## Todo
 
 ## Backlog
 
