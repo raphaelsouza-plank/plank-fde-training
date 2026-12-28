@@ -1,0 +1,99 @@
+{
+  "name": "Harbor Dental",
+  "description": "a group of dental clinics",
+  "assistant": "Molar",
+  "teams": [
+    {
+      "id": "reception",
+      "label": "Reception",
+      "files": [
+        "appointments, cancellations, patient questions and complaints, and anything a patient asks at the front desk."
+      ]
+    },
+    {
+      "id": "clinical",
+      "label": "Clinical",
+      "files": [
+        "treatment rooms, dental equipment and instruments, sterilisation and clinical supplies."
+      ]
+    },
+    {
+      "id": "billing",
+      "label": "Billing",
+      "files": [
+        "invoices to pay, insurance claims, patient payments, refunds and expenses."
+      ]
+    },
+    {
+      "id": "office",
+      "label": "Office",
+      "files": [
+        "computers, logins and the booking system, the building, staff rotas, hiring and anything else."
+      ]
+    }
+  ],
+  "filing": {
+    "invoice": "billing",
+    "complaint": "reception",
+    "question": "reception",
+    "email": "office",
+    "letter": "office",
+    "job_posting": "office",
+    "other": "office"
+  },
+  "owners": [
+    {
+      "id": "finance",
+      "label": "Finance",
+      "answers": "money, expenses, travel and refunds"
+    },
+    {
+      "id": "people",
+      "label": "People",
+      "answers": "HR, pay and time off"
+    },
+    {
+      "id": "security",
+      "label": "Security",
+      "answers": "incidents, access and devices"
+    },
+    {
+      "id": "legal",
+      "label": "Legal",
+      "answers": "data privacy and contracts"
+    },
+    {
+      "id": "operations",
+      "label": "Operations",
+      "answers": "anything else"
+    },
+    {
+      "id": "it",
+      "label": "IT"
+    }
+  ],
+  "escalation": "Send security incidents to Security and HR matters to People",
+  "readableSections": ["faq", "policies"],
+  "remit": [
+    "appointment",
+    "patient",
+    "treatment",
+    "insurance",
+    "claim",
+    "invoice",
+    "payment",
+    "refund",
+    "expense",
+    "supplier",
+    "equipment",
+    "laptop",
+    "account",
+    "security",
+    "travel"
+  ],
+  "settings": {
+    "routes": {
+      "chat": ["anthropic/large", "anthropic/small"]
+    }
+  }
+}

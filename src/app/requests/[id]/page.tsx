@@ -21,6 +21,7 @@ import { DocumentsSection } from "./documents-section";
 import { RecordingUpload } from "./recording-upload";
 import { RecordingsSection } from "./recordings-section";
 import { StatusButtons } from "./status-buttons";
+import { customer } from "@/lib/customer";
 
 /**
  * Attaching a recording waits for every model call on its frames: a 2-minute recording
@@ -156,8 +157,8 @@ async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
           Recordings
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          WorkBot looks at a picture every 2 seconds and keeps its notes and a
-          timeline, not the video. It doesn&apos;t hear the sound.
+          {customer.assistant} looks at a picture every 2 seconds and keeps its
+          notes and a timeline, not the video. It doesn&apos;t hear the sound.
         </p>
         <RecordingsSection recordings={recordings} />
         <div className="mt-4">

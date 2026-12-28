@@ -89,7 +89,7 @@ describe("Chat input", () => {
     const reply = streamed();
     fetch.mockResolvedValue(reply.response);
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "Hi{Shift>}{Enter}{/Shift}there");
     expect(fetch).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ describe("Chat input", () => {
     const reply = streamed();
     fetch.mockResolvedValue(reply.response);
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "First{Enter}");
     await reply.send({ type: "start" });
@@ -119,7 +119,7 @@ describe("Chat input", () => {
 
   it("grows with its content, up to a limit", async () => {
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
     let height = 80;
     Object.defineProperty(box(), "scrollHeight", {
       configurable: true,
@@ -139,7 +139,7 @@ describe("Chat status", () => {
   it("shows a pulsing dot while the request is pending", async () => {
     fetch.mockReturnValue(new Promise(() => {}));
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "Hello{Enter}");
 
@@ -155,7 +155,7 @@ describe("Chat status", () => {
     const reply = streamed();
     fetch.mockResolvedValue(reply.response);
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "Hello{Enter}");
     await reply.send({ type: "start" });
@@ -180,7 +180,7 @@ describe("Chat scrolling", () => {
     const reply = streamed();
     fetch.mockResolvedValue(reply.response);
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
     const list = screen.getByTestId("messages");
     let height = 500;
     Object.defineProperty(list, "scrollHeight", {
@@ -219,7 +219,7 @@ describe("Chat access key", () => {
     sessionStorage.setItem(ACCESS_KEY_STORAGE, "s3cret");
     fetch.mockResolvedValue(streamed().response);
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "Hello{Enter}");
     await waitFor(() => expect(fetch).toHaveBeenCalled());
@@ -234,7 +234,7 @@ describe("Chat access key", () => {
       Response.json({ error, issues: [] }, { status: 429 }),
     );
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "Hi{Enter}");
 
@@ -251,8 +251,8 @@ describe("Chat access key", () => {
     const user = userEvent.setup();
     render(
       <>
-        <Chat id="one" />
-        <Chat id="two" />
+        <Chat assistant="WorkBot" id="one" />
+        <Chat assistant="WorkBot" id="two" />
       </>,
     );
 
@@ -280,7 +280,7 @@ describe("Chat access key", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "What is 2 + 2?{Enter}");
     await screen.findByLabelText("This chat needs its access key.");
@@ -302,7 +302,7 @@ describe("Chat access key", () => {
       )
       .mockResolvedValueOnce(streamed().response);
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "What is 2 + 2?{Enter}");
     const keyInput = await screen.findByLabelText(
@@ -334,7 +334,7 @@ describe("Chat onMessages", () => {
     fetch.mockResolvedValue(reply.response);
     const onMessages = vi.fn();
     const user = userEvent.setup();
-    render(<Chat id="c1" onMessages={onMessages} />);
+    render(<Chat assistant="WorkBot" id="c1" onMessages={onMessages} />);
 
     await user.type(box(), "Count to three{Enter}");
     await reply.send({ type: "start" });
@@ -363,7 +363,7 @@ describe("Chat onMessages", () => {
     fetch.mockResolvedValue(reply.response);
     const onMessages = vi.fn();
     const user = userEvent.setup();
-    render(<Chat id="c1" onMessages={onMessages} />);
+    render(<Chat assistant="WorkBot" id="c1" onMessages={onMessages} />);
 
     await user.type(box(), "Never mind{Enter}");
     await reply.send({ type: "start" });
@@ -379,6 +379,7 @@ describe("Chat onMessages", () => {
   it("starts from the conversation's saved messages", () => {
     render(
       <Chat
+        assistant="WorkBot"
         id="c2"
         initialMessages={[
           {
@@ -401,7 +402,7 @@ describe("Chat when no model answers", () => {
       .mockResolvedValueOnce(failed.response)
       .mockResolvedValueOnce(answered.response);
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "How much can I refund?{Enter}");
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -409,13 +410,13 @@ describe("Chat when no model answers", () => {
     await failed.send({
       type: "error",
       errorText:
-        "WorkBot cannot reach its model right now. Try again in a minute.",
+        "The assistant cannot reach its model right now. Try again in a minute.",
     });
     // The chat stops reading at the error part, as it would a closed stream.
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(
-      "WorkBot cannot reach its model right now. Try again in a minute.",
+      "The assistant cannot reach its model right now. Try again in a minute.",
     );
     // The person's message is still on the page.
     expect(screen.getByText("How much can I refund?")).toBeTruthy();
@@ -436,7 +437,7 @@ describe("Chat when no model answers", () => {
     const failed = streamed();
     fetch.mockResolvedValueOnce(failed.response);
     const user = userEvent.setup();
-    render(<Chat />);
+    render(<Chat assistant="WorkBot" />);
 
     await user.type(box(), "Hi{Enter}");
     await failed.send({ type: "start" });

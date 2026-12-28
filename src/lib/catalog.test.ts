@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 
-import { catalog, TONES, withLeftOutProps } from "./catalog";
+import { catalog, catalogFor, TONES, withLeftOutProps } from "./catalog";
 
 const COMPONENTS = [
   "Page",
@@ -135,10 +135,23 @@ describe("catalog props", () => {
     expect(metric(null)).toBe(false);
   });
 
-  it("make submit_request take a request's fields, with the app's teams and priorities", () => {
-    const action = catalog.data.actions.submit_request as {
+  it("make submit_request take a request's fields, checking the team only when built with the teams", () => {
+    const action = catalogFor(["engineering", "design"]).data.actions
+      .submit_request as { params: z.ZodObject };
+    // The browser's registry, built without them, leaves the team to the API.
+    const browser = catalog.data.actions.submit_request as {
       params: z.ZodObject;
     };
+    const marketing = {
+      title: "x",
+      details: null,
+      team: "marketing",
+      priority: null,
+    };
+    expect(browser.params.safeParse(marketing).success).toBe(true);
+    expect(browser.params.safeParse({ ...marketing, team: "" }).success).toBe(
+      false,
+    );
     expect(
       action.params.safeParse({
         title: "Fix the login page",

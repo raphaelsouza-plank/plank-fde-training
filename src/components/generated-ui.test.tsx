@@ -45,6 +45,7 @@ describe("GeneratedUI", () => {
   it("draws every kind of component from the catalog", () => {
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(
           [
             "grid",
@@ -151,7 +152,10 @@ describe("GeneratedUI", () => {
       page(["line"], { line: el("LineChart", { title, points, unit: null }) });
 
     const { container, rerender } = render(
-      <GeneratedUI spec={line(null, [{ label: "Mon", value: 3 }])} />,
+      <GeneratedUI
+        assistant="WorkBot"
+        spec={line(null, [{ label: "Mon", value: 3 }])}
+      />,
     );
     // Shown on screen, not only in the list for screen readers.
     expect(
@@ -159,7 +163,7 @@ describe("GeneratedUI", () => {
     ).toBe(true);
     expect(screen.getByRole("img", { name: "Line chart" })).toBeDefined();
 
-    rerender(<GeneratedUI spec={line(null, [])} />);
+    rerender(<GeneratedUI assistant="WorkBot" spec={line(null, [])} />);
     expect(screen.getByText("No data")).toBeDefined();
 
     const points = [
@@ -167,7 +171,7 @@ describe("GeneratedUI", () => {
       { label: "Tue", value: 5 },
       { label: "Wed", value: 4 },
     ];
-    rerender(<GeneratedUI spec={line("Visits", points)} />);
+    rerender(<GeneratedUI assistant="WorkBot" spec={line("Visits", points)} />);
     expect(screen.getByRole("img", { name: "Visits" })).toBeDefined();
     const items = container.querySelectorAll("ul.sr-only li");
     expect(items).toHaveLength(points.length);
@@ -187,13 +191,16 @@ describe("GeneratedUI", () => {
       unit: null,
     });
     const first = page(["table", "bars"], { table, bars });
-    const { rerender } = render(<GeneratedUI spec={first} />);
+    const { rerender } = render(
+      <GeneratedUI assistant="WorkBot" spec={first} />,
+    );
     // Nothing threw: the table's header is there, with no rows yet.
     expect(screen.getByRole("columnheader", { name: "Title" })).toBeDefined();
     expect(screen.queryAllByRole("cell")).toHaveLength(0);
 
     rerender(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(
           ["table", "bars"],
           { table, bars },
@@ -216,13 +223,21 @@ describe("GeneratedUI", () => {
     });
     const state = { rows: [{ title: "First" }] as { title: string }[] };
     const { rerender } = render(
-      <GeneratedUI spec={page(["table"], { table }, state)} />,
+      <GeneratedUI
+        assistant="WorkBot"
+        spec={page(["table"], { table }, state)}
+      />,
     );
     expect(screen.getByRole("cell", { name: "First" })).toBeDefined();
 
     // The same array, changed in place, in a new spec, as a streamed "add" patch does.
     state.rows.push({ title: "Second" });
-    rerender(<GeneratedUI spec={page(["table"], { table }, state)} />);
+    rerender(
+      <GeneratedUI
+        assistant="WorkBot"
+        spec={page(["table"], { table }, state)}
+      />,
+    );
     expect(screen.getByRole("cell", { name: "Second" })).toBeDefined();
   });
 
@@ -230,6 +245,7 @@ describe("GeneratedUI", () => {
     const user = userEvent.setup();
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(["tabs"], {
           tabs: el("Tabs", { labels: ["Open", "Done"] }, ["open", "done"]),
           open: el("Text", { text: "Open panel", muted: null }),
@@ -249,6 +265,7 @@ describe("GeneratedUI", () => {
     const user = userEvent.setup();
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(
           ["title", "echo"],
           {
@@ -282,6 +299,7 @@ describe("GeneratedUI", () => {
     const user = userEvent.setup();
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(
           ["form"],
           {
@@ -354,6 +372,7 @@ describe("GeneratedUI", () => {
     };
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(
           ["title", "send"],
           {
@@ -402,6 +421,7 @@ describe("GeneratedUI", () => {
     const user = userEvent.setup();
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(["send"], {
           // A misleading label: the reader sees what it would really file.
           send: el("Button", { label: "Next", variant: "secondary" }, [], {
@@ -455,10 +475,13 @@ describe("GeneratedUI", () => {
     const user = userEvent.setup();
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={fileButton({
           title: "  ",
           details: null,
-          team: "marketing",
+          // The browser doesn't know the customer's teams: it refuses no team, and the
+          // API refuses a team the customer lacks.
+          team: "",
           priority: null,
         })}
       />,
@@ -488,6 +511,7 @@ describe("GeneratedUI", () => {
     const user = userEvent.setup();
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={fileButton({
           title: "New logo",
           details: null,
@@ -518,6 +542,7 @@ describe("GeneratedUI", () => {
     const user = userEvent.setup();
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={fileButton({
           title: "New logo",
           details: null,
@@ -555,6 +580,7 @@ describe("GeneratedUI", () => {
       const user = userEvent.setup();
       render(
         <GeneratedUI
+          assistant="WorkBot"
           spec={fileButton({
             title: "New logo",
             details: null,
@@ -587,6 +613,7 @@ describe("GeneratedUI", () => {
     const user = userEvent.setup();
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={fileButton({
           title: "New logo",
           details: null,
@@ -625,6 +652,7 @@ describe("GeneratedUI", () => {
     };
     render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(
           ["send", "echo"],
           {
@@ -664,6 +692,7 @@ describe("GeneratedUI", () => {
     const status = el("Text", { text: { $state: "/status" }, muted: null });
     const { rerender } = render(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(
           ["title", "status"],
           { title: input, status },
@@ -680,6 +709,7 @@ describe("GeneratedUI", () => {
     // More patches stream in: a new element, the same form state, no status any more.
     rerender(
       <GeneratedUI
+        assistant="WorkBot"
         spec={page(
           ["title", "status", "note"],
           {

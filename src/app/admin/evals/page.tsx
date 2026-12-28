@@ -7,6 +7,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { failovers } from "@/lib/tracing";
 
 import { EvalsView, type Section } from "./evals-view";
+import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   title: "Evals",
@@ -24,8 +25,8 @@ export default function EvalsPage() {
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Evals</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        How WorkBot scores on its eval cases over time, and what else moved
-        today.
+        How {customer.assistant} scores on its eval cases over time, and what
+        else moved today.
       </p>
       <Suspense
         fallback={

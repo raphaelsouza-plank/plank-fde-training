@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { NewRequestSchema, WorkRequestSchema } from "@/lib/request-model";
+import { NewRequestSchema, WorkRequestSchema } from "@/lib/requests";
 
 /** A request as JSON: like WorkRequestSchema, with createdAt as an ISO 8601 string. */
 export const ApiWorkRequestSchema = WorkRequestSchema.extend({

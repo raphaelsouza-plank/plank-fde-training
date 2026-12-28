@@ -1,15 +1,18 @@
 import { z } from "zod";
 
 import data from "../../content/rules.json" with { type: "json" };
-import { customer, unique } from "./customer.ts";
+import { customer, readCustomerFile, unique } from "./customer.ts";
 
 /**
- * The rules engine: the plain `when … then …` rules in `content/rules.json` that tidy and
- * route a record (a contact, a ticket or an invoice) before anyone reads it. The file is
- * parsed once as the module loads, and a mistake in it (a duplicate id, a team the
- * customer doesn't have, a pattern that isn't a regular expression) throws there, so
- * WorkBot never runs on rules it can't trust. `applyRules` never changes the record it is
- * given and lists every change it makes, with the rule that made it.
+ * The rules engine: the plain `when … then …` rules that tidy and route a record (a
+ * contact, a ticket or an invoice) before anyone reads it. The product's rules, in
+ * `content/rules.json`, name no team, so they hold for every customer; the served
+ * customer's, in `content/customers/<id>.rules.json`, run after them and may name its
+ * teams. Both files are parsed once as the module loads, and a mistake (an id used
+ * twice across them, a product rule that names a team, a customer rule that names a
+ * team the customer doesn't have, a pattern that isn't a regular expression) throws
+ * there, so WorkBot never runs on rules it can't trust. `applyRules` never changes the
+ * record it is given and lists every change it makes, with the rule that made it.
  */
 
 /** The kinds of record a rule applies to. */
@@ -78,48 +81,73 @@ const RuleSchema = z.strictObject({
 
 export type Rule = z.infer<typeof RuleSchema>;
 
-const RulesSchema = z
-  .strictObject({ rules: z.array(RuleSchema) })
-  .superRefine(({ rules }, ctx) => {
-    unique(
-      rules.map((rule) => rule.id),
-      "rule",
-      ["rules"],
-      ctx,
-      ["id"],
-    );
-    const teams = customer.teams.map((team) => team.id);
-    rules.forEach((rule, index) => {
-      rule.then.forEach((action, at) => {
-        const check = (team: unknown) => {
-          if (!teams.includes(String(team))) {
-            ctx.addIssue({
-              code: "custom",
-              message: `The rule "${rule.id}" names "${team}", which is no team.`,
-              path: ["rules", index, "then", at],
-            });
-          }
-        };
-        if (action.type === "flag") check(action.team);
-        if (action.type === "set" && action.field === "team")
-          check(action.value);
+/** A rules file whose rules may name only `teams` (none for the product's) and no id in `taken`. */
+const rulesSchema = (teams: readonly string[], taken: readonly string[]) =>
+  z
+    .strictObject({ rules: z.array(RuleSchema) })
+    .superRefine(({ rules }, ctx) => {
+      const ids = rules.map((rule) => rule.id);
+      unique(ids, "rule", ["rules"], ctx, ["id"]);
+      ids.forEach((id, index) => {
+        if (taken.includes(id)) {
+          ctx.addIssue({
+            code: "custom",
+            message: `The rule "${id}" is already a product rule (content/rules.json).`,
+            path: ["rules", index, "id"],
+          });
+        }
+      });
+      rules.forEach((rule, index) => {
+        rule.then.forEach((action, at) => {
+          const check = (team: unknown) => {
+            if (!teams.includes(String(team))) {
+              ctx.addIssue({
+                code: "custom",
+                message: teams.length
+                  ? `The rule "${rule.id}" names "${team}", which is no team.`
+                  : `The rule "${rule.id}" names the team "${team}": a product rule names no team, so it belongs in the customer's rules file.`,
+                path: ["rules", index, "then", at],
+              });
+            }
+          };
+          if (action.type === "flag") check(action.team);
+          if (action.type === "set" && action.field === "team")
+            check(action.value);
+        });
       });
     });
-  });
 
-/** Parses a rules file, or throws an error that lists every mistake in it. */
-export function parseRules(input: unknown): Rule[] {
-  const result = RulesSchema.safeParse(input);
+/**
+ * Parses a rules file whose rules may name only `teams` and reuse no id in `taken`, or
+ * throws an error that names `file` and lists every mistake in it.
+ */
+export function parseRules(
+  input: unknown,
+  file: string,
+  teams: readonly string[],
+  taken: readonly string[] = [],
+): Rule[] {
+  const result = rulesSchema(teams, taken).safeParse(input);
   if (!result.success) {
-    throw new Error(
-      `content/rules.json is invalid:\n${z.prettifyError(result.error)}`,
-    );
+    throw new Error(`${file} is invalid:\n${z.prettifyError(result.error)}`);
   }
   return result.data.rules;
 }
 
-/** The rules this deployment runs, in the order they run. */
-export const rules = parseRules(data);
+/** The product's rules, then the served customer's, in the order they run. */
+export const rules = (() => {
+  const product = parseRules(data, "content/rules.json", []);
+  const own = readCustomerFile(".rules.json");
+  return [
+    ...product,
+    ...parseRules(
+      own.data,
+      own.file,
+      customer.teams.map((team) => team.id),
+      product.map((rule) => rule.id),
+    ),
+  ];
+})();
 
 /** A record as the rules see it: named fields of any value. */
 export type RuleRecord = Record<string, unknown>;

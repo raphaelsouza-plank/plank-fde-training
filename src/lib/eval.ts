@@ -16,7 +16,8 @@ import { customer } from "./customer.ts";
 import { caseFields, EvalError, parseCases } from "./eval-cases.ts";
 import type { Triage } from "./intake.ts";
 import { SYSTEM_PROMPT_NAME, versions } from "./prompts.ts";
-import { PRIORITIES, TEAMS } from "./request-model.ts";
+import { TEAMS } from "./requests.ts";
+import { PRIORITIES } from "./request-model.ts";
 import { SYSTEM_PROMPT } from "./system-prompt.ts";
 
 /**

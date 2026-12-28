@@ -1,15 +1,21 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { z } from "zod";
 
-import data from "../../content/customer.json" with { type: "json" };
+import { config } from "./config.ts";
 import { SECTIONS } from "./sections.ts";
+import { OverridesSchema } from "./settings.ts";
 
 /**
- * The customer WorkBot is set up for, read from `content/customer.json`: everything that
- * varies from one company to the next (its name, its teams and what is filed to each,
- * where each kind of document goes, who owns its documents, which sections customers may
- * read). It is parsed once as the module loads, and an invalid file throws there, so
- * WorkBot never runs on a customer it can't read. The JSON is bundled into the browser
- * too, so it holds nothing secret, and this module imports nothing of the server's.
+ * The customer this deployment serves, read from `content/customers/<CUSTOMER>.json`:
+ * everything that varies from one company to the next (its name, its assistant's name,
+ * its teams and what is filed to each, where each kind of document goes, who owns its
+ * documents, which sections customers may read, the settings it overrides). It is read
+ * and parsed once as the module loads, and a missing or invalid file throws there, so
+ * WorkBot never runs on a customer it can't read. CUSTOMER is read when the app starts,
+ * and a page prerendered at build carries the build's customer: a tenant is a build.
+ * Server only (it reads config); client components get what they show as props.
  */
 
 /** A team's or an owner's id: lowercase letters a to z, such as `finance`. */
@@ -78,6 +84,8 @@ export const CustomerSchema = z
     readableSections: z.array(z.enum(SECTIONS)).min(1),
     /** The research desk's subjects: a topic must name one of them. */
     remit: z.array(z.string().trim().min(1)).min(1),
+    /** The settings it overrides (`src/lib/settings.ts`); none keeps every default. */
+    settings: OverridesSchema,
   })
   .superRefine((customer, ctx) => {
     const teams = customer.teams.map((team) => team.id);
@@ -103,19 +111,48 @@ export const CustomerSchema = z
 
 export type Customer = z.infer<typeof CustomerSchema>;
 
-/** Parses a customer, or throws an error that lists every mistake in it. */
-export function parseCustomer(input: unknown): Customer {
+/** Parses a customer, or throws an error that names `file` and lists every mistake in it. */
+export function parseCustomer(
+  input: unknown,
+  file = "The customer file",
+): Customer {
   const result = CustomerSchema.safeParse(input);
   if (!result.success) {
-    throw new Error(
-      `content/customer.json is invalid:\n${z.prettifyError(result.error)}`,
-    );
+    throw new Error(`${file} is invalid:\n${z.prettifyError(result.error)}`);
   }
   return result.data;
 }
 
+/**
+ * Reads the served customer's file `content/customers/<CUSTOMER><suffix>` as JSON:
+ * `.json` for the customer, `.rules.json` for its rules. Throws with the file's path
+ * when it is missing or isn't JSON.
+ */
+export function readCustomerFile(suffix: ".json" | ".rules.json"): {
+  file: string;
+  data: unknown;
+} {
+  const file = `content/customers/${config.customer}${suffix}`;
+  let text: string;
+  try {
+    text = readFileSync(path.join(process.cwd(), file), "utf8");
+  } catch {
+    throw new Error(
+      `CUSTOMER is "${config.customer}", but ${file} can't be read. Each customer needs its file and its rules file in content/customers.`,
+    );
+  }
+  try {
+    return { file, data: JSON.parse(text) };
+  } catch (error) {
+    throw new Error(`${file} isn't JSON: ${(error as Error).message}`);
+  }
+}
+
 /** The customer this deployment serves. */
-export const customer = parseCustomer(data);
+export const customer = (() => {
+  const { file, data } = readCustomerFile(".json");
+  return parseCustomer(data, file);
+})();
 
 /**
  * The owners the customer says what to ask about (`answers`): the system prompt names

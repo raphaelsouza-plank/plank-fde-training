@@ -17,13 +17,12 @@ import {
 import { classify, content, extract, type Source } from "@/lib/extract";
 import {
   DETAILS_MAX_LENGTH,
-  NewRequestSchema,
   TITLE_MAX_LENGTH,
   type NewRequest,
   type Priority,
   type WorkRequest,
 } from "@/lib/request-model";
-import { createRequest } from "@/lib/requests";
+import { createRequest, NewRequestSchema } from "@/lib/requests";
 import { applyRules } from "@/lib/rules";
 import { fromDocument, upsertContact } from "@/lib/unified";
 

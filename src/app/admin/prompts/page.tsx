@@ -7,11 +7,11 @@ import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 
 import { AddVersionForm, SplitForm } from "./prompt-forms";
 import { PromptsView } from "./prompts-view";
+import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   title: "Prompts",
-  description:
-    "The versions of WorkBot's system prompt, each one's share of the chats, and a new version to try.",
+  description: `The versions of ${customer.assistant}'s system prompt, each one's share of the chats, and a new version to try.`,
   path: "/admin/prompts",
 });
 

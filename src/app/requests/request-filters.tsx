@@ -1,12 +1,11 @@
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
+import { TEAM_LABELS, TEAMS } from "@/lib/requests";
 import {
   requestsHref,
   STATUS_LABELS,
   STATUSES,
-  TEAM_LABELS,
-  TEAMS,
   type RequestFilters as Filters,
 } from "@/lib/request-model";
 

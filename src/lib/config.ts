@@ -308,6 +308,21 @@ export const config = {
     return optional(process.env.ROUTES);
   },
   /**
+   * The customer this deployment serves (CUSTOMER): the id of its file,
+   * `content/customers/<id>.json`, `fieldstone-supply` when unset. Lowercase letters,
+   * digits and dashes only, so it can never name a file outside that folder; whether
+   * the file exists is checked when the customer is read (`src/lib/customer.ts`).
+   */
+  get customer(): string {
+    const value = optional(process.env.CUSTOMER) ?? "fieldstone-supply";
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)) {
+      throw new Error(
+        `CUSTOMER is "${value}". Expected the id of a customer, such as fieldstone-supply: lowercase letters, digits and dashes.`,
+      );
+    }
+    return value;
+  },
+  /**
    * A rehearsed outage (OUTAGE): a provider name or a model id whose calls fail with a
    * 503 before the network, or null. Refused outside development and test, so it can
    * never take a deploy's models down; the routing module checks the value.

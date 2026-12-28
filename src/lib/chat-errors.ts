@@ -4,4 +4,4 @@
  * traces and the server log for the operator.
  */
 export const MODEL_UNAVAILABLE =
-  "WorkBot cannot reach its model right now. Try again in a minute.";
+  "The assistant cannot reach its model right now. Try again in a minute.";

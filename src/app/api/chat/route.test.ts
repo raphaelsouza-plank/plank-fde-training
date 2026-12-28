@@ -736,7 +736,7 @@ describe("POST /api/chat memory", () => {
     await finishResponse();
 
     expect(body).toContain(
-      '"errorText":"WorkBot cannot reach its model right now. Try again in a minute."',
+      '"errorText":"The assistant cannot reach its model right now. Try again in a minute."',
     );
     expect(body).not.toContain("overloaded_error");
     expect(body).not.toContain("An error occurred");

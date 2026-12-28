@@ -13,8 +13,8 @@ import {
 import { classify, content, extract } from "@/lib/extract";
 import { fileOf, getItem, updateItem } from "@/lib/inbox";
 import { notify } from "@/lib/notify";
-import { TEAM_LABELS, type Team } from "@/lib/request-model";
-import { createRequest } from "@/lib/requests";
+import { type Team } from "@/lib/request-model";
+import { createRequest, TEAM_LABELS } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
 
 import { inngest } from "./client";

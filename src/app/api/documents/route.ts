@@ -29,6 +29,7 @@ import {
   type ErrorResponse,
   type PostResponse,
 } from "./types";
+import { customer } from "@/lib/customer";
 
 /** Classify and extract, each a call on the small model, fit well within this. */
 export const maxDuration = 120;
@@ -304,7 +305,7 @@ function toJson(document: StoredDocument): ApiDocument {
 function unauthorized() {
   return Response.json(
     {
-      error: "Send WorkBot's access key as Authorization: Bearer <key>.",
+      error: `Send ${customer.assistant}'s access key as Authorization: Bearer <key>.`,
       issues: [],
     } satisfies ErrorResponse,
     {

@@ -1,5 +1,5 @@
 // Turns the site's written rules (site/AGENTS.md) into checks: its product sentence is
-// the app's SITE_DESCRIPTION, no file is a client component or imports from outside
+// the app's SITE_DESCRIPTION with WorkBot as the assistant's name, no file is a client component or imports from outside
 // site/src, and site/src/proxy.ts stays, with an empty matcher. Files are read as text:
 // src/lib/metadata.ts can't be imported from the scripts project.
 
@@ -114,13 +114,14 @@ const files = siteFiles();
 describe("the site's rules", () => {
   it("keeps the product sentence the app's", () => {
     const product = constantString(read("site/src/app/page.tsx"), "PRODUCT");
-    const description = constantString(
-      read("src/lib/metadata.ts"),
-      "SITE_DESCRIPTION",
-    );
+    // The app writes its customer's assistant where the site writes the product's name.
+    const description =
+      /\bconst SITE_DESCRIPTION = `\$\{SITE_NAME\}([^`$]*)`;/
+        .exec(read("src/lib/metadata.ts"))
+        ?.at(1) ?? null;
     expect(product).toEqual(expect.any(String));
     expect(description).toEqual(expect.any(String));
-    expect(product).toBe(description);
+    expect(product).toBe(`WorkBot${description}`);
   });
 
   it("reads string constants as their values", () => {

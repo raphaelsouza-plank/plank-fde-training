@@ -20,6 +20,7 @@ import {
   type GetResponse,
   type PostResponse,
 } from "./types";
+import { customer } from "@/lib/customer";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -122,7 +123,7 @@ async function refuse(request: Request): Promise<Response | null> {
 
   return Response.json(
     {
-      error: "Send WorkBot's access key as Authorization: Bearer <key>.",
+      error: `Send ${customer.assistant}'s access key as Authorization: Bearer <key>.`,
       issues: [],
     } satisfies ErrorResponse,
     {

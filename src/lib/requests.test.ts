@@ -2,12 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 
 import { query } from "./db";
+import { TITLE_MAX_LENGTH } from "./request-model";
 import {
   NewRequestSchema,
-  TITLE_MAX_LENGTH,
   WorkRequestSchema,
-} from "./request-model";
-import {
   countRequestsByStatus,
   createRequest,
   LATEST_IN_SUMMARY,

@@ -23,6 +23,11 @@ on:
       # The models
       - src/lib/routing.ts
       - src/lib/providers.ts
+      # The configuration: a prompt is a function of the customer, and a route decides
+      # the model
+      - content/customers/**
+      - content/defaults.json
+      - src/lib/settings.ts
       # The knowledge
       - content/knowledge/**
       # The evals

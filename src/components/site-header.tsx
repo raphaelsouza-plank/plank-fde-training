@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { HeaderLink } from "@/components/header-link";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { customer } from "@/lib/customer";
 
 /** The main navigation, in order. */
 const LINKS = [
@@ -30,7 +31,7 @@ export function SiteHeader() {
           className="flex items-center gap-2 font-semibold tracking-tight"
         >
           <Workflow aria-hidden className="size-5" />
-          WorkBot
+          {customer.assistant}
         </Link>
         <nav aria-label="Main" className="flex items-center gap-1">
           {/* usePathname suspends under dynamic segments; show the links unmarked meanwhile. */}

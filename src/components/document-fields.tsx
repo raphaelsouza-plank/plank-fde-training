@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { documentSchemas, type DocumentKind } from "@/lib/document-model";
+import { customer } from "@/lib/customer";
 
 /** The words a field's name reads as: "issueDate" is "Issue date". */
 export function fieldLabel(field: string): string {
@@ -77,7 +78,7 @@ export function DocumentFields({
         const sure =
           score === undefined
             ? "no confidence given"
-            : `WorkBot is ${Math.round(score * 100)}% sure`;
+            : `${customer.assistant} is ${Math.round(score * 100)}% sure`;
         return (
           <div key={field} className="contents">
             <dt className="flex items-start gap-2 font-medium">
@@ -87,7 +88,7 @@ export function DocumentFields({
                   variant="destructive"
                   title={
                     score === undefined
-                      ? "WorkBot gave no confidence for this field"
+                      ? `${customer.assistant} gave no confidence for this field`
                       : sure
                   }
                 >

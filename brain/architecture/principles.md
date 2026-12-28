@@ -82,7 +82,7 @@ prompt text.
 - **Check:** the grep under "How each count was made" in
   [docs/architecture.md](../../docs/architecture.md#how-each-count-was-made) prints 0
   files in `src` and `cli` that hold the customer's facts or describe the company.
-- **Where WorkBot stands:** [content/customer.json](../../content/customer.json) holds
+- **Where WorkBot stands:** [content/customers/fieldstone-supply.json](../../content/customers/fieldstone-supply.json) holds
   the customer, and [src/lib/customer.ts](../../src/lib/customer.ts) parses it as WorkBot
   loads, so a mistake stops WorkBot with a message naming it.
 
@@ -109,7 +109,7 @@ why, in the PR or in a decision.
 - **Today:** a request field touches 10 files, from the column to the form; the list and
   the command that counts them are under "How each count was made" in
   [docs/architecture.md](../../docs/architecture.md#how-each-count-was-made). A field of
-  the customer, such as a new team, touches 1 file, `content/customer.json`.
+  the customer, such as a new team, touches 1 file, `content/customers/fieldstone-supply.json`.
 - **Why it stays:** a request field is a typed column, not JSONB plus configuration, and
   no customer has asked for a field of its own (Tradeoffs in
   [docs/architecture.md](../../docs/architecture.md#tradeoffs)).
@@ -138,7 +138,7 @@ why, in the PR or in a decision.
 ### Can an agent regenerate this part from configuration?
 
 - **Today, yes for:** the customer, from
-  [content/customer.json](../../content/customer.json); each task's model, from
+  [content/customers/fieldstone-supply.json](../../content/customers/fieldstone-supply.json); each task's model, from
   `ROUTE_TABLE` in [src/lib/routing.ts](../../src/lib/routing.ts) or `ROUTES`; the
   search index, which `pnpm knowledge:index` rebuilds from the Markdown at any time
   (D12).

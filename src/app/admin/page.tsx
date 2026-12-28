@@ -5,11 +5,11 @@ import { pageMetadata } from "@/lib/metadata";
 import { countRequestsByStatus, listRequests } from "@/lib/requests";
 
 import { LATEST_COUNT, Overview } from "./overview";
+import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   title: "Admin",
-  description:
-    "Manage WorkBot: how many requests are in each status, and the latest ones.",
+  description: `Manage ${customer.assistant}: how many requests are in each status, and the latest ones.`,
   path: "/admin",
 });
 

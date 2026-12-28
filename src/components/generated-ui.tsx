@@ -47,7 +47,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { accessKeyHeaders } from "@/lib/access-key";
 import { catalog, SUBMISSION_PATH, type TONES } from "@/lib/catalog";
-import { NewRequestSchema, type NewRequest } from "@/lib/request-model";
+import { RequestDraftSchema, type RequestDraft } from "@/lib/request-model";
 
 /**
  * The renderer for generated views: one React component per catalog component, built
@@ -363,7 +363,10 @@ function takePress(): boolean {
  * Files a checked request through the requests API, with the access key the reader
  * entered for the page. Answers null when it was filed, or the reason it wasn't.
  */
-async function fileRequest(request: NewRequest): Promise<string | null> {
+async function fileRequest(
+  request: RequestDraft,
+  assistant: string,
+): Promise<string | null> {
   let response: Response;
   try {
     response = await fetch("/api/requests", {
@@ -372,7 +375,7 @@ async function fileRequest(request: NewRequest): Promise<string | null> {
       body: JSON.stringify(request),
     });
   } catch {
-    return "WorkBot couldn't be reached. Try again.";
+    return `${assistant} couldn't be reached. Try again.`;
   }
   if (response.ok) return null;
   if (response.status === 401) {
@@ -382,7 +385,7 @@ async function fileRequest(request: NewRequest): Promise<string | null> {
     return "You reached the hourly limit. Try again later.";
   }
   if (response.status === 400) {
-    return "WorkBot refused the request's fields. Check them and try again.";
+    return `${assistant} refused the request's fields. Check them and try again.`;
   }
   return "The request couldn't be filed. Try again.";
 }
@@ -737,10 +740,10 @@ export type Submission =
 export function parseSubmission(
   params: Record<string, unknown> | undefined,
 ):
-  | { success: true; request: NewRequest }
+  | { success: true; request: RequestDraft }
   | { success: false; errors: Record<string, string> } {
   const optional = (value: unknown) => (value === null ? undefined : value);
-  const result = NewRequestSchema.safeParse({
+  const result = RequestDraftSchema.safeParse({
     title: params?.title ?? "",
     details: optional(params?.details),
     team: params?.team,
@@ -771,7 +774,13 @@ function snapshot(state: Record<string, unknown>): Map<string, string> {
  * Each outcome shows under the page from this component's own state, which a generated
  * page can't write, and is copied to SUBMISSION_PATH so the page can show it too.
  */
-function RequestActions({ children }: { children: ReactNode }) {
+function RequestActions({
+  children,
+  assistant,
+}: {
+  children: ReactNode;
+  assistant: string;
+}) {
   const { set } = useStateStore();
   // The handlers are built once (ActionProvider keeps its first ones); they write
   // through the latest setter.
@@ -780,7 +789,7 @@ function RequestActions({ children }: { children: ReactNode }) {
     write.current = set;
   }, [set]);
   const filing = useRef(false);
-  const [pending, setPending] = useState<NewRequest | null>(null);
+  const [pending, setPending] = useState<RequestDraft | null>(null);
   const [outcome, setOutcome] = useState<Submission | null>(null);
   const [report] = useState(() => (submission: Submission | null) => {
     setOutcome(submission);
@@ -820,7 +829,7 @@ function RequestActions({ children }: { children: ReactNode }) {
     setPending(null);
     report({ status: "filing", message: "Filing the request…" });
     try {
-      const failure = await fileRequest(request);
+      const failure = await fileRequest(request, assistant);
       report(
         failure === null
           ? {
@@ -925,9 +934,12 @@ function SubmissionStatus({ submission }: { submission: Submission }) {
 export function GeneratedUI({
   spec,
   loading = false,
+  assistant,
 }: {
   spec: Spec | null;
   loading?: boolean;
+  /** The assistant's name, from the served customer's file. */
+  assistant: string;
 }) {
   const [store] = useState(() =>
     createStateStore(structuredClone(pageState(spec?.state))),
@@ -953,7 +965,7 @@ export function GeneratedUI({
 
   return (
     <JSONUIProvider registry={registry} store={store}>
-      <RequestActions>
+      <RequestActions assistant={assistant}>
         <Renderer spec={safeSpec} registry={registry} loading={loading} />
       </RequestActions>
     </JSONUIProvider>

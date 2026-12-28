@@ -1,12 +1,44 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
-  NewRequestSchema,
-  parseRequestFilters,
+  RequestDraftSchema,
+  requestModel,
   requestsHref,
   type NewRequest,
   type WorkRequest,
 } from "./request-model";
+
+/** The schemas for a customer with four teams. */
+const { NewRequestSchema, RequestFiltersSchema } = requestModel([
+  "engineering",
+  "design",
+  "product",
+  "operations",
+]);
+const parseRequestFilters = (query: Record<string, unknown>) =>
+  RequestFiltersSchema.parse(query);
+
+describe("requestModel(teams)", () => {
+  const request = { title: "Fix the login page", priority: "high" };
+
+  it("checks the team against its list, while a client's draft takes any name", () => {
+    expect(
+      NewRequestSchema.safeParse({ ...request, team: "finance" }).success,
+    ).toBe(false);
+    expect(
+      requestModel(["finance"]).NewRequestSchema.parse({
+        ...request,
+        team: "finance",
+      }).team,
+    ).toBe("finance");
+    expect(RequestDraftSchema.parse({ ...request, team: "finance" }).team).toBe(
+      "finance",
+    );
+    expect(
+      RequestDraftSchema.safeParse({ ...request, team: " " }).success,
+    ).toBe(false);
+  });
+});
 
 describe("the request schema", () => {
   it("accepts a request with a title, details, a team and a priority", () => {

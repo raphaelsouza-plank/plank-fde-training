@@ -34,6 +34,7 @@ import {
 } from "@/lib/video";
 import { withTrace } from "@/lib/tracing";
 import { visitorTenant } from "@/lib/visitor";
+import { customer } from "@/lib/customer";
 
 // Bound arguments are sent back by the browser, so they are untrusted input.
 const ChangeStatusSchema = z.object({
@@ -89,8 +90,7 @@ export type AskState = {
   error: string | null;
 };
 
-const LIMIT_MESSAGE =
-  "You reached the hourly limit for WorkBot. Try again later.";
+const LIMIT_MESSAGE = `You reached the hourly limit for ${customer.assistant}. Try again later.`;
 
 /** Takes one of the caller's turns this hour, shared with the chat: false when none is left. */
 async function takeTurn(ip: string): Promise<boolean> {
@@ -200,10 +200,14 @@ async function attach(
     }
     if (error instanceof ModelError) {
       console.error(`attachRecording: ${error.message}`);
-      return { error: "WorkBot can't read recordings right now." };
+      return {
+        error: `${customer.assistant} can't read recordings right now.`,
+      };
     }
     console.error(`attachRecording: ${error}`);
-    return { error: "WorkBot couldn't read the recording. Try again." };
+    return {
+      error: `${customer.assistant} couldn't read the recording. Try again.`,
+    };
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true });
   }
@@ -277,7 +281,7 @@ async function ask(
     return {
       question: asked,
       answer: null,
-      error: "WorkBot couldn't answer. Try again.",
+      error: `${customer.assistant} couldn't answer. Try again.`,
     };
   }
 }

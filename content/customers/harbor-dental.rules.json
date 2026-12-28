@@ -1,0 +1,66 @@
+{
+  "rules": [
+    {
+      "id": "route-billing",
+      "on": "ticket",
+      "when": [
+        {
+          "type": "missing",
+          "field": "team"
+        },
+        {
+          "type": "matches",
+          "field": "title",
+          "pattern": "\\b(invoices?|payments?|insurance|claims?|refunds?|billing)\\b"
+        }
+      ],
+      "then": [
+        {
+          "type": "set",
+          "field": "team",
+          "value": "billing"
+        }
+      ]
+    },
+    {
+      "id": "route-clinical",
+      "on": "ticket",
+      "when": [
+        {
+          "type": "missing",
+          "field": "team"
+        },
+        {
+          "type": "matches",
+          "field": "title",
+          "pattern": "\\b(chairs?|x-rays?|steriliz\\w*|sterilis\\w*|instruments?|autoclaves?)\\b"
+        }
+      ],
+      "then": [
+        {
+          "type": "set",
+          "field": "team",
+          "value": "clinical"
+        }
+      ]
+    },
+    {
+      "id": "flag-large-invoice",
+      "on": "invoice",
+      "when": [
+        {
+          "type": "over",
+          "field": "total",
+          "value": 2000
+        }
+      ],
+      "then": [
+        {
+          "type": "flag",
+          "team": "billing",
+          "reason": "An invoice over 2,000: the practice manager approves it."
+        }
+      ]
+    }
+  ]
+}

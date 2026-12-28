@@ -63,10 +63,13 @@ describe("docs/data-layer.md", () => {
     }
   });
 
-  it("lists the 6 rules of content/rules.json, in their order", () => {
-    const { rules } = JSON.parse(read("content/rules.json")) as {
-      rules: { id: string }[];
-    };
+  it("lists the 6 rules, the product's then Fieldstone Supply's, in their order", () => {
+    const rules = [
+      "content/rules.json",
+      "content/customers/fieldstone-supply.rules.json",
+    ].flatMap(
+      (file) => (JSON.parse(read(file)) as { rules: { id: string }[] }).rules,
+    );
     const ids = [
       ...section("The rule table").matchAll(/^\| `([a-z0-9-]+)`/gm),
     ].map(([, id]) => id);

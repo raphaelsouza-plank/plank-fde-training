@@ -38,6 +38,8 @@ const { getDocument, grep, listDocuments, readKnowledge } =
 
 describe("the knowledge base's reads", () => {
   it("open files under content/knowledge/ only", () => {
+    // What the modules read as they loaded, such as the customer's file, is not a knowledge read.
+    opened.length = 0;
     readKnowledge();
     listDocuments();
     getDocument("policies/refunds");

@@ -4,8 +4,11 @@ import { buildUserPrompt, type Spec } from "@json-render/core";
 import { streamText, type LanguageModel, type SystemModelMessage } from "ai";
 
 import { customer } from "@/lib/customer";
-import { catalog } from "@/lib/catalog";
-import type { RequestSummary } from "@/lib/requests";
+import { catalogFor } from "@/lib/catalog";
+import { TEAMS, type RequestSummary } from "@/lib/requests";
+
+/** The catalog with the served customer's teams: what the model is prompted with and its views are checked against. */
+export const customerCatalog = catalogFor(TEAMS);
 
 /**
  * Generated views: the model builds a page from the component catalog
@@ -45,7 +48,7 @@ function figures(summary: RequestSummary) {
  */
 let viewRules: string | undefined;
 function getViewRules(): string {
-  viewRules ??= catalog.prompt({
+  viewRules ??= customerCatalog.prompt({
     system: `You are ${customer.assistant}'s view builder. You build pages for ${customer.name}'s employees from ${customer.assistant}'s request data, using only the components below.`,
     customRules: [
       "Build every number, chart and table from the request data: use these numbers as they are and never invent figures.",

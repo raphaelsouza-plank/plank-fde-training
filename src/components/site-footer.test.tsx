@@ -2,7 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/config", () => ({
-  config: { environment: "preview", commit: "abc1234" },
+  config: {
+    environment: "preview",
+    commit: "abc1234",
+    customer: "fieldstone-supply",
+  },
 }));
 
 import { SiteFooter } from "./site-footer";

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { MESSAGE_MAX_LENGTH, MESSAGE_MIN_LENGTH } from "@/lib/intake";
-import { WorkRequestSchema } from "@/lib/request-model";
+import { WorkRequestSchema } from "@/lib/requests";
 
 /** The most bytes a body may have: room for the longest message, escaped as JSON. */
 export const MAX_BODY_BYTES = 64_000;

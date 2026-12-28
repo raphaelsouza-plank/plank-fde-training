@@ -21,10 +21,11 @@ import {
   MEDIA_TYPES,
   type MediaType,
 } from "@/lib/extract";
-import { NewRequestSchema, type WorkRequest } from "@/lib/request-model";
-import { createRequest } from "@/lib/requests";
+import { type WorkRequest } from "@/lib/request-model";
+import { createRequest, NewRequestSchema } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
 import { visitorTenant } from "@/lib/visitor";
+import { customer } from "@/lib/customer";
 
 const FIELDS = ["title", "details", "team", "priority"] as const;
 
@@ -87,7 +88,7 @@ export async function submitRequest(
 /** What "File it from a document" shows: an error, and whether the key is needed. */
 export type DocumentUploadState = UploadState & { needsKey?: boolean };
 
-const LIMIT_MESSAGE = `Filing a document takes ${INGEST_CALLS} of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with WorkBot, shared with the chat. Try again later.`;
+const LIMIT_MESSAGE = `Filing a document takes ${INGEST_CALLS} of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with ${customer.assistant}, shared with the chat. Try again later.`;
 
 /**
  * Server Action behind "File it from a document" (DocumentUpload, through
@@ -151,8 +152,7 @@ async function fileDocument(
   const mediaType = file.type.split(";")[0]!.trim().toLowerCase();
   if (!(MEDIA_TYPES as readonly string[]).includes(mediaType)) {
     return {
-      error:
-        "WorkBot reads a PDF or a PNG, JPEG or WebP image. Choose one of those.",
+      error: `${customer.assistant} reads a PDF or a PNG, JPEG or WebP image. Choose one of those.`,
     };
   }
   const limit = MAX_FILE_BYTES[mediaType as MediaType];
@@ -185,16 +185,17 @@ async function fileDocument(
     if (error instanceof ExtractError) {
       console.error(`submitDocument: ${error.message}`);
       return {
-        error:
-          "WorkBot couldn't read that document. Try a clearer copy, or fill in the form.",
+        error: `${customer.assistant} couldn't read that document. Try a clearer copy, or fill in the form.`,
       };
     }
     if (error instanceof ModelError) {
       console.error(`submitDocument: ${error.message}`);
-      return { error: "WorkBot can't read documents right now." };
+      return { error: `${customer.assistant} can't read documents right now.` };
     }
     console.error(`submitDocument: ${error}`);
-    return { error: "WorkBot couldn't file the document. Try again." };
+    return {
+      error: `${customer.assistant} couldn't file the document. Try again.`,
+    };
   }
   // The request is filed: a failure to record it in analytics mustn't say otherwise.
   try {

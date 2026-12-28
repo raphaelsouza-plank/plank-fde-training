@@ -25,8 +25,8 @@ import {
 import { ExpectedSchema, type Expected } from "./extract-eval.ts";
 import { readSection, type KnowledgeDocument } from "./knowledge.ts";
 import { customerSections } from "./knowledge-tools.ts";
-import { PRIORITIES, TEAMS } from "./request-model.ts";
-import { listRequests } from "./requests.ts";
+import { PRIORITIES } from "./request-model.ts";
+import { listRequests, TEAMS } from "./requests.ts";
 
 /**
  * pnpm eval:generate: candidate eval cases written by a model, for a person to review.

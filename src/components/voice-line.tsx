@@ -18,7 +18,6 @@ import { accessKeyHeaders, saveAccessKey } from "@/lib/access-key";
 import {
   PRIORITY_LABELS,
   requestsHref,
-  TEAM_LABELS,
   type Priority,
   type Team,
 } from "@/lib/request-model";
@@ -186,7 +185,17 @@ function subscribeNever() {
  * refused, a text field feeds the same reducer. `speech` replaces the browser's
  * services, as tests do; the access key, asked for on a 401, is the chat's.
  */
-export function VoiceLine({ speech }: { speech?: Speech }) {
+export function VoiceLine({
+  speech,
+  assistant,
+  teamLabels,
+}: {
+  speech?: Speech;
+  /** The assistant's name, from the served customer's file. */
+  assistant: string;
+  /** How each of the customer's teams reads. */
+  teamLabels: Record<Team, string>;
+}) {
   const [voice, dispatch] = useReducer(next, idleVoice);
   const browserListens = useSyncExternalStore(
     subscribeNever,
@@ -272,14 +281,14 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
           if (!current) return;
           fail(
             response.status === 429
-              ? "You reached the hourly limit for WorkBot. Try again later."
-              : "WorkBot couldn't answer. The call ended; start it again to retry.",
+              ? `You reached the hourly limit for ${assistant}. Try again later.`
+              : `${assistant} couldn't answer. The call ended; start it again to retry.`,
           );
           return;
         }
         answer = (await response.json()) as Answer;
       } catch {
-        if (current) fail("WorkBot couldn't be reached. The call ended.");
+        if (current) fail(`${assistant} couldn't be reached. The call ended.`);
         return;
       }
       if (answer.request && call === calls.current) setFiled(answer.request);
@@ -294,7 +303,7 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
     return () => {
       current = false;
     };
-  }, [voice.state, voice.request, voice.turns, attempt]);
+  }, [voice.state, voice.request, voice.turns, attempt, assistant]);
 
   // Speaking: read the last line aloud. Leaving speaking early cancels it, and the
   // cut-off utterance's error, which resolves speak, finds `current` false.
@@ -410,7 +419,7 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
             )}
           >
             <span className="sr-only">
-              {turn.speaker === "caller" ? "You: " : "WorkBot: "}
+              {turn.speaker === "caller" ? "You: " : `${assistant}: `}
             </span>
             {turn.text}
           </li>
@@ -430,7 +439,7 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
             placeholder={
               voice.state === "listening"
                 ? "Say what happened"
-                : "Wait for WorkBot"
+                : `Wait for ${assistant}`
             }
             value={typed}
             disabled={voice.state !== "listening"}
@@ -474,14 +483,14 @@ export function VoiceLine({ speech }: { speech?: Speech }) {
           <CardContent className="flex flex-col gap-2 text-sm">
             <p className="font-medium">{filed.title}</p>
             <p className="text-muted-foreground">
-              {TEAM_LABELS[filed.team]} · {PRIORITY_LABELS[filed.priority]}{" "}
+              {teamLabels[filed.team]} · {PRIORITY_LABELS[filed.priority]}{" "}
               priority
             </p>
             <Link
               href={requestsHref({ team: filed.team })}
               className="text-primary underline-offset-4 hover:underline"
             >
-              See it with the {TEAM_LABELS[filed.team]} team&apos;s requests
+              See it with the {teamLabels[filed.team]} team&apos;s requests
             </Link>
           </CardContent>
         </Card>

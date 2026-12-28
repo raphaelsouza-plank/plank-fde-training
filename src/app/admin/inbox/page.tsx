@@ -9,11 +9,11 @@ import { AutoRefresh } from "./auto-refresh";
 import { InboxTable, isRunning, Outbox } from "./inbox-table";
 import { InboxUpload } from "./inbox-upload";
 import { RemindersButton } from "./review-buttons";
+import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   title: "Inbox",
-  description:
-    "Documents WorkBot reads, reviews and files, and the messages it would send.",
+  description: `Documents ${customer.assistant} reads, reviews and files, and the messages it would send.`,
   path: "/admin/inbox",
 });
 
@@ -27,9 +27,9 @@ export default function InboxPage() {
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Inbox</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Upload up to 10 PDFs or images at once. WorkBot reads each one, files it
-        when it&apos;s sure of every field, and asks a reviewer when it
-        isn&apos;t. A web page goes through the documents API instead.
+        Upload up to 10 PDFs or images at once. {customer.assistant} reads each
+        one, files it when it&apos;s sure of every field, and asks a reviewer
+        when it isn&apos;t. A web page goes through the documents API instead.
       </p>
       <div className="mt-6">
         <InboxUpload />

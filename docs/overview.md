@@ -104,7 +104,7 @@ Each entry is one folder or group of files and what it does for the project.
 - `site/`: the public site, a second Next.js app with no database and no model calls.
 - `content/knowledge/`: the customer's documents (policies, manuals, IT, FAQ, people) as
   Markdown in Git; the assistant answers from these only.
-- `content/customer.json`: the customer in configuration: its name, the assistant's name,
+- `content/customers/fieldstone-supply.json`: the customer in configuration: its name, the assistant's name,
   and each team with what it handles, so the code names no customer.
 - `content/eval/`: the eval cases, the golden answers, a person's scores for the judge,
   and the scoreboard shown on `/admin/evals`.

@@ -5,11 +5,11 @@ import { config } from "@/lib/config";
 import { pageMetadata } from "@/lib/metadata";
 
 import { MemorySettings } from "./memories";
+import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   title: "Settings",
-  description:
-    "What the chat remembers about you, and the build of WorkBot serving this site.",
+  description: `What the chat remembers about you, and the build of ${customer.assistant} serving this site.`,
   path: "/admin/settings",
 });
 
@@ -27,7 +27,7 @@ export default function SettingsPage() {
 
       <section aria-labelledby="memories-heading" className="mt-10">
         <h2 id="memories-heading" className="text-lg font-medium">
-          What WorkBot remembers
+          {`What ${customer.assistant} remembers`}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Facts the chat picked up about you, kept for this browser.
@@ -46,7 +46,7 @@ export default function SettingsPage() {
           Deployment
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          The build of WorkBot that is serving this page.
+          The build of {customer.assistant} that is serving this page.
         </p>
 
         <dl className="mt-6 divide-y divide-border rounded-lg border border-border bg-card text-card-foreground">

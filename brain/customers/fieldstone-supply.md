@@ -3,7 +3,7 @@
 Fieldstone Supply is the customer WorkBot is built for: the company whose policies, FAQ,
 manuals, IT guides and people docs fill `content/knowledge/`, and whose employees file
 requests through WorkBot. Its documents call it "the company" or "our company"; the code
-reads its name, teams and rules from [content/customer.json](../../content/customer.json),
+reads its name, teams and rules from [content/customers/fieldstone-supply.json](../../content/customers/fieldstone-supply.json),
 the one file to edit for another customer. Everything else here
 comes from those documents, the code and the tickets, each linked.
 
@@ -13,12 +13,12 @@ comes from those documents, the code and the tickets, each linked.
   operations. **Five support functions** keep the company running: Finance, People,
   Security, Legal and IT ([how-the-company-is-organised.md](../../content/knowledge/people/how-the-company-is-organised.md)).
 - **WorkBot routes requests to six teams:** engineering, design, product, operations,
-  finance and support ([content/customer.json](../../content/customer.json)).
+  finance and support ([content/customers/fieldstone-supply.json](../../content/customers/fieldstone-supply.json)).
   Support takes a customer's complaint or question about an order, a delivery, a bill or
   a service; People, Security, Legal and IT get questions in their Slack channels, not
   requests ([how-the-company-is-organised.md](../../content/knowledge/people/how-the-company-is-organised.md)).
 - **The rules route by subject:** an invoice goes to finance, a complaint or a question by
-  email to support, anything else to operations (`filing` in [content/customer.json](../../content/customer.json));
+  email to support, anything else to operations (`filing` in [content/customers/fieldstone-supply.json](../../content/customers/fieldstone-supply.json));
   a free-form message is triaged by each team's `files` lines there.
 - **Reviewers are team addresses** (`finance-reviewers`, `operations-reviewers`), not
   people, until there is sign-in ([D7](../architecture/decisions.md#d7-a-cookie-instead-of-sign-in)).

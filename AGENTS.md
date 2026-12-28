@@ -92,6 +92,13 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
 - **Environment variables.** Only `src/lib/config.ts` reads `process.env`. It validates each
   variable and exports typed values; everything else imports `config` from `@/lib/config`. Never import it
   into a client component, because secrets must stay on the server.
+- **The customer and its settings: configuration, not code.** A deployment serves the
+  customer `CUSTOMER` names (`fieldstone-supply` when unset), read from
+  `content/customers/<id>.json` by `src/lib/customer.ts`; a setting starts in
+  `content/defaults.json`, a customer's `settings` replace it field by field, and
+  `ROUTES` goes over both, all in `resolve` (`src/lib/settings.ts`). Never write the
+  assistant's name or a customer's team in code; a client component gets them as props.
+  A tenant is a build: set `CUSTOMER` before `pnpm build`.
 - **Tickets: terminal only.** WorkBot reaches GitHub issues in one repository through
   GitHub's MCP server. The ticket tools go in `employeeTools`, never the web chat's
   `customerTools`. `GITHUB_TOKEN` and `GITHUB_REPO` are read only in
@@ -100,7 +107,8 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   mapper in `src/lib/unified.ts` and is stored only through `upsertTicket` or
   `upsertContact`, which run the rules and keep the newest version. Tools read the
   `Ticket` and `Contact` shapes, never a source's own. A rule goes in
-  `content/rules.json`, not in code. A cached value goes through `cached()`
+  `content/rules.json` when it names no team, or in the customer's
+  `content/customers/<id>.rules.json` when it does, not in code. A cached value goes through `cached()`
   (`src/lib/cache.ts`), under the caller's tenant, and states its age. A number in
   `docs/data-layer.md` names the run it was measured in (D21).
 - **Live API calls: as few as possible, ideally one.** A call that uses a real API key

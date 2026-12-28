@@ -98,7 +98,7 @@ async function renderConversations() {
   await act(async () => {
     render(
       <Suspense fallback={<p>Loading</p>}>
-        <Conversations />
+        <Conversations assistant="WorkBot" />
       </Suspense>,
     );
   });
