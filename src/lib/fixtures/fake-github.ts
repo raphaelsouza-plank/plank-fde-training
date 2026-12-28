@@ -6,7 +6,7 @@ import { connectMcp, type Mcp } from "../mcp";
 
 /**
  * A fake of GitHub's MCP server for tests, in memory: list_issues (paged by `pageSize`,
- * with `since` inclusive and an `after` cursor, as GitHub's is), issue_write (create),
+ * with `since` inclusive, a `state` filter and an `after` cursor, as GitHub's is), issue_write (create),
  * add_issue_comment and issue_read's get and get_comments, answering in GitHub's shapes
  * (list_issues' labels as names, get's as objects). Each
  * connection gets a server of its own over the same issues. `fault` makes the next call
@@ -32,6 +32,8 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
   const faults = new Map<string, "before" | "after">();
   // Starts now, so an issue it makes is newer than any claim a test makes.
   let clock = Date.now();
+  // Numbers never come back, even after an issue is removed, as GitHub's don't.
+  let next = 0;
   const tick = () => new Date((clock += 60_000)).toISOString();
   const link = (number: number) =>
     `https://github.com/${REPO.owner}/${REPO.repo}/issues/${number}`;
@@ -54,7 +56,7 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
 
   function add(issue: Partial<FakeIssue> & { title: string }): FakeIssue {
     const made: FakeIssue = {
-      number: issues.length + 1,
+      number: (next += 1),
       body: "",
       state: "OPEN",
       labels: [],
@@ -79,6 +81,7 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
           direction: z.string().optional(),
           perPage: z.number().optional(),
           since: z.string().optional(),
+          state: z.enum(["OPEN", "CLOSED"]).optional(),
           after: z.string().optional(),
         },
       },
@@ -86,6 +89,7 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
         calls.push({ name: "list_issues", args });
         const matching = issues
           .filter((issue) => !args.since || issue.updated_at >= args.since)
+          .filter((issue) => !args.state || issue.state === args.state)
           .sort((a, b) =>
             args.direction === "DESC"
               ? b.updated_at.localeCompare(a.updated_at)
@@ -205,6 +209,12 @@ export function fakeGitHub({ pageSize = 2 } = {}) {
       if (!issue) throw new Error(`no issue ${number}`);
       issue.state = "CLOSED";
       issue.updated_at = tick();
+    },
+    /** Deletes an issue, as an admin can in GitHub: no pull brings it again. */
+    remove(number: number) {
+      const at = issues.findIndex((i) => i.number === number);
+      if (at < 0) throw new Error(`no issue ${number}`);
+      issues.splice(at, 1);
     },
     /** Makes the next call to `tool` fail before it writes, or after. */
     fault(tool: string, when: "before" | "after") {

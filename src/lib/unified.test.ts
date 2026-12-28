@@ -321,6 +321,11 @@ describe("upsertTicket", () => {
     ).toBe(false);
     expect((await tickets())[0]).toMatchObject({ title: "Printer jams" });
 
+    // The version it holds, sent again, isn't written a second time.
+    expect(
+      await upsertTicket(issue("Printer jams", "2026-12-20T10:00:00Z")),
+    ).toBe(false);
+
     await upsertTicket(issue("Printer fixed", "2026-12-21T10:00:00Z"));
     expect(await tickets()).toMatchObject([{ title: "Printer fixed" }]);
   });

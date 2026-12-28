@@ -11,10 +11,16 @@ const BASE_URL = `http://localhost:${PORT}`;
 /** The access key the e2e server runs with; tests send it to the protected routes. */
 const ACCESS_KEY = "e2e-access-key";
 
+/** The webhook secret and repository the e2e server runs with; tests sign deliveries with it. */
+const WEBHOOK_SECRET = "e2e-webhook-secret";
+const WEBHOOK_REPO = "acme/tickets";
+
 declare module "vitest" {
   export interface ProvidedContext {
     baseUrl: string;
     accessKey: string;
+    webhookSecret: string;
+    webhookRepo: string;
   }
 }
 
@@ -30,6 +36,10 @@ export default async function setup(project: TestProject) {
         ...process.env,
         DATABASE_URL: "memory://",
         CHAT_API_SECRET: ACCESS_KEY,
+        // The webhook's, without GITHUB_TOKEN: nothing pulls from a real GitHub.
+        GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET,
+        GITHUB_REPO: WEBHOOK_REPO,
+        GITHUB_TOKEN: "",
       },
     },
   );
@@ -55,6 +65,8 @@ export default async function setup(project: TestProject) {
 
   project.provide("baseUrl", BASE_URL);
   project.provide("accessKey", ACCESS_KEY);
+  project.provide("webhookSecret", WEBHOOK_SECRET);
+  project.provide("webhookRepo", WEBHOOK_REPO);
 
   return () => {
     server.kill();

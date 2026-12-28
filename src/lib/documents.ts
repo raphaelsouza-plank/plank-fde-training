@@ -4,7 +4,7 @@ import { type LanguageModel } from "ai";
 import { z } from "zod";
 
 import { customer } from "@/lib/customer";
-import { query } from "@/lib/db";
+import { query, type Row } from "@/lib/db";
 import {
   DOCUMENT_KINDS,
   documentSchemas,
@@ -282,11 +282,48 @@ export async function saveDocument(
 export async function keepContact(
   document: Pick<StoredDocument, "type" | "data">,
 ): Promise<void> {
-  const contact = fromDocument({
+  const contact = contactOf(document);
+  if (contact) await upsertContact(contact);
+}
+
+/** The person a stored document names, as a contact (`fromDocument`), or null. */
+function contactOf(document: Pick<StoredDocument, "type" | "data">) {
+  return fromDocument({
     type: document.type,
     data: document.data,
   } as DocumentRecord);
-  if (contact) await upsertContact(contact);
+}
+
+/**
+ * Checks every stored document's contact against the contacts and stores those never
+ * written (`fromDocument`, then `upsertContact`), so a contact whose write failed after
+ * its document's still arrives; a contact already there is left as it is. A row that
+ * doesn't read as a document is skipped and logged. Returns how many it stored.
+ */
+export async function syncContacts(): Promise<number> {
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM documents ORDER BY created_at, seq`,
+  );
+  // Each contact once, however many documents name it.
+  const contacts = [
+    ...new Map(
+      toDocuments("syncContacts", rows).flatMap((document) => {
+        const contact = contactOf(document);
+        return contact ? [[contact.id, contact] as const] : [];
+      }),
+    ).values(),
+  ];
+  const held = new Set(
+    (
+      await query<{ id: string }>(
+        `SELECT id FROM contacts WHERE id = ANY($1::text[])`,
+        [contacts.map((contact) => contact.id)],
+      )
+    ).map((row) => row.id),
+  );
+  const missing = contacts.filter((contact) => !held.has(contact.id));
+  for (const contact of missing) await upsertContact(contact);
+  return missing.length;
 }
 
 /**
@@ -303,11 +340,16 @@ export async function listDocuments(
      ORDER BY created_at, seq`,
     [requestId],
   );
+  return toDocuments("listDocuments", rows);
+}
+
+/** The rows that read as documents; any other is left out, and logged under `caller`. */
+function toDocuments(caller: string, rows: Row[]): StoredDocument[] {
   return rows.flatMap((row) => {
     const parsed = StoredDocumentSchema.safeParse(row);
     if (parsed.success) return [parsed.data];
     console.error(
-      `listDocuments: skipped a row that isn't a document: ${parsed.error.message}`,
+      `${caller}: skipped a row that isn't a document: ${parsed.error.message}`,
     );
     return [];
   });

@@ -8,6 +8,20 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
 - `src/components/`: shared app components
 - `src/lib/`: shared logic and utilities that render nothing
 - `src/lib/config.ts`: the only module that reads `process.env`
+- `src/lib/github-webhook.ts`: GitHub's webhook for the copy, behind
+  `/api/webhooks/github`. `signatureMatches(secret, body, header)` is true only when the
+  header is `sha256=` and the HMAC-SHA256 hex of the raw body under
+  `config.githubWebhookSecret` (GITHUB_WEBHOOK_SECRET), compared with `timingSafeEqual`
+  after a length check. `receiveIssueEvent(event)` applies an issues event with
+  `applyIssueChange` (`src/lib/tickets.ts`) only when its `repository.full_name` is
+  `config.githubRepo` (GITHUB_REPO, case ignored; it needs no token), and otherwise
+  changes nothing. `IssueEventSchema` is the delivery's contract (`IssueSchema`, with
+  `state` open or closed and `updated_at` an ISO date with an offset, at most a day
+  ahead, so one bad delivery can't freeze a row against every later version), which the route's `types.ts`
+  reuses. The route answers 401 before parsing anything when the secret is unset, the
+  signature is missing or wrong, or the body is over 1 MB (it can't be checked), 204 to
+  a signed delivery of another event or repository, 400 to a signed body that isn't
+  JSON or breaks the contract, 503 when the copy can't be written, and 204 once applied
 - `src/lib/customer.ts`: the customer WorkBot is set up for, parsed from
   `content/customer.json` as the module loads: its name and what it is, the assistant's
   name, its teams (each with the lines the triage files to it), `filing` (the team for an
@@ -215,7 +229,8 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   `vendorPhone`), an email's From, a letter's writer, or null for a job posting or a
   person with no email. `upsertTicket` runs the `ticket` rules (a ticket with no team is
   routed by its title) and stores the row with their changes in `applied`, dropping a
-  version older than the row's `updated_at` (it returns false then). `upsertContact` runs
+  version no newer than the row's `updated_at`, an older one or the one it holds sent
+  again (it returns false then). `upsertContact` runs
   the `contact` rules (the phone in E.164, the company from the email) and, on a known
   id, fills only the fields the row lacks, adding to `applied` only the changes it kept.
   `findContacts(text)` matches the phone in E.164 when the text reads as one, otherwise
@@ -223,16 +238,32 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   is its team and the rule that set it ("team finance, set by rule route-finance"), as `find_ticket` and /admin/tickets show it
 - `src/lib/tickets.ts`: the copy of the customer's tickets, in the `tickets` table, in
   the shape of `src/lib/unified.ts`, and the `syncs` and `filings` tables.
-  `issuePages(mcp, repo, { since, newestFirst })` pages GitHub's `list_issues` by 100,
-  oldest change first (newest with `newestFirst`), closed issues included (`state`
-  takes only OPEN or CLOSED, so it is left out), parsing each page strictly
+  `issuePages(mcp, repo, { since, state, newestFirst })` pages GitHub's `list_issues` by 100,
+  oldest change first (newest with `newestFirst`), closed issues included unless
+  `state` (OPEN or CLOSED, the only values it takes) names one, parsing each page strictly
   (`parseAnswer` throws on anything but the expected JSON) and mapping each issue with
   `fromIssue`; GitHub sends no link, so `issueLink` builds it.
   `pullTickets` asks only for what changed since the newest `updated_at` its pulls have seen (`syncs.newest`, read with `lastSync`; none recorded means a full pull), so `file_ticket`'s copy of a new issue never makes a pull skip an older change
   (GitHub's `since` is inclusive, so that issue comes again),
   upserts each with `upsertTicket` and each assignee with `upsertContact(fromLogin(…))`,
-  deletes nothing, and records the pull's time and count in `syncs`, under the
-  repository's `owner/repo#`. `listTickets()` (at most 200, newest first) and
+  and records the pull's time and count in `syncs`, under the
+  repository's `owner/repo#`. Each change the copy didn't already hold (`upsertTicket` writes only a
+  version newer than the row's, so a change the webhook brought first is neither written
+  nor logged again) is logged in `sync_log` as a `pull` with its lag in whole seconds (now minus its `updated_at`, on the
+  database's clock, never under 0 and held to the integer column's range); the backfill, and the cursor's own issue that
+  `since` brings again, log none. `pullTickets(mcp, repo, { full: true })` is the
+  reconciliation: two passes naming state OPEN and CLOSED, no `since`; it counts the
+  issues the copy lacked or held older (`missed`), deletes the repository's rows GitHub
+  no longer listed (`gone`, in one statement with `deleteTickets` from `src/lib/unified.ts`; WorkBot's own requests are never touched), logs one
+  `reconcile` row with both (not a pull), prunes `sync_log` rows over 7 days old, and
+  returns `{ pulled, missed, gone }`. `applyIssueChange(repo, action, issue)` applies a
+  webhook's change: `deleted` deletes the row, any other action upserts it (an older
+  version dropped, as in a pull) with its assignee as a contact, and logs a `webhook`
+  lag; a redelivery of the version held, or an older one, writes and logs nothing. `syncSummary()` is the copy's size, the last 24 hours' median `webhook` and
+  `pull` lags (`percentile_cont(0.5)`, null with none) and the latest reconciliation
+  of the last 24 hours; the `SyncCard` on `/admin/tickets`
+  (`src/app/admin/tickets/sync-card.tsx`) shows it beside the `CacheCard`, under the
+  Sync now and Reconcile now buttons (`SyncButton`, with `reconcile`). `listTickets()` (at most 200, newest first) and
   `findTickets(words)` (every word in the title or body, `ILIKE` with its wildcards
   escaped, at most 10) read every source; `lastSync(repo)` is the repository's last pull.
   The schema's once-only block re-keyed the old `owner/repo#N` rows to `github#N` and
@@ -264,7 +295,7 @@ confirm)` are 3 tools, or only `find_ticket` without `confirm`, the question to 
   a lost comment by its body among the issue's comments. No tool closes, reassigns or deletes a ticket.
   `configuredTicketTools(confirm)` is those tools, or none without `config.github`;
   `employeeTools(noteOwner, confirm)` adds them, `customerTools` never does. `syncTickets()` pulls the copy,
-  or skips. Every write is attributed to the token's account. Tests run on
+  or skips; `reconcileTickets()` runs the full pull, or skips. Every write is attributed to the token's account. Tests run on
   `src/lib/fixtures/fake-github.ts`, an in-memory fake of the server that pages by 2 and
   can fail a write before or after making it, and a read back
 - `src/lib/scrape.ts`: `scrape(url, Item, model, { pages, limit })` turns pages into
@@ -459,10 +490,16 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the daily run and a manual one don't nudge it twice, and a record that can't make a
   request still gets its reminder, sent to the reviewers of the customer's `filing.other` team (operations-reviewers). Notifications link to
   the document's row, `/admin/inbox#<id>`. `functions.ts` lists what `/api/inngest` serves: document-approval,
-  its failure handler, reminders, watch and sync-tickets. `sync-tickets.ts` runs every
-  15 minutes (`cron("*/15 * * * *")`) and on `tickets/sync-requested`: one `pull` step,
-  `syncTickets()` (`src/lib/github.ts`), which returns `{ skipped: true }` and calls
-  nothing without GITHUB_TOKEN and GITHUB_REPO. `watch.ts` runs every hour
+  its failure handler, reminders, watch, sync-tickets and reconcile. `sync.ts` holds
+  both: sync-tickets runs every 15 minutes (`cron("*/15 * * * *")`) and on
+  `tickets/sync-requested`, in 3 steps: `issues`, `syncTickets()`
+  (`src/lib/github.ts`), which returns `{ skipped: true }` and calls nothing without
+  GITHUB_TOKEN and GITHUB_REPO; `requests`, `syncRequests()` (`src/lib/requests.ts`,
+  every request checked against the copy, the ones with no ticket row stored); and `contacts`,
+  `syncContacts()` (`src/lib/documents.ts`, every stored document's contact
+  checked in one query, the ones never written stored).
+  reconcile runs every night at 03:00 UTC (`cron("0 3 * * *")`): one `reconcile` step,
+  `reconcileTickets()`. `watch.ts` runs every hour
   (`cron("0 * * * *")`) and on `watch/requested`: its `check` step reads the traces of
   the last hour and the last day (`traceTotals`, one query each) and keeps the alerts `alertsFor`
   finds, a failure rate over 10% across at least 10 calls in the hour, and a day's

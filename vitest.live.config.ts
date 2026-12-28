@@ -13,7 +13,8 @@ const LIVE_KEYS = [
   "ANTHROPIC_API_KEY",
   "LIVE_PROVIDER",
   "ROUTES",
-  // The ticket tools' live test (src/lib/github.live.test.ts).
+  // The ticket tools' and the reconciliation's live tests (src/lib/github.live.test.ts,
+  // src/lib/tickets.live.test.ts).
   "GITHUB_TOKEN",
   "GITHUB_REPO",
 ];

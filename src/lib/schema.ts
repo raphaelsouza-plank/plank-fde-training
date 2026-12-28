@@ -263,4 +263,17 @@ export const SCHEMA: readonly string[] = [
   // The newest updated_at a repository's pulls have seen: where the next pull starts,
   // so a copy file_ticket writes of a new issue can't move it past older changes.
   `ALTER TABLE syncs ADD COLUMN IF NOT EXISTS newest timestamptz`,
+  // How fresh the copy stays (src/lib/tickets.ts): one row per issue change a webhook
+  // or a pull brought, with its lag in whole seconds (from the issue's updated_at), and
+  // one per reconciliation with how many issues it found missed and gone (no lag).
+  `CREATE TABLE IF NOT EXISTS sync_log (
+    time timestamptz NOT NULL DEFAULT now(),
+    kind text NOT NULL CHECK (kind IN ('webhook', 'pull', 'reconcile')),
+    lag_s integer CHECK (lag_s >= 0),
+    missed integer CHECK (missed >= 0),
+    gone integer CHECK (gone >= 0),
+    CHECK ((kind = 'reconcile') = (lag_s IS NULL)),
+    CHECK ((kind = 'reconcile') = (missed IS NOT NULL AND gone IS NOT NULL))
+  )`,
+  `CREATE INDEX IF NOT EXISTS sync_log_time_idx ON sync_log (time)`,
 ];

@@ -4,13 +4,19 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 
 import { checkChatAccess, clientIp, takeChatRequest } from "@/lib/chat-access";
-import { syncTickets } from "@/lib/github";
+import { reconcileTickets, syncTickets } from "@/lib/github";
 
-/** What Sync now shows: an error, whether the key is needed, and how many came. */
+/**
+ * What Sync now and Reconcile now show: an error, whether the key is needed, how many
+ * issues came and, after a reconciliation, how many the copy had missed and how many
+ * were gone.
+ */
 export type SyncState = {
   error: string | null;
   needsKey?: boolean;
   pulled?: number;
+  missed?: number;
+  gone?: number;
 };
 
 /**
@@ -19,10 +25,29 @@ export type SyncState = {
  * page. A failed pull leaves the copy as it was.
  */
 export async function syncNow(key: string): Promise<SyncState> {
+  return withKey("syncNow", key, syncTickets);
+}
+
+/**
+ * Server Action behind Reconcile now: with the same key, pulls every issue, open and
+ * closed, drops the rows GitHub no longer has, and says how many were missed and gone.
+ */
+export async function reconcileNow(key: string): Promise<SyncState> {
+  return withKey("reconcileNow", key, reconcileTickets);
+}
+
+/** Runs `pull` once the key checks out, and answers with its counts or a plain error. */
+async function withKey(
+  name: string,
+  key: string,
+  pull: () => Promise<
+    { pulled: number; missed?: number; gone?: number } | { skipped: true }
+  >,
+): Promise<SyncState> {
   const access = checkChatAccess(key ? `Bearer ${key}` : null);
   if (access === "unconfigured") {
     console.error(
-      "syncNow: CHAT_API_SECRET is not set; refusing outside development.",
+      `${name}: CHAT_API_SECRET is not set; refusing outside development.`,
     );
     return { error: "Syncing the tickets isn't available here." };
   }
@@ -30,18 +55,18 @@ export async function syncNow(key: string): Promise<SyncState> {
     try {
       await takeChatRequest(clientIp(await headers()));
     } catch (error) {
-      console.error(`syncNow: the request limit can't be checked: ${error}`);
+      console.error(`${name}: the request limit can't be checked: ${error}`);
     }
     return {
       error: "Enter the chat's access key below, then sync again.",
       needsKey: true,
     };
   }
-  let result: Awaited<ReturnType<typeof syncTickets>>;
+  let result: Awaited<ReturnType<typeof pull>>;
   try {
-    result = await syncTickets();
+    result = await pull();
   } catch (error) {
-    console.error(`syncNow: ${error instanceof Error ? error.message : error}`);
+    console.error(`${name}: ${error instanceof Error ? error.message : error}`);
     return {
       error:
         "The pull failed: GitHub couldn't be reached or refused the token. The copy is unchanged.",
@@ -53,5 +78,5 @@ export async function syncNow(key: string): Promise<SyncState> {
     };
   }
   refresh();
-  return { error: null, pulled: result.pulled };
+  return { error: null, ...result };
 }

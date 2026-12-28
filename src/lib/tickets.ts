@@ -7,6 +7,7 @@ import { z } from "zod";
 import { query } from "./db.ts";
 import { type Mcp } from "./mcp.ts";
 import {
+  deleteTickets,
   fromIssue,
   fromLogin,
   IssueSchema,
@@ -14,6 +15,7 @@ import {
   noNul,
   upsertContact,
   upsertTicket,
+  type Issue,
   type NewTicket,
   type Ticket,
 } from "./unified.ts";
@@ -69,12 +71,17 @@ export function parseAnswer<T>(
  * The repository's issues, a page at a time, oldest change first (or newest, with
  * `newestFirst`): all of them, or with
  * `since` only those updated at or after it (GitHub's `since` is inclusive, so the
- * newest issue of the last pull comes again). Closed issues come too.
+ * newest issue of the last pull comes again), and with `state` only the open or the
+ * closed ones. Without `state`, closed issues come too.
  */
 export async function* issuePages(
   mcp: Mcp,
   repo: Repo,
-  { since, newestFirst = false }: { since?: Date; newestFirst?: boolean } = {},
+  {
+    since,
+    state,
+    newestFirst = false,
+  }: { since?: Date; state?: IssueState; newestFirst?: boolean } = {},
 ): AsyncGenerator<NewTicket[]> {
   let after: string | undefined;
   for (;;) {
@@ -85,6 +92,7 @@ export async function* issuePages(
       direction: newestFirst ? "DESC" : "ASC",
       perPage: PER_PAGE,
       ...(since ? { since: since.toISOString() } : {}),
+      ...(state ? { state } : {}),
       ...(after ? { after } : {}),
     });
     const page = parseAnswer("list_issues", text, IssuePage);
@@ -94,6 +102,24 @@ export async function* issuePages(
   }
 }
 
+/** The states GitHub's list_issues filters by. */
+type IssueState = "OPEN" | "CLOSED";
+
+/** What a full pull found: the issues it brought, and how the copy differed from them. */
+export type Reconciled = {
+  pulled: number;
+  /** Issues the copy lacked, or held an older version of. */
+  missed: number;
+  /** Rows of the repository GitHub no longer has, now dropped from the copy. */
+  gone: number;
+};
+
+/** The largest lag the integer column holds. */
+const MAX_LAG_S = 2_147_483_647;
+
+/** How long the sync log keeps a row: the cards read only the last day. */
+const LOG_KEEP_DAYS = 7;
+
 /**
  * Pulls what changed since the newest update the pulls have seen (everything on the
  * first pull, the backfill), upserts each issue over its row (the rules route one with
@@ -101,22 +127,51 @@ export async function* issuePages(
  * newest update. The cursor is the pulls' own: file_ticket's copy of a new issue is
  * newer than issues changed since the last pull, and must not make the next one skip
  * them. With none recorded yet, the pull brings everything again.
- * Returns how many issues the pull brought. Nothing is deleted: an issue deleted in
- * GitHub stays in the copy.
+ * Each change the copy didn't already hold is logged with its lag; the backfill logs
+ * none, since an issue's age there says nothing about how fresh the copy is, and a
+ * change the webhook brought first isn't logged again.
+ * Returns how many issues the pull brought.
+ *
+ * With `{ full: true }` it is the reconciliation: it pulls every issue, naming state
+ * OPEN and then CLOSED, counts those the copy lacked or held older (`missed`), drops the
+ * repository's rows GitHub no longer has (`gone`), and logs both, not as a pull.
  */
-export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
+export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number>;
+export async function pullTickets(
+  mcp: Mcp,
+  repo: Repo,
+  options: { full: true },
+): Promise<Reconciled>;
+export async function pullTickets(
+  mcp: Mcp,
+  repo: Repo,
+  { full = false }: { full?: boolean } = {},
+): Promise<number | Reconciled> {
   const since = (await lastSync(repo))?.newest ?? null;
+  // The GitHub rows the reconciliation found, to tell which are gone.
+  const before = full ? await githubIds() : null;
+  const passes: { since?: Date; state?: IssueState }[] = full
+    ? [{ state: "OPEN" }, { state: "CLOSED" }]
+    : [{ since: since ?? undefined }];
   let newest = since;
   let count = 0;
+  let missed = 0;
+  const seen = new Set<string>();
   const assignees = new Set<string>();
-  for await (const page of issuePages(mcp, repo, {
-    since: since ?? undefined,
-  })) {
-    for (const ticket of page) {
-      await upsertTicket(ticket);
-      if (ticket.assignee) assignees.add(ticket.assignee);
-      if (!newest || ticket.updated_at > newest) newest = ticket.updated_at;
-      count += 1;
+  for (const pass of passes) {
+    for await (const page of issuePages(mcp, repo, pass)) {
+      for (const ticket of page) {
+        seen.add(ticket.id);
+        if (ticket.assignee) assignees.add(ticket.assignee);
+        // A version the copy already holds (the cursor's own issue again, or a change
+        // the webhook brought first) is neither written nor logged a second time.
+        if (await upsertTicket(ticket)) {
+          if (before) missed += 1;
+          else if (since) await logLag("pull", ticket.updated_at);
+        }
+        if (!newest || ticket.updated_at > newest) newest = ticket.updated_at;
+        count += 1;
+      }
     }
   }
   // Each login once, however many issues it is assigned.
@@ -127,7 +182,96 @@ export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
        count = excluded.count, newest = excluded.newest`,
     [syncKey(repo), count, newest],
   );
-  return count;
+  if (!before) return count;
+
+  const gone = [...before].filter((id) => !seen.has(id));
+  await deleteTickets(gone);
+  await query(
+    `INSERT INTO sync_log (kind, missed, gone) VALUES ('reconcile', $1, $2)`,
+    [missed, gone.length],
+  );
+  await query(
+    `DELETE FROM sync_log WHERE time <= now() - make_interval(days => ${LOG_KEEP_DAYS})`,
+  );
+  return { pulled: count, missed, gone: gone.length };
+}
+
+/** The ids of every GitHub ticket in the copy. */
+async function githubIds(): Promise<Set<string>> {
+  const rows = await query<{ id: string }>(
+    `SELECT id FROM tickets WHERE source = 'github'`,
+  );
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * Logs a change to the copy with its lag: whole seconds from the issue's `updated_at`
+ * to now on the database's clock, 0 when that clock is behind GitHub's, and at most
+ * MAX_LAG_S (an issue from the year 1 still fits the column).
+ */
+async function logLag(kind: "webhook" | "pull", updatedAt: Date) {
+  await query(
+    `INSERT INTO sync_log (kind, lag_s)
+     VALUES ($1, LEAST(${MAX_LAG_S}, GREATEST(0,
+       floor(extract(epoch FROM now() - $2::timestamptz))))::integer)`,
+    [kind, updatedAt],
+  );
+}
+
+/**
+ * Applies one change GitHub's webhook sent about issue `issue` of `repo`: `deleted`
+ * drops its row, any other action replaces it (an older version is dropped, as in a
+ * pull, and so is a redelivery of the version held) and keeps its assignee as a contact.
+ * A replacement is logged with its lag.
+ */
+export async function applyIssueChange(
+  repo: Repo,
+  action: string,
+  issue: Issue,
+): Promise<void> {
+  const ticket = fromIssue(repo, issue);
+  if (action === "deleted") {
+    await deleteTickets([ticket.id]);
+    return;
+  }
+  // A redelivery of a version the copy holds, or an older one, changes nothing.
+  if (!(await upsertTicket(ticket))) return;
+  if (ticket.assignee) await upsertContact(fromLogin(ticket.assignee));
+  await logLag("webhook", ticket.updated_at);
+}
+
+const SyncSummarySchema = z.object({
+  size: z.coerce.number(),
+  webhook_lag_s: z.coerce.number().nullable(),
+  pull_lag_s: z.coerce.number().nullable(),
+  reconciled_at: z.coerce.date().nullable(),
+  missed: z.coerce.number().nullable(),
+  gone: z.coerce.number().nullable(),
+});
+
+/**
+ * How fresh the copy is: how many tickets it holds, the median lag in seconds of the
+ * last day's webhook and pull changes (null with none), and the last day's latest
+ * reconciliation (nulls with none).
+ */
+export type SyncSummary = z.infer<typeof SyncSummarySchema>;
+
+export async function syncSummary(): Promise<SyncSummary> {
+  const day = `time > now() - make_interval(hours => 24)`;
+  const median = (kind: string) =>
+    `(SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY lag_s)
+      FROM sync_log WHERE kind = '${kind}' AND ${day})`;
+  const [row] = await query(
+    `SELECT (SELECT count(*) FROM tickets) AS size,
+       ${median("webhook")} AS webhook_lag_s,
+       ${median("pull")} AS pull_lag_s,
+       last.time AS reconciled_at, last.missed, last.gone
+     FROM (SELECT 1) AS one
+     LEFT JOIN (SELECT time, missed, gone FROM sync_log
+                WHERE kind = 'reconcile' AND ${day}
+                ORDER BY time DESC LIMIT 1) AS last ON true`,
+  );
+  return SyncSummarySchema.parse(row);
 }
 
 const COLUMNS =

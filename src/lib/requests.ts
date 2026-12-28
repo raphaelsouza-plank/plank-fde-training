@@ -86,6 +86,22 @@ export async function listRequests({
   return toRequests(rows);
 }
 
+/**
+ * Checks every request against the copy and stores, as a ticket (`fromRequest`), each
+ * one whose ticket was never written; a request already there is left as it is (its own
+ * writes keep it current). Returns how many it stored.
+ */
+export async function syncRequests(): Promise<number> {
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM requests
+     WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE tickets.id = 'workbot#' || requests.id)
+     ORDER BY created_at, seq`,
+  );
+  const missing = toRequests(rows);
+  for (const request of missing) await upsertTicket(fromRequest(request));
+  return missing.length;
+}
+
 /** The stored request with this id, or undefined when there is none. */
 export async function getRequest(id: string): Promise<WorkRequest | undefined> {
   if (!isId(id)) return undefined;
