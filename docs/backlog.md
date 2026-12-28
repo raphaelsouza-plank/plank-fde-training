@@ -1325,8 +1325,6 @@ Invariants:
 - No token, webhook secret, email address or phone number from the real run appears in any committed file.
 - D21 is the only new decision number; D1 to D20 are unchanged.
 
-## Todo
-
 ### Configuration in Levels
 
 High · M · Improvement
@@ -1343,6 +1341,8 @@ Invariants:
 - A request whose team the served customer doesn't have is refused before it reaches the database, whether it comes from the form, the chat or the API.
 - The assistant's name comes only from the served customer's file. No page, component or prompt writes it in code.
 - Only src/lib/customer.ts and src/lib/settings.ts read the customer and defaults files, and the precedence (ROUTES over the customer over the defaults) is decided only in resolve.
+
+## Todo
 
 ## Backlog
 

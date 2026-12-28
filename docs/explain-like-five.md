@@ -996,6 +996,18 @@ count finding nothing missed, and a second read of a page served from the shelf 
 instead of 130. It also says plainly what is not there yet, such as GitHub's own doorbell
 being wired up, and the decision behind it all is written down as D21.
 
+**Configuration in Levels (one app, two name tags).** WorkBot now reads who it works for
+from a file, not from its code. Each company has its own file with its name, its
+assistant's name, its teams and its own sorting rules beside it. A shared file of starting
+settings says which model each job uses and how long a saved web page stays fresh. A
+company's file can change any of those, and a `ROUTES` setting on the server still goes
+over both. A second company, a group of dental clinics called Harbor Dental, comes up from
+its files alone: build the app with `CUSTOMER=harbor-dental` and every page says Molar
+instead of WorkBot. A request goes to reception, clinical, billing or office, and the chat
+starts on the bigger Sonnet model. Fieldstone Supply sees WorkBot exactly as before. One
+build serves one company, because pages made at build time carry that company's name.
+Settings for each user are not built yet.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
@@ -1051,9 +1063,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Configuration in Levels (one app, two name tags).** WorkBot will read who it works for
-from a file instead of from its code. A second company, a dental clinic called Harbor
-Dental, can get its own assistant name, its own teams and its own choice of models just by
-adding its file and building the app with `CUSTOMER=harbor-dental`. Fieldstone Supply,
-the customer it serves today, keeps seeing WorkBot exactly as before.
