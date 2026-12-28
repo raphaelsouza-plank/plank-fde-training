@@ -290,6 +290,30 @@ export async function keepContact(
 }
 
 /**
+ * Keeps the contact of every stored document (`keepContact`), so one whose contact was
+ * never written still reaches the contacts; a row that doesn't read as a document is
+ * skipped and logged. Returns how many documents it read.
+ */
+export async function syncContacts(): Promise<number> {
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM documents ORDER BY created_at, seq`,
+  );
+  let count = 0;
+  for (const row of rows) {
+    const parsed = StoredDocumentSchema.safeParse(row);
+    if (!parsed.success) {
+      console.error(
+        `syncContacts: skipped a row that isn't a document: ${parsed.error.message}`,
+      );
+      continue;
+    }
+    await keepContact(parsed.data);
+    count += 1;
+  }
+  return count;
+}
+
+/**
  * A request's documents, oldest first. An id that isn't a uuid has none, and a row that
  * doesn't read as a document is left out (and logged), so it can't break the page.
  */

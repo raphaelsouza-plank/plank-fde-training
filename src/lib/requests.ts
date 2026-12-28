@@ -86,6 +86,17 @@ export async function listRequests({
   return toRequests(rows);
 }
 
+/**
+ * Stores every request again as a ticket (`fromRequest`), so a request whose ticket was
+ * never written still reaches the copy; a ticket already newer is left as it is. Returns
+ * how many requests it read.
+ */
+export async function syncRequests(): Promise<number> {
+  const requests = await listRequests();
+  for (const request of requests) await upsertTicket(fromRequest(request));
+  return requests.length;
+}
+
 /** The stored request with this id, or undefined when there is none. */
 export async function getRequest(id: string): Promise<WorkRequest | undefined> {
   if (!isId(id)) return undefined;
