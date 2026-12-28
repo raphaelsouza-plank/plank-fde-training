@@ -54,7 +54,10 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   refunds topic, billed to ANTHROPIC_API_KEY (at most 10 calls each, about $0.01, $0.05
   at most), `-t "GitHub tickets"` the ticket tools on GitHub's real MCP server with GITHUB_TOKEN
   and GITHUB_REPO (free; it files one issue in that repository, files it again under the
-  same key and gets the first back, comments once, then closes the issue), and `-t explainer` the
+  same key and gets the first back, comments once, then closes the issue), `-t "GitHub reconcile"`
+  the nightly reconciliation against that repository (free and read-only: two full pulls
+  into the run's in-memory database, the first bringing open and closed issues, the
+  second finding nothing missed or gone), and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed

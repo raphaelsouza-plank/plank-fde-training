@@ -5,7 +5,8 @@ through GitHub's own remote MCP server, and keeps a copy of the tickets in Postg
 syncs itself (D20 in
 [brain/architecture/decisions.md](../brain/architecture/decisions.md)). The route and its
 sync are built: `src/lib/github.ts`, `src/lib/tickets.ts` and
-`src/inngest/sync-tickets.ts`, described in [modules](modules.md). Below, the 3 routes
+`src/inngest/sync.ts`, with GitHub's webhook at `/api/webhooks/github`
+(`src/lib/github-webhook.ts`), described in [modules](modules.md). Below, the 3 routes
 that could reach it are compared: the one built, and 2 platforms, Composio and Nango.
 
 ## The route for each system
