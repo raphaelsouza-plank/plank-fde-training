@@ -15,12 +15,12 @@ import { GRAMMAR, printRules, readRules } from "./rule-language.ts";
 import {
   applyRules,
   parseCustomerRules,
-  rules,
   type Applied,
   type RecordKind,
   type Rule,
   type RuleInput,
 } from "./rules.ts";
+import type { Contact, NewTicket } from "./unified.ts";
 
 /**
  * Rules the model proposes: a person writes one sentence ("route dental claims to
@@ -39,15 +39,23 @@ export const PROPOSAL_TENANT = "rules";
 export const PROPOSAL_ATTEMPTS = 2;
 
 /** Output tokens one answer may take: one rule is a few lines. */
-export const PROPOSAL_MAX_OUTPUT_TOKENS = 1_000;
+const PROPOSAL_MAX_OUTPUT_TOKENS = 1_000;
 
 /** Stored records of its kind a dry run applies the rule to, the newest first. */
-export const DRY_RUN_LIMIT = 100;
+const DRY_RUN_LIMIT = 100;
 
 /** The fields a rule may name on each kind of record, as the rules see them when stored. */
-export const FIELDS: Record<RecordKind, readonly string[]> = {
-  ticket: ["title", "body", "state", "assignee", "labels", "team", "priority"],
-  contact: ["name", "email", "phone", "company"],
+const FIELDS: Record<RecordKind, readonly string[]> = {
+  ticket: [
+    "title",
+    "body",
+    "state",
+    "assignee",
+    "labels",
+    "team",
+    "priority",
+  ] satisfies (keyof NewTicket)[],
+  contact: ["name", "email", "phone", "company"] satisfies (keyof Contact)[],
   invoice: Object.keys(InvoiceSchema.shape),
 };
 
@@ -75,30 +83,39 @@ function instructions(): string {
 }
 
 /**
+ * The served customer's rules file with `rule` (one rule's text) appended, as it is read
+ * now: what to append, and the rules the file would then hold, or the schema's refusal
+ * of the whole (an id already taken, an unknown team, a pattern that isn't one).
+ */
+function withRule(rule: string) {
+  const own = readCustomerFile(".rules");
+  const gap = own.text === "" ? "" : own.text.endsWith("\n") ? "\n" : "\n\n";
+  const added = `${gap}${rule}`;
+  return {
+    file: own.file,
+    added,
+    rules: parseCustomerRules(own.text + added, own.file),
+  };
+}
+
+/**
  * Reads a model's answer as one new rule for the served customer, or throws a
- * RefusedRule saying why: the text isn't the language (with the line and column), the
- * schema refuses it (an unknown team, a product rule's id, a bad pattern), it holds
- * other than one rule, or its id is already taken.
+ * RefusedRule saying why: the text isn't the language (with the line and column), it
+ * holds other than one rule, or the customer's rules file with it appended doesn't load.
  */
 export function checkProposal(answer: string): Proposal {
-  let checked: Rule[];
-  let read: RuleInput[];
   try {
-    checked = parseCustomerRules(answer, "The proposed rule");
-    read = readRules(answer, "The proposed rule").rules as RuleInput[];
+    const read = readRules(answer, "The proposed rule").rules as RuleInput[];
+    if (read.length !== 1) {
+      throw new Error(
+        `The answer holds ${read.length} rules; write exactly one.`,
+      );
+    }
+    const text = printRules(read);
+    return { rule: withRule(text).rules.at(-1)!, text };
   } catch (error) {
     throw new RefusedRule((error as Error).message);
   }
-  if (checked.length !== 1) {
-    throw new RefusedRule(
-      `The answer holds ${checked.length} rules; write exactly one.`,
-    );
-  }
-  const [rule] = checked;
-  if (rules.some((existing) => existing.id === rule.id)) {
-    throw new RefusedRule(`The rule id "${rule.id}" is already taken.`);
-  }
-  return { rule, text: printRules(read) };
 }
 
 /**
@@ -140,14 +157,11 @@ export async function proposeRule(
   );
 }
 
-/** What a rule would change on one stored record. */
-export type DryRunChange = { id: string; applied: Applied[] };
-
 /** A dry run: how many records of the rule's kind it saw, and the ones it would change. */
 export type DryRun = {
   kind: RecordKind;
   seen: number;
-  changes: DryRunChange[];
+  changes: { id: string; applied: Applied[] }[];
 };
 
 /** The newest stored records of each kind, as the rules see them: read only. */
@@ -178,16 +192,13 @@ export async function dryRun(rule: Rule): Promise<DryRun> {
  * refusal nothing is written. Returns the file's path and how many rules it then has.
  */
 export function approve(proposal: Proposal): { file: string; count: number } {
-  const own = readCustomerFile(".rules");
-  const gap = own.text === "" ? "" : own.text.endsWith("\n") ? "\n" : "\n\n";
-  const added = `${gap}${proposal.text}`;
-  const next = parseCustomerRules(own.text + added, own.file);
-  appendFileSync(path.join(process.cwd(), own.file), added);
-  return { file: own.file, count: next.length };
+  const { file, added, rules } = withRule(proposal.text);
+  appendFileSync(path.join(process.cwd(), file), added);
+  return { file, count: rules.length };
 }
 
 /** The longest sentence `pnpm rule` sends the model. */
-export const SENTENCE_LENGTH = 500;
+const SENTENCE_LENGTH = 500;
 
 const OptionsSchema = z.object({
   sentence: z
@@ -201,7 +212,7 @@ const OptionsSchema = z.object({
   approve: z.boolean(),
 });
 
-/** `pnpm rule "<sentence>" [--approve]`'s arguments, or a ZodError saying what's wrong. */
+/** `pnpm rule "<sentence>" [--approve]`'s arguments, or an error saying every mistake. */
 export function ruleOptions(args: string[]): z.infer<typeof OptionsSchema> {
   const { values, positionals } = parseArgs({
     args,
@@ -213,10 +224,14 @@ export function ruleOptions(args: string[]): z.infer<typeof OptionsSchema> {
       'Give the sentence in one pair of quotes: pnpm rule "<sentence>".',
     );
   }
-  return OptionsSchema.parse({
+  const parsed = OptionsSchema.safeParse({
     sentence: positionals[0] ?? "",
     approve: values.approve,
   });
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues.map((i) => i.message).join("\n"));
+  }
+  return parsed.data;
 }
 
 /** One change as the terminal shows it: `team: null → "billing"`. */

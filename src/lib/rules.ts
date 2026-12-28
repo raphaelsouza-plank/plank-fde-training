@@ -278,10 +278,10 @@ function effect(
 }
 
 /**
- * Runs the rules for `on` (all of them, or only `list`) over a copy of `record`, in order, each rule seeing the
- * changes of the ones before it (so the first routing rule that matches wins). Returns
- * the new record and every change made, with its rule's id; a value a rule would leave
- * as it was is not a change.
+ * Runs the rules for `on` (all of them, or only `list`) over a copy of `record`, in
+ * order, each rule seeing the changes of the ones before it (so the first routing rule
+ * that matches wins). Returns the new record and every change made, with its rule's id;
+ * a value a rule would leave as it was is not a change.
  */
 export function applyRules<T extends RuleRecord>(
   on: RecordKind,

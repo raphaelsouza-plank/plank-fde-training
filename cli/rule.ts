@@ -32,11 +32,7 @@ let options;
 try {
   options = ruleOptions(argv.slice(2));
 } catch (error) {
-  const issues = (error as { issues?: { message: string }[] }).issues;
-  fail(
-    issues?.map((issue) => issue.message).join("\n") ??
-      (error as Error).message,
-  );
+  fail((error as Error).message);
 }
 if (!config.anthropicApiKey) {
   fail("pnpm rule needs ANTHROPIC_API_KEY (in .env.local).");

@@ -101,7 +101,7 @@ describe("checkProposal", () => {
     [
       "a customer rule's id",
       CLAIMS.replace("route-claims", "route-finance"),
-      /"route-finance" is already taken/,
+      /"route-finance" is named twice/,
     ],
     [
       "a product rule's id",
