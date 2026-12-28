@@ -162,6 +162,44 @@ describe("cached", () => {
     );
   });
 
+  it("keeps nothing under api, the tenant every request without a visitor cookie shares", async () => {
+    const fetch = vi.fn(async () => "fresh");
+    await as("api", () => cached("page:a", HOUR, fetch));
+    await as("api", () => cached("page:a", HOUR, fetch));
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await query("SELECT * FROM cache")).toEqual([]);
+    expect((await reads()).map((row) => row.outcome)).toEqual(["miss", "miss"]);
+  });
+
+  it("throws a clear error, and keeps nothing, for a value JSON can't hold", async () => {
+    await expect(
+      as("ana", () => cached("page:a", HOUR, async () => undefined)),
+    ).rejects.toThrow(
+      'cache: "page:a" fetched undefined, which can\'t be kept.',
+    );
+    expect(await query("SELECT * FROM cache")).toEqual([]);
+  });
+
+  it("still returns the fetched value when it can't be kept, and logs why", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    // Every write to the cache fails; reads still work.
+    await query(
+      "ALTER TABLE cache ADD CONSTRAINT no_writes CHECK (false) NOT VALID",
+    );
+    try {
+      const read = await as("ana", () =>
+        cached("page:a", HOUR, async () => "v1"),
+      );
+      expect(read).toMatchObject({ value: "v1", outcome: "miss" });
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('cache: "page:a" can\'t be kept'),
+      );
+    } finally {
+      await query("ALTER TABLE cache DROP CONSTRAINT no_writes");
+    }
+  });
+
   it("refuses an empty key and a max age that isn't a positive whole number", async () => {
     const fetch = vi.fn(async () => "v");
     await expect(as("ana", () => cached("", HOUR, fetch))).rejects.toThrow();

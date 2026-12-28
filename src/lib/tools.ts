@@ -51,7 +51,12 @@ export const readUrl = tool({
     "HTML or plain text. A page read in the last hour comes from a kept copy: the " +
     "answer starts with As of HH:MM:, the UTC time the copy was fetched.",
   input: z.object({
-    url: z.string().describe("The full http or https URL of the page"),
+    url: z
+      .string()
+      .max(2_000)
+      .describe(
+        "The full http or https URL of the page, at most 2,000 characters",
+      ),
   }),
   run: async ({ url }) => {
     const read = await cached(`page:${url}`, PAGE_MAX_AGE_MS, () =>

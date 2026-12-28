@@ -31,6 +31,13 @@ const EntrySchema = z.object({
   age_ms: z.coerce.number(),
 });
 
+/**
+ * Tenants that aren't one caller's own: `unknown` (outside any `withTrace`) and `api`
+ * (`visitorTenant()` for every request without a visitor cookie). Nothing is kept for
+ * them, so no caller can see or plant another's copy.
+ */
+const SHARED_TENANTS = new Set([UNTRACED.tenant, "api"]);
+
 /** Replacements running in this process, by tenant and key: one at a time each. */
 const replacing = new Map<string, Promise<void>>();
 
@@ -39,9 +46,11 @@ const replacing = new Map<string, Promise<void>>();
  * hit; an older one is stale: it is returned at once and `fetch` replaces it in the
  * background, a failure logged and the old value kept. With no value, a miss: `fetch`
  * runs and its value is kept, unless it throws, which passes to the caller and keeps
- * nothing. With no current tenant (`unknown`), every read is a miss and nothing is
- * kept. The value goes through JSON, so a kept one comes back `unknown`: the caller
- * parses it.
+ * nothing; a value that can't be written down (undefined) throws too. A failed write
+ * is logged and the value still returned. With no tenant of the caller's own
+ * (`unknown`, or `api`, which every request without a visitor cookie shares), every
+ * read is a miss and nothing is kept. The value goes through JSON, so a kept one comes
+ * back `unknown`: the caller parses it.
  */
 export async function cached(
   key: string,
@@ -51,7 +60,7 @@ export async function cached(
   KeySchema.parse(key);
   MaxAgeSchema.parse(maxAgeMs);
   const tenant = currentTenant();
-  if (tenant === UNTRACED.tenant) {
+  if (SHARED_TENANTS.has(tenant)) {
     const [, value] = await Promise.all([log(tenant, "miss", 0), fetch()]);
     return { value, fetchedAt: new Date(), outcome: "miss" };
   }
@@ -65,7 +74,11 @@ export async function cached(
   );
   if (!row) {
     const [, value] = await Promise.all([log(tenant, "miss", 0), fetch()]);
-    const fetchedAt = await store(tenant, key, value);
+    const json = toJson(key, value);
+    const fetchedAt = await store(tenant, key, json).catch((error: unknown) => {
+      console.error(`cache: "${key}" can't be kept: ${error}`);
+      return new Date();
+    });
     return { value, fetchedAt, outcome: "miss" };
   }
 
@@ -80,18 +93,25 @@ export async function cached(
   };
 }
 
-/** Keeps `value` under (tenant, key), fetched now, and returns that moment. */
-async function store(
-  tenant: string,
-  key: string,
-  value: unknown,
-): Promise<Date> {
+/** `value` as JSON text; throws for a value JSON can't hold, such as undefined. */
+function toJson(key: string, value: unknown): string {
+  const json = JSON.stringify(value);
+  if (json === undefined) {
+    throw new TypeError(
+      `cache: "${key}" fetched ${String(value)}, which can't be kept.`,
+    );
+  }
+  return json;
+}
+
+/** Keeps `json` under (tenant, key), fetched now, and returns that moment. */
+async function store(tenant: string, key: string, json: string): Promise<Date> {
   const [row] = await query(
     `INSERT INTO cache (tenant, key, value, fetched_at) VALUES ($1, $2, $3, now())
      ON CONFLICT (tenant, key)
        DO UPDATE SET value = excluded.value, fetched_at = excluded.fetched_at
      RETURNING fetched_at`,
-    [tenant, key, JSON.stringify(value)],
+    [tenant, key, json],
   );
   return z.coerce.date().parse(row!.fetched_at);
 }
@@ -102,7 +122,7 @@ function replace(tenant: string, key: string, fetch: () => Promise<unknown>) {
   if (replacing.has(id)) return;
   const done = (async () => {
     try {
-      await store(tenant, key, await fetch());
+      await store(tenant, key, toJson(key, await fetch()));
     } catch (error) {
       console.error(
         `cache: "${key}" can't be replaced; the old value stays: ${error}`,
@@ -114,7 +134,10 @@ function replace(tenant: string, key: string, fetch: () => Promise<unknown>) {
   replacing.set(id, done);
 }
 
-/** Waits for every replacement running in this process: for tests. */
+/**
+ * Waits for every replacement running in this process: the chat route hands it to
+ * `after()`, so a serverless function isn't frozen before a stale page is replaced.
+ */
 export async function replacements(): Promise<void> {
   await Promise.all(replacing.values());
 }

@@ -2,6 +2,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { replacements } from "@/lib/cache";
 import { CHAT_BURST, CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { resetChatSummaries } from "@/lib/chat-summary";
 import { resetRateLimits } from "@/lib/rate-limit";
@@ -1187,6 +1188,8 @@ describe("POST /api/chat and the page cache", () => {
         key: "page:https://venue.example/",
       },
     ]);
+    // A stale page's replacement keeps the function alive past the response.
+    expect(pending.callbacks).toContain(replacements);
     expect(body).toMatch(
       /As of \d\d:\d\d: The content below comes from a web page/,
     );

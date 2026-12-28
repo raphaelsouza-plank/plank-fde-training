@@ -1,6 +1,7 @@
 import { safeValidateUIMessages, type UIMessage } from "ai";
 import { after } from "next/server";
 
+import { replacements } from "@/lib/cache";
 import { chatTools, streamChat, unknownTools } from "@/lib/chat";
 import {
   CHAT_BURST,
@@ -196,6 +197,9 @@ export async function POST(request: Request) {
   // Every model call from here, the reply's and its side calls', is traced under the
   // prompt's version, as workbot/system@2.
   return withTrace({ tenant, name: "chat", prompt: prompt.label }, async () => {
+    // A stale page read_url served is replaced in the background: keep the function
+    // alive until that is done.
+    after(replacements);
     let finished: (reply: UIMessage | null) => void = () => {};
     if (visitor) {
       const reply = new Promise<UIMessage | null>((resolve) => {

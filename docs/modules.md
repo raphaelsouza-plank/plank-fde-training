@@ -156,12 +156,13 @@ web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgen
 - `src/lib/cache.ts`: `cached(key, maxAgeMs, fetch)` keeps a value per tenant and key in
   the `cache` table (JSON text and `fetched_at`; the key at most 2,100 characters, the max
   age a positive whole number of ms, else it throws before reading). The tenant is
-  `currentTenant()`'s, the current `withTrace`'s; under `unknown` (outside any) nothing
-  is kept and every read is a miss. A value at most `maxAgeMs` old is a hit; an older one is
+  `currentTenant()`'s, the current `withTrace`'s; under `unknown` (outside any) or `api`
+  (every request without a visitor cookie shares it) nothing is kept and every read is
+  a miss, so no caller can see or plant another's copy. A value at most `maxAgeMs` old is a hit; an older one is
   stale: returned at once while `fetch` replaces it in the background, one replacement
-  per tenant and key in a process, a failure logged and the old value kept (on Vercel,
-  a replacement still running when the function ends may not finish). A miss fetches and
-  keeps; a miss whose fetch throws keeps nothing and throws. It returns
+  per tenant and key in a process, a failure logged and the old value kept . A miss fetches and
+  keeps; a miss whose fetch throws, or fetches undefined, keeps nothing and throws, and
+  one whose write fails logs it and still returns the value. It returns
   `{ value, fetchedAt, outcome }`, the value `unknown` for the caller to parse (read_url
   with `PageSchema` from `web.ts`). Every read is a row in `cache_reads` (tenant, outcome,
   the age in ms of what it served, 0 for a miss). About one read in 100 deletes reads and
@@ -169,7 +170,8 @@ web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgen
   stale reads, misses, the hit rate (fresh hits over reads) and the median age
   (`percentile_cont(0.5)`), both null with no reads; the `CacheCard` on `/admin/tickets`
   (`src/app/admin/tickets/cache-card.tsx`) shows it. `replacements()` waits for the
-  running replacements, for tests
+  running replacements: `/api/chat` hands it to `after()`, so a function isn't frozen
+  before a stale page is replaced
 - `src/lib/untrusted.ts`: `untrusted(source, text)` wraps text from outside (a web page,
   a ticket) between `<untrusted-content>` markers, with a line saying it is data, not
   instructions; a marker inside the text is removed, so the text can't close the block.
