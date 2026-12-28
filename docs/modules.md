@@ -119,7 +119,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   answer: `readRules` (the line and column), exactly one rule, a rule that would do
   something once stored and run fast (its fields are its kind's, a `flag` only on an
   invoice, `company from email` only on a contact, a pattern of at most 200 characters
-  with no nested repeat like `(a+)+`), then the customer's rules file with the printed
+  with no repeated group that repeats or alternates inside, like `(a+)+` or `(a|aa)+`: `backtracks`), then the customer's rules file with the printed
   rule appended through `parseCustomerRules` (an id any rule has, an unknown team, a bad
   pattern), or a `RefusedRule` with why. A refused answer goes back with its error once
   (`PROPOSAL_ATTEMPTS`, 2 calls at most, 1,000 output tokens each); a second refusal
@@ -611,11 +611,13 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `spend({ tenant, name, prompt }, since)` is one context's bill since a moment: its
   calls, dollars and p95 (`percentile_cont(0.95) WITHIN GROUP (ORDER BY ms)`, null with
   no calls), a null prompt matching only a null prompt (`IS NOT DISTINCT FROM`)
-- `src/lib/patterns.ts`: `NESTED_QUANTIFIER`, the shape of a regular expression that
-  backtracks for ever on long text: a group with a quantifier inside it that is itself
-  quantified, like `(a+)+` or `(\w*\s?)*`. A pattern someone or a model writes is tested
-  against it before it runs: `grep` in `knowledge.ts`, and a proposed rule's patterns in
-  `rule-proposal.ts`
+- `src/lib/patterns.ts`: `backtracks(pattern)`, whether a regular expression could take
+  Node's backtracking engine exponential time: a quantified group that repeats or
+  alternates inside, like `(a+)+`, `(\w*\s?)*` or `(a|aa)+`, at any depth (it folds the
+  innermost groups each round, so `((a)|(a))*` is caught too). Conservative: it may refuse
+  a fast pattern, never pass one of those shapes. A pattern someone or a model writes is
+  checked with it before it runs: `grep` in `knowledge.ts`, and a proposed rule's patterns
+  in `rule-proposal.ts`
 - `src/lib/prompts.ts`: versioned prompts for A/B tests, in the `prompts` table (name,
   version, text, note, share, time). `versions(name, seed)` (oldest first; seeds version 1 from `seed`, with 100% of the
   traffic, when the prompt has none; two seeds at once insert one row),

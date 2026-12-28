@@ -183,7 +183,12 @@ describe("checkProposal", () => {
     [
       "a nested repeat",
       CLAIMS.replace("\\bclaims?\\b", "(a+)+$"),
-      /repeats a group that repeats inside it/,
+      /repeats a group that repeats or has alternatives inside it/,
+    ],
+    [
+      "a repeated group with alternatives",
+      CLAIMS.replace("\\bclaims?\\b", "(a|a)*$"),
+      /has alternatives inside it/,
     ],
     [
       "a nested bounded repeat",

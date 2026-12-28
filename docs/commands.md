@@ -256,7 +256,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   by the rules schema; it is refused when it isn't the language, reuses an id, names a
   team the customer doesn't have, names a field its kind doesn't keep, flags a ticket or
   contact (only invoices keep flags), puts `company from email` on other than a contact,
-  or has a pattern over 200 characters or with a nested repeat like `(a+)+`. A refused
+  or has a pattern over 200 characters or with a repeated group that repeats or alternates inside, like `(a+)+` or `(a|aa)+`. A refused
   answer goes back once with the error, and a second refusal ends the run with both
   errors and nothing written: at most 2 calls. It prints the rule as the language writes
   it, then a dry run: the rule alone applied to up to 100 stored records of its kind (the

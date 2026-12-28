@@ -11,7 +11,7 @@ import { z } from "zod";
 import { customer, readContentFile, readCustomerFile } from "./customer.ts";
 import { query } from "./db.ts";
 import { InvoiceSchema } from "./document-model.ts";
-import { NESTED_QUANTIFIER } from "./patterns.ts";
+import { backtracks } from "./patterns.ts";
 import { GRAMMAR, printRules, readRules } from "./rule-language.ts";
 import { modelOf, routes } from "./routing.ts";
 import {
@@ -74,7 +74,7 @@ const PATTERN_LENGTH = 200;
  * Why `rule` would do nothing once stored, or would be slow to run, or null: a field its
  * kind doesn't keep, a flag on a record that keeps no flags (only an invoice does),
  * `company from email` on other than a contact, or a pattern over PATTERN_LENGTH or with
- * a nested repeat.
+ * a repeated group that repeats or alternates inside (`backtracks`).
  */
 function uselessOrSlow(rule: RuleInput): string | null {
   const known = FIELDS[rule.on];
@@ -100,8 +100,8 @@ function uselessOrSlow(rule: RuleInput): string | null {
     if (condition.pattern.length > PATTERN_LENGTH) {
       return `The pattern is over ${PATTERN_LENGTH} characters.`;
     }
-    if (NESTED_QUANTIFIER.test(condition.pattern)) {
-      return `The pattern "${condition.pattern}" repeats a group that repeats inside it, like (a+)+, which can take for ever on long text: write it without the nesting.`;
+    if (backtracks(condition.pattern)) {
+      return `The pattern "${condition.pattern}" repeats a group that repeats or has alternatives inside it, like (a+)+ or (a|aa)+, which can take for ever on long text: write it without repeating that group.`;
     }
   }
   return null;
