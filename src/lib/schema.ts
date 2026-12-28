@@ -244,9 +244,9 @@ export const SCHEMA: readonly string[] = [
       DELETE FROM tickets a USING tickets b WHERE a.number = b.number AND a.id < b.id;
       UPDATE tickets SET id = 'github#' || number, key = number::text;
       ALTER TABLE tickets DROP COLUMN number;
+      ALTER TABLE tickets ALTER COLUMN key SET NOT NULL;
     END IF;
   END $$`,
-  `ALTER TABLE tickets ALTER COLUMN key SET NOT NULL`,
   // People from every source (src/lib/unified.ts): an id of source#key (github#<login>,
   // document#<lower-cased email>), so a login and a sender never merge, and what the
   // rules changed. The phone is in E.164 when the rules could read it.

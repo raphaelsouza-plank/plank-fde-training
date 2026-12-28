@@ -10,14 +10,13 @@ import {
   fromIssue,
   fromLogin,
   IssueSchema,
+  likeEscape,
   noNul,
   upsertContact,
   upsertTicket,
   type NewTicket,
   type Ticket,
 } from "./unified.ts";
-
-export { issueLink, type Ticket } from "./unified.ts";
 
 /**
  * The customer's tickets, as WorkBot keeps them: a copy of GitHub's issues (and
@@ -107,15 +106,18 @@ export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
     `SELECT max(updated_at) AS since FROM tickets WHERE source = 'github'`,
   );
   let count = 0;
+  const assignees = new Set<string>();
   for await (const page of issuePages(mcp, repo, {
     since: since ?? undefined,
   })) {
     for (const ticket of page) {
       await upsertTicket(ticket);
-      if (ticket.assignee) await upsertContact(fromLogin(ticket.assignee));
+      if (ticket.assignee) assignees.add(ticket.assignee);
       count += 1;
     }
   }
+  // Each login once, however many issues it is assigned.
+  for (const login of assignees) await upsertContact(fromLogin(login));
   await query(
     `INSERT INTO syncs (source, pulled_at, count) VALUES ($1, now(), $2)
      ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at, count = excluded.count`,
@@ -156,7 +158,7 @@ export async function findTickets(words: string): Promise<Ticket[]> {
     `SELECT ${COLUMNS} FROM tickets
      WHERE ${conditions.join(" AND ")}
      ORDER BY updated_at DESC LIMIT ${FIND_LIMIT}`,
-    terms.map((term) => term.replace(/[\\%_]/g, (c) => `\\${c}`)),
+    terms.map(likeEscape),
   );
 }
 

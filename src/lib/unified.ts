@@ -19,7 +19,7 @@ import { applyRules, normalizePhone, type Applied } from "./rules.ts";
  */
 
 /** Where a ticket comes from. */
-export type TicketSource = "github" | "workbot";
+type TicketSource = "github" | "workbot";
 
 /** A ticket, from any source, as the `tickets` table keeps it. */
 export type Ticket = {
@@ -44,7 +44,7 @@ export type Ticket = {
 export type NewTicket = Omit<Ticket, "applied">;
 
 /** Where a contact comes from: a GitHub login, or the person a document names. */
-export type ContactSource = "github" | "document";
+type ContactSource = "github" | "document";
 
 export type Contact = {
   id: string;
@@ -56,7 +56,7 @@ export type Contact = {
   applied: Applied[];
 };
 
-export type NewContact = Omit<Contact, "applied">;
+type NewContact = Omit<Contact, "applied">;
 
 /** The id of a record of `source`, by its key there. */
 function idOf(source: string, key: string): string {
@@ -81,7 +81,7 @@ export const IssueSchema = z.object({
     .array(z.union([z.string(), z.object({ login: z.string() })]))
     .nullish(),
 });
-export type Issue = z.infer<typeof IssueSchema>;
+type Issue = z.infer<typeof IssueSchema>;
 
 /** The web address of issue `number` in `owner/repo`. */
 export function issueLink(
@@ -94,6 +94,11 @@ export function issueLink(
 /** Text without NUL bytes, which a Postgres text column refuses. */
 export function noNul(text: string): string {
   return text.replaceAll("\u0000", "");
+}
+
+/** Text for an ILIKE pattern, its wildcards and escape character matched as themselves. */
+export function likeEscape(text: string): string {
+  return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 /** A GitHub issue as a ticket, with no team yet: the rules route it. */
@@ -110,11 +115,7 @@ export function fromIssue(
     body: noNul(issue.body ?? ""),
     state: issue.state.toLowerCase(),
     assignee:
-      assignee === undefined
-        ? null
-        : typeof assignee === "string"
-          ? assignee
-          : assignee.login,
+      typeof assignee === "object" ? assignee.login : (assignee ?? null),
     labels: (issue.labels ?? []).map((label) =>
       typeof label === "string" ? label : label.name,
     ),
@@ -218,8 +219,7 @@ export function fromDocument(document: DocumentRecord): NewContact | null {
  * `updated_at` is dropped. True when the row was written.
  */
 export async function upsertTicket(ticket: NewTicket): Promise<boolean> {
-  const { record, applied } = applyRules("ticket", ticket);
-  const routed = record as NewTicket;
+  const { record: routed, applied } = applyRules("ticket", ticket);
   const rows = await query(
     `INSERT INTO tickets (id, source, key, title, body, state, assignee, labels, link,
                           team, priority, applied, updated_at)
@@ -258,8 +258,7 @@ export async function upsertTicket(ticket: NewTicket): Promise<boolean> {
  * kept.
  */
 export async function upsertContact(contact: NewContact): Promise<void> {
-  const { record, applied } = applyRules("contact", contact);
-  const tidied = record as NewContact;
+  const { record: tidied, applied } = applyRules("contact", contact);
   await query(
     `INSERT INTO contacts (id, source, name, email, phone, company, applied)
      VALUES ($1, $2, $3, $4, $5, $6, $7::text::jsonb)
@@ -299,22 +298,20 @@ export async function findContacts(text: string): Promise<Contact[]> {
   const words = noNul(text).trim();
   if (!words) return [];
   const phone = normalizePhone(words);
-  if (phone) {
-    return query<Contact>(
-      `SELECT id, source, name, email, phone, company, applied FROM contacts
-       WHERE phone = $1 ORDER BY id LIMIT ${CONTACT_LIMIT}`,
-      [phone],
-    );
-  }
   return query<Contact>(
     `SELECT id, source, name, email, phone, company, applied FROM contacts
-     WHERE concat_ws(' ', name, email, company) ILIKE '%' || $1 || '%'
+     WHERE ${phone ? "phone = $1" : "concat_ws(' ', name, email, company) ILIKE '%' || $1 || '%'"}
      ORDER BY id LIMIT ${CONTACT_LIMIT}`,
-    [words.replace(/[\\%_]/g, (c) => `\\${c}`)],
+    [phone ?? likeEscape(words)],
   );
 }
 
-/** The rule that set a ticket's team, or null when it came with one. */
-export function teamRule(ticket: Pick<Ticket, "applied">): string | null {
-  return ticket.applied.find((change) => change.field === "team")?.rule ?? null;
+/**
+ * A ticket's team and the rule that set it, "team finance, set by rule route-finance";
+ * just "team finance" for one that came with its team, or "no team".
+ */
+export function teamLabel(ticket: Pick<Ticket, "team" | "applied">): string {
+  if (!ticket.team) return "no team";
+  const rule = ticket.applied.find((change) => change.field === "team")?.rule;
+  return `team ${ticket.team}${rule ? `, set by rule ${rule}` : ""}`;
 }

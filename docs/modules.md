@@ -219,8 +219,8 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   the `contact` rules (the phone in E.164, the company from the email) and, on a known
   id, fills only the fields the row lacks, adding to `applied` only the changes it kept.
   `findContacts(text)` matches the phone in E.164 when the text reads as one, otherwise
-  name, email or company with `ILIKE` (wildcards escaped), at most 10. `teamRule(ticket)`
-  is the rule that set a ticket's team, or null
+  name, email or company with `ILIKE` (wildcards escaped by `likeEscape`), at most 10. `teamLabel(ticket)`
+  is its team and the rule that set it ("team finance, set by rule route-finance"), as `find_ticket` and /admin/tickets show it
 - `src/lib/tickets.ts`: the copy of the customer's tickets, in the `tickets` table, in
   the shape of `src/lib/unified.ts`, and the `syncs` and `filings` tables.
   `issuePages(mcp, repo, { since, newestFirst })` pages GitHub's `list_issues` by 100,

@@ -6,7 +6,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { teamRule, type Ticket } from "@/lib/unified";
+import { teamLabel, type Ticket } from "@/lib/unified";
 
 const TIME = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
@@ -62,10 +62,7 @@ export function TicketsView({
                 </TableCell>
                 <TableCell>{ticket.title}</TableCell>
                 <TableCell>{ticket.state}</TableCell>
-                <TableCell>
-                  {ticket.team ?? "None"}
-                  {teamRule(ticket) ? ` (rule ${teamRule(ticket)})` : ""}
-                </TableCell>
+                <TableCell>{teamLabel(ticket)}</TableCell>
                 <TableCell>{ticket.labels.join(", ")}</TableCell>
                 <TableCell>{TIME.format(ticket.updated_at)}</TableCell>
               </TableRow>

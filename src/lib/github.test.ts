@@ -73,7 +73,7 @@ describe("find_ticket", () => {
   it("says nothing matched, and that the copy was never pulled", async () => {
     const { tools } = setUp();
     expect(await tools.find_ticket.run({ words: "printer" })).toBe(
-      'No ticket matches "printer". The copy has never been pulled, so it holds no tickets yet.',
+      'No ticket matches "printer". GitHub\'s issues have never been pulled into the copy yet.',
     );
   });
 });

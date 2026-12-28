@@ -8,7 +8,6 @@ import { config } from "./config.ts";
 import { connectMcp, remote, withMcp, type Mcp } from "./mcp.ts";
 import {
   findTickets,
-  issueLink,
   issuePages,
   lastSync,
   once,
@@ -19,7 +18,13 @@ import {
   type Written,
 } from "./tickets.ts";
 import { tool, type Tool } from "./tool.ts";
-import { fromIssue, IssueSchema, teamRule, upsertTicket } from "./unified.ts";
+import {
+  fromIssue,
+  issueLink,
+  IssueSchema,
+  teamLabel,
+  upsertTicket,
+} from "./unified.ts";
 import { untrusted } from "./untrusted.ts";
 
 /**
@@ -206,16 +211,13 @@ export function githubTools(
         ]);
         const age = sync
           ? `The copy was last pulled at ${sync.pulled_at.toISOString()}.`
-          : "The copy has never been pulled, so it holds no tickets yet.";
+          : "GitHub's issues have never been pulled into the copy yet.";
         if (tickets.length === 0) return `No ticket matches "${words}". ${age}`;
-        const lines = tickets.map((t) => {
-          const rule = teamRule(t);
-          const team = t.team
-            ? `team ${t.team}${rule ? `, set by rule ${rule}` : ""}`
-            : "no team";
-          return `${t.id} [${t.state}] [${team}] ${t.title} (${t.link})`;
-        });
-        return `${age}\n${untrusted("the customer's GitHub issues", lines.join("\n"))}`;
+        const lines = tickets.map(
+          (t) =>
+            `${t.id} [${t.state}] [${teamLabel(t)}] ${t.title} (${t.link})`,
+        );
+        return `${age}\n${untrusted("the customer's tickets", lines.join("\n"))}`;
       },
     }),
     tool({

@@ -217,10 +217,10 @@ function effect(
  * the new record and every change made, with its rule's id; a value a rule would leave
  * as it was is not a change.
  */
-export function applyRules(
+export function applyRules<T extends RuleRecord>(
   on: RecordKind,
-  record: RuleRecord,
-): { record: RuleRecord; applied: Applied[] } {
+  record: T,
+): { record: T & RuleRecord; applied: Applied[] } {
   const next: RuleRecord = { ...record };
   const applied: Applied[] = [];
   for (const rule of rules) {
@@ -237,5 +237,5 @@ export function applyRules(
       next[change.field] = change.to;
     }
   }
-  return { record: next, applied };
+  return { record: next as T, applied };
 }
