@@ -53,8 +53,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   case ignored, compiled once at load; `missing`, absent, null or blank; `over`, a
   number above a value) and its actions (`set` a field; `normalizePhone`, a field's
   phone in E.164; `companyFromEmail`, `company` set to the domain of `email`,
-  lowercased; `flag`, a `{ team, reason }` added to the `flags` list, left alone when
-  `flags` isn't a list). A duplicate id (checked with `unique` from `customer.ts`), a
+  lowercased; `flag`, a `{ team, reason }` added once to the `flags` list, left alone
+  when `flags` isn't a list). A duplicate id (checked with `unique` from `customer.ts`), a
   pattern that isn't a regular expression, or a `set team` or `flag` naming a team not
   in `customer.ts` throws on load with a message naming it. `applyRules(on, record)`
   runs that kind's rules in file order over a copy, each seeing the changes before it,

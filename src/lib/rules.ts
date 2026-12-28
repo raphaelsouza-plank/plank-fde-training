@@ -58,7 +58,7 @@ const ActionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("normalizePhone"), field: FieldSchema }),
   /** Sets `company` to the domain of `email`. */
   z.strictObject({ type: z.literal("companyFromEmail") }),
-  /** Adds `{ team, reason }` to the record's `flags` list, for that team to look at. */
+  /** Adds `{ team, reason }` to the record's `flags` list, once, for that team to look at. */
   z.strictObject({
     type: z.literal("flag"),
     team: z.string(),
@@ -141,7 +141,8 @@ export type Applied = {
  * taken as already starting with one.
  */
 export function normalizePhone(raw: string): string | null {
-  const phone = /^\s*(\+)?[\d\s().-]+$/.exec(raw);
+  // Trimmed first, so no two parts of the pattern can match the same spaces: linear time.
+  const phone = /^(\+)?[\d\s().-]+$/.exec(raw.trim());
   if (!phone) return null;
   const international = phone[1] === "+";
   const digits = raw.replace(/\D/g, "");
@@ -193,6 +194,15 @@ function effect(
     case "flag": {
       const flags = record.flags ?? [];
       if (!Array.isArray(flags)) return null;
+      // Already flagged for the same team and reason: running the rules again adds nothing.
+      if (
+        flags.some(
+          (flag) =>
+            flag?.team === action.team && flag?.reason === action.reason,
+        )
+      ) {
+        return null;
+      }
       return {
         field: "flags",
         to: [...flags, { team: action.team, reason: action.reason }],

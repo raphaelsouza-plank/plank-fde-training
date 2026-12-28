@@ -117,6 +117,13 @@ describe("normalizePhone", () => {
     },
   );
 
+  it("reads a long run of spaces before a bad character in linear time", () => {
+    const started = performance.now();
+    expect(normalizePhone(" ".repeat(50_000) + "x")).toBeNull();
+    expect(normalizePhone("5" + " ".repeat(50_000) + "x")).toBeNull();
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
   it("leaves an E.164 number as it is", () => {
     expect(normalizePhone("+15551234567")).toBe("+15551234567");
   });
@@ -215,6 +222,14 @@ describe("applyRules, each rule alone", () => {
     for (const total of [5000, 120, null, "9000"]) {
       expect(applyRules("invoice", { total }).applied).toEqual([]);
     }
+  });
+
+  it("flag-large-invoice adds its flag once, however often the rules run", () => {
+    const once = applyRules("invoice", { total: 9000 });
+    expect(applyRules("invoice", once.record)).toEqual({
+      record: once.record,
+      applied: [],
+    });
   });
 
   it("flag-large-invoice leaves a flags value that isn't a list as it is", () => {
