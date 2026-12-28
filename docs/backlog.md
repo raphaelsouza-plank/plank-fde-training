@@ -1310,8 +1310,6 @@ Invariants:
 - A payload that fails the Zod contract is answered 400 and stores nothing: it is never patched up and stored.
 - Lags in the sync log are whole seconds and never negative, and the backfill never counts as a pull.
 
-## Todo
-
 ### Data Layer
 
 High · M · Improvement
@@ -1326,6 +1324,8 @@ Invariants:
 - Nothing is described as built unless the code on main does it; everything else sits under what is not built.
 - No token, webhook secret, email address or phone number from the real run appears in any committed file.
 - D21 is the only new decision number; D1 to D20 are unchanged.
+
+## Todo
 
 ## Backlog
 
