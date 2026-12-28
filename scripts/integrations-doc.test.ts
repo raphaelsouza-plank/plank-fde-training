@@ -75,9 +75,12 @@ describe("the comparison in docs/integrations.md", () => {
 
 describe("decision D20", () => {
   const decisions = read("brain/architecture/decisions.md");
-  const d20 = decisions.slice(decisions.indexOf("## D20."));
+  const d20 = decisions.slice(
+    decisions.indexOf("## D20."),
+    decisions.indexOf("## D21."),
+  );
 
-  it("is the last decision, and says what was turned down and when to revisit", () => {
+  it("is one decision, and says what was turned down and when to revisit", () => {
     expect(d20).toMatch(/^## D20\. /);
     expect(d20.slice(1)).not.toMatch(/^## D/m);
     for (const field of ["Turned down", "Price", "Revisit"])
