@@ -11,6 +11,7 @@ import { z } from "zod";
 import { customer, readContentFile, readCustomerFile } from "./customer.ts";
 import { query } from "./db.ts";
 import { InvoiceSchema } from "./document-model.ts";
+import { NESTED_QUANTIFIER } from "./patterns.ts";
 import { GRAMMAR, printRules, readRules } from "./rule-language.ts";
 import { modelOf, routes } from "./routing.ts";
 import {
@@ -70,13 +71,6 @@ export const proposalModel = () => modelOf(routes().generate[0]);
 const PATTERN_LENGTH = 200;
 
 /**
- * A group that repeats with a repeat inside it, like `(a+)+` or `(\w*){2,}`: the shape
- * that makes a regular expression backtrack for ever on long text.
- */
-const NESTED_REPEAT =
-  /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/;
-
-/**
  * Why `rule` would do nothing once stored, or would be slow to run, or null: a field its
  * kind doesn't keep, a flag on a record that keeps no flags (only an invoice does),
  * `company from email` on other than a contact, or a pattern over PATTERN_LENGTH or with
@@ -106,7 +100,7 @@ function uselessOrSlow(rule: RuleInput): string | null {
     if (condition.pattern.length > PATTERN_LENGTH) {
       return `The pattern is over ${PATTERN_LENGTH} characters.`;
     }
-    if (NESTED_REPEAT.test(condition.pattern)) {
+    if (NESTED_QUANTIFIER.test(condition.pattern)) {
       return `The pattern "${condition.pattern}" repeats a group that repeats inside it, like (a+)+, which can take for ever on long text: write it without the nesting.`;
     }
   }

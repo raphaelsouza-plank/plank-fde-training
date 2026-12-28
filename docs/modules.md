@@ -611,6 +611,11 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `spend({ tenant, name, prompt }, since)` is one context's bill since a moment: its
   calls, dollars and p95 (`percentile_cont(0.95) WITHIN GROUP (ORDER BY ms)`, null with
   no calls), a null prompt matching only a null prompt (`IS NOT DISTINCT FROM`)
+- `src/lib/patterns.ts`: `NESTED_QUANTIFIER`, the shape of a regular expression that
+  backtracks for ever on long text: a group with a quantifier inside it that is itself
+  quantified, like `(a+)+` or `(\w*\s?)*`. A pattern someone or a model writes is tested
+  against it before it runs: `grep` in `knowledge.ts`, and a proposed rule's patterns in
+  `rule-proposal.ts`
 - `src/lib/prompts.ts`: versioned prompts for A/B tests, in the `prompts` table (name,
   version, text, note, share, time). `versions(name, seed)` (oldest first; seeds version 1 from `seed`, with 100% of the
   traffic, when the prompt has none; two seeds at once insert one row),

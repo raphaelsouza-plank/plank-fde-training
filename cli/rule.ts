@@ -31,6 +31,18 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+/** Asks whether to append the rule shown, and returns the answer. */
+async function ask(): Promise<string> {
+  const prompt = createInterface({ input: stdin, output: stdout });
+  try {
+    return await prompt.question(
+      `\nAppend this rule to content/customers/${config.customer}.rules? [y/N] `,
+    );
+  } finally {
+    prompt.close();
+  }
+}
+
 let options;
 try {
   options = ruleOptions(argv.slice(2));
@@ -49,23 +61,16 @@ try {
   );
   stdout.write(`The proposed rule:\n\n${proposal.text}\n`);
   stdout.write(`${formatDryRun(await dryRun(proposal.rule))}\n`);
+  // The person reads the rule and its dry run above before anything is written.
   if (!options.approve) {
     stdout.write("\nNothing written: add --approve to append it.\n");
+  } else if (!isYes(await ask())) {
+    stdout.write("Nothing written.\n");
   } else {
-    // The person reads the rule and its dry run above before anything is written.
-    const prompt = createInterface({ input: stdin, output: stdout });
-    const answer = await prompt.question(
-      `\nAppend this rule to content/customers/${config.customer}.rules? [y/N] `,
+    const { file, count } = approve(proposal);
+    stdout.write(
+      `Appended to ${file}, which now has ${count} rules: it applies the next time WorkBot starts.\n`,
     );
-    prompt.close();
-    if (!isYes(answer)) {
-      stdout.write("Nothing written.\n");
-    } else {
-      const { file, count } = approve(proposal);
-      stdout.write(
-        `Appended to ${file}, which now has ${count} rules: it applies the next time WorkBot starts.\n`,
-      );
-    }
   }
 } catch (error) {
   fail(`pnpm rule failed: ${(error as Error).message}`);

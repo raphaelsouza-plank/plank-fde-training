@@ -12,6 +12,7 @@ import { z } from "zod";
 // and `pnpm knowledge:index`.
 import { customer, ids, labelsOf } from "./customer.ts";
 import { query } from "./db.ts";
+import { NESTED_QUANTIFIER } from "./patterns.ts";
 import { SECTION_LABELS, SECTIONS, type Section } from "./sections.ts";
 import { EMBEDDING_DIMENSIONS, type Embedder } from "./embeddings.ts";
 
@@ -628,13 +629,6 @@ export const GREP_LIMIT = 100;
 /** Characters a `grep` pattern may have, and of each line it tests. */
 export const MAX_PATTERN_LENGTH = 100;
 const MAX_LINE_LENGTH = 500;
-
-/**
- * A group with a quantifier inside that is itself quantified, such as `(a+)+` or
- * `(\w*\s?)*`: the shape that makes a backtracking engine take exponential time.
- */
-const NESTED_QUANTIFIER =
-  /\((?:[^()\\]|\\.)*[+*}?](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d)/;
 
 /**
  * The lines of the documents' raw text, front matter included, that match `pattern`, a

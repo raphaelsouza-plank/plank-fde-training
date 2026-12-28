@@ -93,17 +93,22 @@ describe("proposeRule", () => {
     expect(prompts).toHaveLength(PROPOSAL_ATTEMPTS);
   });
 
-  it("doesn't retry a call the provider failed with a retryable error", async () => {
-    const overloaded = new APICallError({
-      message: "The provider answered 529.",
-      url: "https://api.anthropic.com/v1/messages",
-      requestBodyValues: {},
-      statusCode: 529,
-      isRetryable: true,
-    });
-    const { model, prompts } = scripted(overloaded, CLAIMS, CLAIMS);
+  it.each([
+    ["an error", new Error("The model broke.")],
+    [
+      "a retryable error from the provider",
+      new APICallError({
+        message: "The provider answered 529.",
+        url: "https://api.anthropic.com/v1/messages",
+        requestBodyValues: {},
+        statusCode: 529,
+        isRetryable: true,
+      }),
+    ],
+  ])("doesn't retry a call that failed with %s", async (_name, failure) => {
+    const { model, prompts } = scripted(failure, CLAIMS, CLAIMS);
     await expect(proposeRule("route claims", model)).rejects.toThrow(
-      "The provider answered 529.",
+      failure.message,
     );
     expect(prompts).toHaveLength(1);
   });
@@ -115,22 +120,11 @@ describe("proposeRule", () => {
     try {
       const { proposalModel } = await import("./rule-proposal");
       const { modelIdFor } = await import("./routing");
-      const model = proposalModel();
-      expect(typeof model === "string" ? model : model.modelId).toBe(
-        modelIdFor("generate"),
-      );
+      expect(proposalModel().modelId).toBe(modelIdFor("generate"));
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();
     }
-  });
-
-  it("doesn't retry a failed model call", async () => {
-    const { model, prompts } = scripted();
-    await expect(proposeRule("route claims", model)).rejects.toThrow(
-      "No more scripted answers.",
-    );
-    expect(prompts).toHaveLength(1);
   });
 });
 
@@ -441,8 +435,8 @@ describe("approve", () => {
     async (_name, shape, gap) => {
       const { approve, checkProposal } = await import("./rule-proposal");
       const { parseCustomerRules } = await import("./rules");
-      text = shape(original);
-      const was = text;
+      const was = shape(original);
+      text = was;
       const before = parseCustomerRules(was, FILE).length;
       expect(approve(checkProposal(CLAIMS)).count).toBe(before + 1);
       expect(text).toBe(`${was}${gap}${CLAIMS}`);
