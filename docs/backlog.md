@@ -1342,8 +1342,6 @@ Invariants:
 - The assistant's name comes only from the served customer's file. No page, component or prompt writes it in code.
 - Only src/lib/customer.ts and src/lib/settings.ts read the customer and defaults files, and the precedence (ROUTES over the customer over the defaults) is decided only in resolve.
 
-## Todo
-
 ### Rule Language
 
 High · M · Feature
@@ -1358,6 +1356,8 @@ Invariants:
 - A rules file that doesn't parse, uses an id twice, names a team the customer doesn't have, or has a pattern that isn't a regular expression stops the app at startup with a message naming the file and the line and column or the rule; the app never runs on rules it read only in part.
 - Printing any valid rule table and parsing it back gives the same table, and a pattern keeps every backslash it had.
 - applyRules gives the same result on every record as before: only how the rules are written changes, not what they do.
+
+## Todo
 
 ## Backlog
 
