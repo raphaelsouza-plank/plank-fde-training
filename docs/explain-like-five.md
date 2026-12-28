@@ -1017,6 +1017,15 @@ as `matchs` for `matches`, stops the app from starting and names the file, the l
 the column to fix. WorkBot can also write rules back out in the same form, which is the
 first step towards it suggesting new rules.
 
+**Rule Proposals (a helper who drafts the rule for you).** You write one sentence, like
+`pnpm rule "route dental claims to billing"`, and the model writes it as a rule in the
+rule language. WorkBot then shows what that rule alone would change on the 100 newest
+stored records of its kind, such as a ticket's team going from empty to billing, and
+changes nothing. If the rule doesn't read, reuses a name or names a team the customer
+doesn't have, the model gets one chance to fix it; a second miss stops with the reason.
+Add `--approve` and the rule is added to the end of the customer's rules file, which
+WorkBot reads the next time it starts.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
@@ -1072,8 +1081,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Rule Proposals (a helper who drafts the rule for you).** You will write one sentence,
-like "route dental claims to billing", and `pnpm rule` will ask the model to write it as a
-rule. Before anything changes, it shows what the rule would do to up to 100 stored
-records. With `--approve`, it adds the rule to the customer's rules file.

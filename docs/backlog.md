@@ -1357,8 +1357,6 @@ Invariants:
 - Printing any valid rule table and parsing it back gives the same table, and a pattern keeps every backslash it had.
 - applyRules gives the same result on every record as before: only how the rules are written changes, not what they do.
 
-## Todo
-
 ### Rule Proposals
 
 High · M · Feature
@@ -1375,6 +1373,8 @@ Invariants:
 - A rules file is written only with a rule that parsed and validated against the customer's current rules, and only by appending it: the rules already there stay byte for byte, so the file still loads.
 - The dry run never changes a stored record.
 - One `pnpm rule` run makes at most 2 model calls.
+
+## Todo
 
 ## Backlog
 
