@@ -21,6 +21,8 @@ import { z } from "zod";
 
 export const MAX_PAGE_BYTES = 1_000_000;
 export const MAX_PAGE_CHARACTERS = 10_000;
+/** Longest URL read_url takes, in characters. */
+export const MAX_URL_LENGTH = 2_000;
 const MAX_REDIRECTS = 5;
 /** Each hop of `fetchPage`, body included, must finish within this. */
 export const PAGE_TIMEOUT_MS = 10_000;
@@ -67,14 +69,15 @@ export type FetchedPage = {
   truncated: boolean;
 };
 
-export type Page = {
+export const PageSchema = z.object({
   /** The URL the page was read from, after redirects. */
-  url: string;
-  title: string;
-  text: string;
+  url: z.string(),
+  title: z.string(),
+  text: z.string(),
   /** True when the page was longer than the byte or character limit. */
-  truncated: boolean;
-};
+  truncated: z.boolean(),
+});
+export type Page = z.infer<typeof PageSchema>;
 
 /** True for loopback, private, link-local, unspecified and similar non-public addresses. */
 export function isPrivateAddress(address: string): boolean {

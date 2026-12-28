@@ -11,7 +11,14 @@ import { config } from "./config.ts";
 import { configuredTicketTools, type Confirm } from "./github.ts";
 import { NewNoteSchema, saveNote } from "./notes.ts";
 import { untrusted } from "./untrusted.ts";
-import { MAX_PAGE_CHARACTERS, readPage, searchWeb } from "./web.ts";
+import { cached } from "./cache.ts";
+import {
+  MAX_PAGE_CHARACTERS,
+  MAX_URL_LENGTH,
+  PageSchema,
+  readPage,
+  searchWeb,
+} from "./web.ts";
 
 /**
  * The tools WorkBot's model can call, and the two sets they come in: `employeeTools`
@@ -37,6 +44,9 @@ export const calculator = tool({
   run: ({ expression }) => String(calculate(expression)),
 });
 
+/** How long read_url keeps a page before fetching it again: an hour. */
+const PAGE_MAX_AGE_MS = 60 * 60 * 1000;
+
 export const readUrl = tool({
   name: "read_url",
   description:
@@ -44,19 +54,33 @@ export const readUrl = tool({
     `${MAX_PAGE_CHARACTERS.toLocaleString("en-US")} characters. Call it when the user ` +
     "gives a URL, asks about what a specific page says, or when a search result needs " +
     "reading in full. It refuses local and private addresses and anything that is not " +
-    "HTML or plain text.",
+    "HTML or plain text. A page read in the last hour comes from a kept copy: the " +
+    "answer starts with As of HH:MM:, the UTC time the copy was fetched.",
   input: z.object({
-    url: z.string().describe("The full http or https URL of the page"),
+    url: z
+      .string()
+      .max(MAX_URL_LENGTH)
+      .describe(
+        `The full http or https URL of the page, at most ${MAX_URL_LENGTH.toLocaleString("en-US")} characters`,
+      ),
   }),
   run: async ({ url }) => {
-    const page = await readPage(url);
+    const read = await cached(`page:${url}`, PAGE_MAX_AGE_MS, () =>
+      readPage(url),
+    );
+    // The cache hands back JSON as it was stored: checked, never trusted.
+    const page = PageSchema.parse(read.value);
     const lines = [`URL: ${page.url}`];
     if (page.title) lines.push(`Title: ${page.title}`);
     lines.push("", page.text);
     const note = page.truncated
       ? "\n[The page was longer; this is its beginning.]"
       : "";
-    return untrusted("a web page", lines.join("\n")) + note;
+    return (
+      `As of ${read.fetchedAt.toISOString().slice(11, 16)}: ` +
+      untrusted("a web page", lines.join("\n")) +
+      note
+    );
   },
 });
 

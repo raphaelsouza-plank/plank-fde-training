@@ -169,7 +169,29 @@ web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgen
   address it was finally read from: only http(s), never a private or local address
   (checked after DNS, on every redirect, and again on connect), HTML or plain text only,
   at most `MAX_PAGE_BYTES`; an error answer throws `ReadPageError` with its `status`.
-  `readPage` (`read_url`) is `fetchPage` plus `htmlToText`; `searchWeb` is `web_search`
+  `readPage` (`read_url`) is `fetchPage` plus `htmlToText`; `searchWeb` is `web_search`.
+  `read_url` keeps each page an hour through `cached` (`page:<url>`, `PAGE_MAX_AGE_MS`),
+  checks the kept copy with a Zod schema, and answers `As of HH:MM: ` (UTC, when the copy
+  was fetched) before the page wrapped by `untrusted`
+- `src/lib/cache.ts`: `cached(key, maxAgeMs, fetch)` keeps a value per tenant and key in
+  the `cache` table (JSON text and `fetched_at`; the key at most 2,100 characters, the max
+  age a positive whole number of ms, else it throws before reading). The tenant is
+  `currentTenant()`'s, the current `withTrace`'s; under `unknown` (outside any) or `api`
+  (every request without a visitor cookie shares it) nothing is kept and every read is
+  a miss, so no caller can see or plant another's copy. A value at most `maxAgeMs` old is a hit; an older one is
+  stale: returned at once while `fetch` replaces it in the background, one replacement
+  per tenant and key in a process, a failure logged and the old value kept . A miss fetches and
+  keeps; a miss whose fetch throws, or fetches undefined, keeps nothing and throws, and
+  one whose write fails logs it and still returns the value. It returns
+  `{ value, fetchedAt, outcome }`, the value `unknown` for the caller to parse (read_url
+  with `PageSchema` from `web.ts`). Every read is a row in `cache_reads` (tenant, outcome,
+  the age in ms of what it served, 0 for a miss). About one read in 100 deletes reads and
+  values older than `KEEP_HOURS` (24). `cacheSummary()` gives, over the last 24 hours, reads, hits,
+  stale reads, misses, the hit rate (fresh hits over reads) and the median age
+  (`percentile_cont(0.5)`), both null with no reads; the `CacheCard` on `/admin/tickets`
+  (`src/app/admin/tickets/cache-card.tsx`) shows it. `replacements()` waits for the
+  running replacements: `/api/chat` hands it to `after()`, so a function isn't frozen
+  before a stale page is replaced
 - `src/lib/untrusted.ts`: `untrusted(source, text)` wraps text from outside (a web page,
   a ticket) between `<untrusted-content>` markers, with a line saying it is data, not
   instructions; a marker inside the text is removed, so the text can't close the block.
@@ -448,7 +470,8 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   store is gone) and records the call once: at its end, as it throws, at a stream's
   flush (failed when the stream carried an error part or never reported its usage),
   when the source stream breaks, or when the reader cancels. A call outside `withTrace`
-  goes under the tenant `unknown`. Dollars come from `costOf` (a cache read at the
+  goes under the tenant `unknown`. `currentTenant()` is the current context's tenant,
+  `unknown` outside any (`src/lib/cache.ts` keys by it). Dollars come from `costOf` (a cache read at the
   model's `cacheReadRate` in `ANTHROPIC_MODELS`: a tenth of input on Haiku 5.5, a
   twentieth on Sonnet 5.5 and Opus 5.5; a write at 1.25 times). `recordTrace` never
   throws: it logs a failure and the call goes on. `aiModel` in `src/lib/routing.ts` returns traced models.
@@ -459,7 +482,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   Routes trace as `requestTenant(request)` (the visitor cookie, else `api`; the chat,
   voice and generate routes) or `api` (intake, documents), request-page actions as
   `visitorTenant()`, admin actions as `admin` and the document workflow's model steps
-  as `workflow`; `pnpm chat`'s `Session.record` stores each turn under `terminal`
+  as `workflow`; `pnpm chat`'s `Session.send` and `ChatCommands.run` run under `withTrace(TERMINAL)`, the tenant `terminal`, so their tools (read_url's cache) and traced calls are the terminal's own, and `Session.record` stores each turn under it
   (untimed calls from outside `send`, such as an investigation's, with a null ms).
   `traceSummary(hours)` returns calls, errors, dollars, cached tokens, p50 and p95
   latency (`percentile_cont`), spend by tenant, spend and latency by prompt version and

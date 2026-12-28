@@ -207,4 +207,25 @@ export const SCHEMA: readonly string[] = [
     claim text NOT NULL,
     PRIMARY KEY (kind, key)
   )`,
+  // Values kept by `cached()` (src/lib/cache.ts), one per tenant and key, as JSON text
+  // (postgres.js would encode a string bound to jsonb a second time), with when they
+  // were fetched.
+  `CREATE TABLE IF NOT EXISTS cache (
+    tenant text NOT NULL,
+    key text NOT NULL,
+    value text NOT NULL,
+    fetched_at timestamptz NOT NULL,
+    PRIMARY KEY (tenant, key)
+  )`,
+  // One row per read of the cache: its outcome and the age, in ms, of the value it
+  // served (0 for a miss, which serves a value just fetched).
+  `CREATE TABLE IF NOT EXISTS cache_reads (
+    time timestamptz NOT NULL DEFAULT now(),
+    tenant text NOT NULL,
+    outcome text NOT NULL CHECK (outcome IN ('hit', 'stale', 'miss')),
+    age_ms bigint NOT NULL CHECK (age_ms >= 0)
+  )`,
+  `CREATE INDEX IF NOT EXISTS cache_reads_time_idx ON cache_reads (time)`,
+  // For deleting values fetched over a day ago without scanning every page.
+  `CREATE INDEX IF NOT EXISTS cache_fetched_at_idx ON cache (fetched_at)`,
 ];

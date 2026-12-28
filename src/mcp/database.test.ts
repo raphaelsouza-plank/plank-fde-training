@@ -207,6 +207,8 @@ describe("schema", () => {
     const { tables } = await call("schema");
 
     expect(Object.keys(tables)).toEqual([
+      "cache",
+      "cache_reads",
       "chat_notes",
       "chat_prompts",
       "chat_requests",
@@ -277,7 +279,7 @@ describe("describe-table", () => {
     ["SQL in the name", 'requests"; DROP TABLE requests; --'],
   ])("refuses %s and lists the real tables", async (_, table) => {
     expect(await callFailing("describe-table", { table })).toMatch(
-      /^Unknown table .*Tables: chat_notes, chat_prompts, chat_requests, documents, filings, inbox, memories, notes, notifications, prompts, recordings, requests, syncs, tickets, traces\.$/,
+      /^Unknown table .*Tables: cache, cache_reads, chat_notes, chat_prompts, chat_requests, documents, filings, inbox, memories, notes, notifications, prompts, recordings, requests, syncs, tickets, traces\.$/,
     );
     expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
       { n: 0 },
@@ -299,6 +301,8 @@ describe("db://tables", () => {
       throw new Error("Expected text contents");
     expect(JSON.parse(content.text)).toEqual({
       tables: [
+        "cache",
+        "cache_reads",
         "chat_notes",
         "chat_prompts",
         "chat_requests",

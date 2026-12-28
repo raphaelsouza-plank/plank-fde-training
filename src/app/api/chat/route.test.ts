@@ -2,6 +2,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { replacements } from "@/lib/cache";
 import { CHAT_BURST, CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { resetChatSummaries } from "@/lib/chat-summary";
 import { resetRateLimits } from "@/lib/rate-limit";
@@ -55,6 +56,17 @@ vi.mock("next/server", async (importOriginal) => ({
   after: vi.fn((callback: () => Promise<void>) =>
     pending.callbacks.push(callback),
   ),
+}));
+
+// read_url's page fetch, scripted: no network.
+vi.mock("@/lib/web", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/web")>()),
+  readPage: vi.fn(async (url: string) => ({
+    url,
+    title: "Venue",
+    text: "Opens at 9.",
+    truncated: false,
+  })),
 }));
 
 // The request's visitor cookie, set per test; none by default, as for a curl.
@@ -1134,5 +1146,52 @@ describe("POST /api/chat prompt versions", () => {
       const { SCHEMA } = await import("@/lib/schema");
       for (const statement of SCHEMA) await query(statement);
     }
+  });
+});
+
+describe("POST /api/chat and the page cache", () => {
+  it("keeps a page read_url reads under the visitor's tenant, and answers with its time", async () => {
+    await query("DELETE FROM cache");
+    visitor.id = "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+    let calls = 0;
+    model.current = new MockLanguageModelV4({
+      doStream: async () =>
+        calls++ === 0
+          ? ({
+              stream: simulateReadableStream({
+                chunks: [
+                  {
+                    type: "tool-call",
+                    toolCallId: "call-1",
+                    toolName: "read_url",
+                    input: '{"url":"https://venue.example/"}',
+                  },
+                  {
+                    type: "finish",
+                    finishReason: { unified: "tool-calls", raw: undefined },
+                    usage,
+                  },
+                ],
+              }),
+            } as never)
+          : step("text"),
+    });
+
+    const response = await post({ id: "cache-chat", messages: [userMessage] });
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    visitor.id = undefined;
+
+    expect(await query("SELECT tenant, key FROM cache")).toEqual([
+      {
+        tenant: "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+        key: "page:https://venue.example/",
+      },
+    ]);
+    // A stale page's replacement keeps the function alive past the response.
+    expect(pending.callbacks).toContain(replacements);
+    expect(body).toMatch(
+      /As of \d\d:\d\d: The content below comes from a web page/,
+    );
   });
 });

@@ -30,11 +30,19 @@ export const UNTRACED: TraceContext = {
   prompt: "unknown",
 };
 
+/** The tenant every API caller without a visitor cookie shares (a curl, a script). */
+export const API_TENANT = "api";
+
 const store = new AsyncLocalStorage<TraceContext>();
 
 /** Runs `fn` with `context` as the trace context of every model call inside it. */
 export function withTrace<T>(context: TraceContext, fn: () => T): T {
   return store.run(TraceContextSchema.parse(context), fn);
+}
+
+/** The tenant of the current `withTrace`, `unknown` outside any, as its calls are traced. */
+export function currentTenant(): string {
+  return (store.getStore() ?? UNTRACED).tenant;
 }
 
 /** One model call, as it is stored. */

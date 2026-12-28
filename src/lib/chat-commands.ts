@@ -21,7 +21,8 @@ import {
 } from "./providers.ts";
 import { research } from "./research.ts";
 import { modelIdFor } from "./routing.ts";
-import { formatCost, type Session } from "./session.ts";
+import { formatCost, TERMINAL, type Session } from "./session.ts";
+import { withTrace } from "./tracing.ts";
 
 /** Builds each provider by name; async because Ollama lists its models first. */
 export type ProviderLoaders = Record<string, () => Promise<Provider>>;
@@ -233,9 +234,17 @@ export class ChatCommands {
    * Runs `line` when it is a `/` command; returns null for a message to send. Commands
    * that stream, such as /research, write their progress and answer to `write` as they go.
    */
-  async run(
+  run(
     line: string,
     write: (text: string) => void = () => {},
+  ): Promise<CommandResult | null> {
+    // Under the terminal's tenant, as the session's turns are: its tools, its traces.
+    return withTrace(TERMINAL, () => this.command(line, write));
+  }
+
+  private async command(
+    line: string,
+    write: (text: string) => void,
   ): Promise<CommandResult | null> {
     const trimmed = line.trim();
     if (!trimmed.startsWith("/")) return null;

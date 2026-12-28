@@ -948,6 +948,15 @@ that shape it most with what each one costs, and what is still missing. A new co
 presentation; given a topic, such as "tickets", it answers in the chat instead. A check
 fails if the guide names a folder or a decision that doesn't exist.
 
+**Cache With a Stated Age (a photocopy with the date on it).** When WorkBot reads a web
+page, it now keeps a copy for an hour, so asking about the same page again doesn't fetch
+it again, and what it reads starts with "As of 14:05:", the time in UTC the copy was
+made. A copy over an hour old is still used at once, while a fresh one is fetched in the
+background for the next question; if that fetch fails, the old copy stays. Each visitor
+of the web chat has their own copies and the terminal has its own, so nobody gets a page
+someone else read. A Cache card on `/admin/tickets` shows the last 24 hours: how many
+reads, the share answered from a fresh copy, and the median age of what was served.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
