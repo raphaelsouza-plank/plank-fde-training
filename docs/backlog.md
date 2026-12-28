@@ -1276,8 +1276,6 @@ Invariants:
 - Every read is logged with its outcome (hit, stale or miss) and the age of what it served.
 - read_url's page text is always wrapped as untrusted and states its age, whether it came from the cache or the web.
 
-## Todo
-
 ### Map Sources to One Shape
 
 High · M · Feature
@@ -1294,6 +1292,8 @@ Invariants:
 - A GitHub login and a document sender never merge into one contact: their ids carry different sources.
 - find_contact is offered only in employeeTools, never in the web chat's customerTools, since contacts hold personal data.
 - A ticket version older than its row's updated_at is dropped, never stored.
+
+## Todo
 
 ## Backlog
 
