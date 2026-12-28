@@ -86,6 +86,17 @@ one-line change. If the model's answer doesn't fit a request, for example a titl
 too long, nothing is filed. It needs the same key as the request API, and it counts in the
 intake funnel next to the form.
 
+**Rules Engine (a house rulebook).** WorkBot now has a short written rulebook, 6 rules
+in one file an admin can read and change. A contact's phone, written any way with at
+least 7 digits, becomes one standard form (`(555) 123-4567` becomes `+15551234567`); a
+contact with no company gets one from the email's address (`jane@acme-supply.co.uk`
+gives "Acme Supply", but a Gmail address gives none). A request with no team goes to
+finance, support or operations by the words in its title, tried in that order, and one
+that already has a team is left alone; an invoice over 5,000 is flagged for the finance
+lead. Every change is written down with the rule that made it, and a rulebook with the
+same rule twice or a team the company doesn't have is refused before WorkBot starts.
+Nothing calls the rulebook yet: looking up a contact by phone in the chat comes later.
+
 ## The company's rules
 
 **Company Policies (the rulebook shelf).** The company's rules are written down as
@@ -991,9 +1002,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Rules Engine (a house rulebook).** WorkBot will tidy and sort records by a short list of
-6 written rules: phone numbers in one standard form, a company guessed from the email
-address, a request sent to finance, support or operations by its title, and any invoice
-over 5,000 dollars flagged for the finance lead. Each change it makes is written down,
-so you can see which rule did what.

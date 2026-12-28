@@ -1244,8 +1244,6 @@ Invariants:
 - The thinking of the reply being written is passed back unchanged between the steps of its own tool loop (up to 8 steps).
 - Saved conversations in the browser are unchanged: tool outputs are still cut to 500 characters.
 
-## Todo
-
 ### Rules Engine
 
 High · M · Feature
@@ -1260,6 +1258,8 @@ Invariants:
 - A record that already has a team is never re-routed.
 - applyRules never changes the record it is given, and every change it makes appears in applied with its rule's id.
 - A phone with fewer than 7 digits is left as it was.
+
+## Todo
 
 ## Backlog
 
