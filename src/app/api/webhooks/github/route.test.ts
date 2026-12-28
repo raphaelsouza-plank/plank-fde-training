@@ -193,9 +193,32 @@ describe("POST /api/webhooks/github", () => {
     expect(await query("SELECT * FROM sync_log")).toEqual([]);
   });
 
-  it("answers 400 to a body over 1 MB", async () => {
+  it("answers 401 to a body over 1 MB, which can't be checked, even signed", async () => {
     const body = JSON.stringify({ padding: "x".repeat(MAX_BODY_BYTES) });
-    const error = await expectError(await deliver(body), 400);
-    expect(error.issues[0]?.code).toBe("too_big");
+    await expectError(await deliver(body), 401);
+  });
+
+  it("answers 400 and stores nothing for a signed issue whose updated_at isn't a date", async () => {
+    for (const updated_at of ["garbage", "2026-12-28", ""]) {
+      const error = await expectError(
+        await deliver(issuesEvent("opened", { updated_at })),
+        400,
+      );
+      expect(error.issues.map((issue) => issue.path)).toContainEqual([
+        "issue",
+        "updated_at",
+      ]);
+    }
+    expect(await listTickets()).toEqual([]);
+    expect(await query("SELECT * FROM sync_log")).toEqual([]);
+  });
+
+  it("logs one lag for a delivery GitHub sends twice", async () => {
+    const body = issuesEvent("opened");
+    expect((await deliver(body)).status).toBe(204);
+    expect((await deliver(body)).status).toBe(204);
+    expect(await query("SELECT kind FROM sync_log")).toEqual([
+      { kind: "webhook" },
+    ]);
   });
 });

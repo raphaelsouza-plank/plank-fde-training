@@ -36,7 +36,8 @@ export function signatureMatches(
  */
 export const IssueEventSchema = z.object({
   action: z.string().min(1),
-  issue: IssueSchema,
+  // The pulls take GitHub's word for the date; a delivery must carry a real one.
+  issue: IssueSchema.extend({ updated_at: z.iso.datetime({ offset: true }) }),
   repository: z.object({ full_name: z.string().min(1) }),
 });
 type IssueEvent = z.infer<typeof IssueEventSchema>;

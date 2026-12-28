@@ -11,10 +11,10 @@ const headers = { "Cache-Control": "no-store" };
  *
  * Takes the repository's deliveries, signed with GITHUB_WEBHOOK_SECRET. 401 when the
  * secret isn't set or X-Hub-Signature-256 is missing or doesn't match the raw body
- * (compared in constant time), before anything is parsed. A signed delivery of any
- * event but `issues` answers 204 and changes nothing. An issues event is parsed with
- * its contract (400 with the issues when the body isn't JSON or doesn't fit, or is over
- * 1 MB), then applied when it is GITHUB_REPO's: `deleted` drops the issue's row, any
+ * (compared in constant time), or the body is over 1 MB, before anything is parsed. A
+ * signed delivery of any event but `issues` answers 204 and changes nothing. An issues
+ * event is parsed with its contract (400 with the issues when the body isn't JSON or
+ * doesn't fit, such as an `updated_at` that isn't an ISO date), then applied when it is GITHUB_REPO's: `deleted` drops the issue's row, any
  * other action replaces it; 204 either way. 503 when the database can't be reached.
  */
 export async function POST(request: Request) {
@@ -22,17 +22,11 @@ export async function POST(request: Request) {
   const signature = request.headers.get("X-Hub-Signature-256");
   if (!secret || !signature) return unauthorized();
 
+  // A body over the limit can't be checked, so it counts as unsigned.
   const body = await readBytes(request, MAX_BODY_BYTES);
-  if (body === null) {
-    return invalid([
-      {
-        code: "too_big",
-        message: `The body can be at most ${MAX_BODY_BYTES / 1_000_000} MB.`,
-        path: [],
-      },
-    ]);
+  if (body === null || !signatureMatches(secret, body, signature)) {
+    return unauthorized();
   }
-  if (!signatureMatches(secret, body, signature)) return unauthorized();
   if (request.headers.get("X-GitHub-Event") !== "issues") return taken();
 
   let json: unknown;

@@ -39,7 +39,7 @@ rather than redefining fields.
 | 404  | The route exists but the resource it names does not                                      |
 | 405  | A method the route does not export; Next.js answers this itself                          |
 | 502  | A model's answer can't be used, e.g. intake's triage isn't a valid request; nothing kept |
-| 503  | Something the route depends on, such as a database, is unreachable                       |
+| 503  | Something the route depends on, such as a database, is unreachable (webhooks included)   |
 
 Never let a 500 happen on purpose: bad input is a 400, a missing resource a 404. Every
 response, errors included, sends `Cache-Control: no-store`.
