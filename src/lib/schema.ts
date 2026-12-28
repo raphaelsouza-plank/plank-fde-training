@@ -226,4 +226,6 @@ export const SCHEMA: readonly string[] = [
     age_ms bigint NOT NULL CHECK (age_ms >= 0)
   )`,
   `CREATE INDEX IF NOT EXISTS cache_reads_time_idx ON cache_reads (time)`,
+  // For deleting values fetched over a day ago without scanning every page.
+  `CREATE INDEX IF NOT EXISTS cache_fetched_at_idx ON cache (fetched_at)`,
 ];

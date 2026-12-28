@@ -12,7 +12,7 @@ import { configuredTicketTools, type Confirm } from "./github.ts";
 import { NewNoteSchema, saveNote } from "./notes.ts";
 import { untrusted } from "./untrusted.ts";
 import { cached } from "./cache.ts";
-import { MAX_PAGE_CHARACTERS, readPage, searchWeb } from "./web.ts";
+import { MAX_PAGE_CHARACTERS, PageSchema, readPage, searchWeb } from "./web.ts";
 
 /**
  * The tools WorkBot's model can call, and the two sets they come in: `employeeTools`
@@ -39,14 +39,7 @@ export const calculator = tool({
 });
 
 /** How long read_url keeps a page before fetching it again: an hour. */
-export const PAGE_MAX_AGE_MS = 60 * 60 * 1000;
-
-const PageSchema = z.object({
-  url: z.string(),
-  title: z.string(),
-  text: z.string(),
-  truncated: z.boolean(),
-});
+const PAGE_MAX_AGE_MS = 60 * 60 * 1000;
 
 export const readUrl = tool({
   name: "read_url",

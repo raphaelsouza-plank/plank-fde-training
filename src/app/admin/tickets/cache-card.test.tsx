@@ -37,8 +37,8 @@ describe("CacheCard", () => {
         }}
       />,
     );
-    expect(html).toMatch(/Hit rate<\/dt><dd[^>]*>–<\/dd>/);
-    expect(html).toMatch(/Median age<\/dt><dd[^>]*>–<\/dd>/);
+    expect(html).toMatch(/Hit rate<\/dt><dd[^>]*>—<\/dd>/);
+    expect(html).toMatch(/Median age<\/dt><dd[^>]*>—<\/dd>/);
     expect(html).toContain("No reads yet.");
   });
 });

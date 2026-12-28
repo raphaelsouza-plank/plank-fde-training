@@ -453,7 +453,7 @@ describe("traces", () => {
 describe("the terminal's tenant", () => {
   it("runs each turn, and the tools it calls, under the tenant terminal", async () => {
     const { currentTenant } = await import("@/lib/tracing");
-    const seen: (string | null)[] = [];
+    const seen: string[] = [];
     const provider: Provider = {
       name: "anthropic",
       models: [HAIKU],
@@ -469,6 +469,6 @@ describe("the terminal's tenant", () => {
     const session = new Session({ provider });
     await session.send("Read the page", () => {});
     expect(seen).toEqual(["terminal"]);
-    expect(currentTenant()).toBeNull();
+    expect(currentTenant()).toBe("unknown");
   });
 });

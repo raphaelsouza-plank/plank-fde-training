@@ -7,6 +7,8 @@ import {
 } from "@/components/ui/card";
 import { type CacheSummary } from "@/lib/cache";
 
+import { Stat } from "../traces/traces-view";
+
 /** An age in ms, in the largest whole unit that fits, rounded down: 0 s, 42 s, 12 min, 3 h. */
 export function formatAge(ms: number): string {
   const seconds = Math.floor(ms / 1000);
@@ -31,23 +33,16 @@ export function CacheCard({ summary }: { summary: CacheSummary }) {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <dl className="grid grid-cols-3 gap-4">
-          <div>
-            <dt className="text-sm text-muted-foreground">Reads</dt>
-            <dd className="text-2xl font-semibold tabular-nums">{reads}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted-foreground">Hit rate</dt>
-            <dd className="text-2xl font-semibold tabular-nums">
-              {hitRate === null ? "–" : `${Math.round(hitRate * 100)}%`}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted-foreground">Median age</dt>
-            <dd className="text-2xl font-semibold tabular-nums">
-              {medianAgeMs === null ? "–" : formatAge(medianAgeMs)}
-            </dd>
-          </div>
+        <dl className="grid grid-cols-3 gap-3">
+          <Stat label="Reads" value={String(reads)} />
+          <Stat
+            label="Hit rate"
+            value={hitRate === null ? "—" : `${Math.round(hitRate * 100)}%`}
+          />
+          <Stat
+            label="Median age"
+            value={medianAgeMs === null ? "—" : formatAge(medianAgeMs)}
+          />
         </dl>
         <p className="mt-4 text-sm text-muted-foreground">
           {reads === 0

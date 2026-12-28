@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cached, cacheSummary, KEEP_HOURS, replacements } from "./cache";
+import { cached, cacheSummary, replacements } from "./cache";
 import { query } from "./db";
 import { withTrace } from "./tracing";
 
@@ -221,6 +221,5 @@ describe("cacheSummary", () => {
       hitRate: null,
       medianAgeMs: null,
     });
-    await expect(cacheSummary(KEEP_HOURS + 1)).rejects.toThrow();
   });
 });

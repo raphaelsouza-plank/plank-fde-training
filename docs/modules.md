@@ -156,15 +156,16 @@ web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgen
 - `src/lib/cache.ts`: `cached(key, maxAgeMs, fetch)` keeps a value per tenant and key in
   the `cache` table (JSON text and `fetched_at`; the key at most 2,100 characters, the max
   age a positive whole number of ms, else it throws before reading). The tenant is
-  `currentTenant()`'s, the current `withTrace`'s; with none (or `unknown`) nothing is
-  kept and every read is a miss. A value at most `maxAgeMs` old is a hit; an older one is
+  `currentTenant()`'s, the current `withTrace`'s; under `unknown` (outside any) nothing
+  is kept and every read is a miss. A value at most `maxAgeMs` old is a hit; an older one is
   stale: returned at once while `fetch` replaces it in the background, one replacement
   per tenant and key in a process, a failure logged and the old value kept (on Vercel,
   a replacement still running when the function ends may not finish). A miss fetches and
   keeps; a miss whose fetch throws keeps nothing and throws. It returns
-  `{ value, fetchedAt, outcome }`. Every read is a row in `cache_reads` (tenant, outcome,
+  `{ value, fetchedAt, outcome }`, the value `unknown` for the caller to parse (read_url
+  with `PageSchema` from `web.ts`). Every read is a row in `cache_reads` (tenant, outcome,
   the age in ms of what it served, 0 for a miss). About one read in 100 deletes reads and
-  values older than `KEEP_HOURS` (24). `cacheSummary(hours = 24)` gives reads, hits,
+  values older than `KEEP_HOURS` (24). `cacheSummary()` gives, over the last 24 hours, reads, hits,
   stale reads, misses, the hit rate (fresh hits over reads) and the median age
   (`percentile_cont(0.5)`), both null with no reads; the `CacheCard` on `/admin/tickets`
   (`src/app/admin/tickets/cache-card.tsx`) shows it. `replacements()` waits for the
@@ -448,7 +449,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   flush (failed when the stream carried an error part or never reported its usage),
   when the source stream breaks, or when the reader cancels. A call outside `withTrace`
   goes under the tenant `unknown`. `currentTenant()` is the current context's tenant,
-  null outside any or under `unknown` (`src/lib/cache.ts` keys by it). Dollars come from `costOf` (a cache read at the
+  `unknown` outside any (`src/lib/cache.ts` keys by it). Dollars come from `costOf` (a cache read at the
   model's `cacheReadRate` in `ANTHROPIC_MODELS`: a tenth of input on Haiku 5.5, a
   twentieth on Sonnet 5.5 and Opus 5.5; a write at 1.25 times). `recordTrace` never
   throws: it logs a failure and the call goes on. `aiModel` in `src/lib/routing.ts` returns traced models.

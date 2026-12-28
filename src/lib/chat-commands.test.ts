@@ -326,7 +326,7 @@ describe("/research", () => {
   it("runs the command, and every model call it makes, under the tenant terminal", async () => {
     const { currentTenant } = await import("@/lib/tracing");
     const provider = chainProvider();
-    const seen: (string | null)[] = [];
+    const seen: string[] = [];
     const stream = provider.stream.bind(provider);
     provider.stream = async (completion, events) => {
       seen.push(currentTenant());
@@ -338,7 +338,7 @@ describe("/research", () => {
     await commands.run("/research What is the refund limit?");
     expect(seen.length).toBeGreaterThan(0);
     expect(new Set(seen)).toEqual(new Set(["terminal"]));
-    expect(currentTenant()).toBeNull();
+    expect(currentTenant()).toBe("unknown");
   });
 
   it("streams the steps and the cited answer, and /cost then lists the chain's calls", async () => {
