@@ -17,14 +17,15 @@ export const metadata = pageMetadata({
   path: "/admin/tickets",
 });
 
-/** The copy of the customer's GitHub issues that the assistant searches. */
+/** Every source's tickets, the customer's GitHub issues and WorkBot's requests, that the assistant searches. */
 export default function TicketsPage() {
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Tickets</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        WorkBot&apos;s copy of the customer&apos;s GitHub issues, which the
-        assistant searches. It pulls what changed every 15 minutes.
+        The tickets the assistant searches: WorkBot&apos;s copy of the
+        customer&apos;s GitHub issues, which it pulls every 15 minutes, and
+        WorkBot&apos;s own requests, each with its team.
       </p>
       <div className="mt-6">
         <SyncButton />

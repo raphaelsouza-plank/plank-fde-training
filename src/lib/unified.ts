@@ -170,7 +170,7 @@ function documentContact(
   email: string | null,
   phone: string | null = null,
 ): NewContact | null {
-  const address = email?.match(EMAIL)?.[0]?.toLowerCase();
+  const address = addressIn(email ?? "")?.toLowerCase();
   if (!address) return null;
   return {
     id: idOf("document", address),
@@ -182,10 +182,23 @@ function documentContact(
   };
 }
 
-/** `"Jane Roe" <jane@acme.com>` as its name and its text: the name is what's left. */
+/** The part of `"Jane Roe" <jane@acme.com>` in angle brackets, when there is one. */
+const ANGLED = /<([^<>]*)>/;
+
+/**
+ * The address a From text names: the one in angle brackets when there is one, since
+ * the display name before it is free text and may itself look like an address
+ * (`"ceo@acme.com" <someone@else.com>`); otherwise the first address in it.
+ */
+function addressIn(text: string): string | undefined {
+  return (ANGLED.exec(text)?.[1] ?? text).match(EMAIL)?.[0];
+}
+
+/** The name in a From text: what's left without its address, quotes and brackets. */
 function nameIn(text: string): string | null {
-  const name = text
-    .replace(EMAIL, "")
+  const name = (
+    ANGLED.test(text) ? text.replace(ANGLED, "") : text.replace(EMAIL, "")
+  )
     .replace(/[<>()"]/g, "")
     .trim();
   return name || null;

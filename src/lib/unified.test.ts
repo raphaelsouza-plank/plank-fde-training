@@ -184,6 +184,26 @@ describe("fromDocument", () => {
     });
   });
 
+  it("keys an email by the address in angle brackets, never one in the display name", () => {
+    expect(
+      fromDocument({
+        type: "email",
+        data: {
+          from: '"ceo@victim.com" <Attacker@Evil.com>',
+          to: [],
+          subject: null,
+          intent: "update",
+          actions: [],
+          urgency: "low",
+        },
+      }),
+    ).toMatchObject({
+      id: "document#attacker@evil.com",
+      email: "attacker@evil.com",
+      name: "ceo@victim.com",
+    });
+  });
+
   it("maps a job posting, and a person with no email, to nothing", () => {
     expect(
       fromDocument({
