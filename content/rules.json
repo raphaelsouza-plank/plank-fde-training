@@ -1,0 +1,67 @@
+{
+  "rules": [
+    {
+      "id": "phone-e164",
+      "on": "contact",
+      "when": [],
+      "then": [{ "type": "normalizePhone", "field": "phone" }]
+    },
+    {
+      "id": "company-from-email",
+      "on": "contact",
+      "when": [{ "type": "missing", "field": "company" }],
+      "then": [{ "type": "companyFromEmail" }]
+    },
+    {
+      "id": "route-finance",
+      "on": "request",
+      "when": [
+        { "type": "missing", "field": "team" },
+        {
+          "type": "matches",
+          "field": "title",
+          "pattern": "\\b(invoices?|payments?|pay|refunds?|expenses?|reimburse\\w*|billing|budgets?)\\b"
+        }
+      ],
+      "then": [{ "type": "set", "field": "team", "value": "finance" }]
+    },
+    {
+      "id": "route-support",
+      "on": "request",
+      "when": [
+        { "type": "missing", "field": "team" },
+        {
+          "type": "matches",
+          "field": "title",
+          "pattern": "\\b(complaints?|orders?|deliver\\w*|customers?|returns?)\\b"
+        }
+      ],
+      "then": [{ "type": "set", "field": "team", "value": "support" }]
+    },
+    {
+      "id": "route-operations",
+      "on": "request",
+      "when": [
+        { "type": "missing", "field": "team" },
+        {
+          "type": "matches",
+          "field": "title",
+          "pattern": "\\b(printers?|laptops?|office|suppl\\w*|vendors?|shipping|travel|contracts?)\\b"
+        }
+      ],
+      "then": [{ "type": "set", "field": "team", "value": "operations" }]
+    },
+    {
+      "id": "flag-large-invoice",
+      "on": "invoice",
+      "when": [{ "type": "over", "field": "total", "value": 5000 }],
+      "then": [
+        {
+          "type": "flag",
+          "team": "finance",
+          "reason": "An invoice over 5,000: the finance lead approves it."
+        }
+      ]
+    }
+  ]
+}

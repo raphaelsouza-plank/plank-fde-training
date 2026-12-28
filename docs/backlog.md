@@ -1244,6 +1244,21 @@ Invariants:
 - The thinking of the reply being written is passed back unchanged between the steps of its own tool loop (up to 8 steps).
 - Saved conversations in the browser are unchanged: tool outputs are still cut to 500 characters.
 
+### Rules Engine
+
+High · M · Feature
+
+1. As an admin, I can read and change WorkBot's 6 rules in content/rules.json: a phone of 7 or more digits becomes E.164 (10 digits taken as North American), a missing company is taken from the email's domain, the finance, support and operations routing rules run in that order on the title, and an invoice over 5,000 dollars is flagged for the finance lead.
+2. src/lib/rules.ts has the conditions matches, missing and over and the actions set, normalizePhone, companyFromEmail and flag; applyRules(on, record) returns { record, applied }, and normalizePhone is exported for find_contact.
+3. pnpm test:unit shows each rule alone, the order of the routing rules, a routed record left alone, the audit entries, unique rule ids and real teams.
+
+Invariants:
+
+- A rules file with a duplicate id, or a team that is not in content/customer.json, is refused when it loads, with a message that names it; WorkBot never runs on it.
+- A record that already has a team is never re-routed.
+- applyRules never changes the record it is given, and every change it makes appears in applied with its rule's id.
+- A phone with fewer than 7 digits is left as it was.
+
 ### Cache With a Stated Age
 
 High · M · Feature
@@ -1260,6 +1275,7 @@ Invariants:
 - A stale read never waits for its replacement; a replacement that fails leaves the cached value as it was and is logged, never stored.
 - Every read is logged with its outcome (hit, stale or miss) and the age of what it served.
 - read_url's page text is always wrapped as untrusted and states its age, whether it came from the cache or the web.
+
 
 ## Todo
 

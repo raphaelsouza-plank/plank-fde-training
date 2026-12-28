@@ -17,7 +17,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   remit. Team and owner ids are lowercase a to z and unique, and every filing rule names
   a team; a mistake throws on load with a message naming it, and there is no built-in
   fallback. The JSON is bundled into the browser with `request-model.ts`, so it holds
-  nothing secret. `teamList` is the team ids as a phrase for the prompts, `routingLines` the triage's `team: line` rules, `askableOwners` the owners with `answers` (the system prompt names them and they own the policies), and `ids` and `labelsOf` turn a list into `z.enum` ids and an id-to-label record. The section names it checks `readableSections` against are in `src/lib/sections.ts`, a module with no imports, which `knowledge.ts` re-exports. Every module
+  nothing secret. `teamList` is the team ids as a phrase for the prompts, `routingLines` the triage's `team: line` rules, `askableOwners` the owners with `answers` (the system prompt names them and they own the policies), `ids` and `labelsOf` turn a list into `z.enum` ids and an id-to-label record, and `unique` adds a "named twice" issue for each repeated id (`rules.ts` uses it too). The section names it checks `readableSections` against are in `src/lib/sections.ts`, a module with no imports, which `knowledge.ts` re-exports. Every module
   that names the company, its teams or its owners reads them from here, and
   `systemPromptFor(customer)` in `src/lib/system-prompt.ts` builds the chat's prompt
 - `content/knowledge/<section>/<slug>.md`: the knowledge base, 52 Markdown documents in
@@ -47,6 +47,26 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   load `config`, the database and the tools; client components still can't. Every module
   on that path imports the others with relative `./x.ts` paths, not `@/`, which plain
   Node can't resolve
+- `src/lib/rules.ts`: the rules engine, parsed from `content/rules.json` as the module
+  loads. Each rule has an id, the kind of record it runs `on` (`contact`, `request` or
+  `invoice`), the conditions that must all hold (`matches`, a pattern on a string field,
+  case ignored, compiled once at load; `missing`, absent, null or blank; `over`, a
+  number above a value) and its actions (`set` a field; `normalizePhone`, a field's
+  phone in E.164; `companyFromEmail`, `company` set to the domain of `email`,
+  lowercased; `flag`, a `{ team, reason }` added once to the `flags` list, left alone
+  when `flags` isn't a list). A duplicate id (checked with `unique` from `customer.ts`), a
+  pattern that isn't a regular expression, or a `set team` or `flag` naming a team not
+  in `customer.ts` throws on load with a message naming it. `applyRules(on, record)`
+  runs that kind's rules in file order over a copy, each seeing the changes before it,
+  and returns `{ record, applied }`, one `{ rule, field, from, to }` per change; a value
+  left as it was is no change. Today's 6 rules: the phone in E.164, the company from the
+  email, three routing rules on the title (finance, then support, then operations, each
+  only while `team` is missing, so the first match wins and a routed record is left
+  alone) and a flag for the finance lead on an invoice whose `total` is over 5,000, in
+  any currency. `normalizePhone(raw)` gives E.164, or null for a character that isn't
+  digits, spaces, `( ) . -` or a leading `+` (an extension such as `x12`), for fewer
+  than 7 digits, or for a leading 0 and no `+`; 10 digits are taken as North American, a
+  leading `+` keeps its country code.
 - `src/lib/routing.ts`: which model each task runs on. `TASKS` (chat, generate,
   research, summarize, extract, triage, read, judge), and `ROUTE_TABLE`, each task's
   routes in order: a route is `${ProviderName}/${Size}`, `anthropic/small` (Haiku 5.5)

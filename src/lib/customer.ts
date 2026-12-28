@@ -44,7 +44,7 @@ const FilingSchema = z.strictObject({
 });
 
 /** Adds an issue for each value that appears more than once, at `path`, its index, then `field`. */
-function unique(
+export function unique(
   ids: readonly string[],
   what: string,
   path: (string | number)[],
