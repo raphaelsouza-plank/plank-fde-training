@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { customer } from "./customer";
 import { printRules, readRules } from "./rule-language";
@@ -363,6 +363,28 @@ describe("applyRules", () => {
   it("logs no change for a phone already in E.164", () => {
     expect(applyRules("contact", { phone: "+15551234567" }).applied).toEqual(
       [],
+    );
+  });
+});
+
+describe("a typo in a rules file", () => {
+  afterEach(() => {
+    vi.doUnmock("node:fs");
+    vi.resetModules();
+  });
+
+  it("stops the rules from loading, naming the file, the line and the column", async () => {
+    vi.resetModules();
+    vi.doMock("node:fs", async (original) => {
+      const fs = await original<typeof import("node:fs")>();
+      const readFileSync = ((file: string, ...rest: [BufferEncoding]) =>
+        String(file).endsWith("fieldstone-supply.rules")
+          ? 'rule route-finance on ticket\n  when team is missin\n  then set team to "finance"\n'
+          : fs.readFileSync(file, ...rest)) as typeof fs.readFileSync;
+      return { ...fs, readFileSync, default: { ...fs, readFileSync } };
+    });
+    await expect(import("./rules")).rejects.toThrow(
+      /content\/customers\/fieldstone-supply\.rules isn't a rules file: Line 2, col 16:/,
     );
   });
 });
