@@ -1344,6 +1344,21 @@ Invariants:
 
 ## Todo
 
+### Rule Language
+
+High · M · Feature
+
+1. As the developer, I can read and write the rules as short lines in a rules file, with comments: the product's in content/rules.rules and each customer's beside its file as content/customers/<id>.rules, in place of JSON. Fieldstone Supply keeps the same 6 rules in the same order and Harbor Dental its 3, so contacts, tickets and invoices are corrected, routed and flagged exactly as before.
+2. As the developer, when I make a typo in a rules file, the app refuses to start and tells me the file, the line and the column of the mistake.
+3. The grammar is written in BNF in docs/config.md and implemented as an Ohm grammar (ohm-js) in src/lib/rule-language.ts: keywords are lexical rules, an ident is a name that is not a keyword, and comments are allowed. Its semantics build the rule objects rules.ts already has, and rules.ts keeps its Zod schema, so ids stay unique and teams stay real. parseRules fails with the line and column; printRules writes rules back in the language. In strings, \" and \\ decode, and any other escape keeps its backslash.
+4. About 20 tests cover every production, the escapes, positions, keywords refused as names, the empty text, the round trip and the real files, and the earlier rule table, printed then parsed, is the same table. The docs, the doc test and the build's file list that named the .json rules files name the .rules files.
+
+Invariants:
+
+- A rules file that doesn't parse, uses an id twice, names a team the customer doesn't have, or has a pattern that isn't a regular expression stops the app at startup with a message naming the file and the line and column or the rule; the app never runs on rules it read only in part.
+- Printing any valid rule table and parsing it back gives the same table, and a pattern keeps every backslash it had.
+- applyRules gives the same result on every record as before: only how the rules are written changes, not what they do.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

@@ -1063,3 +1063,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Rule Language (house rules written as sentences).** WorkBot's sorting rules will be
+written as short lines a person can read, with notes beside them, instead of JSON.
+Fieldstone Supply keeps the same 6 rules and Harbor Dental its 3, doing exactly what they
+do today. A typo in a rule stops the app from starting and points to the line and column
+to fix.
