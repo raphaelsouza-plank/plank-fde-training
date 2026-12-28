@@ -290,17 +290,34 @@ export async function keepContact(
 }
 
 /**
- * Keeps the contact of every stored document (`keepContact`), so one whose contact was
- * never written still reaches the contacts; a row that doesn't read as a document is
- * skipped and logged. Returns how many documents it read.
+ * Checks every stored document's contact against the contacts and stores those never
+ * written (`fromDocument`, then `upsertContact`), so a contact whose write failed after
+ * its document's still arrives; a contact already there is left as it is. A row that
+ * doesn't read as a document is skipped and logged. Returns how many it stored.
  */
 export async function syncContacts(): Promise<number> {
   const rows = await query(
     `SELECT ${COLUMNS} FROM documents ORDER BY created_at, seq`,
   );
-  const documents = toDocuments("syncContacts", rows);
-  for (const document of documents) await keepContact(document);
-  return documents.length;
+  const contacts = toDocuments("syncContacts", rows).flatMap(
+    (document) =>
+      fromDocument({
+        type: document.type,
+        data: document.data,
+      } as DocumentRecord) ?? [],
+  );
+  if (contacts.length === 0) return 0;
+  const held = new Set(
+    (
+      await query<{ id: string }>(
+        `SELECT id FROM contacts WHERE id = ANY($1::text[])`,
+        [contacts.map((contact) => contact.id)],
+      )
+    ).map((row) => row.id),
+  );
+  const missing = contacts.filter((contact) => !held.has(contact.id));
+  for (const contact of missing) await upsertContact(contact);
+  return missing.length;
 }
 
 /**

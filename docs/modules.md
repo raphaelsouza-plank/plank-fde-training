@@ -15,11 +15,12 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   after a length check. `receiveIssueEvent(event)` applies an issues event with
   `applyIssueChange` (`src/lib/tickets.ts`) only when its `repository.full_name` is
   `config.githubRepo` (GITHUB_REPO, case ignored; it needs no token), and otherwise
-  changes nothing. The route answers 401 before parsing anything when the secret is
-  unset or the signature is missing or wrong, 204 to a signed delivery of another event
-  or repository, 400 to a signed body that isn't JSON, breaks the contract
-  (`PostRequestSchema` in its `types.ts`, built on `IssueSchema`) or is over 1 MB, and
-  204 once applied
+  changes nothing. `IssueEventSchema` is the delivery's contract (`IssueSchema`, with
+  `updated_at` required to be an ISO date with an offset), which the route's `types.ts`
+  reuses. The route answers 401 before parsing anything when the secret is unset, the
+  signature is missing or wrong, or the body is over 1 MB (it can't be checked), 204 to
+  a signed delivery of another event or repository, 400 to a signed body that isn't
+  JSON or breaks the contract, 503 when the copy can't be written, and 204 once applied
 - `src/lib/customer.ts`: the customer WorkBot is set up for, parsed from
   `content/customer.json` as the module loads: its name and what it is, the assistant's
   name, its teams (each with the lines the triage files to it), `filing` (the team for an
@@ -244,8 +245,9 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   (GitHub's `since` is inclusive, so that issue comes again),
   upserts each with `upsertTicket` and each assignee with `upsertContact(fromLogin(…))`,
   and records the pull's time and count in `syncs`, under the
-  repository's `owner/repo#`. Each change newer than the cursor is logged in `sync_log`
-  as a `pull` with its lag in whole seconds (now minus its `updated_at`, on the
+  repository's `owner/repo#`. Each change the copy didn't already hold at that
+  `updated_at` (read per issue, so a change the webhook brought first is neither written
+  nor logged again) is logged in `sync_log` as a `pull` with its lag in whole seconds (now minus its `updated_at`, on the
   database's clock, never under 0); the backfill, and the cursor's own issue that
   `since` brings again, log none. `pullTickets(mcp, repo, { full: true })` is the
   reconciliation: two passes naming state OPEN and CLOSED, no `since`; it counts the
@@ -255,7 +257,7 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   returns `{ pulled, missed, gone }`. `applyIssueChange(repo, action, issue)` applies a
   webhook's change: `deleted` deletes the row, any other action upserts it (an older
   version dropped, as in a pull) with its assignee as a contact, and logs a `webhook`
-  lag. `syncSummary()` is the copy's size, the last 24 hours' median `webhook` and
+  lag; a redelivery of the version held, or an older one, writes and logs nothing. `syncSummary()` is the copy's size, the last 24 hours' median `webhook` and
   `pull` lags (`percentile_cont(0.5)`, null with none) and the latest reconciliation
   of the last 24 hours; the `SyncCard` on `/admin/tickets`
   (`src/app/admin/tickets/sync-card.tsx`) shows it beside the `CacheCard`, under the
@@ -492,7 +494,8 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   (`src/lib/github.ts`), which returns `{ skipped: true }` and calls nothing without
   GITHUB_TOKEN and GITHUB_REPO; `requests`, `syncRequests()` (`src/lib/requests.ts`,
   every request checked against the copy, the ones with no ticket row stored); and `contacts`,
-  `syncContacts()` (`src/lib/documents.ts`, every stored document's contact kept again).
+  `syncContacts()` (`src/lib/documents.ts`, every stored document's contact
+  checked in one query, the ones never written stored).
   reconcile runs every night at 03:00 UTC (`cron("0 3 * * *")`): one `reconcile` step,
   `reconcileTickets()`. `watch.ts` runs every hour
   (`cron("0 * * * *")`) and on `watch/requested`: its `check` step reads the traces of

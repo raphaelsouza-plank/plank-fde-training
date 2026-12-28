@@ -7,6 +7,7 @@ import {
   ingest,
   listDocuments,
   saveDocument,
+  syncContacts,
   toRequest,
   withRules,
 } from "./documents";
@@ -212,6 +213,36 @@ describe("withRules", () => {
     expect(withRules("invoice", at, [])).toEqual({ data: at, review: [] });
     const email = { total: 9000 };
     expect(withRules("email", email, [])).toEqual({ data: email, review: [] });
+  });
+});
+
+describe("syncContacts", () => {
+  it("stores only the contacts never written, leaving one already there as it is", async () => {
+    await query("DELETE FROM contacts");
+    const request = await createRequest({
+      title: "Reply to Dana",
+      team: "support",
+    });
+    // saveDocument writes no contact (keepContact is a write of its own): as if it failed.
+    await saveDocument({
+      requestId: request.id,
+      type: "email",
+      name: "dana.txt",
+      data: EMAIL,
+      confidence: {},
+      review: [],
+    });
+
+    expect(await syncContacts()).toBe(1);
+    const [contact] = await query("SELECT id, name FROM contacts");
+    expect(contact).toEqual({
+      id: "document#dana.reyes@acme.example",
+      name: "Dana Reyes",
+    });
+
+    await query("UPDATE contacts SET name = 'Dana R.'");
+    expect(await syncContacts()).toBe(0);
+    expect((await query("SELECT name FROM contacts"))[0]?.name).toBe("Dana R.");
   });
 });
 
