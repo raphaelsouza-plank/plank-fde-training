@@ -19,34 +19,6 @@ import type { RuleInput } from "./rules.ts";
  * escape keeps its backslash, so a pattern's `\b` is written as it is. The language
  * checks the shape only: which kinds, teams and ids are allowed is the schema's job.
  */
-/** The language's keywords: whole words, which no name may be. */
-export const KEYWORDS = [
-  "rule",
-  "on",
-  "when",
-  "and",
-  "then",
-  "is",
-  "missing",
-  "matches",
-  "over",
-  "set",
-  "to",
-  "normalize",
-  "from",
-  "flag",
-  "because",
-  "true",
-  "false",
-] as const;
-
-/**
- * What the language reads as a name and as a number, as patterns: the schema in
- * `rules.ts` accepts only what these match, so every rule it accepts can be printed.
- */
-export const NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
-export const NUMBER = /^-?\d+(\.\d+)?$/;
-
 const grammar = ohm.grammar(String.raw`
   Rules {
     File = Rule*
@@ -83,7 +55,8 @@ const grammar = ohm.grammar(String.raw`
     because = word<"because">
     true = word<"true">
     false = word<"false">
-    keyword = ${KEYWORDS.map((k) => `word<"${k}">`).join(" | ")}
+    keyword = rule | on | when | and | then | is | missing | matches | over | set
+            | to | normalize | from | flag | because | true | false
 
     name = ~keyword letter namePart*
     namePart = alnum | "_" | "-"
@@ -148,6 +121,13 @@ const semantics = grammar.createSemantics().addOperation<unknown>("value", {
   char_escape: (_backslash, char) => char.sourceString,
   char_plain: (char) => char.sourceString,
 });
+
+/** Whether the language reads `text` as a name: a letter first, never a keyword. */
+export const isName = (text: string) => grammar.match(text, "name").succeeded();
+
+/** Whether the language writes `n` so it reads back the same: no exponent, not -0. */
+export const isNumber = (n: number) =>
+  grammar.match(String(n), "number").succeeded() && !Object.is(n, -0);
 
 /**
  * The rules written in `text`, as the plain objects the schema in `rules.ts` checks, or

@@ -411,7 +411,7 @@ describe("RuleSchema: only rules the language can write", () => {
       { ...base, id: "2fa-check" },
       /starts with a letter/,
     ],
-    ["an id that is a keyword", { ...base, id: "on" }, /keyword/],
+    ["an id that is a keyword", { ...base, id: "on" }, /isn't a keyword/],
     [
       "a field with a space",
       { ...base, when: [{ type: "missing", field: "first name" }] },
@@ -420,7 +420,7 @@ describe("RuleSchema: only rules the language can write", () => {
     [
       "a field that is a keyword",
       { ...base, when: [{ type: "missing", field: "set" }] },
-      /keyword/,
+      /isn't a keyword/,
     ],
     [
       "a team that isn't a name",

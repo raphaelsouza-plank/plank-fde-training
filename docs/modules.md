@@ -109,9 +109,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   the schema's job. `printRules(rules)` writes rules back, one block each, escaping a
   quote and only a backslash that would read as an escape, so reading what it prints
   gives the same rules; it throws on a line break in a string, which the language
-  can't hold and the schema refuses. `KEYWORDS`, `NAME` and `NUMBER` are what it reads
-  as keywords, names and numbers; `RuleSchema` in `rules.ts` accepts only names and
-  numbers they allow (no keyword as a name, no exponent, no -0), so every rule the
+  can't hold and the schema refuses. `isName` and `isNumber` ask the grammar itself whether a
+  name or a number reads back; `RuleSchema` in `rules.ts` accepts only those (no keyword as a name, no exponent, no -0), so every rule the
   schema accepts prints and reads back the same
 - `src/lib/routing.ts`: which model each task runs on, from the resolved settings and
   nothing else (`src/lib/settings.ts`): a route is `${ProviderName}/${Size}`,

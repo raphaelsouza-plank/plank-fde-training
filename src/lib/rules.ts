@@ -6,7 +6,7 @@ import {
   readCustomerFile,
   unique,
 } from "./customer.ts";
-import { KEYWORDS, NAME, NUMBER, readRules } from "./rule-language.ts";
+import { isName, isNumber, readRules } from "./rule-language.ts";
 import { parseLevel } from "./settings.ts";
 
 /**
@@ -29,19 +29,16 @@ export type RecordKind = z.infer<typeof KindSchema>;
 /** A name the rule language can write: a letter first, then letters, digits, _ or -, never a keyword. */
 const NameSchema = z
   .string()
-  .regex(NAME, "A name starts with a letter, then letters, digits, _ or -.")
   .refine(
-    (name) => !(KEYWORDS as readonly string[]).includes(name),
-    "A name can't be a keyword of the rule language.",
+    isName,
+    "A name starts with a letter, then letters, digits, _ or -, and isn't a keyword of the rule language.",
   );
-
-const FieldSchema = NameSchema;
 
 /** A number the rule language can write: digits, a sign and a point, no exponent, not -0. */
 const NumberSchema = z
   .number()
   .refine(
-    (n) => NUMBER.test(String(n)) && !Object.is(n, -0),
+    isNumber,
     "A number is digits, with a sign and a point at most: no exponent.",
   );
 
@@ -67,15 +64,15 @@ const ConditionSchema = z.discriminatedUnion("type", [
   /** The field is a string that matches the pattern, case ignored. */
   z.strictObject({
     type: z.literal("matches"),
-    field: FieldSchema,
+    field: NameSchema,
     pattern: PatternSchema,
   }),
   /** The field is absent, null or blank. */
-  z.strictObject({ type: z.literal("missing"), field: FieldSchema }),
+  z.strictObject({ type: z.literal("missing"), field: NameSchema }),
   /** The field is a number greater than the value. */
   z.strictObject({
     type: z.literal("over"),
-    field: FieldSchema,
+    field: NameSchema,
     value: NumberSchema,
   }),
 ]);
@@ -83,11 +80,11 @@ const ConditionSchema = z.discriminatedUnion("type", [
 const ActionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("set"),
-    field: FieldSchema,
+    field: NameSchema,
     value: z.union([LineSchema, NumberSchema, z.boolean()]),
   }),
   /** Rewrites the field's phone number in E.164, when `normalizePhone` can read it. */
-  z.strictObject({ type: z.literal("normalizePhone"), field: FieldSchema }),
+  z.strictObject({ type: z.literal("normalizePhone"), field: NameSchema }),
   /** Sets `company` to the domain of `email`. */
   z.strictObject({ type: z.literal("companyFromEmail") }),
   /** Adds `{ team, reason }` to the record's `flags` list, once, for that team to look at. */
