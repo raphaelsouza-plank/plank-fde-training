@@ -1310,6 +1310,21 @@ Invariants:
 - A payload that fails the Zod contract is answered 400 and stores nothing: it is never patched up and stored.
 - Lags in the sync log are whole seconds and never negative, and the backfill never counts as a pull.
 
+### Data Layer
+
+High · M · Improvement
+
+1. As the developer, I can read docs/data-layer.md and find the one Ticket and Contact shape, each path into the copy (pull, webhook, nightly reconciliation, filing, documents) with its measured figures, the rule table of the 6 rules in content/rules.json, the cache's numbers (reads, hit rate, median age), and a section that keeps what is built apart from what is not.
+2. As the developer, one reference run is taken and dated before the document is written: a Sync now and a Reconcile now on /admin/tickets against the real repository, one signed copy of a real issue sent to the webhook, and the same page read twice through read_url; its figures are read from sync_log, cache_reads and /admin/tickets, and every number in docs/data-layer.md names that run.
+3. brain/architecture/decisions.md gains D21, the data layer decision (D17 to D20 stay as they are), and docs/backlog.md, the README, the Data section of docs/architecture.md and the conventions in AGENTS.md are updated to match and point to docs/data-layer.md.
+
+Invariants:
+
+- Every number in docs/data-layer.md names the reference run it came from, with its date; none is estimated or copied from a test.
+- Nothing is described as built unless the code on main does it; everything else sits under what is not built.
+- No token, webhook secret, email address or phone number from the real run appears in any committed file.
+- D21 is the only new decision number; D1 to D20 are unchanged.
+
 ## Todo
 
 ## Backlog

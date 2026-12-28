@@ -986,6 +986,16 @@ of the web chat has their own copies and the terminal has its own, so nobody get
 someone else read. A Cache card on `/admin/tickets` shows the last 24 hours: how many
 reads, the share answered from a fresh copy, and the median age of what was served.
 
+**Data Layer (a map of the filing room, with one test day's readings).** One page,
+`docs/data-layer.md`, now shows the whole filing room: the one card every ticket and
+contact is written on, the doors they come in by (the 15-minute pull, GitHub's doorbell,
+the nightly count), the 6 sorting rules, and the shelf of saved web pages. Every number
+on it comes from one test run on 2026-12-28 against the real repository: 58 issues
+pulled in about 3 seconds, a signed doorbell ring stored in under a second, the nightly
+count finding nothing missed, and a second read of a page served from the shelf in 3 ms
+instead of 130. It also says plainly what is not there yet, such as GitHub's own doorbell
+being wired up, and the decision behind it all is written down as D21.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares

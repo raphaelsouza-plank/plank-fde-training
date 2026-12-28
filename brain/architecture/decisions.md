@@ -312,3 +312,39 @@ holds the system as a whole; this note is the why.
   the sync does nothing. To go further, `git revert` the squash commit 5cbd669 (GitHub
   Tickets), which removes the tools, the sync, /admin/tickets and the 3 tables from the
   schema; the tables already made stay in the database until dropped by hand.
+
+## D21. One copy in one shape, kept fresh three ways
+
+- **Decision:** every source's records go into one Postgres copy in one shape: a
+  `Ticket` for a GitHub issue or a WorkBot request, a `Contact` for a GitHub login or
+  the person a document names, with `source#key` ids
+  ([src/lib/unified.ts](../../src/lib/unified.ts)). The rules in `content/rules.json`
+  run before a row is stored and leave an audit in `applied`
+  ([src/lib/rules.ts](../../src/lib/rules.ts)). Three paths keep the copy fresh: a pull
+  every 15 minutes, GitHub's signed webhook, and a nightly reconciliation that logs
+  what the other two missed ([src/inngest/sync.ts](../../src/inngest/sync.ts)). The
+  pages `read_url` reads are kept per tenant for an hour and always state their age
+  ([src/lib/cache.ts](../../src/lib/cache.ts)). The shape, the paths, the rule table and
+  the measured figures of the reference run (R1, 2026-12-28) are in
+  [docs/data-layer.md](../../docs/data-layer.md).
+- **Ticket:** Rules Engine, Cache With a Stated Age, Map Sources to One Shape, Keep the
+  Copy Fresh, Data Layer.
+- **Turned down:** asking each source live on every question, which waits on GitHub
+  and fails when its token does; a table per source, which makes every tool learn each
+  source's shape; and rules in code, which a person can't read or change without a
+  release.
+- **Price:** the copy is our code to keep: 3 paths, a sync log and a mapper per source.
+  It can run behind the source, and how far is measured only by our own signed copy so
+  far: no webhook is registered with GitHub yet. The routing rules match title words
+  only, and in R1 they routed none of the repository's issues. A cached page can be up
+  to an hour old, and a stale one is served once more while its replacement is fetched.
+- **Revisit:** when a second ticketing system arrives (a mapper and a sync of its own),
+  when the webhook's real delivery lag or the reconciliation's missed count shows the
+  pull every 15 minutes isn't enough, or when the routing rules need more than title
+  words.
+- **To reverse:** `git revert` the squash commits 3099dfd (Keep the Copy Fresh), 64c03f8
+  (Map Sources to One Shape), 85b8b21 (Cache With a Stated Age) and 5419e90 (Rules
+  Engine), newest first. Their tables (`sync_log`, `cache`, `cache_reads`, `contacts`)
+  stay in the database until dropped by hand. The migration that re-keyed tickets to
+  `github#N` and dropped `number` doesn't run backwards, so drop `tickets` by hand
+  before the older code starts: it makes the table again and the next pull refills it.
