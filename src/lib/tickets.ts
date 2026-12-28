@@ -145,8 +145,8 @@ export async function pullTickets(
   { full = false }: { full?: boolean } = {},
 ): Promise<number | Reconciled> {
   const since = (await lastSync(repo))?.newest ?? null;
-  // The copy as the reconciliation found it: each GitHub row's id and update.
-  const before = full ? await githubRows() : null;
+  // The GitHub rows the reconciliation found, to tell which are gone.
+  const before = full ? await githubIds() : null;
   const passes: { since?: Date; state?: IssueState }[] = full
     ? [{ state: "OPEN" }, { state: "CLOSED" }]
     : [{ since: since ?? undefined }];
@@ -162,9 +162,7 @@ export async function pullTickets(
         if (ticket.assignee) assignees.add(ticket.assignee);
         // A version the copy already holds (the cursor's own issue again, or a change
         // the webhook brought first) is neither written nor logged a second time.
-        const had = before ? before.get(ticket.id) : await storedAt(ticket.id);
-        const changed = had === undefined || had < ticket.updated_at.getTime();
-        if (changed && (await upsertTicket(ticket))) {
+        if (await upsertTicket(ticket)) {
           if (before) missed += 1;
           else if (since) await logLag("pull", ticket.updated_at);
         }
@@ -183,7 +181,7 @@ export async function pullTickets(
   );
   if (!before) return count;
 
-  const gone = [...before.keys()].filter((id) => !seen.has(id));
+  const gone = [...before].filter((id) => !seen.has(id));
   await deleteTickets(gone);
   await query(
     `INSERT INTO sync_log (kind, missed, gone) VALUES ('reconcile', $1, $2)`,
@@ -195,21 +193,12 @@ export async function pullTickets(
   return { pulled: count, missed, gone: gone.length };
 }
 
-/** The `updated_at`, in ms, of the copy's row with this id; undefined with none. */
-async function storedAt(id: string): Promise<number | undefined> {
-  const [row] = await query<{ updated_at: Date }>(
-    `SELECT updated_at FROM tickets WHERE id = $1`,
-    [id],
+/** The ids of every GitHub ticket in the copy. */
+async function githubIds(): Promise<Set<string>> {
+  const rows = await query<{ id: string }>(
+    `SELECT id FROM tickets WHERE source = 'github'`,
   );
-  return row?.updated_at.getTime();
-}
-
-/** Every GitHub ticket in the copy, by id, with its update in ms. */
-async function githubRows(): Promise<Map<string, number>> {
-  const rows = await query<{ id: string; updated_at: Date }>(
-    `SELECT id, updated_at FROM tickets WHERE source = 'github'`,
-  );
-  return new Map(rows.map((row) => [row.id, row.updated_at.getTime()]));
+  return new Set(rows.map((row) => row.id));
 }
 
 /**
@@ -241,8 +230,6 @@ export async function applyIssueChange(
     return;
   }
   // A redelivery of a version the copy holds, or an older one, changes nothing.
-  const had = await storedAt(ticket.id);
-  if (had !== undefined && had >= ticket.updated_at.getTime()) return;
   if (!(await upsertTicket(ticket))) return;
   if (ticket.assignee) await upsertContact(fromLogin(ticket.assignee));
   await logLag("webhook", ticket.updated_at);

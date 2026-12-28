@@ -228,8 +228,9 @@ export function fromDocument(document: DocumentRecord): NewContact | null {
 
 /**
  * Stores a ticket after the routing rules run on it (a ticket with no team gets the one
- * its title points to), with their changes in `applied`. A version older than the row's
- * `updated_at` is dropped. True when the row was written.
+ * its title points to), with their changes in `applied`. A version no newer than the
+ * row's `updated_at` (an older one, or the one it holds, sent again) is dropped. True
+ * when the row was written: the copy didn't hold this version.
  */
 export async function upsertTicket(ticket: NewTicket): Promise<boolean> {
   const { record: routed, applied } = applyRules("ticket", ticket);
@@ -242,7 +243,7 @@ export async function upsertTicket(ticket: NewTicket): Promise<boolean> {
        assignee = excluded.assignee, labels = excluded.labels, link = excluded.link,
        team = excluded.team, priority = excluded.priority, applied = excluded.applied,
        updated_at = excluded.updated_at
-     WHERE tickets.updated_at <= excluded.updated_at
+     WHERE tickets.updated_at < excluded.updated_at
      RETURNING id`,
     [
       routed.id,

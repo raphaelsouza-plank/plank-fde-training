@@ -14,8 +14,9 @@ const headers = { "Cache-Control": "no-store" };
  * (compared in constant time), or the body is over 1 MB, before anything is parsed. A
  * signed delivery of any event but `issues` answers 204 and changes nothing. An issues
  * event is parsed with its contract (400 with the issues when the body isn't JSON or
- * doesn't fit, such as an `updated_at` that isn't an ISO date), then applied when it is GITHUB_REPO's: `deleted` drops the issue's row, any
- * other action replaces it; 204 either way. 503 when the database can't be reached.
+ * doesn't fit, such as an `updated_at` that isn't an ISO date), then applied when it
+ * is GITHUB_REPO's: `deleted` drops the issue's row, any other action replaces it; 204
+ * either way. 503 when the database can't be reached.
  */
 export async function POST(request: Request) {
   const secret = config.githubWebhookSecret;

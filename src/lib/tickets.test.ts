@@ -118,10 +118,10 @@ describe("the sync log", () => {
     const github = fakeGitHub();
     github.add({ title: "Printer jams on floor 2" });
     await pull(github);
-    const edited = github.add({ title: "Login page is slow" });
+    const opened = github.add({ title: "Login page is slow" });
     // The webhook brings the new issue first, then the pull sees it again.
     await applyIssueChange(github.repo, "opened", {
-      ...edited,
+      ...opened,
       state: "open",
     });
 

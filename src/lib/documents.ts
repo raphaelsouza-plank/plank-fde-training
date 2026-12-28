@@ -282,11 +282,16 @@ export async function saveDocument(
 export async function keepContact(
   document: Pick<StoredDocument, "type" | "data">,
 ): Promise<void> {
-  const contact = fromDocument({
+  const contact = contactOf(document);
+  if (contact) await upsertContact(contact);
+}
+
+/** The person a stored document names, as a contact (`fromDocument`), or null. */
+function contactOf(document: Pick<StoredDocument, "type" | "data">) {
+  return fromDocument({
     type: document.type,
     data: document.data,
   } as DocumentRecord);
-  if (contact) await upsertContact(contact);
 }
 
 /**
@@ -299,14 +304,15 @@ export async function syncContacts(): Promise<number> {
   const rows = await query(
     `SELECT ${COLUMNS} FROM documents ORDER BY created_at, seq`,
   );
-  const contacts = toDocuments("syncContacts", rows).flatMap(
-    (document) =>
-      fromDocument({
-        type: document.type,
-        data: document.data,
-      } as DocumentRecord) ?? [],
-  );
-  if (contacts.length === 0) return 0;
+  // Each contact once, however many documents name it.
+  const contacts = [
+    ...new Map(
+      toDocuments("syncContacts", rows).flatMap((document) => {
+        const contact = contactOf(document);
+        return contact ? [[contact.id, contact] as const] : [];
+      }),
+    ).values(),
+  ];
   const held = new Set(
     (
       await query<{ id: string }>(

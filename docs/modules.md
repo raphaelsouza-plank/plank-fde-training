@@ -228,7 +228,8 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   `vendorPhone`), an email's From, a letter's writer, or null for a job posting or a
   person with no email. `upsertTicket` runs the `ticket` rules (a ticket with no team is
   routed by its title) and stores the row with their changes in `applied`, dropping a
-  version older than the row's `updated_at` (it returns false then). `upsertContact` runs
+  version no newer than the row's `updated_at`, an older one or the one it holds sent
+  again (it returns false then). `upsertContact` runs
   the `contact` rules (the phone in E.164, the company from the email) and, on a known
   id, fills only the fields the row lacks, adding to `applied` only the changes it kept.
   `findContacts(text)` matches the phone in E.164 when the text reads as one, otherwise
@@ -245,13 +246,13 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   (GitHub's `since` is inclusive, so that issue comes again),
   upserts each with `upsertTicket` and each assignee with `upsertContact(fromLogin(…))`,
   and records the pull's time and count in `syncs`, under the
-  repository's `owner/repo#`. Each change the copy didn't already hold at that
-  `updated_at` (read per issue, so a change the webhook brought first is neither written
+  repository's `owner/repo#`. Each change the copy didn't already hold (`upsertTicket` writes only a
+  version newer than the row's, so a change the webhook brought first is neither written
   nor logged again) is logged in `sync_log` as a `pull` with its lag in whole seconds (now minus its `updated_at`, on the
   database's clock, never under 0); the backfill, and the cursor's own issue that
   `since` brings again, log none. `pullTickets(mcp, repo, { full: true })` is the
   reconciliation: two passes naming state OPEN and CLOSED, no `since`; it counts the
-  issues the copy lacked or held older (`missed`), leaves a row it already holds at the same `updated_at` unwritten, deletes the repository's rows GitHub
+  issues the copy lacked or held older (`missed`), deletes the repository's rows GitHub
   no longer listed (`gone`, in one statement with `deleteTickets` from `src/lib/unified.ts`; WorkBot's own requests are never touched), logs one
   `reconcile` row with both (not a pull), prunes `sync_log` rows over 7 days old, and
   returns `{ pulled, missed, gone }`. `applyIssueChange(repo, action, issue)` applies a

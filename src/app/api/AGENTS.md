@@ -29,17 +29,17 @@ rather than redefining fields.
 
 ## Status codes
 
-| Code | When                                                                                     |
-| ---- | ---------------------------------------------------------------------------------------- |
-| 200  | A successful read (`GET`)                                                                |
-| 201  | A resource was created (`POST`); the body is the created resource                        |
-| 204  | A webhook delivery was taken, applied or ignored (`webhooks/github`); no body            |
-| 400  | Invalid input or a body that is not JSON: `{ error, issues }` from `ErrorResponseSchema` |
-| 401  | A missing or wrong key, or a webhook delivery whose signature doesn't match              |
-| 404  | The route exists but the resource it names does not                                      |
-| 405  | A method the route does not export; Next.js answers this itself                          |
-| 502  | A model's answer can't be used, e.g. intake's triage isn't a valid request; nothing kept |
-| 503  | Something the route depends on, such as a database, is unreachable (webhooks included)   |
+| Code | When                                                                                                        |
+| ---- | ----------------------------------------------------------------------------------------------------------- |
+| 200  | A successful read (`GET`)                                                                                   |
+| 201  | A resource was created (`POST`); the body is the created resource                                           |
+| 204  | A webhook delivery was taken, applied or ignored (`webhooks/github`); no body                               |
+| 400  | Invalid input or a body that is not JSON: `{ error, issues }` from `ErrorResponseSchema`                    |
+| 401  | A missing or wrong key, or a webhook delivery whose signature doesn't match or can't be checked (over 1 MB) |
+| 404  | The route exists but the resource it names does not                                                         |
+| 405  | A method the route does not export; Next.js answers this itself                                             |
+| 502  | A model's answer can't be used, e.g. intake's triage isn't a valid request; nothing kept                    |
+| 503  | Something the route depends on, such as a database, is unreachable                                          |
 
 Never let a 500 happen on purpose: bad input is a 400, a missing resource a 404. Every
 response, errors included, sends `Cache-Control: no-store`.

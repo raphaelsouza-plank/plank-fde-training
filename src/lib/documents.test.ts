@@ -224,15 +224,18 @@ describe("syncContacts", () => {
       team: "support",
     });
     // saveDocument writes no contact (keepContact is a write of its own): as if it failed.
-    await saveDocument({
-      requestId: request.id,
-      type: "email",
-      name: "dana.txt",
-      data: EMAIL,
-      confidence: {},
-      review: [],
-    });
+    for (const name of ["dana.txt", "dana-again.txt"]) {
+      await saveDocument({
+        requestId: request.id,
+        type: "email",
+        name,
+        data: EMAIL,
+        confidence: {},
+        review: [],
+      });
+    }
 
+    // Two documents name Dana: one contact, stored once.
     expect(await syncContacts()).toBe(1);
     const [contact] = await query("SELECT id, name FROM contacts");
     expect(contact).toEqual({
