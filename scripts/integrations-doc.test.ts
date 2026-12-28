@@ -75,14 +75,13 @@ describe("the comparison in docs/integrations.md", () => {
 
 describe("decision D20", () => {
   const decisions = read("brain/architecture/decisions.md");
-  const d20 = decisions.slice(
-    decisions.indexOf("## D20."),
-    decisions.indexOf("## D21."),
-  );
+  // D20's own entry, up to the next decision; brain.test.ts checks the numbering.
+  const d20 = decisions
+    .split(/^## /m)
+    .find((entry) => entry.startsWith("D20. "))!;
 
   it("is one decision, and says what was turned down and when to revisit", () => {
-    expect(d20).toMatch(/^## D20\. /);
-    expect(d20.slice(1)).not.toMatch(/^## D/m);
+    expect(d20).toBeDefined();
     for (const field of ["Turned down", "Price", "Revisit"])
       expect(d20).toMatch(new RegExp(`\\*\\*${field}:\\*\\* \\S`));
     expect(d20).toMatch(/Composio/);

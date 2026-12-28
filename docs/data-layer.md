@@ -51,18 +51,12 @@ read only these.
 | **Ticket**  | a GitHub issue (`fromIssue`), a WorkBot request                            | `github#<number>`, `workbot#<uuid>`  | key, title, body, state, assignee, labels, link, team, priority, `applied`, `updated_at` |
 | **Contact** | a GitHub login (`fromLogin`), the person a document names (`fromDocument`) | `github#<login>`, `document#<email>` | name, email, phone (E.164 when the rules could read it), company, `applied`              |
 
-- **One row per id.** An id carries its source, so a GitHub login and a document's
-  sender never merge into one contact.
-- **The newest version wins.** `upsertTicket` stores a version only when it is newer
-  than the row's `updated_at`, and a version the copy already holds is neither written
-  nor logged.
-- **The rules run before a row is stored.** What they changed goes in `applied`, each
-  change with its rule's id.
+An id carries its source, so two sources never merge. The newest version of a row wins,
+and the rules run before it is stored, with their changes in `applied`. The rules for
+`unified.ts` are in [modules](modules.md).
 
-**In R1:** the copy held 58 tickets, all `github`, all closed, and 0 `workbot`. Sync now
-pulls GitHub only; requests become tickets in the 15-minute job's `requests` step, which
-R1 didn't run. `contacts` held 0 rows: none of the 58 issues had an assignee, and R1
-read no document.
+**In R1:** the copy held 58 tickets, all `github` and closed, and 0 contacts: none of
+the 58 issues had an assignee.
 
 ## The paths into the copy
 
@@ -78,12 +72,9 @@ read no document.
 - **The webhook's lag in R1 measures our own send.** It ran from the comment (GitHub's
   `updated_at`, 15:56:28) to the row (`sync_log.time`, 15:56:28.830), which is under a
   second. GitHub's own delivery time is not in it.
-- **Sync now and Reconcile now took about 3 seconds each** in R1 (2,967 ms and
-  2,620 ms). That was for one repository of 58 issues, through GitHub's MCP server.
-
-**/admin/tickets after R1** showed "Tickets 58, Webhook lag 0 s, Pull lag —, Reconciled
-at 15:56 UTC: 0 missed, 0 gone. Last pulled Dec 28, 2026, 3:56 PM UTC, bringing 58
-issues." Its 58 rows all read "no team".
+- **/admin/tickets matched the tables after R1:** its Freshness card showed the same
+  count, lags and reconciliation as `sync_log`, and "Last pulled Dec 28, 2026, 3:56 PM
+  UTC".
 
 ## The rule table
 
@@ -101,7 +92,8 @@ id, or a team not in `content/customer.json`, is refused when it loads.
 
 - **Routing runs in the order of the table,** and the first match sets the team. A
   ticket that arrives with its team set, such as a WorkBot request, is never re-routed.
-- **In R1, no rule routed any ticket.** All 58 had an empty `applied` and no team. The
+- **In R1, no rule routed any ticket.** All 58 had an empty `applied` and showed "no
+  team" on /admin/tickets. The
   repository's issues are the course's own development tickets ("Name every terminal
   command…", "Check the golden set's figures…"), not Fieldstone Supply's requests, so
   no title used the words the 3 routing rules look for. R1 says nothing about how often
@@ -113,13 +105,9 @@ id, or a team not in `content/customer.json`, is refused when it loads.
 in `cache`, and every read is logged in `cache_reads` with its outcome and the age it
 served. `read_url` keeps a page for an hour.
 
-- **A fresh copy** (under an hour old) is served as it is.
-- **A stale copy** is served at once, and a fresh one is fetched in the background for
-  the next read. A replacement that fails leaves the old value and is logged.
-- **The `api` tenant (curl, scripts) and the `unknown` tenant** keep nothing: every read
-  is a miss.
-- **What the model sees** always starts with "As of HH:MM:" (UTC), and the page is
-  wrapped as untrusted.
+A stale copy is served at once while a fresh one is fetched for the next read; the `api`
+and `unknown` tenants keep nothing; the page text always starts with "As of HH:MM:"
+(UTC) and is wrapped as untrusted. The rest of the rules are in [modules](modules.md).
 
 | Read (R1, tenant `reference-run`) | Outcome | Age served | Time   | Text                             |
 | --------------------------------- | ------- | ---------- | ------ | -------------------------------- |
@@ -128,8 +116,7 @@ served. `read_url` keeps a page for an hour.
 
 `cacheSummary()` and the Cache card on /admin/tickets, which cover every tenant's reads
 in the last 24 hours, showed **2 reads, a hit rate of 50%, a median age of 1 ms** (the
-card rounds that to "0 s"), with 1 fresh read, 0 stale and 1 miss. R1 made no stale
-read: that needs a copy over an hour old.
+card rounds that to "0 s"), with 1 fresh read, 0 stale and 1 miss.
 
 ## Built and not built
 
@@ -146,19 +133,19 @@ read: that needs a copy over an hour old.
 - Filing with one write per key, requests as tickets, and documents as contacts with
   the invoice flag. These are built and tested, but not run in R1.
 
-**Not built,** or not measured:
+**Not built:**
 
 - **No webhook registered with GitHub.** Nothing in WorkBot registers one, and no
   secret is set locally. A person adds it in the repository's Settings → Webhooks
   (`.env.example` says how) for each deployment that has a public address. Until then,
   changes reach the copy through the pull, every 15 minutes.
-- **A delivery from GitHub itself has never been measured.** R1's webhook lag is our
-  own send.
-- **No pull lag yet.** R1's only pull was the backfill. The first figure comes from the
-  next pull that finds a change.
-- **No stale read measured,** and no reconciliation that found anything missed or gone.
 - **No token refresh.** When `GITHUB_TOKEN` expires, pulls fail and the copy ages until
   a person makes a new one (D20).
 - **One repository and one ticketing system.** A second (Jira, Linear) would need its
   own mapper into the Ticket shape and its own sync.
 - **The cache serves read_url only.** No other tool or source is cached.
+
+**Not measured in R1,** for the next run: a delivery from GitHub itself (R1's webhook
+lag is our own send), a pull lag (R1's only pull was the backfill), a stale read (it
+needs a copy over an hour old), a reconciliation that finds something missed or gone,
+and the filing, requests and documents paths.

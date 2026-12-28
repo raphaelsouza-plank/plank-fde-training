@@ -8,11 +8,19 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(path, "utf8");
 const doc = read("docs/data-layer.md");
 
-/** The doc's `## ` sections, each with its heading. */
-const sections = doc
-  .split(/^## /m)
-  .slice(1)
-  .map((text) => ({ heading: text.slice(0, text.indexOf("\n")), text }));
+/** The `## ` entries of a Markdown file, each with its heading. */
+const entries = (text: string) =>
+  text
+    .split(/^## /m)
+    .slice(1)
+    .map((entry) => ({
+      heading: entry.slice(0, entry.indexOf("\n")),
+      text: entry,
+    }));
+const sections = entries(doc);
+/** The text of the section headed `heading`. */
+const section = (heading: string) =>
+  sections.find((entry) => entry.heading === heading)!.text;
 
 /** A measured figure: a time, a lag, a rate, a count of matches, missed or gone. */
 const MEASURED =
@@ -30,7 +38,7 @@ describe("docs/data-layer.md", () => {
     ]);
     const built = sections.at(-1)!.text;
     expect(built).toMatch(/^\*\*Built,\*\*/m);
-    expect(built).toMatch(/^\*\*Not built,\*\*/m);
+    expect(built).toMatch(/^\*\*Not built:\*\*/m);
   });
 
   it("dates the reference run and names the code and repository it ran on", () => {
@@ -48,8 +56,9 @@ describe("docs/data-layer.md", () => {
 
   it("gives the paths and the rules a column for what R1 measured", () => {
     for (const heading of ["The paths into the copy", "The rule table"]) {
-      const { text } = sections.find((section) => section.heading === heading)!;
-      const header = text.split("\n").find((line) => line.startsWith("| "))!;
+      const header = section(heading)
+        .split("\n")
+        .find((line) => line.startsWith("| "))!;
       expect(header.trim(), heading).toMatch(/\|\s*R1\s*\|$/);
     }
   });
@@ -58,10 +67,9 @@ describe("docs/data-layer.md", () => {
     const { rules } = JSON.parse(read("content/rules.json")) as {
       rules: { id: string }[];
     };
-    const { text } = sections.find(
-      ({ heading }) => heading === "The rule table",
-    )!;
-    const ids = [...text.matchAll(/^\| `([a-z0-9-]+)`/gm)].map(([, id]) => id);
+    const ids = [
+      ...section("The rule table").matchAll(/^\| `([a-z0-9-]+)`/gm),
+    ].map(([, id]) => id);
     expect(ids).toEqual(rules.map(({ id }) => id));
     expect(ids).toHaveLength(6);
   });
@@ -88,34 +96,26 @@ describe("what the real run must not leave in the docs", () => {
 });
 
 describe("decision D21", () => {
-  const decisions = read("brain/architecture/decisions.md");
-  const numbers = [...decisions.matchAll(/^## D(\d+)\. /gm)].map(([, n]) =>
-    Number(n),
+  // scripts/brain.test.ts checks that the decisions are numbered in order, each with its
+  // ticket and the way back; this checks D21's own entry, up to the next decision.
+  const d21 = entries(read("brain/architecture/decisions.md")).filter(
+    ({ heading }) => heading.startsWith("D21. "),
   );
-  const d21 = decisions.slice(decisions.indexOf("## D21."));
 
-  it("is the newest decision, after D1 to D20", () => {
-    expect(numbers).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
-  });
-
-  it("names its tickets, what it turned down, its price, and the way back", () => {
-    for (const field of [
-      "Decision",
-      "Ticket",
-      "Turned down",
-      "Price",
-      "Revisit",
-      "To reverse",
-    ])
-      expect(d21).toMatch(new RegExp(`\\*\\*${field}:\\*\\* \\S`));
-    expect(d21).toMatch(/docs\/data-layer\.md/);
-    expect(d21).toMatch(/R1, 2026-12-28/);
+  it("is one entry, with what it turned down, its price, and when to revisit", () => {
+    expect(d21).toHaveLength(1);
+    const { text } = d21[0];
+    for (const field of ["Turned down", "Price", "Revisit"])
+      expect(text).toMatch(new RegExp(`\\*\\*${field}:\\*\\* \\S`));
+    expect(text).toMatch(/docs\/data-layer\.md/);
+    expect(text).toMatch(/R1, 2026-12-28/);
   });
 
   it("is cited in the architecture, the README, the conventions and the backlog", () => {
     for (const file of ["docs/architecture.md", "README.md", "AGENTS.md"]) {
-      expect(read(file), file).toMatch(/D21/);
-      expect(read(file), file).toMatch(/data-layer\.md/);
+      const text = read(file);
+      expect(text, file).toMatch(/D21/);
+      expect(text, file).toMatch(/data-layer\.md/);
     }
     expect(read("docs/backlog.md")).toMatch(/^### Data Layer$/m);
   });

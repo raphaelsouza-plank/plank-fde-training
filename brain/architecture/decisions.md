@@ -334,11 +334,10 @@ holds the system as a whole; this note is the why.
   source's shape; and rules in code, which a person can't read or change without a
   release.
 - **Price:** the copy is our code to keep: 3 paths, a sync log and a mapper per source.
-  It can run behind the source. In R1 a signed copy landed in under a second (lag 0 s)
-  and the reconciliation found 0 missed and 0 gone, but no delivery from GitHub itself
-  has been measured and no webhook is registered yet. The routing rules match title
-  words only: in R1 they routed 0 of 58 issues. A cached page can be up to an hour old,
-  and a stale one is served once more while its replacement is fetched.
+  It can run behind the source, and how far is measured only by our own signed copy so
+  far: no webhook is registered with GitHub yet. The routing rules match title words
+  only, and in R1 they routed none of the repository's issues. A cached page can be up
+  to an hour old, and a stale one is served once more while its replacement is fetched.
 - **Revisit:** when a second ticketing system arrives (a mapper and a sync of its own),
   when the webhook's real delivery lag or the reconciliation's missed count shows the
   pull every 15 minutes isn't enough, or when the routing rules need more than title
