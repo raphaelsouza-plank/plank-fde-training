@@ -1072,3 +1072,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Rule Proposals (a helper who drafts the rule for you).** You will write one sentence,
+like "route dental claims to billing", and `pnpm rule` will ask the model to write it as a
+rule. Before anything changes, it shows what the rule would do to up to 100 stored
+records. With `--approve`, it adds the rule to the customer's rules file.
