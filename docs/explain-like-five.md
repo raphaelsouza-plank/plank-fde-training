@@ -1041,3 +1041,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Data Layer (a map of the filing room).** One page will show how tickets, contacts and
+saved web pages come into WorkBot, which rules sort them and how fresh the copies stay,
+with every number taken from one dated test run on the real repository. It is not
+written yet.
