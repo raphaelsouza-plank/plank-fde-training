@@ -8,6 +8,7 @@ import {
 } from "@/lib/video";
 
 import { RecordingQuestion } from "./recording-question";
+import { customer } from "@/lib/customer";
 
 /**
  * The longest stretch of a recording an attach reads: 80 frames, 2 seconds apart (2:40),
@@ -54,7 +55,7 @@ export function RecordingsSection({
           </div>
           {recording.seconds !== null && recording.seconds > READ_SECONDS ? (
             <p className="text-sm text-muted-foreground">
-              WorkBot read only the first {clock(READ_SECONDS)}.
+              {customer.assistant} read only the first {clock(READ_SECONDS)}.
             </p>
           ) : null}
           <ol aria-label="Timeline" className="flex flex-col gap-1 text-sm">

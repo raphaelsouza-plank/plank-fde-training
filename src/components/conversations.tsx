@@ -24,7 +24,7 @@ import {
  * a New chat button on a phone, next to the open Chat. Each reply saves the conversation
  * to this browser (src/lib/conversations.ts), titled by its first question.
  */
-export function Conversations() {
+export function Conversations({ assistant }: { assistant: string }) {
   // A new conversation's id is random, so it must not be decided while /chat prerenders,
   // or every visitor would share the one baked into the page: io() suspends there, and
   // the page's Suspense boundary ships the fallback instead.
@@ -132,6 +132,7 @@ export function Conversations() {
 
         {/* Keyed by the conversation, so one useChat never holds two of them. */}
         <Chat
+          assistant={assistant}
           key={activeId}
           id={activeId}
           initialMessages={open.messages}

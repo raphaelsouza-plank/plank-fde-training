@@ -1325,6 +1325,23 @@ Invariants:
 - No token, webhook secret, email address or phone number from the real run appears in any committed file.
 - D21 is the only new decision number; D1 to D20 are unchanged.
 
+### Configuration in Levels
+
+High · M · Improvement
+
+1. As the developer, I can bring up a second customer, Harbor Dental, from its files alone (content/customers/harbor-dental.json and its rules beside it): CUSTOMER=harbor-dental pnpm build && pnpm start serves Harbor Dental's assistant, with its name on every page, its own teams on the request form and its own chat models, with no change to code.
+2. As an employee of Fieldstone Supply, the customer a deployment serves when CUSTOMER isn't set, I see the app as it is today: the assistant is still called WorkBot, the request form offers the same 6 teams, and tickets are routed by the same rules on the same models.
+3. src/lib/settings.ts holds the precedence in one place, resolve(defaults, overrides, env): content/defaults.json (the routes and how long a cached page is kept), then the customer's settings, which replace a default field by field, then ROUTES, whose route goes first among the models its task tries. src/lib/routing.ts reads only the resolved routes. Tests cover the precedence level by level, and a bad route or task in a file is refused at load.
+4. src/lib/request-model.ts no longer imports the customer: requestModel(teams) builds the schemas for a list of teams, and RequestDraft is what a client component composes. src/lib/requests.ts builds the real schemas from the customer on the server, and the catalog takes the teams the same way. Its submit_request checks the team only when it is built with the teams, and the API checks the team. The product's rules, which name no team, stay in content/rules.json, and a customer's rules go beside its file as content/customers/<id>.rules.json, read after the product's.
+5. One test run under CUSTOMER=harbor-dental checks the assistant's name, the teams, the system prompt and the overridden chat route in one go. The eval workflow's trigger paths include content/customers/**, content/defaults.json and src/lib/settings.ts.
+
+Invariants:
+
+- A defaults, customer or rules file with an unknown task, route, team or field stops the app at startup with a message that names it. WorkBot never runs on a configuration it read only in part.
+- A request whose team the served customer doesn't have is refused before it reaches the database, whether it comes from the form, the chat or the API.
+- The assistant's name comes only from the served customer's file. No page, component or prompt writes it in code.
+- Only src/lib/customer.ts and src/lib/settings.ts read the customer and defaults files, and the precedence (ROUTES over the customer over the defaults) is decided only in resolve.
+
 ## Todo
 
 ## Backlog

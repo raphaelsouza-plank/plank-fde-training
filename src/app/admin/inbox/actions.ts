@@ -18,6 +18,7 @@ import {
   type InboxItem,
 } from "@/lib/inbox";
 import { withTrace } from "@/lib/tracing";
+import { customer } from "@/lib/customer";
 
 /** Admin actions are traced as admin; none of them calls a model today. */
 const TRACE = { tenant: "admin", name: "inbox", prompt: "none" };
@@ -150,7 +151,8 @@ export async function review(
 
 async function decide(id: string, decision: string): Promise<ReviewState> {
   const input = ReviewSchema.safeParse({ id, decision });
-  if (!input.success) return { error: "That isn't a review WorkBot knows." };
+  if (!input.success)
+    return { error: `That isn't a review ${customer.assistant} knows.` };
   const item = await getItem(input.data.id);
   if (item?.status !== "awaiting_review") {
     return { error: "This document isn't waiting for a review anymore." };

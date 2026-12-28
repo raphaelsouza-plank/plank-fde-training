@@ -25,7 +25,7 @@ const GeneratedUI = lazy(() =>
   })),
 );
 
-/** WorkBot's take on three common generated views. */
+/** The assistant's take on three common generated views. */
 export const EXAMPLES = [
   {
     label: "Operations dashboard",
@@ -55,10 +55,13 @@ export const NO_CHANGE =
 type Status = "idle" | "streaming" | "done";
 
 /**
- * Why WorkBot refused a request (a 400): the first issue's message, which says what was
+ * Why the assistant refused a request (a 400): the first issue's message, which says what was
  * wrong, or the error, or a general line when the body can't be read.
  */
-async function refusedReason(response: Response): Promise<string> {
+async function refusedReason(
+  response: Response,
+  assistant: string,
+): Promise<string> {
   try {
     const body = (await response.json()) as {
       error?: unknown;
@@ -66,12 +69,12 @@ async function refusedReason(response: Response): Promise<string> {
     };
     const reason = body.issues?.[0]?.message ?? body.error;
     if (typeof reason === "string" && reason.trim()) {
-      return `WorkBot couldn't use that: ${reason}`;
+      return `${assistant} couldn't use that: ${reason}`;
     }
   } catch {
     // Not JSON: fall through.
   }
-  return "WorkBot couldn't use that request. Try again, or in other words.";
+  return `${assistant} couldn't use that request. Try again, or in other words.`;
 }
 
 /** The page so far: compiled from the patches as they stream in. */
@@ -80,12 +83,12 @@ function hasPage(spec: Spec | null): spec is Spec {
 }
 
 /**
- * Asks WorkBot for a page and draws it as it streams in. The reader picks an example or
+ * Asks the assistant for a page and draws it as it streams in. The reader picks an example or
  * types a request; with a page on screen, the next request edits it (the page goes along
  * with it), and Start over begins a new one. A reply with no page says so. The chat's
  * access key, asked for on a 401, goes along as a Bearer token.
  */
-export function Generator() {
+export function Generator({ assistant }: { assistant: string }) {
   const [input, setInput] = useState("");
   const [spec, setSpec] = useState<Spec | null>(null);
   const [status, setStatus] = useState<Status>("idle");
@@ -123,7 +126,7 @@ export function Generator() {
       setStatus("done");
       // A Stop before the reply started is the reader's choice, not an error.
       if (!controller.current.signal.aborted) {
-        setMessage("WorkBot couldn't be reached. Try again.");
+        setMessage(`${assistant} couldn't be reached. Try again.`);
       }
       return;
     }
@@ -139,7 +142,7 @@ export function Generator() {
         response.status === 429
           ? "You reached the hourly limit for chats and views. Try again later."
           : response.status === 400
-            ? await refusedReason(response)
+            ? await refusedReason(response, assistant)
             : "Something went wrong. Try again.",
       );
       return;
@@ -294,7 +297,7 @@ export function Generator() {
 
       {streaming && !hasPage(spec) && (
         <p role="status" className="text-sm text-muted-foreground">
-          WorkBot is building the page…
+          {assistant} is building the page…
         </p>
       )}
       {message && (
@@ -313,7 +316,11 @@ export function Generator() {
               <p className="text-sm text-muted-foreground">Drawing the page…</p>
             }
           >
-            <GeneratedUI spec={spec} loading={streaming} />
+            <GeneratedUI
+              spec={spec}
+              loading={streaming}
+              assistant={assistant}
+            />
           </Suspense>
         </div>
       )}

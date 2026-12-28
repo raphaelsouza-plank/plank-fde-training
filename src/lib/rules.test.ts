@@ -1,11 +1,26 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
-import data from "../../content/rules.json" with { type: "json" };
+import product from "../../content/rules.json" with { type: "json" };
 import { customer } from "./customer";
 import { applyRules, normalizePhone, parseRules, rules } from "./rules";
 
-describe("content/rules.json", () => {
-  it("has the 6 rules, the routing ones in the order finance, support, operations", () => {
+const own = JSON.parse(
+  readFileSync("content/customers/fieldstone-supply.rules.json", "utf8"),
+) as { rules: unknown[] };
+const data = { rules: [...product.rules, ...own.rules] } as {
+  rules: Record<string, unknown>[];
+};
+const FILE = "content/customers/fieldstone-supply.rules.json";
+const TEAMS = customer.teams.map((team) => team.id);
+
+describe("the product's rules, then Fieldstone Supply's", () => {
+  it("has the 6 rules, the product's 2 first, the routing ones in the order finance, support, operations", () => {
+    expect(product.rules.map((r) => r.id)).toEqual([
+      "phone-e164",
+      "company-from-email",
+    ]);
     expect(rules.map((r) => r.id)).toEqual([
       "phone-e164",
       "company-from-email",
@@ -21,7 +36,8 @@ describe("content/rules.json", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("names only teams in content/customer.json", () => {
+  it("names only the customer's teams, and none in the product's rules", () => {
+    expect(JSON.stringify(product)).not.toMatch(/"team"|"flag"/);
     const teams = customer.teams.map((t) => t.id);
     for (const rule of rules) {
       for (const action of rule.then) {
@@ -38,7 +54,7 @@ describe("parseRules", () => {
   const rule = data.rules[2];
 
   it("refuses a duplicate id, naming it", () => {
-    expect(() => parseRules({ rules: [rule, rule] })).toThrow(
+    expect(() => parseRules({ rules: [rule, rule] }, FILE, TEAMS)).toThrow(
       /"route-finance" is named twice/,
     );
   });
@@ -48,9 +64,22 @@ describe("parseRules", () => {
       ...rule,
       then: [{ type: "set", field: "team", value: "marketing" }],
     };
-    expect(() => parseRules({ rules: [bad] })).toThrow(
+    expect(() => parseRules({ rules: [bad] }, FILE, TEAMS)).toThrow(
       /names "marketing", which is no team/,
     );
+  });
+
+  it("refuses a product rule that names a team, and a customer rule that reuses a product rule's id", () => {
+    expect(() =>
+      parseRules({ rules: [rule] }, "content/rules.json", []),
+    ).toThrow(
+      /content\/rules\.json is invalid[\s\S]*"route-finance" names the team "finance": a product rule names no team/,
+    );
+    expect(() =>
+      parseRules({ rules: [{ ...rule, id: "phone-e164" }] }, FILE, TEAMS, [
+        "phone-e164",
+      ]),
+    ).toThrow(/"phone-e164" is already a product rule/);
   });
 
   it("refuses a flag for a team the customer doesn't have", () => {
@@ -58,29 +87,37 @@ describe("parseRules", () => {
       ...data.rules[5],
       then: [{ type: "flag", team: "legalx", reason: "Check it." }],
     };
-    expect(() => parseRules({ rules: [bad] })).toThrow(
+    expect(() => parseRules({ rules: [bad] }, FILE, TEAMS)).toThrow(
       /"legalx", which is no team/,
     );
   });
 
   it("refuses a pattern that isn't a regular expression and an unknown condition", () => {
     expect(() =>
-      parseRules({
-        rules: [
-          {
-            ...rule,
-            when: [{ type: "matches", field: "title", pattern: "(" }],
-          },
-        ],
-      }),
+      parseRules(
+        {
+          rules: [
+            {
+              ...rule,
+              when: [{ type: "matches", field: "title", pattern: "(" }],
+            },
+          ],
+        },
+        FILE,
+        TEAMS,
+      ),
     ).toThrow(/isn't a regular expression/);
     expect(() =>
-      parseRules({
-        rules: [
-          { ...rule, when: [{ type: "under", field: "total", value: 1 }] },
-        ],
-      }),
-    ).toThrow(/content\/rules.json is invalid/);
+      parseRules(
+        {
+          rules: [
+            { ...rule, when: [{ type: "under", field: "total", value: 1 }] },
+          ],
+        },
+        FILE,
+        TEAMS,
+      ),
+    ).toThrow(/content\/customers\/fieldstone-supply\.rules\.json is invalid/);
   });
 });
 

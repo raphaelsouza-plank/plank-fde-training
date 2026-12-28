@@ -1,5 +1,6 @@
 import { DocumentFields } from "@/components/document-fields";
 import { type StoredDocument } from "@/lib/documents";
+import { customer } from "@/lib/customer";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   dateStyle: "long",
@@ -24,8 +25,8 @@ export function DocumentsSection({
         Documents
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        What WorkBot read from the document this request was filed from. Check
-        the fields it marks before you act on them.
+        What {customer.assistant} read from the document this request was filed
+        from. Check the fields it marks before you act on them.
       </p>
       <ul className="mt-4 flex flex-col gap-6">
         {documents.map((document) => (

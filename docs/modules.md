@@ -22,16 +22,19 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   signature is missing or wrong, or the body is over 1 MB (it can't be checked), 204 to
   a signed delivery of another event or repository, 400 to a signed body that isn't
   JSON or breaks the contract, 503 when the copy can't be written, and 204 once applied
-- `src/lib/customer.ts`: the customer WorkBot is set up for, parsed from
-  `content/customer.json` as the module loads: its name and what it is, the assistant's
-  name, its teams (each with the lines the triage files to it), `filing` (the team for an
+- `src/lib/customer.ts`: the customer this deployment serves, read from
+  `content/customers/<CUSTOMER>.json` (`config.customer`, `fieldstone-supply` when
+  unset; `readCustomerFile` reads it and its `.rules.json`, and throws with the path
+  when one is missing or isn't JSON) as the module loads: its name and what it is, the
+  assistant's name, its teams (each with the lines the triage files to it), `filing` (the team for an
   invoice, a complaint, a question, any other email, a letter, a job posting, and
   `other` for a record that can't be read), its document owners (each with what to ask
-  it, when the system prompt names it), the sections customers may read and the research
-  remit. Team and owner ids are lowercase a to z and unique, and every filing rule names
+  it, when the system prompt names it), the sections customers may read, the research
+  remit and `settings`, the overrides `src/lib/settings.ts` checks. Team and owner ids are lowercase a to z and unique, and every filing rule names
   a team; a mistake throws on load with a message naming it, and there is no built-in
-  fallback. The JSON is bundled into the browser with `request-model.ts`, so it holds
-  nothing secret. `teamList` is the team ids as a phrase for the prompts, `routingLines` the triage's `team: line` rules, `askableOwners` the owners with `answers` (the system prompt names them and they own the policies), `ids` and `labelsOf` turn a list into `z.enum` ids and an id-to-label record, and `unique` adds a "named twice" issue for each repeated id (`rules.ts` uses it too). The section names it checks `readableSections` against are in `src/lib/sections.ts`, a module with no imports, which `knowledge.ts` re-exports. Every module
+  fallback. Server only: it reads config, so a client component gets the assistant's
+  name and the teams it shows as props. CUSTOMER is read when the app starts and pages
+  prerendered at build carry the build's customer, so a tenant is a build. `teamList` is the team ids as a phrase for the prompts, `routingLines` the triage's `team: line` rules, `askableOwners` the owners with `answers` (the system prompt names them and they own the policies), `ids` and `labelsOf` turn a list into `z.enum` ids and an id-to-label record, and `unique` adds a "named twice" issue for each repeated id (`rules.ts` uses it too). The section names it checks `readableSections` against are in `src/lib/sections.ts`, a module with no imports, which `knowledge.ts` re-exports. Every module
   that names the company, its teams or its owners reads them from here, and
   `systemPromptFor(customer)` in `src/lib/system-prompt.ts` builds the chat's prompt
 - `content/knowledge/<section>/<slug>.md`: the knowledge base, 52 Markdown documents in
@@ -61,38 +64,48 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   load `config`, the database and the tools; client components still can't. Every module
   on that path imports the others with relative `./x.ts` paths, not `@/`, which plain
   Node can't resolve
-- `src/lib/rules.ts`: the rules engine, parsed from `content/rules.json` as the module
-  loads. Each rule has an id, the kind of record it runs `on` (`contact`, `ticket` or
+- `src/lib/settings.ts`: the settings in levels and the one place their precedence is
+  decided. `DEFAULTS` is `content/defaults.json` (every task's routes, `pageMaxAgeMs`
+  for read_url's cache), parsed with `SettingsSchema`; a customer's `settings` are
+  `OverridesSchema` (any field, any task's chain); both are strict, so an unknown field,
+  task or route, an empty chain or a route named twice in one throws on load, naming the
+  file. `resolve(defaults, overrides, env)` takes the defaults, each customer field in
+  its place (a chain whole), then each ROUTES route first in its task's chain;
+  `parseRoutes` reads ROUTES and throws for a pair that names no task or no route, or a
+  task twice, listing `TASKS` and `allRoutes`. The route vocabulary (`TASKS`, `SIZES`,
+  `PROVIDER_NAMES`, `Route`, `Chain`) lives here; `routing.ts` re-exports it. User
+  preferences, a fourth level, are not built
+- `src/lib/rules.ts`: the rules engine, parsed as the module loads from the product's
+  rules, `content/rules.json`, which name no team, then the served customer's,
+  `content/customers/<id>.rules.json`, which may name its teams. Each rule has an id, the kind of record it runs `on` (`contact`, `ticket` or
   `invoice`), the conditions that must all hold (`matches`, a pattern on a string field,
   case ignored, compiled once at load; `missing`, absent, null or blank; `over`, a
   number above a value) and its actions (`set` a field; `normalizePhone`, a field's
   phone in E.164; `companyFromEmail`, `company` set to the domain of `email`,
   lowercased; `flag`, a `{ team, reason }` added once to the `flags` list, left alone
-  when `flags` isn't a list). A duplicate id (checked with `unique` from `customer.ts`), a
-  pattern that isn't a regular expression, or a `set team` or `flag` naming a team not
-  in `customer.ts` throws on load with a message naming it. `applyRules(on, record)`
+  when `flags` isn't a list). An id used twice in a file (checked with `unique` from `customer.ts`) or
+  across the two, a pattern that isn't a regular expression, a product rule that names
+  a team, or a customer rule whose `set team` or `flag` names a team not in
+  `customer.ts` throws on load with a message naming the file and the rule. `applyRules(on, record)`
   runs that kind's rules in file order over a copy, each seeing the changes before it,
   and returns `{ record, applied }`, one `{ rule, field, from, to }` per change; a value
-  left as it was is no change. Today's 6 rules: the phone in E.164, the company from the
-  email, three routing rules on the title (finance, then support, then operations, each
+  left as it was is no change. Fieldstone Supply's 6: the product's phone in E.164 and company
+  from the email, then its own three routing rules on the title (finance, then support, then operations, each
   only while `team` is missing, so the first match wins and a routed record is left
   alone) and a flag for the finance lead on an invoice whose `total` is over 5,000, in
   any currency. `normalizePhone(raw)` gives E.164, or null for a character that isn't
   digits, spaces, `( ) . -` or a leading `+` (an extension such as `x12`), for fewer
   than 7 digits, or for a leading 0 and no `+`; 10 digits are taken as North American, a
   leading `+` keeps its country code.
-- `src/lib/routing.ts`: which model each task runs on. `TASKS` (chat, generate,
-  research, summarize, extract, triage, read, judge), and `ROUTE_TABLE`, each task's
-  routes in order: a route is `${ProviderName}/${Size}`, `anthropic/small` (Haiku 5.5)
-  or `anthropic/large` (Sonnet 5.5), and the compiler checks the table. `modelFor(task)`
+- `src/lib/routing.ts`: which model each task runs on, from the resolved settings and
+  nothing else (`src/lib/settings.ts`): a route is `${ProviderName}/${Size}`,
+  `anthropic/small` (Haiku 5.5) or `anthropic/large` (Sonnet 5.5). `modelFor(task)`
   is the model of the task's first route; `modelOf(route)` and `aiModel(provider, id)`
   make it, traced, and throw a `ModelError` (the routes answer 503) unless LLM_PROVIDER
   is `anthropic`, the only provider with an AI SDK adapter here, or without its key.
-  `parseRoutes` reads ROUTES, `task=provider/size` pairs, and throws for a pair that
-  names no task or no route, or a task twice, listing `TASKS` and `allRoutes` (built
-  from the 2 lists); `withOverrides` puts each override first and keeps the task's
-  other routes behind it. `routes()` applies ROUTES on every model asked for, so a bad pair fails the first
-  request that needs a model with a ModelError.
+  `routes()` resolves the defaults, the customer's settings and ROUTES on every model
+  asked for, so a bad ROUTES pair fails the first request that needs a model with a
+  ModelError.
   `modelFor(task)` folds the task's routes into a `chain`:
   each model's middleware catches a transient failure (`isTransient`: an `APICallError`
   the SDK marks retryable, a 5xx, a 429, a 408 or a 409, never a 400) and calls the next
@@ -910,7 +923,11 @@ text)` writes into `dir` and refuses a name that would land outside it.
   Analytics sends events under it, or under a daily IP and browser hash without one
 - `src/lib/catalog.ts`: the json-render catalog, the 22 components and the
   `submit_request` action the model may build views from. It is the contract between the
-  prompt (`catalog.prompt()`) and the renderer (`defineRegistry`, typed by it). Props are
+  prompt and the renderer (`defineRegistry`, typed by it). `catalogFor(teams)` checks
+  submit_request's team against the customer's teams: the server builds it so
+  (`customerCatalog` in `generate.ts`, for the prompt and the generate route's check);
+  `catalog`, built without them, is the browser's registry, which never prompts a model,
+  and leaves the team to the API. Props are
   nullable, not optional. Print the prompt with
   `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e "console.log((await import('./src/lib/catalog.ts')).catalog.prompt())"`
 - `src/lib/generate.ts`: generated views for `POST /api/generate`: the catalog's prompt

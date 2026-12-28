@@ -5,13 +5,11 @@ import { z } from "zod";
 
 import { customer, routingLines } from "./customer.ts";
 import {
-  NewRequestSchema,
   PRIORITIES,
-  TEAMS,
   TITLE_MAX_LENGTH,
   type WorkRequest,
 } from "./request-model.ts";
-import { createRequest } from "./requests.ts";
+import { createRequest, NewRequestSchema, TEAMS } from "./requests.ts";
 
 /**
  * Intake: a message written in free form, such as an email, becomes a work request. The

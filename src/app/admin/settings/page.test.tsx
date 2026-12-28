@@ -5,7 +5,8 @@ import type { Deployment, Environment } from "@/lib/config";
 
 // The page reads `config` when it renders, so each test sets the config it needs here.
 const mockConfig = vi.hoisted(() => ({
-  config: {} as {
+  config: { customer: "fieldstone-supply" } as {
+    customer: string;
     environment: Environment;
     commit: string;
     deployment: Deployment;
@@ -33,6 +34,7 @@ function render() {
 describe("SettingsPage", () => {
   beforeEach(() => {
     mockConfig.config = {
+      customer: "fieldstone-supply",
       environment: "development",
       commit: "local",
       deployment: NO_DEPLOYMENT,
@@ -41,6 +43,7 @@ describe("SettingsPage", () => {
 
   it("shows the deployment of a Vercel build with links to GitHub", () => {
     mockConfig.config = {
+      customer: "fieldstone-supply",
       environment: "production",
       commit: "a11a785",
       deployment: {

@@ -24,6 +24,7 @@ import {
   type ErrorResponse,
   type PostResponse,
 } from "./types";
+import { customer } from "@/lib/customer";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -120,7 +121,7 @@ async function post(request: Request) {
       console.error(`/api/voice: ${error.message}`);
       return Response.json(
         {
-          error: "WorkBot's answer couldn't be used. Try again.",
+          error: `${customer.assistant}'s answer couldn't be used. Try again.`,
           issues: (error instanceof InvalidTriageError
             ? error.issues
             : []) as ErrorResponse["issues"],
@@ -167,7 +168,7 @@ async function quotaOr503(
 function unauthorized() {
   return Response.json(
     {
-      error: "Send WorkBot's access key as Authorization: Bearer <key>.",
+      error: `Send ${customer.assistant}'s access key as Authorization: Bearer <key>.`,
       issues: [],
     } satisfies ErrorResponse,
     {

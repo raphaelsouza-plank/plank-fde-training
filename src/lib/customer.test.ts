@@ -2,16 +2,19 @@ import { readFileSync } from "node:fs";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import data from "../../content/customer.json" with { type: "json" };
 import type { Email, Letter } from "./document-model";
 import {
   customer,
   CustomerSchema,
   parseCustomer,
+  type Customer,
   phrase,
   teamList,
 } from "./customer";
 import { systemPromptFor } from "./system-prompt";
+
+const FIELDSTONE = "content/customers/fieldstone-supply.json";
+const data = JSON.parse(readFileSync(FIELDSTONE, "utf8")) as Customer;
 
 /** Another customer: two teams, its own name, every document filed to its own teams. */
 const acme = {
@@ -34,22 +37,34 @@ const acme = {
   },
 };
 
-/** Loads `module` as it would be with `json` in place of content/customer.json. */
+/**
+ * Loads `module` as it would be with `json` as the served customer's file: another
+ * customer's deployment brings rules of its own, which name its own teams, so its rules
+ * file holds none here.
+ */
 async function withCustomer<T>(json: unknown, module: string): Promise<T> {
   vi.resetModules();
-  vi.doMock("../../content/customer.json", () => ({ default: json }));
-  // Another customer's deployment brings rules of its own, which name its own teams.
-  vi.doMock("../../content/rules.json", () => ({ default: { rules: [] } }));
+  vi.doMock("node:fs", async (original) => {
+    const fs = await original<typeof import("node:fs")>();
+    const readFileSync = ((file: string, ...rest: [BufferEncoding]) => {
+      if (String(file).endsWith(".rules.json")) return '{ "rules": [] }';
+      if (String(file).includes("content/customers/")) {
+        return JSON.stringify(json);
+      }
+      return fs.readFileSync(file, ...rest);
+    }) as typeof fs.readFileSync;
+    return { ...fs, readFileSync, default: { ...fs, readFileSync } };
+  });
   return (await import(module)) as T;
 }
 
 afterEach(() => {
-  vi.doUnmock("../../content/customer.json");
-  vi.doUnmock("../../content/rules.json");
+  vi.doUnmock("node:fs");
+  vi.unstubAllEnvs();
   vi.resetModules();
 });
 
-describe("content/customer.json", () => {
+describe("content/customers/fieldstone-supply.json", () => {
   it("parses, as Fieldstone Supply with its six teams, its filing and its owners", () => {
     expect(customer.name).toBe("Fieldstone Supply");
     expect(customer.assistant).toBe("WorkBot");
@@ -72,7 +87,7 @@ describe("content/customer.json", () => {
     expect(() =>
       CustomerSchema.parse({ ...data, apiKey: "sk-ant-123" }),
     ).toThrow();
-    const text = readFileSync("content/customer.json", "utf8");
+    const text = readFileSync(FIELDSTONE, "utf8");
     expect(text).not.toMatch(/sk-|phx_|secret|password|token|postgres:\/\//i);
   });
 });
@@ -106,8 +121,8 @@ describe("parseCustomer", () => {
     expect(() =>
       parseCustomer({ ...data, owners: [...data.owners, data.owners[0]] }),
     ).toThrow(/The owner "finance" is named twice/);
-    expect(() => parseCustomer({ ...data, teams: [] })).toThrow(
-      /content\/customer\.json is invalid/,
+    expect(() => parseCustomer({ ...data, teams: [] }, FIELDSTONE)).toThrow(
+      /content\/customers\/fieldstone-supply\.json is invalid/,
     );
   });
 
@@ -125,7 +140,7 @@ describe("parseCustomer", () => {
   });
 });
 
-describe("WorkBot on an invalid customer.json", () => {
+describe("WorkBot on an invalid customer file", () => {
   it("fails as the module loads, with no built-in fallback", async () => {
     await expect(
       withCustomer(
@@ -134,8 +149,35 @@ describe("WorkBot on an invalid customer.json", () => {
       ),
     ).rejects.toThrow(/filing\.invoice names "nobody"/);
     await expect(
-      withCustomer({ ...data, teams: [] }, "./request-model"),
-    ).rejects.toThrow(/content\/customer\.json is invalid/);
+      withCustomer({ ...data, teams: [] }, "./requests"),
+    ).rejects.toThrow(/content\/customers\/fieldstone-supply\.json is invalid/);
+  });
+
+  it("fails on a setting that doesn't exist, a task that doesn't, or a route that doesn't", async () => {
+    for (const [settings, message] of [
+      [{ theme: "dark" }, /theme/],
+      [{ routes: { summarise: ["anthropic/small"] } }, /summarise/],
+      [{ routes: { chat: ["anthropic/medium"] } }, /routes\.chat/],
+      [{ routes: { chat: [] } }, /routes\.chat/],
+    ] as const) {
+      await expect(
+        withCustomer({ ...data, settings }, "./customer"),
+        JSON.stringify(settings),
+      ).rejects.toThrow(message);
+    }
+  });
+
+  it("fails when CUSTOMER names no file, or a path outside content/customers", async () => {
+    vi.resetModules();
+    vi.stubEnv("CUSTOMER", "nobody");
+    await expect(import("./customer")).rejects.toThrow(
+      /content\/customers\/nobody\.json can't be read/,
+    );
+    vi.resetModules();
+    vi.stubEnv("CUSTOMER", "../defaults");
+    await expect(import("./customer")).rejects.toThrow(
+      /CUSTOMER is "\.\.\/defaults"/,
+    );
   });
 });
 
@@ -149,9 +191,9 @@ describe("another customer", () => {
   });
 
   it("gets its own teams in the request form and the triage, and rejects any other", async () => {
-    const model = await withCustomer<typeof import("./request-model")>(
+    const model = await withCustomer<typeof import("./requests")>(
       acme,
-      "./request-model",
+      "./requests",
     );
     expect(model.TEAMS).toEqual(["hardware", "office"]);
     expect(model.TEAM_LABELS).toEqual({

@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
 import { pageMetadata, SITE_DESCRIPTION } from "@/lib/metadata";
+import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   description: SITE_DESCRIPTION,
@@ -22,12 +23,12 @@ export default function Home() {
           The work between your teams, on autopilot.
         </h1>
         <p className="max-w-2xl text-lg text-pretty text-muted-foreground">
-          WorkBot is for the work that falls between teams: the requests,
-          approvals and hand-offs that usually live in inboxes, chat threads and
-          spreadsheets. Describe a process once and WorkBot runs it the same way
-          every time, routing each step to the right people, connecting the
-          tools they already use, and showing where every request stands and who
-          it is waiting on.
+          {customer.assistant} is for the work that falls between teams: the
+          requests, approvals and hand-offs that usually live in inboxes, chat
+          threads and spreadsheets. Describe a process once and{" "}
+          {customer.assistant} runs it the same way every time, routing each
+          step to the right people, connecting the tools they already use, and
+          showing where every request stands and who it is waiting on.
         </p>
         <div className="flex flex-wrap gap-3">
           <Link href="/chat" className={buttonVariants({ size: "lg" })}>

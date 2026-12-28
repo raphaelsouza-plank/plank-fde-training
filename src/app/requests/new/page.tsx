@@ -1,14 +1,11 @@
 import { Track } from "@/lib/analytics";
 import { pageMetadata } from "@/lib/metadata";
-import {
-  PRIORITIES,
-  PRIORITY_LABELS,
-  TEAM_LABELS,
-  TEAMS,
-} from "@/lib/request-model";
+import { TEAM_LABELS, TEAMS } from "@/lib/requests";
+import { PRIORITIES, PRIORITY_LABELS } from "@/lib/request-model";
 
 import { DocumentUpload } from "./document-upload";
 import { RequestForm } from "./request-form";
+import { customer } from "@/lib/customer";
 
 /** Filing from a document waits for 2 model calls: classify, then extract. */
 export const maxDuration = 120;
@@ -37,8 +34,8 @@ export default function NewRequestPage() {
           Have an invoice, an email or a letter?
         </h2>
         <p className="mt-1 mb-3 text-sm text-muted-foreground">
-          Give WorkBot a PDF or a picture of it, and it files the request for
-          you, with what it read under Documents.
+          Give {customer.assistant} a PDF or a picture of it, and it files the
+          request for you, with what it read under Documents.
         </p>
         <DocumentUpload />
       </section>

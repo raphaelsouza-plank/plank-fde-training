@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { customer } from "@/lib/customer";
 import { intake, MESSAGE_MAX_LENGTH } from "@/lib/intake";
-import { TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
+import { TEAM_LABELS } from "@/lib/requests";
+import { type WorkRequest } from "@/lib/request-model";
 import { type Turn } from "@/lib/voice-model";
 
 /**

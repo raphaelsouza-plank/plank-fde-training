@@ -3,6 +3,7 @@ import { listMemories, MEMORY_KINDS, type Memory } from "@/lib/memory";
 import { visitorId } from "@/lib/visitor";
 
 import { forgetAllMemories, forgetMemory } from "./actions";
+import { customer } from "@/lib/customer";
 
 /** How each kind of memory is headed on the page. */
 const KIND_LABEL: Record<Memory["kind"], string> = {
@@ -26,8 +27,9 @@ export async function MemorySettings() {
   if (memories.length === 0) {
     return (
       <p className="mt-6 text-sm text-muted-foreground">
-        WorkBot doesn&apos;t remember anything about you yet. When you tell the
-        chat about yourself, such as your team, it keeps a few short facts here.
+        {customer.assistant} doesn&apos;t remember anything about you yet. When
+        you tell the chat about yourself, such as your team, it keeps a few
+        short facts here.
       </p>
     );
   }

@@ -74,17 +74,20 @@ async function limitMessage(response: Response): Promise<string> {
  * token.
  */
 export const Chat = memo(function Chat({
+  assistant,
   id,
   initialMessages,
   onMessages,
   className,
 }: {
+  /** The assistant's name, from the served customer's file. */
+  assistant: string;
   id?: string;
   initialMessages?: UIMessage[];
   onMessages?: (messages: UIMessage[]) => void;
   /** Classes for the chat's box, such as a fixed height in place of the page's. */
   className?: string;
-} = {}) {
+}) {
   const [needsKey, setNeedsKey] = useState(false);
   // A 429's message from the server: which limit was reached, and when to try again.
   const [limited, setLimited] = useState<string | null>(null);
@@ -255,7 +258,7 @@ export const Chat = memo(function Chat({
         {status === "submitted" && (
           <span
             role="status"
-            aria-label="WorkBot is thinking"
+            aria-label={`${assistant} is thinking`}
             className="size-2.5 rounded-full bg-muted-foreground motion-safe:animate-pulse"
           />
         )}
@@ -303,7 +306,7 @@ export const Chat = memo(function Chat({
           <Textarea
             ref={textarea}
             aria-label="Message"
-            placeholder="Message WorkBot"
+            placeholder={`Message ${assistant}`}
             rows={1}
             value={input}
             onChange={(event) => {

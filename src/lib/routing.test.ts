@@ -13,12 +13,10 @@ import {
   type AiModel,
   modelFor,
   modelOf,
-  parseRoutes,
-  ROUTE_TABLE,
   routes,
   TASKS,
-  withOverrides,
 } from "@/lib/routing";
+import { DEFAULTS } from "@/lib/settings";
 import { withTrace } from "@/lib/tracing";
 
 beforeEach(() => {
@@ -52,7 +50,7 @@ describe("the route table", () => {
     ]);
     expect(allRoutes).toEqual(["anthropic/small", "anthropic/large"]);
     for (const task of TASKS) {
-      for (const route of ROUTE_TABLE[task]) {
+      for (const route of DEFAULTS.routes[task]) {
         const model = describeModel(modelOf(route));
         expect(ANTHROPIC_IDS, route).toContain(model.modelId);
         expect(model.provider, route).toContain("anthropic");
@@ -85,8 +83,11 @@ describe("the route table", () => {
 
 describe("the judge's route", () => {
   it("runs first on the model the chat does not run on, with the chat's behind it", () => {
-    expect(ROUTE_TABLE.judge[0]).not.toBe(ROUTE_TABLE.chat[0]);
-    expect(ROUTE_TABLE.judge).toEqual(["anthropic/large", "anthropic/small"]);
+    expect(DEFAULTS.routes.judge[0]).not.toBe(DEFAULTS.routes.chat[0]);
+    expect(DEFAULTS.routes.judge).toEqual([
+      "anthropic/large",
+      "anthropic/small",
+    ]);
   });
 });
 
@@ -101,76 +102,9 @@ describe("docs/routing.md", () => {
       expect(row, `no row for ${task}`).toBeDefined();
       const cells = row!.split("|").map((cell) => cell.trim());
       expect(cells.slice(2, 4)).toEqual(
-        ROUTE_TABLE[task].map((route) => `\`${route}\``),
+        DEFAULTS.routes[task].map((route) => `\`${route}\``),
       );
     }
-  });
-});
-
-describe("parseRoutes", () => {
-  it("reads task=provider/size pairs, and an empty ROUTES is no override", () => {
-    expect(parseRoutes(null)).toEqual({});
-    expect(parseRoutes("")).toEqual({});
-    expect(parseRoutes("  ")).toEqual({});
-    expect(
-      parseRoutes("generate=anthropic/small, judge=anthropic/large"),
-    ).toEqual({ generate: "anthropic/small", judge: "anthropic/large" });
-  });
-
-  it("throws for a pair that names no task or no route, with the list of both", () => {
-    for (const bad of [
-      "chat=anthropic/medium",
-      "nothing=anthropic/small",
-      "chat",
-      "chat=",
-      "=anthropic/small",
-      "chat=anthropic/small=more",
-      "chat=openai/small",
-      "Chat=anthropic/small",
-    ]) {
-      expect(() => parseRoutes(bad), bad).toThrow(
-        "The tasks: chat, generate, research, investigate, summarize, extract, triage, read, judge. The routes: anthropic/small, anthropic/large.",
-      );
-    }
-    expect(() => parseRoutes("chat=anthropic/medium")).toThrow(
-      'ROUTES has "chat=anthropic/medium", which names no task or no route.',
-    );
-  });
-
-  it("throws for a task named twice, rather than keeping either", () => {
-    expect(() =>
-      parseRoutes("chat=anthropic/large chat=anthropic/small"),
-    ).toThrow('ROUTES has "chat=anthropic/small", a task named twice.');
-  });
-});
-
-describe("withOverrides", () => {
-  it("puts an override first and keeps the task's other routes behind it", () => {
-    const table = withOverrides({ chat: "anthropic/large" });
-    expect(table.chat).toEqual(["anthropic/large", "anthropic/small"]);
-    // The other tasks keep their routes.
-    expect(table.generate).toEqual(ROUTE_TABLE.generate);
-    expect(table.judge).toEqual(ROUTE_TABLE.judge);
-  });
-
-  it("keeps the rest of every task's chain behind its override", () => {
-    const table = withOverrides({
-      generate: "anthropic/small",
-      judge: "anthropic/small",
-    });
-    expect(table.generate).toEqual(["anthropic/small", "anthropic/large"]);
-    expect(table.judge).toEqual(["anthropic/small", "anthropic/large"]);
-    for (const task of TASKS) {
-      // Every route of the task is still there, once.
-      expect([...table[task]].sort()).toEqual([...ROUTE_TABLE[task]].sort());
-    }
-  });
-
-  it("changes nothing for an override that is already first", () => {
-    expect(withOverrides({ generate: "anthropic/large" })).toEqual(
-      withOverrides({}),
-    );
-    expect(withOverrides({})).toEqual(ROUTE_TABLE);
   });
 });
 
@@ -190,7 +124,7 @@ describe("ROUTES on the first model asked for", () => {
     expect(describeModel(modelFor("generate")).modelId).toBe(
       "claude-haiku-5-5",
     );
-    expect(routes().chat).toEqual(ROUTE_TABLE.chat);
+    expect(routes().chat).toEqual(DEFAULTS.routes.chat);
     // Back to the table once ROUTES is gone.
     vi.stubEnv("ROUTES", undefined);
     expect(describeModel(modelFor("generate")).modelId).toBe(

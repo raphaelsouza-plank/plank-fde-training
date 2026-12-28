@@ -1,4 +1,4 @@
-import { catalog, withLeftOutProps } from "@/lib/catalog";
+import { withLeftOutProps } from "@/lib/catalog";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
@@ -8,13 +8,14 @@ import {
   takeChatRequest,
   type ChatQuota,
 } from "@/lib/chat-access";
-import { streamView } from "@/lib/generate";
+import { customerCatalog, streamView } from "@/lib/generate";
 import { readBody } from "@/lib/http";
 import { requestSummary } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
 import { visitorTenant } from "@/lib/visitor";
 
 import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
+import { customer } from "@/lib/customer";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -89,12 +90,14 @@ async function post(request: Request) {
   let currentSpec;
   if (input.data.currentSpec) {
     // A left-out nullable prop draws fine, so it mustn't block an edit.
-    const page = catalog.validate(withLeftOutProps(input.data.currentSpec));
+    const page = customerCatalog.validate(
+      withLeftOutProps(input.data.currentSpec),
+    );
     if (!page.success) {
       return invalid([
         {
           code: "invalid_spec",
-          message: "The current page doesn't match WorkBot's components.",
+          message: `The current page doesn't match ${customer.assistant}'s components.`,
           path: ["currentSpec"],
         },
       ]);

@@ -17,6 +17,11 @@ const nextConfig: NextConfig = {
     "@electric-sql/pglite",
     "@electric-sql/pglite-pgvector",
   ],
+  // The served customer's file is read at run time by a path CUSTOMER names
+  // (src/lib/customer.ts), which the trace can't follow: ship every customer's files.
+  outputFileTracingIncludes: {
+    "/*": ["./content/customers/**/*.json"],
+  },
   // Settings moved under /admin; send old links and bookmarks there.
   redirects() {
     return [

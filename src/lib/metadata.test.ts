@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockConfig = vi.hoisted(() => ({
-  config: { deployment: { productionUrl: null as string | null } },
+  config: {
+    customer: "fieldstone-supply",
+    deployment: { productionUrl: null as string | null },
+  },
 }));
 vi.mock("@/lib/config", () => mockConfig);
 

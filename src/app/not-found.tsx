@@ -3,13 +3,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
+import { customer } from "@/lib/customer";
 
 // Title and description only, with no canonical link: a missing page should not
 // present itself as a real URL. (It still inherits the root segment's generic share
 // image, which is harmless.)
 export const metadata: Metadata = {
   title: "Page not found",
-  description: "This page does not exist on WorkBot.",
+  description: `This page does not exist on ${customer.assistant}.`,
 };
 
 // Shown for any URL that matches no route, and wherever notFound() is called. It

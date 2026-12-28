@@ -12,6 +12,8 @@ import { configuredTicketTools, type Confirm } from "./github.ts";
 import { NewNoteSchema, saveNote } from "./notes.ts";
 import { untrusted } from "./untrusted.ts";
 import { cached } from "./cache.ts";
+import { customer } from "./customer.ts";
+import { DEFAULTS, resolve } from "./settings.ts";
 import { findContacts } from "./unified.ts";
 import {
   MAX_PAGE_CHARACTERS,
@@ -45,8 +47,19 @@ export const calculator = tool({
   run: ({ expression }) => String(calculate(expression)),
 });
 
-/** How long read_url keeps a page before fetching it again: an hour. */
-const PAGE_MAX_AGE_MS = 60 * 60 * 1000;
+/** How long read_url keeps a page before fetching it again, from the settings: an hour by default. */
+const PAGE_MAX_AGE_MS = resolve(DEFAULTS, customer.settings, {
+  routes: null,
+}).pageMaxAgeMs;
+
+/** A span as the tool's description says it: "minute", "90 minutes", "hour" or "2 hours". */
+export function span(ms: number): string {
+  const hours = ms / 3_600_000;
+  if (hours === 1) return "hour";
+  if (Number.isInteger(hours)) return `${hours} hours`;
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  return minutes === 1 ? "minute" : `${minutes} minutes`;
+}
 
 export const readUrl = tool({
   name: "read_url",
@@ -55,7 +68,7 @@ export const readUrl = tool({
     `${MAX_PAGE_CHARACTERS.toLocaleString("en-US")} characters. Call it when the user ` +
     "gives a URL, asks about what a specific page says, or when a search result needs " +
     "reading in full. It refuses local and private addresses and anything that is not " +
-    "HTML or plain text. A page read in the last hour comes from a kept copy: the " +
+    `HTML or plain text. A page read in the last ${span(PAGE_MAX_AGE_MS)} comes from a kept copy: the ` +
     "answer starts with As of HH:MM:, the UTC time the copy was fetched.",
   input: z.object({
     url: z
@@ -158,7 +171,7 @@ export function createTools(options: {
 export const findContact = tool({
   name: "find_contact",
   description:
-    "Finds the people WorkBot knows (GitHub logins, and the vendors, senders and " +
+    "Finds the people in the contacts kept here (GitHub logins, and the vendors, senders and " +
     "writers of the documents it read) by a phone number, typed any way, such as " +
     "(555) 123-4567 or +1 555 123 4567, or else by part of a name, email or company. " +
     "Call it when someone asks who a phone number, email, name or company belongs to. " +
@@ -181,7 +194,7 @@ export const findContact = tool({
         .join(" | "),
     );
     return untrusted(
-      "WorkBot's contacts (id | name | email | phone | company)",
+      "the contacts kept here (id | name | email | phone | company)",
       lines.join("\n"),
     );
   },

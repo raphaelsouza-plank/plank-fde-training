@@ -2,11 +2,11 @@ import { Suspense } from "react";
 
 import { Conversations } from "@/components/conversations";
 import { pageMetadata } from "@/lib/metadata";
+import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   title: "Chat",
-  description:
-    "Ask WorkBot about company policies, or for a calculation, and watch it work.",
+  description: `Ask ${customer.assistant} about company policies, or for a calculation, and watch it work.`,
   path: "/chat",
 });
 
@@ -19,7 +19,7 @@ export default function ChatPage() {
     <main className="mx-auto w-full max-w-5xl px-6 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">Chat</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Ask WorkBot about company policies, or for a calculation.
+        Ask {customer.assistant} about company policies, or for a calculation.
       </p>
       <div className="mt-6">
         <Suspense
@@ -27,7 +27,7 @@ export default function ChatPage() {
             <p className="text-sm text-muted-foreground">Loading the chat…</p>
           }
         >
-          <Conversations />
+          <Conversations assistant={customer.assistant} />
         </Suspense>
       </div>
     </main>

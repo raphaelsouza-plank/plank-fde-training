@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ACCESS_KEY_STORAGE } from "@/lib/access-key";
+import { TEAM_LABELS } from "@/lib/requests";
 
 import {
   speechTimeout,
@@ -114,7 +115,9 @@ afterEach(() => {
 
 describe("VoiceLine", () => {
   it("renders the idle line on the server: Start the call, not in a call, an empty transcript", () => {
-    const html = renderToStaticMarkup(<VoiceLine />);
+    const html = renderToStaticMarkup(
+      <VoiceLine assistant="WorkBot" teamLabels={TEAM_LABELS} />,
+    );
 
     expect(html).toContain("Start the call");
     expect(html).toContain("Not in a call");
@@ -128,7 +131,13 @@ describe("VoiceLine", () => {
       { status: 201, body: { say: FILING, done: true, request: FILED } },
     );
     const user = userEvent.setup();
-    render(<VoiceLine speech={{ listener: null, speaker: null }} />);
+    render(
+      <VoiceLine
+        assistant="WorkBot"
+        teamLabels={TEAM_LABELS}
+        speech={{ listener: null, speaker: null }}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Start the call" }));
     expect(status()).toBe("Listening");
@@ -178,7 +187,13 @@ describe("VoiceLine", () => {
     const { listener, hear } = fakeListener();
     const { speaker } = fakeSpeaker();
     const user = userEvent.setup();
-    render(<VoiceLine speech={{ listener, speaker }} />);
+    render(
+      <VoiceLine
+        assistant="WorkBot"
+        teamLabels={TEAM_LABELS}
+        speech={{ listener, speaker }}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Start the call" }));
     expect(listener.start).toHaveBeenCalledOnce();
@@ -210,7 +225,13 @@ describe("VoiceLine", () => {
     const { listener, hear } = fakeListener();
     const { speaker, finish } = fakeSpeaker();
     const user = userEvent.setup();
-    render(<VoiceLine speech={{ listener, speaker }} />);
+    render(
+      <VoiceLine
+        assistant="WorkBot"
+        teamLabels={TEAM_LABELS}
+        speech={{ listener, speaker }}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Start the call" }));
     hear("The shipping desk label printer jams, 40 orders at 4pm.", true);
@@ -237,7 +258,13 @@ describe("VoiceLine", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<VoiceLine speech={{ listener: null, speaker: null }} />);
+    render(
+      <VoiceLine
+        assistant="WorkBot"
+        teamLabels={TEAM_LABELS}
+        speech={{ listener: null, speaker: null }}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Start the call" }));
     await user.type(
@@ -266,7 +293,13 @@ describe("VoiceLine", () => {
   it("switches to typing when the microphone is refused", async () => {
     const { listener, deny } = fakeListener();
     const user = userEvent.setup();
-    render(<VoiceLine speech={{ listener, speaker: null }} />);
+    render(
+      <VoiceLine
+        assistant="WorkBot"
+        teamLabels={TEAM_LABELS}
+        speech={{ listener, speaker: null }}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Start the call" }));
     deny();
@@ -281,7 +314,13 @@ describe("VoiceLine", () => {
       { status: 200, body: { say: QUESTION, done: false, request: null } },
     );
     const user = userEvent.setup();
-    render(<VoiceLine speech={{ listener: null, speaker: null }} />);
+    render(
+      <VoiceLine
+        assistant="WorkBot"
+        teamLabels={TEAM_LABELS}
+        speech={{ listener: null, speaker: null }}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Start the call" }));
     await user.type(
@@ -304,7 +343,13 @@ describe("VoiceLine", () => {
   it("ends the call with a message when WorkBot can't answer", async () => {
     fakeApi({ status: 503, body: { error: "Down.", issues: [] } });
     const user = userEvent.setup();
-    render(<VoiceLine speech={{ listener: null, speaker: null }} />);
+    render(
+      <VoiceLine
+        assistant="WorkBot"
+        teamLabels={TEAM_LABELS}
+        speech={{ listener: null, speaker: null }}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Start the call" }));
     await user.type(

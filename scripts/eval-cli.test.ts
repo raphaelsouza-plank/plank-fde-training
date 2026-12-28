@@ -3,7 +3,7 @@
  * in-memory database and with no API keys, so nothing reaches the network.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -58,6 +58,11 @@ describe("pnpm eval", () => {
     // A folder of its own, so the repository's scoreboard is never touched.
     const dir = mkdtempSync(join(tmpdir(), "eval-gate-"));
     mkdirSync(join(dir, "content/eval"), { recursive: true });
+    // The CLI reads the served customer from its working folder, as the scoreboard.
+    symlinkSync(
+      join(root, "content/customers"),
+      join(dir, "content/customers"),
+    );
     writeFileSync(
       join(dir, "content/eval/scoreboard.jsonl"),
       '{"task":"chat"}\n',

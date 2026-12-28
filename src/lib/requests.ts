@@ -2,13 +2,12 @@ import "server-only";
 
 import { z } from "zod";
 
+import { customer, ids, labelsOf } from "./customer.ts";
 import { query } from "./db.ts";
 import {
-  NewRequestSchema,
   PRIORITIES,
+  requestModel,
   STATUSES,
-  TEAMS,
-  WorkRequestSchema,
   type NewRequestInput,
   type Priority,
   type RequestFilters,
@@ -17,6 +16,25 @@ import {
   type WorkRequest,
 } from "./request-model.ts";
 import { fromRequest, upsertTicket } from "./unified.ts";
+
+/** The served customer's teams, in its order. */
+export const TEAMS = ids(customer.teams);
+/** How each team reads in the UI. */
+export const TEAM_LABELS: Record<Team, string> = labelsOf(customer.teams);
+
+/**
+ * The request schemas for the served customer's teams: a request for a team it doesn't
+ * have is refused before it reaches the database, from the form, the chat or the API.
+ */
+export const { NewRequestSchema, WorkRequestSchema, RequestFiltersSchema } =
+  requestModel(TEAMS);
+
+/** Reads the filters from a page's search params; anything not understood is ignored. */
+export function parseRequestFilters(
+  searchParams: Record<string, string | string[] | undefined>,
+): RequestFilters {
+  return RequestFiltersSchema.parse(searchParams);
+}
 
 /**
  * Queries over the stored work requests, in the `requests` table (see

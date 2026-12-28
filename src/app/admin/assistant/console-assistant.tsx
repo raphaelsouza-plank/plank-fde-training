@@ -12,13 +12,13 @@ import { Chat } from "@/components/chat";
  * prerenders, or every visitor would share one: io() suspends there, and the page's
  * Suspense boundary ships the fallback instead.
  */
-export function ConsoleAssistant() {
+export function ConsoleAssistant({ assistant }: { assistant: string }) {
   use(io());
   const [id] = useState(() => crypto.randomUUID());
 
   return (
     <div className="rounded-lg border border-border bg-card p-4">
-      <Chat id={id} className="h-[32rem] min-h-0" />
+      <Chat assistant={assistant} id={id} className="h-[32rem] min-h-0" />
     </div>
   );
 }

@@ -7,11 +7,8 @@ import { RequestsEmpty, RequestsTable } from "@/components/requests-table";
 import { buttonVariants } from "@/components/ui/button";
 import { Track } from "@/lib/analytics";
 import { pageMetadata } from "@/lib/metadata";
-import {
-  parseRequestFilters,
-  type RequestFilters as Filters,
-} from "@/lib/request-model";
-import { listRequests } from "@/lib/requests";
+import { type RequestFilters as Filters } from "@/lib/request-model";
+import { listRequests, parseRequestFilters } from "@/lib/requests";
 
 import { RequestFilters } from "./request-filters";
 

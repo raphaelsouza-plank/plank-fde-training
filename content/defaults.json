@@ -1,0 +1,14 @@
+{
+  "routes": {
+    "chat": ["anthropic/small", "anthropic/large"],
+    "generate": ["anthropic/large", "anthropic/small"],
+    "research": ["anthropic/large", "anthropic/small"],
+    "investigate": ["anthropic/small", "anthropic/large"],
+    "summarize": ["anthropic/small", "anthropic/large"],
+    "extract": ["anthropic/small", "anthropic/large"],
+    "triage": ["anthropic/small", "anthropic/large"],
+    "read": ["anthropic/small", "anthropic/large"],
+    "judge": ["anthropic/large", "anthropic/small"]
+  },
+  "pageMaxAgeMs": 3600000
+}

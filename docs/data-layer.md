@@ -78,8 +78,11 @@ the 58 issues had an assignee.
 
 ## The rule table
 
-`content/rules.json`, run by `applyRules` in `src/lib/rules.ts`. A file with a duplicate
-id, or a team not in `content/customer.json`, is refused when it loads.
+The product's rules in `content/rules.json` (the 2 that name no team), then Fieldstone
+Supply's in `content/customers/fieldstone-supply.rules.json` (the 4 that do), run by
+`applyRules` in `src/lib/rules.ts`. A file with an id used twice, a product rule that
+names a team, or a customer rule that names a team the customer doesn't have, is refused
+when it loads.
 
 | Id                   | On      | When                                                                                                              | Then                                                                                                       | R1                             |
 | -------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------ |

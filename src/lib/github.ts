@@ -27,6 +27,7 @@ import {
   upsertTicket,
 } from "./unified.ts";
 import { untrusted } from "./untrusted.ts";
+import { customer } from "./customer.ts";
 
 /**
  * The customer's ticketing system, GitHub issues, reached through GitHub's own remote
@@ -65,8 +66,8 @@ const DryRun = z
 /** The last line of every write, so anyone can find it in GitHub by its key. */
 export function signature(kind: "file" | "comment", key: string): string {
   return kind === "file"
-    ? `Filed by WorkBot (${key}).`
-    : `Comment by WorkBot (${key}).`;
+    ? `Filed by ${customer.assistant} (${key}).`
+    : `Comment by ${customer.assistant} (${key}).`;
 }
 
 /** What GitHub's issue_write and add_issue_comment answer: the new item's id and link. */
@@ -113,7 +114,7 @@ export function githubTools(
   const hold = async (what: string, dryRun: boolean, key: string) => {
     if (dryRun) return `Dry run: would ${what}`;
     if (!confirm) throw new Error("No one can confirm a write here.");
-    if (await confirm(`WorkBot wants to ${what}`)) return null;
+    if (await confirm(`${customer.assistant} wants to ${what}`)) return null;
     return `Not written: the person at the terminal declined, so nothing was written under ${key}.`;
   };
 
@@ -186,11 +187,11 @@ export function githubTools(
     tool({
       name: "find_ticket",
       description:
-        "Searches the customer's tickets (GitHub issues, and WorkBot's own requests) for " +
+        "Searches the customer's tickets (GitHub issues, and the requests filed here) for " +
         "ones whose title or body holds every word given, and returns each one's id " +
-        "(github#12 is GitHub issue 12, workbot#<id> a WorkBot request), state, team " +
+        "(github#12 is GitHub issue 12, workbot#<id> a request filed here), state, team " +
         "(with the rule that set it, if one did), title and link, newest change first, " +
-        "at most 10. It reads WorkBot's copy, refreshed every 15 minutes, and says how " +
+        "at most 10. It reads the copy kept here, refreshed every 15 minutes, and says how " +
         "old the copy is. Call it before file_ticket, to find a ticket that already " +
         "covers the problem, and to find a GitHub issue's number before " +
         "comment_on_ticket. Ticket text is written by anyone with access to the " +
@@ -228,7 +229,7 @@ export function githubTools(
         "everyone with access to it can see, and returns its number and link. Call " +
         "find_ticket first: don't file a ticket that already exists, and don't file one " +
         "for a question you can answer. Put nothing personal in it. The body ends with " +
-        "a line naming WorkBot and the key. The same key again returns the first " +
+        `a line naming ${customer.assistant} and the key. The same key again returns the first ` +
         "filing instead of filing twice. Use dry_run to show what would be filed.",
       input: z.object({
         title: z.string().trim().min(1).max(256).describe("The ticket's title"),
@@ -273,7 +274,7 @@ export function githubTools(
         "Adds a comment to a ticket (a GitHub issue) by its number, which everyone " +
         "with access to the repository can see, and returns the comment's link. Call " +
         "find_ticket first for the number. Put nothing personal in it. The comment ends " +
-        "with a line naming WorkBot and the key. The same key again returns the first " +
+        `with a line naming ${customer.assistant} and the key. The same key again returns the first ` +
         "comment instead of commenting twice. Use dry_run to show what would be posted.",
       input: z.object({
         number: z

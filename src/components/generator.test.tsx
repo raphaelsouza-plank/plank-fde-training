@@ -82,7 +82,7 @@ const body = (n: number) =>
 
 describe("Generator", () => {
   it("offers the 3 examples: an operations dashboard, an intake form and a timeline", () => {
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     const group = screen.getByRole("group", { name: "Examples" });
     for (const example of EXAMPLES) {
       expect(
@@ -100,7 +100,7 @@ describe("Generator", () => {
   it("builds the page as it streams in, including state that comes after its element", async () => {
     fetch.mockResolvedValue(reply(DASHBOARD));
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
 
     await user.click(
       screen.getByRole("button", { name: "Operations dashboard" }),
@@ -125,7 +125,7 @@ describe("Generator", () => {
       ]),
     );
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(
       screen.getByRole("button", { name: "Operations dashboard" }),
     );
@@ -148,7 +148,7 @@ describe("Generator", () => {
   it('says "No page came back" when a reply has no page at all', async () => {
     fetch.mockResolvedValue(reply(["Sorry, I can't build that."]));
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
 
     await user.click(screen.getByRole("button", { name: "Request timeline" }));
 
@@ -161,7 +161,7 @@ describe("Generator", () => {
       reply([patch({ op: "add", path: "/root", value: "page" })]),
     );
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(screen.getByRole("button", { name: "Request timeline" }));
     expect((await screen.findByRole("alert")).textContent).toBe(NO_PAGE);
   });
@@ -173,7 +173,7 @@ describe("Generator", () => {
       )
       .mockResolvedValueOnce(reply(DASHBOARD));
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
 
     await user.click(
       screen.getByRole("button", { name: "Operations dashboard" }),
@@ -209,7 +209,7 @@ describe("Generator", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(screen.getByRole("button", { name: "Request timeline" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "WorkBot couldn't use that: The current page doesn't match WorkBot's components.",
@@ -219,7 +219,7 @@ describe("Generator", () => {
   it("says WorkBot couldn't be reached when the request fails", async () => {
     fetch.mockRejectedValue(new TypeError("Failed to fetch"));
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(screen.getByRole("button", { name: "Request timeline" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "WorkBot couldn't be reached. Try again.",
@@ -231,7 +231,7 @@ describe("Generator", () => {
       Response.json({ error: "x", issues: [] }, { status: 500 }),
     );
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(screen.getByRole("button", { name: "Request timeline" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Something went wrong. Try again.",
@@ -243,7 +243,7 @@ describe("Generator", () => {
       Response.json({ error: "x", issues: [] }, { status: 429 }),
     );
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(
       screen.getByRole("button", { name: "Request intake form" }),
     );
@@ -255,7 +255,7 @@ describe("Generator", () => {
   it("starts over with a fresh page", async () => {
     fetch.mockResolvedValue(reply(DASHBOARD));
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(
       screen.getByRole("button", { name: "Operations dashboard" }),
     );
@@ -282,7 +282,7 @@ describe("Generator", () => {
         }),
     );
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(screen.getByRole("button", { name: "Request timeline" }));
     await user.click(screen.getByRole("button", { name: /stop/i }));
 
@@ -297,7 +297,7 @@ describe("Generator", () => {
       .mockResolvedValueOnce(reply(DASHBOARD))
       .mockResolvedValueOnce(reply(["I'd rather not."]));
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(
       screen.getByRole("button", { name: "Operations dashboard" }),
     );
@@ -318,7 +318,7 @@ describe("Generator", () => {
         Response.json({ error: "x", issues: [] }, { status: 429 }),
       );
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(
       screen.getByRole("button", { name: "Operations dashboard" }),
     );
@@ -338,7 +338,7 @@ describe("Generator", () => {
       )
       .mockResolvedValueOnce(reply(DASHBOARD));
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(
       screen.getByRole("button", { name: "Operations dashboard" }),
     );
@@ -366,7 +366,7 @@ describe("Generator", () => {
       return new Promise(() => {});
     });
     const user = userEvent.setup();
-    const { unmount } = render(<Generator />);
+    const { unmount } = render(<Generator assistant="WorkBot" />);
     await user.click(screen.getByRole("button", { name: "Request timeline" }));
     expect(signal?.aborted).toBe(false);
 

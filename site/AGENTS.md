@@ -12,7 +12,8 @@ its three capabilities.
 - Static pages only: server components, prerendered at build time, no client JavaScript
   unless a page truly needs it.
 - Its claims must match the app. The product sentence is the app's `SITE_DESCRIPTION`
-  (`src/lib/metadata.ts` at the root), and each capability describes something the app
+  (`src/lib/metadata.ts` at the root) with WorkBot as the name: the app writes its
+  served customer's assistant there, and each capability describes something the app
   does today, never a planned feature.
 
 ## What it is not

@@ -8,114 +8,49 @@ import {
 } from "ai";
 
 import { config } from "./config.ts";
+import { customer } from "./customer.ts";
 import { ANTHROPIC_MODELS } from "./providers.ts";
+import {
+  DEFAULTS,
+  PROVIDER_NAMES,
+  resolve,
+  type Chain,
+  type ProviderName,
+  type Route,
+  type Task,
+} from "./settings.ts";
 import { traced } from "./tracing.ts";
 
 /**
  * Which model each task runs on. Every model call in the app and the CLIs names its
  * task, and `modelFor(task)` returns the first model of that task's routes. A route is
- * a provider and a size, `anthropic/small`, and the compiler checks every route in the
- * table. ROUTES (`task=provider/size` pairs) puts another route first for a task; the
- * pairs are checked when the first model is asked for, so a typo fails that request
- * (a 503, with the reason in the server log) instead of routing to a default.
+ * a provider and a size, `anthropic/small`. The routes come only from the settings
+ * (`src/lib/settings.ts`): `content/defaults.json`, the customer's overrides, then
+ * ROUTES (`task=provider/size` pairs), which puts another route first for a task. The
+ * files are checked as they load; ROUTES when a model is asked for, so a typo there
+ * fails that request (a 503, with the reason in the server log) instead of routing to
+ * a default.
  *
  * Not routed: the explainer on the Claude Agent SDK, which runs on the Claude Code
  * sign-in, and the framework comparison, which compares one model on purpose.
  */
 
-/** What a model is asked to do; each call site names one. */
-export const TASKS = [
-  "chat",
-  "generate",
-  "research",
-  "investigate",
-  "summarize",
-  "extract",
-  "triage",
-  "read",
-  "judge",
-] as const;
-export type Task = (typeof TASKS)[number];
-
-/** The providers with an AI SDK adapter here. */
-export const PROVIDER_NAMES = ["anthropic"] as const;
-export type ProviderName = (typeof PROVIDER_NAMES)[number];
-
-export const SIZES = ["small", "large"] as const;
-export type Size = (typeof SIZES)[number];
-
-/** A provider's model of one size: `anthropic/small`. */
-export type Route = `${ProviderName}/${Size}`;
-
-/** Every route, built from the 2 lists, for the ROUTES check. */
-export const allRoutes: readonly Route[] = PROVIDER_NAMES.flatMap((provider) =>
-  SIZES.map((size): Route => `${provider}/${size}`),
-);
+export {
+  allRoutes,
+  PROVIDER_NAMES,
+  SIZES,
+  TASKS,
+  type ProviderName,
+  type Route,
+  type Size,
+  type Task,
+} from "./settings.ts";
 
 /** The model id behind each route: one of the provider's priced models. */
 const MODEL_IDS = {
   "anthropic/small": "claude-haiku-5-5",
   "anthropic/large": "claude-sonnet-5-5",
 } as const satisfies Record<Route, (typeof ANTHROPIC_MODELS)[number]["id"]>;
-
-/** A task's routes, in order: the first answers; the rest are its chain behind it. */
-type Chain = readonly [Route, ...Route[]];
-
-/** Each task's routes: the large model first only where it builds or researches. */
-export const ROUTE_TABLE = {
-  chat: ["anthropic/small", "anthropic/large"],
-  generate: ["anthropic/large", "anthropic/small"],
-  research: ["anthropic/large", "anthropic/small"],
-  investigate: ["anthropic/small", "anthropic/large"],
-  summarize: ["anthropic/small", "anthropic/large"],
-  extract: ["anthropic/small", "anthropic/large"],
-  triage: ["anthropic/small", "anthropic/large"],
-  read: ["anthropic/small", "anthropic/large"],
-  judge: ["anthropic/large", "anthropic/small"],
-} as const satisfies Record<Task, Chain>;
-
-/**
- * The overrides in ROUTES, `task=provider/size` pairs separated by commas or spaces,
- * as a task-to-route map. Throws for a pair that names no task or no route, or names a
- * task twice, with the tasks and routes it accepts. Empty or null is no override.
- */
-export function parseRoutes(text: string | null): Partial<Record<Task, Route>> {
-  const overrides: Partial<Record<Task, Route>> = {};
-  for (const pair of (text ?? "").split(/[\s,]+/).filter(Boolean)) {
-    const [task, route, ...rest] = pair.split("=");
-    const known =
-      rest.length === 0 &&
-      (TASKS as readonly string[]).includes(task!) &&
-      (allRoutes as readonly string[]).includes(route ?? "");
-    if (!known || Object.hasOwn(overrides, task!)) {
-      throw new Error(
-        `ROUTES has "${pair}", ${known ? "a task named twice" : "which names no task or no route"}. ` +
-          `Write task=provider/size. The tasks: ${TASKS.join(", ")}. The routes: ${allRoutes.join(", ")}.`,
-      );
-    }
-    overrides[task as Task] = route as Route;
-  }
-  return overrides;
-}
-
-/**
- * The table with each override first in its task's routes, and the task's other routes
- * behind it in their order.
- */
-export function withOverrides(
-  overrides: Partial<Record<Task, Route>>,
-): Record<Task, Chain> {
-  return Object.fromEntries(
-    TASKS.map((task) => {
-      const first = overrides[task];
-      const chain: Chain = ROUTE_TABLE[task];
-      return [
-        task,
-        first ? [first, ...chain.filter((route) => route !== first)] : chain,
-      ];
-    }),
-  ) as Record<Task, Chain>;
-}
 
 /**
  * A model can't be made: ROUTES is malformed, LLM_PROVIDER isn't `anthropic`, or the
@@ -136,11 +71,15 @@ function asModelError<T>(read: () => T): T {
 }
 
 /**
- * Each task's routes, with ROUTES applied, read on every model asked for: a pair that
- * names no task or no route throws a ModelError.
+ * Each task's routes, as the settings resolve them (`src/lib/settings.ts`): the
+ * defaults, the customer's, then ROUTES, read on every model asked for, so a ROUTES
+ * pair that names no task or no route throws a ModelError on that request.
  */
 export function routes(): Record<Task, Chain> {
-  return asModelError(() => withOverrides(parseRoutes(config.routes)));
+  return asModelError(
+    () =>
+      resolve(DEFAULTS, customer.settings, { routes: config.routes }).routes,
+  );
 }
 
 /** A model the AI SDK can wrap: what `aiModel` makes and `chain` folds. */

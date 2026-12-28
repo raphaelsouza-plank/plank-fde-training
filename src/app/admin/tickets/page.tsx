@@ -10,11 +10,11 @@ import { CacheCard } from "./cache-card";
 import { SyncButton } from "./sync-button";
 import { SyncCard } from "./sync-card";
 import { TicketsView } from "./tickets-view";
+import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   title: "Tickets",
-  description:
-    "WorkBot's copy of the customer's tickets, when it was last pulled, buttons that pull and reconcile now, how fresh the copy is and how the page cache did.",
+  description: `${customer.assistant}'s copy of the customer's tickets, when it was last pulled, buttons that pull and reconcile now, how fresh the copy is and how the page cache did.`,
   path: "/admin/tickets",
 });
 
@@ -24,10 +24,11 @@ export default function TicketsPage() {
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Tickets</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        The tickets the assistant searches: WorkBot&apos;s copy of the
-        customer&apos;s GitHub issues, which GitHub&apos;s webhook updates as
-        they change, a pull checks every 15 minutes and a full reconciliation
-        checks every night, and WorkBot&apos;s own requests, each with its team.
+        The tickets the assistant searches: {customer.assistant}&apos;s copy of
+        the customer&apos;s GitHub issues, which GitHub&apos;s webhook updates
+        as they change, a pull checks every 15 minutes and a full reconciliation
+        checks every night, and {customer.assistant}&apos;s own requests, each
+        with its team.
       </p>
       <div className="mt-6 flex flex-wrap gap-4">
         <SyncButton />

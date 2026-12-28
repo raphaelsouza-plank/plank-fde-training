@@ -33,12 +33,17 @@ run below.
 
 1. **The task.** A call site asks for `modelFor(task)`, one of chat, generate, research,
    investigate, summarize, extract, triage, read and judge. It never names a model id.
-2. **The table.** `ROUTE_TABLE` gives the task its routes in order, such as
-   `chat: ["anthropic/small", "anthropic/large"]`. The compiler checks every route.
+2. **The table.** `routes` in `content/defaults.json` gives each task its routes in
+   order, such as `chat: ["anthropic/small", "anthropic/large"]`. A customer's file
+   replaces a task's chain whole in `settings.routes` (Harbor Dental runs the chat on
+   `["anthropic/large", "anthropic/small"]`). `resolve` in `src/lib/settings.ts` holds
+   the order of the levels; a file with a task or route that doesn't exist stops the app
+   as it loads.
 3. **The override.** `ROUTES` (`task=provider/size` pairs, such as
-   `ROUTES=chat=anthropic/large`) puts another route first for a task, without a deploy.
-   A pair that names no task or no route fails the request with a 503 and the reason in
-   the server log. It never falls back to a default.
+   `ROUTES=chat=anthropic/large`) puts another route first for a task, over the
+   customer's chain, without a deploy. A pair that names no task or no route fails the
+   request with a 503 and the reason in the server log. It never falls back to a
+   default.
 4. **The chain.** The routes become one model. A call that fails with a transient error
    (a 5xx, a 429, a 408 or a 409, never a 400) goes at once to the next route with the
    same params. A stream falls back only before it starts.
@@ -102,7 +107,7 @@ What the scores establish:
 
 ## Each task's route
 
-One row per task in `ROUTE_TABLE`; a test keeps them in step.
+One row per task in `content/defaults.json`, the product's routes before any customer's; a test keeps them in step.
 
 | Task          | First             | Behind            | Used by                                                          | Why                                                                                                                                                                                                                                                         |
 | ------------- | ----------------- | ----------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

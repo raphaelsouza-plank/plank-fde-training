@@ -1,10 +1,10 @@
 import type { ComponentProps } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { TEAM_LABELS } from "@/lib/requests";
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
-  TEAM_LABELS,
   type Priority,
   type Status,
   type Team,

@@ -44,7 +44,7 @@ async function renderAssistant() {
   await act(async () => {
     render(
       <Suspense fallback={null}>
-        <ConsoleAssistant />
+        <ConsoleAssistant assistant="WorkBot" />
       </Suspense>,
     );
   });

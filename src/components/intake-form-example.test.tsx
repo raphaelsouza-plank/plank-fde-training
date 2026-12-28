@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/requests/route";
 import { ACCESS_KEY_STORAGE } from "@/lib/access-key";
 import { query } from "@/lib/db";
-import { PRIORITIES, TEAMS } from "@/lib/request-model";
-import { listRequests } from "@/lib/requests";
+import { PRIORITIES } from "@/lib/request-model";
+import { listRequests, TEAMS } from "@/lib/requests";
 
 import { Generator } from "./generator";
 
@@ -133,7 +133,7 @@ afterEach(() => {
 describe("the Dashboards form example", () => {
   it("files a request that appears in the list the Requests page shows", async () => {
     const user = userEvent.setup();
-    render(<Generator />);
+    render(<Generator assistant="WorkBot" />);
     await user.click(
       screen.getByRole("button", { name: "Request intake form" }),
     );
