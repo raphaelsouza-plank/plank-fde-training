@@ -17,7 +17,7 @@ import type {
   Usage,
 } from "./providers.ts";
 import { dollarsOf, findModel } from "./providers.ts";
-import { recordTrace } from "./tracing.ts";
+import { recordTrace, withTrace, type TraceContext } from "./tracing.ts";
 import type { Tool } from "./tools.ts";
 
 /** One answered turn: who answered it, at what price, and the tokens it used. */
@@ -58,6 +58,13 @@ export type Cost = {
   unpriced: string[];
   /** `provider/model` of every model used through a subscription. */
   subscription: string[];
+};
+
+/** The context `pnpm chat` runs and is traced under: the terminal's own tenant. */
+export const TERMINAL: TraceContext = {
+  tenant: "terminal",
+  name: "pnpm chat",
+  prompt: "terminal",
 };
 
 /** What one call cost on `model`; null for a model without a per-token price. */
@@ -121,21 +128,24 @@ export class Session {
     ];
     let reply = "";
     const began = performance.now();
-    const usage = await this.provider.stream(
-      {
-        model: this.model.id,
-        system: this.system,
-        messages,
-        ...this.options,
-        ...(this.tools.length > 0 ? { tools: this.tools } : {}),
-      },
-      {
-        text: (delta) => {
-          reply += delta;
-          onText(delta);
+    // The tools run under the terminal's tenant, so read_url keeps its pages apart.
+    const usage = await withTrace(TERMINAL, () =>
+      this.provider.stream(
+        {
+          model: this.model.id,
+          system: this.system,
+          messages,
+          ...this.options,
+          ...(this.tools.length > 0 ? { tools: this.tools } : {}),
         },
-        tool: (call) => onTool?.(call),
-      },
+        {
+          text: (delta) => {
+            reply += delta;
+            onText(delta);
+          },
+          tool: (call) => onTool?.(call),
+        },
+      ),
     );
     this.record(this.model, usage, Math.round(performance.now() - began));
     if (!reply.trim()) {
@@ -168,9 +178,7 @@ export class Session {
   record(model: Model, usage: Usage, ms: number | null = null): void {
     this.turns.push({ provider: this.provider.name, model, usage });
     void recordTrace({
-      tenant: "terminal",
-      name: "pnpm chat",
-      prompt: "terminal",
+      ...TERMINAL,
       model: model.id,
       input: usage.inputTokens,
       output: usage.outputTokens,

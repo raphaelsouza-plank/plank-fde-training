@@ -449,3 +449,26 @@ describe("traces", () => {
     expect(rows[1]).toMatchObject({ tenant: "terminal", input: 10, ms: null });
   });
 });
+
+describe("the terminal's tenant", () => {
+  it("runs each turn, and the tools it calls, under the tenant terminal", async () => {
+    const { currentTenant } = await import("@/lib/tracing");
+    const seen: (string | null)[] = [];
+    const provider: Provider = {
+      name: "anthropic",
+      models: [HAIKU],
+      accepts: [],
+      // A provider runs the turn's tools inside stream, as the real ones do.
+      async stream(_completion, events) {
+        await Promise.resolve();
+        seen.push(currentTenant());
+        events.text("Done.");
+        return { inputTokens: 0, outputTokens: 0 };
+      },
+    };
+    const session = new Session({ provider });
+    await session.send("Read the page", () => {});
+    expect(seen).toEqual(["terminal"]);
+    expect(currentTenant()).toBeNull();
+  });
+});

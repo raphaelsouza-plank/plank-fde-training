@@ -37,6 +37,15 @@ export function withTrace<T>(context: TraceContext, fn: () => T): T {
   return store.run(TraceContextSchema.parse(context), fn);
 }
 
+/**
+ * The tenant of the current `withTrace`, the same one its model calls are traced under;
+ * null outside any, or under `unknown`, so nothing keyed by it is shared between callers.
+ */
+export function currentTenant(): string | null {
+  const tenant = store.getStore()?.tenant;
+  return tenant && tenant !== UNTRACED.tenant ? tenant : null;
+}
+
 /** One model call, as it is stored. */
 export type Trace = TraceContext & {
   model: string;

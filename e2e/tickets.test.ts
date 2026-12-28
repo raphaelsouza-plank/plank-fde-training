@@ -16,6 +16,15 @@ describe("GET /admin/tickets (production build)", () => {
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Sync now<\/button>/);
   });
 
+  it("shows the Cache card with its reads, hit rate and median age", async () => {
+    const html = await (await fetch(`${BASE_URL}/admin/tickets`)).text();
+
+    expect(html).toContain(">Cache</div>");
+    expect(html).toContain(">Reads</dt>");
+    expect(html).toContain(">Hit rate</dt>");
+    expect(html).toContain(">Median age</dt>");
+  });
+
   it("is in the admin navigation", async () => {
     const html = await (await fetch(`${BASE_URL}/admin/tickets`)).text();
     const nav = html.match(/<nav aria-label="Admin">.*?<\/nav>/)?.[0] ?? "";
