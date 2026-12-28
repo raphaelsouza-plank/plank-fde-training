@@ -51,8 +51,8 @@ tokens of a rule; inside a token, none may.
 <name>       ::= <letter> (<letter> | <digit> | "_" | "-")*     ; never a keyword
 <number>     ::= ["-"] <digit>+ ["." <digit>+]
 <string>     ::= '"' <char>* '"'
-<char>       ::= "\" <any but a line break>                    ; an escape
-               | <any but '"', "\" or a line break>
+<char>       ::= "\" ('"' | "\")                           ; an escape
+               | <any but '"' or a line break>
 <comment>    ::= "#" <any but a line break>*
 
 <keyword>    ::= "rule" | "on" | "when" | "and" | "then" | "is" | "missing"

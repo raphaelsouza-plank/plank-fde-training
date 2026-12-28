@@ -120,24 +120,31 @@ export function parseCustomer(
 }
 
 /**
- * Reads the served customer's file `content/customers/<CUSTOMER><suffix>` as JSON:
- * `.json` for the customer, `.rules` for its rules. Throws with the file's path
- * when it is missing or isn't JSON.
+ * Reads a file of `content/` as text, from the folder the app runs in (the build ships
+ * them, see `next.config.ts`), or throws `missing`, by default a message naming it.
  */
-export function readCustomerFile(suffix: ".json" | ".rules"): {
-  file: string;
-  text: string;
-} {
-  const file = `content/customers/${config.customer}${suffix}`;
-  let text: string;
+export function readContentFile(
+  file: string,
+  missing = `${file} can't be read.`,
+): { file: string; text: string } {
   try {
-    text = readFileSync(path.join(process.cwd(), file), "utf8");
+    return { file, text: readFileSync(path.join(process.cwd(), file), "utf8") };
   } catch {
-    throw new Error(
-      `CUSTOMER is "${config.customer}", but ${file} can't be read. Each customer needs its file and its rules file in content/customers.`,
-    );
+    throw new Error(missing);
   }
-  return { file, text };
+}
+
+/**
+ * Reads the served customer's file `content/customers/<CUSTOMER><suffix>` as text:
+ * `.json` for the customer, `.rules` for its rules. Throws with the file's path when it
+ * can't be read.
+ */
+export function readCustomerFile(suffix: ".json" | ".rules") {
+  const file = `content/customers/${config.customer}${suffix}`;
+  return readContentFile(
+    file,
+    `CUSTOMER is "${config.customer}", but ${file} can't be read. Each customer needs its file and its rules file in content/customers.`,
+  );
 }
 
 /** The customer this deployment serves. */

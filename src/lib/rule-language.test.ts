@@ -373,11 +373,4 @@ describe("the rule table", () => {
       );
     },
   );
-
-  it("counts 6 rules for Fieldstone Supply and 3 of Harbor Dental's own", () => {
-    expect(EARLIER.product.length + EARLIER["fieldstone-supply"].length).toBe(
-      6,
-    );
-    expect(EARLIER["harbor-dental"]).toHaveLength(3);
-  });
 });

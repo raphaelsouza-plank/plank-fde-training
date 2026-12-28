@@ -1,9 +1,11 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-
 import { z } from "zod";
 
-import { customer, readCustomerFile, unique } from "./customer.ts";
+import {
+  customer,
+  readContentFile,
+  readCustomerFile,
+  unique,
+} from "./customer.ts";
 import { readRules } from "./rule-language.ts";
 import { parseLevel } from "./settings.ts";
 
@@ -26,8 +28,13 @@ export type RecordKind = z.infer<typeof KindSchema>;
 
 const FieldSchema = z.string().trim().min(1);
 
+/** Text a rule holds, on one line: the rule language writes no line break in a string. */
+const LineSchema = z
+  .string()
+  .refine((text) => !text.includes("\n"), "A rule's text holds no line break.");
+
 /** A pattern compiled once at load, case ignored, so a typo fails there, not on a record. */
-const PatternSchema = z.string().transform((pattern, ctx) => {
+const PatternSchema = LineSchema.transform((pattern, ctx) => {
   try {
     return new RegExp(pattern, "i");
   } catch {
@@ -60,7 +67,7 @@ const ActionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("set"),
     field: FieldSchema,
-    value: z.union([z.string(), z.number(), z.boolean()]),
+    value: z.union([LineSchema, z.number(), z.boolean()]),
   }),
   /** Rewrites the field's phone number in E.164, when `normalizePhone` can read it. */
   z.strictObject({ type: z.literal("normalizePhone"), field: FieldSchema }),
@@ -70,7 +77,7 @@ const ActionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("flag"),
     team: z.string(),
-    reason: z.string().trim().min(1),
+    reason: LineSchema.pipe(z.string().trim().min(1)),
   }),
 ]);
 
@@ -141,12 +148,8 @@ export function parseRules(
 
 /** The product's rules, then the served customer's, in the order they run. */
 export const rules = (() => {
-  const file = "content/rules.rules";
-  const product = parseRules(
-    readFileSync(path.join(process.cwd(), file), "utf8"),
-    file,
-    [],
-  );
+  const { file, text } = readContentFile("content/rules.rules");
+  const product = parseRules(text, file, []);
   const own = readCustomerFile(".rules");
   return [
     ...product,

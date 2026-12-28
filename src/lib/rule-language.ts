@@ -62,16 +62,14 @@ const grammar = ohm.grammar(String.raw`
     namePart = alnum | "_" | "-"
     number = "-"? digit+ ("." digit+)?
     string = "\"" char* "\""
-    char = "\\" ~"\n" any  -- escape
-         | ~("\"" | "\\" | "\n") any  -- plain
+    char = "\\" ("\"" | "\\")  -- escape
+         | ~("\"" | "\n") any  -- plain
 
     space += comment
     comment = "#" (~"\n" any)*
   }
 `);
 
-// Ohm checks each action's arity, so every child is named here, used or not.
-/* eslint-disable @typescript-eslint/no-unused-vars */
 const semantics = grammar.createSemantics().addOperation<unknown>("value", {
   File: (rules) => ({ rules: rules.children.map((rule) => rule.value()) }),
   Rule: (_rule, id, _on, kind, when, then) => ({
@@ -120,13 +118,9 @@ const semantics = grammar.createSemantics().addOperation<unknown>("value", {
   },
   string: (_open, chars, _close) =>
     chars.children.map((c) => c.value()).join(""),
-  char_escape: (_backslash, char) =>
-    char.sourceString === '"' || char.sourceString === "\\"
-      ? char.sourceString
-      : `\\${char.sourceString}`,
+  char_escape: (_backslash, char) => char.sourceString,
   char_plain: (char) => char.sourceString,
 });
-/* eslint-enable @typescript-eslint/no-unused-vars */
 
 /**
  * The rules written in `text`, as the plain objects the schema in `rules.ts` checks, or
@@ -148,35 +142,46 @@ function quote(value: string): string {
   return `"${value.replace(/\\(?=["\\]|$)|"/g, (c) => `\\${c}`)}"`;
 }
 
+/** A condition as the language writes it. */
+function condition(c: RuleInput["when"][number]): string {
+  switch (c.type) {
+    case "missing":
+      return `${c.field} is missing`;
+    case "matches":
+      return `${c.field} matches ${quote(c.pattern)}`;
+    case "over":
+      return `${c.field} over ${c.value}`;
+  }
+}
+
+/** An action as the language writes it. */
+function action(a: RuleInput["then"][number]): string {
+  switch (a.type) {
+    case "set":
+      return `set ${a.field} to ${typeof a.value === "string" ? quote(a.value) : a.value}`;
+    case "normalizePhone":
+      return `normalize ${a.field}`;
+    case "companyFromEmail":
+      return "company from email";
+    case "flag":
+      return `flag ${a.team} because ${quote(a.reason)}`;
+  }
+}
+
+/** A clause's lines: the first after its keyword, each one after it after `and`. */
+const clauses = (keyword: string, texts: string[]) =>
+  texts.map((text, index) => `  ${index ? "and" : keyword} ${text}`);
+
 /** Rules written in the language, one block each, which `readRules` reads back as they were. */
 export function printRules(rules: readonly RuleInput[]): string {
   return rules
-    .map((rule) => {
-      const lines = [`rule ${rule.id} on ${rule.on}`];
-      rule.when.forEach((condition, index) => {
-        const lead = index === 0 ? "when" : "and";
-        const text =
-          condition.type === "missing"
-            ? `${condition.field} is missing`
-            : condition.type === "matches"
-              ? `${condition.field} matches ${quote(condition.pattern)}`
-              : `${condition.field} over ${condition.value}`;
-        lines.push(`  ${lead} ${text}`);
-      });
-      rule.then.forEach((action, index) => {
-        const lead = index === 0 ? "then" : "and";
-        const text =
-          action.type === "set"
-            ? `set ${action.field} to ${typeof action.value === "string" ? quote(action.value) : action.value}`
-            : action.type === "normalizePhone"
-              ? `normalize ${action.field}`
-              : action.type === "companyFromEmail"
-                ? "company from email"
-                : `flag ${action.team} because ${quote(action.reason)}`;
-        lines.push(`  ${lead} ${text}`);
-      });
-      return lines.join("\n");
-    })
+    .map((rule) =>
+      [
+        `rule ${rule.id} on ${rule.on}`,
+        ...clauses("when", rule.when.map(condition)),
+        ...clauses("then", rule.then.map(action)),
+      ].join("\n"),
+    )
     .join("\n\n")
     .concat(rules.length ? "\n" : "");
 }

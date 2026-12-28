@@ -24,7 +24,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   JSON or breaks the contract, 503 when the copy can't be written, and 204 once applied
 - `src/lib/customer.ts`: the customer this deployment serves, read from
   `content/customers/<CUSTOMER>.json` (`config.customer`, `fieldstone-supply` when
-  unset; `readCustomerFile` reads it and its `.rules`, and throws with the path
+  unset; `readCustomerFile` reads it and its `.rules` through `readContentFile`, which reads any `content/` file from the working folder, and throws with the path
   when one is missing or isn't JSON) as the module loads: its name and what it is, the
   assistant's name, its teams (each with the lines the triage files to it), `filing` (the team for an
   invoice, a complaint, a question, any other email, a letter, a job posting, and
@@ -109,7 +109,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   the schema's job. `printRules(rules)` writes rules back, one block each, escaping a
   quote and only a backslash that would read as an escape, so reading what it prints
   gives the same rules; it throws on a line break in a string, which the language
-  can't hold
+  can't hold and the schema refuses
 - `src/lib/routing.ts`: which model each task runs on, from the resolved settings and
   nothing else (`src/lib/settings.ts`): a route is `${ProviderName}/${Size}`,
   `anthropic/small` (Haiku 5.5) or `anthropic/large` (Sonnet 5.5). `modelFor(task)`
