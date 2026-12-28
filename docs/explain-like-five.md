@@ -1027,3 +1027,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Keep the Copy Fresh (a doorbell and a nightly stock count).** WorkBot's copy of the
+GitHub tickets will hear about a change the moment GitHub rings its doorbell, instead of
+waiting up to 15 minutes for the next pull. Every night it will count everything against
+GitHub, put back what it missed and throw out what was deleted, and /admin/tickets will
+show how many seconds the copy runs behind.

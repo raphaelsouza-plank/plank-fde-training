@@ -1295,6 +1295,23 @@ Invariants:
 
 ## Todo
 
+### Keep the Copy Fresh
+
+High · M · Feature
+
+1. As an admin, I see a GitHub issue opened, edited or closed in the repository show up on /admin/tickets as it changes, and an issue deleted there disappear from the copy, without waiting for the next pull.
+2. As an admin, I can press Sync now and Reconcile now on /admin/tickets, and see beside the cache card how many tickets the copy holds, the median lag in seconds for webhook updates beside the median lag for pulls, and the last day's reconciliation with how many issues it found missed and how many gone.
+3. src/inngest/sync-tickets.ts becomes src/inngest/sync.ts: every 15 minutes and on ticketsSyncRequested it runs 3 steps (issues changed since the latest updated_at, every request, every contact), and a nightly reconcile job calls pullTickets(mcp, { full: true }) naming state open and closed, logs missed and gone, and drops the gone rows. Each run is logged in a new sync log table with lags in seconds, and the first pull (the backfill) is not logged as a pull.
+4. POST /api/webhooks/github, following src/app/api/AGENTS.md with its Zod contract in types.ts, checks X-Hub-Signature-256 against GITHUB_WEBHOOK_SECRET (read in src/lib/config.ts, listed in .env.example) and answers 401 to a missing or wrong signature, 204 to a valid delivery (an issues event for GITHUB_REPO is applied with IssueSchema, fromIssue and upsertTicket: a deletion drops the row, any other action replaces it; any other event or repository is ignored), and 400 to a signed body that is not JSON or fails the contract.
+5. pnpm test:live passes: against the real GitHub repository, a full pullTickets brings both open and closed issues, and the reconciliation finds nothing missed or gone right after it (no Anthropic cost; run only after the user agrees).
+
+Invariants:
+
+- No webhook delivery changes the tickets table unless its X-Hub-Signature-256 matches the secret, compared in constant time; with no GITHUB_WEBHOOK_SECRET set, every delivery is refused with 401.
+- Only issues events for GITHUB_REPO touch the copy; any other event or repository leaves every row as it was.
+- A payload that fails the Zod contract is answered 400 and stores nothing: it is never patched up and stored.
+- Lags in the sync log are whole seconds and never negative, and the backfill never counts as a pull.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason
