@@ -264,6 +264,12 @@ export async function upsertTicket(ticket: NewTicket): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** Deletes the tickets with these ids, in one statement; an id with no row is ignored. */
+export async function deleteTickets(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await query(`DELETE FROM tickets WHERE id = ANY($1::text[])`, [ids]);
+}
+
 /**
  * Stores a contact after the contact rules run on it (the phone in E.164, the company
  * from the email's domain). A contact already stored keeps every field it has: a later

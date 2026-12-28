@@ -25,10 +25,7 @@ export type SyncState = {
  * page. A failed pull leaves the copy as it was.
  */
 export async function syncNow(key: string): Promise<SyncState> {
-  return withKey("syncNow", key, async () => {
-    const result = await syncTickets();
-    return "skipped" in result ? result : { pulled: result.pulled };
-  });
+  return withKey("syncNow", key, syncTickets);
 }
 
 /**

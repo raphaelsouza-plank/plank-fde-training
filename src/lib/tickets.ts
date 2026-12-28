@@ -7,6 +7,7 @@ import { z } from "zod";
 import { query } from "./db.ts";
 import { type Mcp } from "./mcp.ts";
 import {
+  deleteTickets,
   fromIssue,
   fromLogin,
   IssueSchema,
@@ -156,11 +157,12 @@ export async function pullTickets(
   for (const pass of passes) {
     for await (const page of issuePages(mcp, repo, pass)) {
       for (const ticket of page) {
-        await upsertTicket(ticket);
         seen.add(ticket.id);
         if (ticket.assignee) assignees.add(ticket.assignee);
+        const had = before?.get(ticket.id);
+        // A reconciliation leaves a row it already holds as it is: nothing to write.
+        if (had !== ticket.updated_at.getTime()) await upsertTicket(ticket);
         if (before) {
-          const had = before.get(ticket.id);
           if (had === undefined || had < ticket.updated_at.getTime()) {
             missed += 1;
           }
@@ -183,7 +185,7 @@ export async function pullTickets(
   if (!before) return count;
 
   const gone = [...before.keys()].filter((id) => !seen.has(id));
-  for (const id of gone) await query(`DELETE FROM tickets WHERE id = $1`, [id]);
+  await deleteTickets(gone);
   await query(
     `INSERT INTO sync_log (kind, missed, gone) VALUES ('reconcile', $1, $2)`,
     [missed, gone.length],
@@ -226,7 +228,7 @@ export async function applyIssueChange(
 ): Promise<void> {
   const ticket = fromIssue(repo, issue);
   if (action === "deleted") {
-    await query(`DELETE FROM tickets WHERE id = $1`, [ticket.id]);
+    await deleteTickets([ticket.id]);
     return;
   }
   if (!(await upsertTicket(ticket))) return;

@@ -249,8 +249,8 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   database's clock, never under 0); the backfill, and the cursor's own issue that
   `since` brings again, log none. `pullTickets(mcp, repo, { full: true })` is the
   reconciliation: two passes naming state OPEN and CLOSED, no `since`; it counts the
-  issues the copy lacked or held older (`missed`), deletes the repository's rows GitHub
-  no longer listed (`gone`; WorkBot's own requests are never touched), logs one
+  issues the copy lacked or held older (`missed`), leaves a row it already holds at the same `updated_at` unwritten, deletes the repository's rows GitHub
+  no longer listed (`gone`, in one statement with `deleteTickets` from `src/lib/unified.ts`; WorkBot's own requests are never touched), logs one
   `reconcile` row with both (not a pull), prunes `sync_log` rows over 7 days old, and
   returns `{ pulled, missed, gone }`. `applyIssueChange(repo, action, issue)` applies a
   webhook's change: `deleted` deletes the row, any other action upserts it (an older
@@ -491,7 +491,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `tickets/sync-requested`, in 3 steps: `issues`, `syncTickets()`
   (`src/lib/github.ts`), which returns `{ skipped: true }` and calls nothing without
   GITHUB_TOKEN and GITHUB_REPO; `requests`, `syncRequests()` (`src/lib/requests.ts`,
-  every request upserted as a ticket again, a newer row left as it is); and `contacts`,
+  every request checked against the copy, the ones with no ticket row stored); and `contacts`,
   `syncContacts()` (`src/lib/documents.ts`, every stored document's contact kept again).
   reconcile runs every night at 03:00 UTC (`cron("0 3 * * *")`): one `reconcile` step,
   `reconcileTickets()`. `watch.ts` runs every hour

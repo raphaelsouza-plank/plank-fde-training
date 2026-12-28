@@ -4,7 +4,7 @@ import { type LanguageModel } from "ai";
 import { z } from "zod";
 
 import { customer } from "@/lib/customer";
-import { query } from "@/lib/db";
+import { query, type Row } from "@/lib/db";
 import {
   DOCUMENT_KINDS,
   documentSchemas,
@@ -298,19 +298,9 @@ export async function syncContacts(): Promise<number> {
   const rows = await query(
     `SELECT ${COLUMNS} FROM documents ORDER BY created_at, seq`,
   );
-  let count = 0;
-  for (const row of rows) {
-    const parsed = StoredDocumentSchema.safeParse(row);
-    if (!parsed.success) {
-      console.error(
-        `syncContacts: skipped a row that isn't a document: ${parsed.error.message}`,
-      );
-      continue;
-    }
-    await keepContact(parsed.data);
-    count += 1;
-  }
-  return count;
+  const documents = toDocuments("syncContacts", rows);
+  for (const document of documents) await keepContact(document);
+  return documents.length;
 }
 
 /**
@@ -327,11 +317,16 @@ export async function listDocuments(
      ORDER BY created_at, seq`,
     [requestId],
   );
+  return toDocuments("listDocuments", rows);
+}
+
+/** The rows that read as documents; any other is left out, and logged under `caller`. */
+function toDocuments(caller: string, rows: Row[]): StoredDocument[] {
   return rows.flatMap((row) => {
     const parsed = StoredDocumentSchema.safeParse(row);
     if (parsed.success) return [parsed.data];
     console.error(
-      `listDocuments: skipped a row that isn't a document: ${parsed.error.message}`,
+      `${caller}: skipped a row that isn't a document: ${parsed.error.message}`,
     );
     return [];
   });

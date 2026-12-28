@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { IssueSchema } from "@/lib/unified";
+import { IssueEventSchema } from "@/lib/github-webhook";
 
 /**
  * The most bytes a delivery may have: an issues event carries the issue (its body at
@@ -8,15 +8,8 @@ import { IssueSchema } from "@/lib/unified";
  */
 export const MAX_BODY_BYTES = 1_000_000;
 
-/**
- * POST takes GitHub's issues event: the action, the issue in the shape the pulls parse
- * (IssueSchema), and the repository it belongs to. Fields GitHub adds are ignored.
- */
-export const PostRequestSchema = z.object({
-  action: z.string().min(1),
-  issue: IssueSchema,
-  repository: z.object({ full_name: z.string().min(1) }),
-});
+/** POST takes GitHub's issues event, as the copy reads it. */
+export const PostRequestSchema = IssueEventSchema;
 
 /** A delivery taken, applied or ignored, answers 204 with no body. */
 

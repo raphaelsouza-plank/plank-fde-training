@@ -9,19 +9,13 @@
 import { describe, expect, it } from "vitest";
 
 import { config } from "./config";
-import { githubConnect } from "./github";
-import { withMcp } from "./mcp";
-import { listTickets, pullTickets } from "./tickets";
+import { reconcileTickets } from "./github";
+import { listTickets, type Reconciled } from "./tickets";
 
-const github = config.github;
-
-describe.skipIf(!github)("GitHub reconcile", () => {
+describe.skipIf(!config.github)("GitHub reconcile", () => {
   it("pulls open and closed issues, then finds nothing missed or gone", async () => {
-    const reconcile = () =>
-      withMcp(
-        () => githubConnect(github!.token),
-        (mcp) => pullTickets(mcp, github!, { full: true }),
-      );
+    // Configured, so never skipped: what the nightly job and Reconcile now run.
+    const reconcile = async () => (await reconcileTickets()) as Reconciled;
 
     const first = await reconcile();
     const states = new Set((await listTickets()).map((t) => t.state));

@@ -2,9 +2,11 @@ import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { z } from "zod";
+
 import { config } from "@/lib/config";
 import { applyIssueChange } from "@/lib/tickets";
-import { type Issue } from "@/lib/unified";
+import { IssueSchema } from "@/lib/unified";
 
 /**
  * GitHub's webhook for the copy of the tickets (/api/webhooks/github): the signature
@@ -28,27 +30,27 @@ export function signatureMatches(
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** An issues event, as the route's contract has parsed it. */
-export type IssueEvent = {
-  action: string;
-  issue: Issue;
-  repository: { full_name: string };
-};
+/**
+ * GitHub's issues event: the action, the issue in the shape the pulls parse
+ * (IssueSchema), and the repository it belongs to. Fields GitHub adds are ignored.
+ */
+export const IssueEventSchema = z.object({
+  action: z.string().min(1),
+  issue: IssueSchema,
+  repository: z.object({ full_name: z.string().min(1) }),
+});
+type IssueEvent = z.infer<typeof IssueEventSchema>;
 
 /**
  * Applies an issues event to the copy (`applyIssueChange`) when it is GITHUB_REPO's
  * (GitHub's names ignore case); another repository's, or any with GITHUB_REPO unset,
  * is ignored and changes nothing.
  */
-export async function receiveIssueEvent(
-  event: IssueEvent,
-): Promise<"applied" | "ignored"> {
+export async function receiveIssueEvent(event: IssueEvent): Promise<void> {
   const repo = config.githubRepo;
   const ours =
     repo &&
     event.repository.full_name.toLowerCase() ===
       `${repo.owner}/${repo.repo}`.toLowerCase();
-  if (!ours) return "ignored";
-  await applyIssueChange(repo, event.action, event.issue);
-  return "applied";
+  if (ours) await applyIssueChange(repo, event.action, event.issue);
 }
