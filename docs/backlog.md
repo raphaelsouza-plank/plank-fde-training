@@ -1357,6 +1357,23 @@ Invariants:
 - Printing any valid rule table and parsing it back gives the same table, and a pattern keeps every backslash it had.
 - applyRules gives the same result on every record as before: only how the rules are written changes, not what they do.
 
+### Rule Proposals
+
+High · M · Feature
+
+1. As the developer, I can describe a rule in one sentence with `pnpm rule "<sentence>"` and see the rule WorkBot proposes, written in the rule language, and what it would change on up to 100 stored records of its kind (which records, which fields, from what to what), before anything is written.
+2. As the developer, I can add `--approve` to append the proposed rule to the served customer's rules file, which is then one rule longer and still loads the next time WorkBot starts.
+3. As the developer, when the model's rule doesn't parse, uses an id that is already taken or names a team the customer doesn't have, the model gets the error back once to correct it; if its second answer fails too, I get the error and nothing is written.
+4. Tests with a scripted model cover the retry after a bad first reply, the refusal after two, a dry run on 2 stored tickets, and the rules file one rule longer after approve, which still loads. `pnpm rule` has a docs/commands.md entry (spends ANTHROPIC_API_KEY credit).
+5. pnpm test:live passes: under CUSTOMER=harbor-dental, on the `generate` task's model, "route dental claims to billing" comes back as a ticket rule that sets the team to billing and parses and validates against Harbor Dental's current rules.
+
+Invariants:
+
+- The model's reply goes through the rule language and the rules schema before anything uses it; a reply that fails either is never patched up, dry-run or written.
+- A rules file is written only with a rule that parsed and validated against the customer's current rules, and only by appending it: the rules already there stay byte for byte, so the file still loads.
+- The dry run never changes a stored record.
+- One `pnpm rule` run makes at most 2 model calls.
+
 ## Todo
 
 ## Backlog

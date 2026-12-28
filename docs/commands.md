@@ -57,7 +57,10 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   same key and gets the first back, comments once, then closes the issue), `-t "GitHub reconcile"`
   the nightly reconciliation against that repository (free and read-only: two full pulls
   into the run's in-memory database, the first bringing open and closed issues, the
-  second finding nothing missed or gone), and `-t explainer` the
+  second finding nothing missed or gone), `-t "rule proposal"` "route dental claims to
+  billing" written as one rule by the `generate` route's model, Sonnet, under
+  CUSTOMER=harbor-dental (no file written; 1 call, about $0.005, at most 2, about
+  $0.03), and `-t explainer` the
   whole explainer pipeline on Haiku, on your Claude Code sign-in (subscription usage,
   not ANTHROPIC_API_KEY).
   Their output is printed
@@ -245,6 +248,27 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `brain/customers/fieldstone-supply.md` agrees, a record cut to the fields the kind's
   existing cases use. One call a candidate: about $0.02 for 20 of each task, at most
   about $0.05: ask before running it
+- `pnpm rule "<sentence>" [--approve]`: a rule from one sentence (`cli/rule.ts`,
+  `src/lib/rule-proposal.ts`), for the customer CUSTOMER names. The `generate` route's
+  first model alone (Sonnet by default; no fallback, no SDK retries) is shown the rule
+  language's grammar, the fields of each record kind, the customer's teams and the rules
+  there are now, and writes one rule. Its answer is read by the rule language and checked
+  by the rules schema; it is refused when it isn't the language, reuses an id, names a
+  team the customer doesn't have, names a field its kind doesn't keep, flags a ticket or
+  contact (only invoices keep flags), puts `company from email` on other than a contact,
+  or has a pattern over 200 characters or with a repeated group that repeats or alternates inside, like `(a+)+` or `(a|aa)+`. A refused
+  answer goes back once with the error, and a second refusal ends the run with both
+  errors and nothing written: at most 2 calls. It prints the rule as the language writes
+  it, then a dry run: the rule alone applied to up to 100 stored records of its kind (the
+  newest tickets and invoices, the first contacts by id, from `DATABASE_URL` or
+  `.data/pg`), each one it would change with its fields from and to, changing none; a
+  contact field that already holds a value isn't listed, since storing keeps it.
+  `--approve` then asks "Append this rule to content/customers/<id>.rules? [y/N]" and, on
+  y or yes, appends the rule it showed, after checking the whole file as it will be, so
+  it still loads; the app reads it the next time it starts (a tenant is a build: rebuild
+  to ship it). The sentence is 1 to 500 characters. Traced under the tenant `rules`.
+  About $0.005 a run on Sonnet, at most 2 calls of 1,000 output tokens, about $0.03: ask
+  before running it
 - `pnpm inngest`: Inngest's dev server (`inngest-cli`, its binary fetched by its install
   script, allowed under `allowBuilds` in `pnpm-workspace.yaml`), pointed at
   `http://localhost:3000/api/inngest`: run it beside `pnpm dev`, and its dashboard at

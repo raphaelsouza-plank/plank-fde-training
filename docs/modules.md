@@ -78,7 +78,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
 - `src/lib/rules.ts`: the rules engine, parsed as the module loads from the product's
   rules, `content/rules.rules`, which name no team, then the served customer's,
   `content/customers/<id>.rules`, which may name its teams, both in the rule language
-  (`src/lib/rule-language.ts`); `parseRules(text, file, teams, taken)` reads one. Each rule has an id, the kind of record it runs `on` (`contact`, `ticket` or
+  (`src/lib/rule-language.ts`); `parseRules(text, file, teams, taken)` reads one, and `parseCustomerRules(text, file)` reads one as the served customer's (its teams, no product rule's id). Each rule has an id, the kind of record it runs `on` (`contact`, `ticket` or
   `invoice`), the conditions that must all hold (`matches`, a pattern on a string field,
   case ignored, compiled once at load; `missing`, absent, null or blank; `over`, a
   number above a value) and its actions (`set` a field; `normalizePhone`, a field's
@@ -87,8 +87,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   when `flags` isn't a list). An id used twice in a file (checked with `unique` from `customer.ts`) or
   across the two, a pattern that isn't a regular expression, a product rule that names
   a team, or a customer rule whose `set team` or `flag` names a team not in
-  `customer.ts` throws on load with a message naming the file and the rule. `applyRules(on, record)`
-  runs that kind's rules in file order over a copy, each seeing the changes before it,
+  `customer.ts` throws on load with a message naming the file and the rule. `applyRules(on, record, list = rules)`
+  runs that kind's rules (or only `list`'s, as a dry run does) in file order over a copy, each seeing the changes before it,
   and returns `{ record, applied }`, one `{ rule, field, from, to }` per change; a value
   left as it was is no change. Fieldstone Supply's 6: the product's phone in E.164 and company
   from the email, then its own three routing rules on the title (finance, then support, then operations, each
@@ -105,13 +105,37 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   stops making sense. Keywords are lexical rules and a name is never one, so
   `rule on on contact` fails where it stands; `#` starts a comment to the end of its
   line; in a string `\"` and `\\` decode and any other escape keeps its backslash, so a
-  pattern's `\b` is written as it is. It checks the shape only: kinds, teams and ids are
+  pattern's `\b` is written as it is. `GRAMMAR` is the Ohm source, which a rule proposal shows the model. It checks the shape only: kinds, teams and ids are
   the schema's job. `printRules(rules)` writes rules back, one block each, escaping a
   quote and only a backslash that would read as an escape, so reading what it prints
   gives the same rules; it throws on a line break in a string, which the language
   can't hold and the schema refuses. `isName` and `isNumber` ask the grammar itself whether a
   name or a number reads back; `RuleSchema` in `rules.ts` accepts only those (no keyword as a name, no exponent, no -0), so every rule the
   schema accepts prints and reads back the same
+- `src/lib/rule-proposal.ts`: rules the model proposes, for `pnpm rule` (`cli/rule.ts`).
+  `proposeRule(sentence, model)` shows the model the grammar (`GRAMMAR`), the fields of
+  each kind (typed against the ticket and contact shapes, and the invoice schema's keys),
+  the customer's teams and the rules files as they are, and `checkProposal` reads its
+  answer: `readRules` (the line and column), exactly one rule, a rule that would do
+  something once stored and run fast (its fields are its kind's, a `flag` only on an
+  invoice, `company from email` only on a contact, a pattern of at most 200 characters
+  with no repeated group that repeats or alternates inside, like `(a+)+` or `(a|aa)+`: `backtracks`), then the customer's rules file with the printed
+  rule appended through `parseCustomerRules` (an id any rule has, an unknown team, a bad
+  pattern), or a `RefusedRule` with why. A refused answer goes back with its error once
+  (`PROPOSAL_ATTEMPTS`, 2 calls at most, 1,000 output tokens each); a second refusal
+  throws with both errors; a failed model call throws as it is, with `maxRetries: 0`.
+  `proposalModel()` is the `generate` route's first model alone, without its fallback
+  chain. Never patched up: the proposal's text is the rule as `printRules` writes it.
+  `dryRun(rule)` applies the rule alone to up to 100 stored records of its kind (the
+  newest tickets and invoices, the first contacts by id, which keep no time), only
+  reading, and lists each it would change with its `applied`, leaving out a contact
+  field that already holds a value (`upsertContact` keeps it). `approve(proposal)` reads
+  the file again and appends the rule only after the file as it will be passes the same
+  check, so the rules there stay byte for byte and the file still loads; the app reads
+  it at its next start. `ruleOptions` reads the CLI's sentence (1 to 500 characters) and
+  `--approve`, throwing one error with every mistake; `isYes` reads the CLI's "Append
+  this rule?" answer; `formatDryRun` prints a dry run. Calls are traced under
+  `PROPOSAL_TENANT` (`rules`)
 - `src/lib/routing.ts`: which model each task runs on, from the resolved settings and
   nothing else (`src/lib/settings.ts`): a route is `${ProviderName}/${Size}`,
   `anthropic/small` (Haiku 5.5) or `anthropic/large` (Sonnet 5.5). `modelFor(task)`
@@ -587,6 +611,13 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `spend({ tenant, name, prompt }, since)` is one context's bill since a moment: its
   calls, dollars and p95 (`percentile_cont(0.95) WITHIN GROUP (ORDER BY ms)`, null with
   no calls), a null prompt matching only a null prompt (`IS NOT DISTINCT FROM`)
+- `src/lib/patterns.ts`: `backtracks(pattern)`, whether a regular expression could take
+  Node's backtracking engine exponential time: a quantified group that repeats or
+  alternates inside, like `(a+)+`, `(\w*\s?)*` or `(a|aa)+`, at any depth (it folds the
+  innermost groups each round, so `((a)|(a))*` is caught too, and reads each character class as one character, so a parenthesis inside one, as in `([)a]+)+`, hides no group). A known limit, accepted: repeats side by side with no group around them, like `a*a*a*a*b`, pass, and can take seconds on 500 characters; a proposed rule's dry run shows such a pattern hanging before anyone approves it. Conservative: it may refuse
+  a fast pattern, never pass one of those shapes. A pattern someone or a model writes is
+  checked with it before it runs: `grep` in `knowledge.ts`, and a proposed rule's patterns
+  in `rule-proposal.ts`
 - `src/lib/prompts.ts`: versioned prompts for A/B tests, in the `prompts` table (name,
   version, text, note, share, time). `versions(name, seed)` (oldest first; seeds version 1 from `seed`, with 100% of the
   traffic, when the prompt has none; two seeds at once insert one row),

@@ -12,6 +12,7 @@ import { z } from "zod";
 // and `pnpm knowledge:index`.
 import { customer, ids, labelsOf } from "./customer.ts";
 import { query } from "./db.ts";
+import { backtracks } from "./patterns.ts";
 import { SECTION_LABELS, SECTIONS, type Section } from "./sections.ts";
 import { EMBEDDING_DIMENSIONS, type Embedder } from "./embeddings.ts";
 
@@ -630,18 +631,11 @@ export const MAX_PATTERN_LENGTH = 100;
 const MAX_LINE_LENGTH = 500;
 
 /**
- * A group with a quantifier inside that is itself quantified, such as `(a+)+` or
- * `(\w*\s?)*`: the shape that makes a backtracking engine take exponential time.
- */
-const NESTED_QUANTIFIER =
-  /\((?:[^()\\]|\\.)*[+*}?](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d)/;
-
-/**
  * The lines of the documents' raw text, front matter included, that match `pattern`, a
  * regular expression, case-insensitively. With `path` (`<section>/<slug>`), only that
  * document. Throws for an invalid pattern or a path that isn't a document. A pattern a
  * caller or a model writes runs on Node's backtracking engine, so it is kept safe:
- * at most MAX_PATTERN_LENGTH characters, no nested quantifiers, and each line tested is
+ * at most MAX_PATTERN_LENGTH characters, no quantified group that repeats or alternates inside (`backtracks`), and each line tested is
  * cut at 500 characters. With `sections`, only documents in those sections: a `path`
  * outside them is "no document", like a path that doesn't exist.
  */
@@ -655,9 +649,9 @@ export function grep(
       `A pattern can be at most ${MAX_PATTERN_LENGTH} characters.`,
     );
   }
-  if (NESTED_QUANTIFIER.test(pattern)) {
+  if (backtracks(pattern)) {
     throw new Error(
-      `"${pattern}" repeats a group that already repeats, which can take too long. Simplify it.`,
+      `"${pattern}" repeats a group that repeats or has alternatives inside, which can take too long. Simplify it.`,
     );
   }
   let regex: RegExp;
