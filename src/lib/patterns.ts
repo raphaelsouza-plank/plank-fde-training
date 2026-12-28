@@ -20,7 +20,9 @@ const INNER_GROUP = /\((?:[^()\\]|\\.)*\)/g;
  * group that repeats or alternates inside, at any depth (`((a)|(a))*` too). A pattern a
  * caller or a model writes is checked with it before it runs: `grep` in `knowledge.ts`,
  * a proposed rule's patterns in `rule-proposal.ts`. It is conservative: it may refuse a
- * pattern that is fast, never pass one of those shapes. Each round folds the innermost
+ * pattern that is fast, never pass one of those shapes. It doesn't catch repeats side
+ * by side with no group around them (`a*a*a*a*b`), which are polynomial, not
+ * exponential: a known limit, accepted. Each round folds the innermost
  * groups (one that repeats or alternates becomes `a+`, any other `a`), so it ends after
  * as many rounds as the pattern nests. Each character class first becomes `a`, so a
  * parenthesis inside one (`([)a]+)+`) can't hide a group.

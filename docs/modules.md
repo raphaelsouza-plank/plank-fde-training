@@ -614,7 +614,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
 - `src/lib/patterns.ts`: `backtracks(pattern)`, whether a regular expression could take
   Node's backtracking engine exponential time: a quantified group that repeats or
   alternates inside, like `(a+)+`, `(\w*\s?)*` or `(a|aa)+`, at any depth (it folds the
-  innermost groups each round, so `((a)|(a))*` is caught too, and reads each character class as one character, so a parenthesis inside one, as in `([)a]+)+`, hides no group). Conservative: it may refuse
+  innermost groups each round, so `((a)|(a))*` is caught too, and reads each character class as one character, so a parenthesis inside one, as in `([)a]+)+`, hides no group). A known limit, accepted: repeats side by side with no group around them, like `a*a*a*a*b`, pass, and can take seconds on 500 characters; a proposed rule's dry run shows such a pattern hanging before anyone approves it. Conservative: it may refuse
   a fast pattern, never pass one of those shapes. A pattern someone or a model writes is
   checked with it before it runs: `grep` in `knowledge.ts`, and a proposed rule's patterns
   in `rule-proposal.ts`
