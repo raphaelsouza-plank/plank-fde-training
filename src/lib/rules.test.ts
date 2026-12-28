@@ -4,13 +4,6 @@ import data from "../../content/rules.json" with { type: "json" };
 import { customer } from "./customer";
 import { applyRules, normalizePhone, parseRules, rules } from "./rules";
 
-/** Only the rule with this id, so a test checks that rule alone. */
-function only(id: string) {
-  const rule = rules.find((r) => r.id === id);
-  if (!rule) throw new Error(`No rule ${id}`);
-  return [rule];
-}
-
 describe("content/rules.json", () => {
   it("has the 6 rules, the routing ones in the order finance, support, operations", () => {
     expect(rules.map((r) => r.id)).toEqual([
@@ -119,9 +112,7 @@ describe("normalizePhone", () => {
 
 describe("applyRules, each rule alone", () => {
   it("phone-e164 rewrites a phone of 7+ digits in E.164", () => {
-    expect(
-      applyRules("contact", { phone: "(555) 123-4567" }, only("phone-e164")),
-    ).toEqual({
+    expect(applyRules("contact", { phone: "(555) 123-4567" })).toEqual({
       record: { phone: "+15551234567" },
       applied: [
         {
@@ -136,7 +127,7 @@ describe("applyRules, each rule alone", () => {
 
   it("phone-e164 leaves a phone with fewer than 7 digits as it was", () => {
     for (const phone of ["12345", "123-456", "", "ext 12"]) {
-      expect(applyRules("contact", { phone }, only("phone-e164"))).toEqual({
+      expect(applyRules("contact", { phone })).toEqual({
         record: { phone },
         applied: [],
       });
@@ -144,11 +135,10 @@ describe("applyRules, each rule alone", () => {
   });
 
   it("company-from-email takes the company from the email's domain when there is none", () => {
-    const { record, applied } = applyRules(
-      "contact",
-      { email: "jane@acme-supply.co.uk", company: "" },
-      only("company-from-email"),
-    );
+    const { record, applied } = applyRules("contact", {
+      email: "jane@acme-supply.co.uk",
+      company: "",
+    });
     expect(record.company).toBe("Acme Supply");
     expect(applied).toEqual([
       {
@@ -162,19 +152,12 @@ describe("applyRules, each rule alone", () => {
 
   it("company-from-email keeps a company that is there, and skips free mail", () => {
     expect(
-      applyRules(
-        "contact",
-        { email: "jane@acme.com", company: "Fieldstone" },
-        only("company-from-email"),
-      ).applied,
+      applyRules("contact", { email: "jane@acme.com", company: "Fieldstone" })
+        .applied,
     ).toEqual([]);
-    expect(
-      applyRules(
-        "contact",
-        { email: "jane@gmail.com" },
-        only("company-from-email"),
-      ).applied,
-    ).toEqual([]);
+    expect(applyRules("contact", { email: "jane@gmail.com" }).applied).toEqual(
+      [],
+    );
   });
 
   it.each([
@@ -182,7 +165,7 @@ describe("applyRules, each rule alone", () => {
     ["route-support", "Customer complaint about a late delivery", "support"],
     ["route-operations", "The printer on floor 2 is jammed", "operations"],
   ])("%s routes on the title", (id, title, team) => {
-    expect(applyRules("request", { title }, only(id))).toEqual({
+    expect(applyRules("request", { title })).toEqual({
       record: { title, team },
       applied: [{ rule: id, field: "team", from: undefined, to: team }],
     });

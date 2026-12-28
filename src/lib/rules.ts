@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import data from "../../content/rules.json" with { type: "json" };
-import { customer } from "./customer.ts";
+import { customer, unique } from "./customer.ts";
 
 /**
  * The rules engine: the plain `when … then …` rules in `content/rules.json` that tidy and
@@ -18,15 +18,18 @@ export type RecordKind = z.infer<typeof KindSchema>;
 
 const FieldSchema = z.string().trim().min(1);
 
-/** A pattern that must compile, so a typo fails at load rather than on a record. */
-const PatternSchema = z.string().refine((pattern) => {
+/** A pattern compiled once at load, case ignored, so a typo fails there, not on a record. */
+const PatternSchema = z.string().transform((pattern, ctx) => {
   try {
-    new RegExp(pattern, "i");
-    return true;
+    return new RegExp(pattern, "i");
   } catch {
-    return false;
+    ctx.addIssue({
+      code: "custom",
+      message: "The pattern isn't a regular expression.",
+    });
+    return z.NEVER;
   }
-}, "The pattern isn't a regular expression.");
+});
 
 const ConditionSchema = z.discriminatedUnion("type", [
   /** The field is a string that matches the pattern, case ignored. */
@@ -75,32 +78,31 @@ const RuleSchema = z.strictObject({
 
 export type Rule = z.infer<typeof RuleSchema>;
 
-export const RulesSchema = z
+const RulesSchema = z
   .strictObject({ rules: z.array(RuleSchema) })
   .superRefine(({ rules }, ctx) => {
+    unique(
+      rules.map((rule) => rule.id),
+      "rule",
+      ["rules"],
+      ctx,
+      ["id"],
+    );
     const teams = customer.teams.map((team) => team.id);
     rules.forEach((rule, index) => {
-      if (rules.findIndex((other) => other.id === rule.id) !== index) {
-        ctx.addIssue({
-          code: "custom",
-          message: `The rule "${rule.id}" is named twice.`,
-          path: ["rules", index, "id"],
-        });
-      }
       rule.then.forEach((action, at) => {
-        const team =
-          action.type === "flag"
-            ? action.team
-            : action.type === "set" && action.field === "team"
-              ? action.value
-              : undefined;
-        if (team !== undefined && !teams.includes(String(team))) {
-          ctx.addIssue({
-            code: "custom",
-            message: `The rule "${rule.id}" names "${team}", which is no team.`,
-            path: ["rules", index, "then", at],
-          });
-        }
+        const check = (team: unknown) => {
+          if (!teams.includes(String(team))) {
+            ctx.addIssue({
+              code: "custom",
+              message: `The rule "${rule.id}" names "${team}", which is no team.`,
+              path: ["rules", index, "then", at],
+            });
+          }
+        };
+        if (action.type === "flag") check(action.team);
+        if (action.type === "set" && action.field === "team")
+          check(action.value);
       });
     });
   });
@@ -137,11 +139,11 @@ export type Applied = {
  * starting with one.
  */
 export function normalizePhone(raw: string): string | null {
-  const international = /^\s*(\+|00)/.test(raw);
+  const prefix = /^\s*(\+|00)/.exec(raw)?.[1];
   let digits = raw.replace(/\D/g, "");
-  if (international && raw.trim().startsWith("00")) digits = digits.slice(2);
+  if (prefix === "00") digits = digits.slice(2);
   if (digits.length < 7 || digits.length > 15) return null;
-  if (!international && digits.length === 10) return `+1${digits}`;
+  if (!prefix && digits.length === 10) return `+1${digits}`;
   return `+${digits}`;
 }
 
@@ -183,10 +185,7 @@ function holds(condition: Rule["when"][number], record: RuleRecord): boolean {
   const value = record[condition.field];
   switch (condition.type) {
     case "matches":
-      return (
-        typeof value === "string" &&
-        new RegExp(condition.pattern, "i").test(value)
-      );
+      return typeof value === "string" && condition.pattern.test(value);
     case "missing":
       return value == null || (typeof value === "string" && !value.trim());
     case "over":
@@ -231,11 +230,10 @@ function effect(
 export function applyRules(
   on: RecordKind,
   record: RuleRecord,
-  ruleSet: readonly Rule[] = rules,
 ): { record: RuleRecord; applied: Applied[] } {
   const next: RuleRecord = { ...record };
   const applied: Applied[] = [];
-  for (const rule of ruleSet) {
+  for (const rule of rules) {
     if (rule.on !== on || !rule.when.every((c) => holds(c, next))) continue;
     for (const action of rule.then) {
       const change = effect(action, next);
