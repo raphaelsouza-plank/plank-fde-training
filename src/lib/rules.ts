@@ -1,0 +1,241 @@
+import { z } from "zod";
+
+import data from "../../content/rules.json" with { type: "json" };
+import { customer, unique } from "./customer.ts";
+
+/**
+ * The rules engine: the plain `when … then …` rules in `content/rules.json` that tidy and
+ * route a record (a contact, a request or an invoice) before anyone reads it. The file is
+ * parsed once as the module loads, and a mistake in it (a duplicate id, a team the
+ * customer doesn't have, a pattern that isn't a regular expression) throws there, so
+ * WorkBot never runs on rules it can't trust. `applyRules` never changes the record it is
+ * given and lists every change it makes, with the rule that made it.
+ */
+
+/** The kinds of record a rule applies to. */
+const KindSchema = z.enum(["contact", "request", "invoice"]);
+export type RecordKind = z.infer<typeof KindSchema>;
+
+const FieldSchema = z.string().trim().min(1);
+
+/** A pattern compiled once at load, case ignored, so a typo fails there, not on a record. */
+const PatternSchema = z.string().transform((pattern, ctx) => {
+  try {
+    return new RegExp(pattern, "i");
+  } catch {
+    ctx.addIssue({
+      code: "custom",
+      message: "The pattern isn't a regular expression.",
+    });
+    return z.NEVER;
+  }
+});
+
+const ConditionSchema = z.discriminatedUnion("type", [
+  /** The field is a string that matches the pattern, case ignored. */
+  z.strictObject({
+    type: z.literal("matches"),
+    field: FieldSchema,
+    pattern: PatternSchema,
+  }),
+  /** The field is absent, null or blank. */
+  z.strictObject({ type: z.literal("missing"), field: FieldSchema }),
+  /** The field is a number greater than the value. */
+  z.strictObject({
+    type: z.literal("over"),
+    field: FieldSchema,
+    value: z.number(),
+  }),
+]);
+
+const ActionSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("set"),
+    field: FieldSchema,
+    value: z.union([z.string(), z.number(), z.boolean()]),
+  }),
+  /** Rewrites the field's phone number in E.164, when `normalizePhone` can read it. */
+  z.strictObject({ type: z.literal("normalizePhone"), field: FieldSchema }),
+  /** Sets `company` to the domain of `email`. */
+  z.strictObject({ type: z.literal("companyFromEmail") }),
+  /** Adds `{ team, reason }` to the record's `flags` list, once, for that team to look at. */
+  z.strictObject({
+    type: z.literal("flag"),
+    team: z.string(),
+    reason: z.string().trim().min(1),
+  }),
+]);
+
+const RuleSchema = z.strictObject({
+  id: z
+    .string()
+    .regex(/^[a-z0-9-]+$/, "An id is lowercase letters, digits and dashes."),
+  on: KindSchema,
+  /** Every condition must hold; none means always. */
+  when: z.array(ConditionSchema),
+  then: z.array(ActionSchema).min(1),
+});
+
+export type Rule = z.infer<typeof RuleSchema>;
+
+const RulesSchema = z
+  .strictObject({ rules: z.array(RuleSchema) })
+  .superRefine(({ rules }, ctx) => {
+    unique(
+      rules.map((rule) => rule.id),
+      "rule",
+      ["rules"],
+      ctx,
+      ["id"],
+    );
+    const teams = customer.teams.map((team) => team.id);
+    rules.forEach((rule, index) => {
+      rule.then.forEach((action, at) => {
+        const check = (team: unknown) => {
+          if (!teams.includes(String(team))) {
+            ctx.addIssue({
+              code: "custom",
+              message: `The rule "${rule.id}" names "${team}", which is no team.`,
+              path: ["rules", index, "then", at],
+            });
+          }
+        };
+        if (action.type === "flag") check(action.team);
+        if (action.type === "set" && action.field === "team")
+          check(action.value);
+      });
+    });
+  });
+
+/** Parses a rules file, or throws an error that lists every mistake in it. */
+export function parseRules(input: unknown): Rule[] {
+  const result = RulesSchema.safeParse(input);
+  if (!result.success) {
+    throw new Error(
+      `content/rules.json is invalid:\n${z.prettifyError(result.error)}`,
+    );
+  }
+  return result.data.rules;
+}
+
+/** The rules this deployment runs, in the order they run. */
+export const rules = parseRules(data);
+
+/** A record as the rules see it: named fields of any value. */
+export type RuleRecord = Record<string, unknown>;
+
+/** One change a rule made: the field, its value before and after. */
+export type Applied = {
+  rule: string;
+  field: string;
+  from: unknown;
+  to: unknown;
+};
+
+/**
+ * A phone number in E.164 (`+15551234567`), or null when it can't be read as one: any
+ * character but digits, spaces, `( ) . -` and a leading `+` (an extension such as `x12`,
+ * a `#`, two numbers joined by a comma), fewer than 7 digits, or a leading 0 without a
+ * `+` (a national trunk prefix, whose country isn't known). Ten digits are taken as North
+ * American (+1); a number with a leading + keeps its country code; any other number is
+ * taken as already starting with one.
+ */
+export function normalizePhone(raw: string): string | null {
+  // Trimmed first, so no two parts of the pattern can match the same spaces: linear time.
+  const phone = /^(\+)?[\d\s().-]+$/.exec(raw.trim());
+  if (!phone) return null;
+  const international = phone[1] === "+";
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 7 || (!international && digits.startsWith("0"))) {
+    return null;
+  }
+  return !international && digits.length === 10 ? `+1${digits}` : `+${digits}`;
+}
+
+/** The domain of an email, `jane@Acme-Supply.co.uk` → `acme-supply.co.uk`, or null. */
+function domainOf(email: string): string | null {
+  return (
+    /^[^@\s]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i
+      .exec(email.trim())?.[1]
+      ?.toLowerCase() ?? null
+  );
+}
+
+function holds(condition: Rule["when"][number], record: RuleRecord): boolean {
+  const value = record[condition.field];
+  switch (condition.type) {
+    case "matches":
+      return typeof value === "string" && condition.pattern.test(value);
+    case "missing":
+      return value == null || (typeof value === "string" && !value.trim());
+    case "over":
+      return typeof value === "number" && value > condition.value;
+  }
+}
+
+/** The field an action writes and the value it would write, or null for no change. */
+function effect(
+  action: Rule["then"][number],
+  record: RuleRecord,
+): { field: string; to: unknown } | null {
+  switch (action.type) {
+    case "set":
+      return { field: action.field, to: action.value };
+    case "normalizePhone": {
+      const value = record[action.field];
+      const to = typeof value === "string" ? normalizePhone(value) : null;
+      return to === null ? null : { field: action.field, to };
+    }
+    case "companyFromEmail": {
+      const email = record.email;
+      const to = typeof email === "string" ? domainOf(email) : null;
+      return to === null ? null : { field: "company", to };
+    }
+    case "flag": {
+      const flags = record.flags ?? [];
+      if (!Array.isArray(flags)) return null;
+      // Already flagged for the same team and reason: running the rules again adds nothing.
+      if (
+        flags.some(
+          (flag) =>
+            flag?.team === action.team && flag?.reason === action.reason,
+        )
+      ) {
+        return null;
+      }
+      return {
+        field: "flags",
+        to: [...flags, { team: action.team, reason: action.reason }],
+      };
+    }
+  }
+}
+
+/**
+ * Runs the rules for `on` over a copy of `record`, in file order, each rule seeing the
+ * changes of the ones before it (so the first routing rule that matches wins). Returns
+ * the new record and every change made, with its rule's id; a value a rule would leave
+ * as it was is not a change.
+ */
+export function applyRules(
+  on: RecordKind,
+  record: RuleRecord,
+): { record: RuleRecord; applied: Applied[] } {
+  const next: RuleRecord = { ...record };
+  const applied: Applied[] = [];
+  for (const rule of rules) {
+    if (rule.on !== on || !rule.when.every((c) => holds(c, next))) continue;
+    for (const action of rule.then) {
+      const change = effect(action, next);
+      if (!change || change.to === next[change.field]) continue;
+      applied.push({
+        rule: rule.id,
+        field: change.field,
+        from: next[change.field],
+        to: change.to,
+      });
+      next[change.field] = change.to;
+    }
+  }
+  return { record: next, applied };
+}
