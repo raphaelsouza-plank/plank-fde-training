@@ -33,6 +33,7 @@ the entry up to date when you change the command.
 - `pnpm eval [--task chat|extract|triage|all] [--smoke] [--only <id>|<kind>] [--gate] [--record] [--report <file>]`: the eval suite, each task on its production route; `--gate` fails on a hard failure or a mean under 0.7, `--record` appends to `content/eval/scoreboard.jsonl` (shown on /admin/evals); spends ANTHROPIC_API_KEY credit: ask first
 - `pnpm eval:calibrate [--collect n]`: the judge against a person's scores in `content/eval/labels.json`; `--collect n` writes n replies for a person to score; spends credit: ask first
 - `pnpm eval:generate --task chat|triage|extract --count n`: candidate cases into `content/eval/candidates/` (git ignores it), for review; spends credit: ask first
+- `pnpm rule "<sentence>" [--approve]`: the model writes one rule for the served customer from the sentence, shows it and a dry run on the 100 newest stored records of its kind; `--approve` appends it to `content/customers/<id>.rules`; spends credit: ask first
 - `pnpm extract <file or url>` and `pnpm extract:eval`: document extraction and its eval; spend credit: ask first
 - `pnpm scrape <url> [--pages n]`: suppliers from a web page (1 by default, 20 at most); spends credit: ask first
 - `pnpm browse --start <url> "<task>" [--steps n]`: a browser agent (15 steps by default, 50 at most); spends credit: ask first, sandbox only

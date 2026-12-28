@@ -78,7 +78,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
 - `src/lib/rules.ts`: the rules engine, parsed as the module loads from the product's
   rules, `content/rules.rules`, which name no team, then the served customer's,
   `content/customers/<id>.rules`, which may name its teams, both in the rule language
-  (`src/lib/rule-language.ts`); `parseRules(text, file, teams, taken)` reads one. Each rule has an id, the kind of record it runs `on` (`contact`, `ticket` or
+  (`src/lib/rule-language.ts`); `parseRules(text, file, teams, taken)` reads one, and `parseCustomerRules(text, file)` reads one as the served customer's (its teams, no product rule's id). Each rule has an id, the kind of record it runs `on` (`contact`, `ticket` or
   `invoice`), the conditions that must all hold (`matches`, a pattern on a string field,
   case ignored, compiled once at load; `missing`, absent, null or blank; `over`, a
   number above a value) and its actions (`set` a field; `normalizePhone`, a field's
@@ -87,8 +87,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   when `flags` isn't a list). An id used twice in a file (checked with `unique` from `customer.ts`) or
   across the two, a pattern that isn't a regular expression, a product rule that names
   a team, or a customer rule whose `set team` or `flag` names a team not in
-  `customer.ts` throws on load with a message naming the file and the rule. `applyRules(on, record)`
-  runs that kind's rules in file order over a copy, each seeing the changes before it,
+  `customer.ts` throws on load with a message naming the file and the rule. `applyRules(on, record, list = rules)`
+  runs that kind's rules (or only `list`'s, as a dry run does) in file order over a copy, each seeing the changes before it,
   and returns `{ record, applied }`, one `{ rule, field, from, to }` per change; a value
   left as it was is no change. Fieldstone Supply's 6: the product's phone in E.164 and company
   from the email, then its own three routing rules on the title (finance, then support, then operations, each
@@ -105,13 +105,29 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   stops making sense. Keywords are lexical rules and a name is never one, so
   `rule on on contact` fails where it stands; `#` starts a comment to the end of its
   line; in a string `\"` and `\\` decode and any other escape keeps its backslash, so a
-  pattern's `\b` is written as it is. It checks the shape only: kinds, teams and ids are
+  pattern's `\b` is written as it is. `GRAMMAR` is the Ohm source, which a rule proposal shows the model. It checks the shape only: kinds, teams and ids are
   the schema's job. `printRules(rules)` writes rules back, one block each, escaping a
   quote and only a backslash that would read as an escape, so reading what it prints
   gives the same rules; it throws on a line break in a string, which the language
   can't hold and the schema refuses. `isName` and `isNumber` ask the grammar itself whether a
   name or a number reads back; `RuleSchema` in `rules.ts` accepts only those (no keyword as a name, no exponent, no -0), so every rule the
   schema accepts prints and reads back the same
+- `src/lib/rule-proposal.ts`: rules the model proposes, for `pnpm rule` (`cli/rule.ts`).
+  `proposeRule(sentence, model)` shows the model the grammar (`GRAMMAR`), the fields of
+  each kind (`FIELDS`), the customer's teams and the rules files as they are, and
+  `checkProposal` reads its answer: `parseCustomerRules`, then exactly one rule, then an
+  id no rule has, or a `RefusedRule` with why (the line and column, the schema's
+  message). A refused answer goes back with its error once (`PROPOSAL_ATTEMPTS`, 2
+  calls at most, 1,000 output tokens each); a second refusal throws with both errors; a
+  failed model call throws as it is, not retried. Never patched up: the proposal's text
+  is the rule as `printRules` writes it. `dryRun(rule)` applies the rule alone to the
+  `DRY_RUN_LIMIT` (100) newest stored records of its kind (tickets, contacts, or the
+  invoices in `documents`), only reading, and lists each it would change with its
+  `applied`. `approve(proposal)` appends it to the customer's rules file only after
+  `parseCustomerRules` passes on the file as it will be, so the rules there stay byte for
+  byte and the file still loads; the app reads it at its next start. `ruleOptions`
+  reads the CLI's sentence (1 to `SENTENCE_LENGTH`, 500, characters) and `--approve`;
+  `formatDryRun` prints a dry run. Calls are traced under `PROPOSAL_TENANT` (`rules`)
 - `src/lib/routing.ts`: which model each task runs on, from the resolved settings and
   nothing else (`src/lib/settings.ts`): a route is `${ProviderName}/${Size}`,
   `anthropic/small` (Haiku 5.5) or `anthropic/large` (Sonnet 5.5). `modelFor(task)`
