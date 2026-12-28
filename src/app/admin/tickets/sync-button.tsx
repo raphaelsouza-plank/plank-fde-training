@@ -7,18 +7,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { readAccessKey, saveAccessKey } from "@/lib/access-key";
 
-import { syncNow, type SyncState } from "./actions";
+import { reconcileNow, syncNow, type SyncState } from "./actions";
 
 const INITIAL: SyncState = { error: null };
 
 /**
- * Sync now: pulls what changed in GitHub into the copy. It sends the chat's access key
- * kept for the tab, and asks for it, as "Run the reminders now" does, when the action
- * needs it.
+ * Sync now: pulls what changed in GitHub into the copy; with `reconcile`, Reconcile
+ * now: pulls every issue and drops what GitHub no longer has. It sends the chat's access
+ * key kept for the tab, and asks for it, as "Run the reminders now" does, when the
+ * action needs it.
  */
-export function SyncButton() {
+export function SyncButton({ reconcile = false }: { reconcile?: boolean }) {
   const [state, run] = useActionState(
-    (): Promise<SyncState> => syncNow(readAccessKey()),
+    (): Promise<SyncState> =>
+      (reconcile ? reconcileNow : syncNow)(readAccessKey()),
     INITIAL,
   );
   const [draft, setDraft] = useState("");
@@ -41,8 +43,12 @@ export function SyncButton() {
   return (
     <div className="flex flex-col gap-2">
       <form action={run} className="flex flex-col gap-1">
-        <PendingButton variant="outline" className="w-fit" busyLabel="Syncing…">
-          Sync now
+        <PendingButton
+          variant="outline"
+          className="w-fit"
+          busyLabel={reconcile ? "Reconciling…" : "Syncing…"}
+        >
+          {reconcile ? "Reconcile now" : "Sync now"}
         </PendingButton>
         {state.error && !(state.needsKey && answered) ? (
           <p role="alert" className="text-sm text-destructive">
@@ -51,7 +57,11 @@ export function SyncButton() {
         ) : null}
         {state.pulled !== undefined ? (
           <p role="status" className="text-sm text-muted-foreground">
-            Pulled {state.pulled} {state.pulled === 1 ? "issue" : "issues"}.
+            Pulled {state.pulled} {state.pulled === 1 ? "issue" : "issues"}
+            {state.missed !== undefined
+              ? `: ${state.missed} missed, ${state.gone} gone`
+              : ""}
+            .
           </p>
         ) : null}
       </form>
