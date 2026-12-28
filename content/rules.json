@@ -14,7 +14,7 @@
     },
     {
       "id": "route-finance",
-      "on": "request",
+      "on": "ticket",
       "when": [
         { "type": "missing", "field": "team" },
         {
@@ -27,7 +27,7 @@
     },
     {
       "id": "route-support",
-      "on": "request",
+      "on": "ticket",
       "when": [
         { "type": "missing", "field": "team" },
         {
@@ -40,7 +40,7 @@
     },
     {
       "id": "route-operations",
-      "on": "request",
+      "on": "ticket",
       "when": [
         { "type": "missing", "field": "team" },
         {

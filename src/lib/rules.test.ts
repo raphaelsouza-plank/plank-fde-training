@@ -184,7 +184,7 @@ describe("applyRules, each rule alone", () => {
     ["route-support", "Customer complaint about a late delivery", "support"],
     ["route-operations", "The printer on floor 2 is jammed", "operations"],
   ])("%s routes on the title", (id, title, team) => {
-    expect(applyRules("request", { title })).toEqual({
+    expect(applyRules("ticket", { title })).toEqual({
       record: { title, team },
       applied: [{ rule: id, field: "team", from: undefined, to: team }],
     });
@@ -192,7 +192,7 @@ describe("applyRules, each rule alone", () => {
 
   it("routes on the title only, not the description", () => {
     expect(
-      applyRules("request", {
+      applyRules("ticket", {
         title: "A question",
         description: "About an invoice",
       }).applied,
@@ -244,16 +244,16 @@ describe("applyRules, each rule alone", () => {
 describe("applyRules", () => {
   it("runs the routing rules in order: finance before support before operations", () => {
     expect(
-      applyRules("request", {
+      applyRules("ticket", {
         title: "Refund for a damaged order from the supplier",
       }).record.team,
     ).toBe("finance");
     expect(
-      applyRules("request", { title: "Order arrived broken, supplier issue" })
+      applyRules("ticket", { title: "Order arrived broken, supplier issue" })
         .record.team,
     ).toBe("support");
     expect(
-      applyRules("request", { title: "New laptop from the supplier" }).applied,
+      applyRules("ticket", { title: "New laptop from the supplier" }).applied,
     ).toEqual([
       {
         rule: "route-operations",
@@ -266,7 +266,7 @@ describe("applyRules", () => {
 
   it("leaves a record that already has a team alone", () => {
     const routed = { title: "Pay the invoice", team: "support" };
-    expect(applyRules("request", routed)).toEqual({
+    expect(applyRules("ticket", routed)).toEqual({
       record: routed,
       applied: [],
     });

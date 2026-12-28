@@ -5,7 +5,7 @@ import { customer, unique } from "./customer.ts";
 
 /**
  * The rules engine: the plain `when … then …` rules in `content/rules.json` that tidy and
- * route a record (a contact, a request or an invoice) before anyone reads it. The file is
+ * route a record (a contact, a ticket or an invoice) before anyone reads it. The file is
  * parsed once as the module loads, and a mistake in it (a duplicate id, a team the
  * customer doesn't have, a pattern that isn't a regular expression) throws there, so
  * WorkBot never runs on rules it can't trust. `applyRules` never changes the record it is
@@ -13,7 +13,7 @@ import { customer, unique } from "./customer.ts";
  */
 
 /** The kinds of record a rule applies to. */
-const KindSchema = z.enum(["contact", "request", "invoice"]);
+const KindSchema = z.enum(["contact", "ticket", "invoice"]);
 export type RecordKind = z.infer<typeof KindSchema>;
 
 const FieldSchema = z.string().trim().min(1);
