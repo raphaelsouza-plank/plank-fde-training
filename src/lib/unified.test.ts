@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "./db";
-import { type DocumentRecord } from "./documents";
+import { saveDocument, type DocumentRecord } from "./documents";
 import { anthropic } from "./providers";
 import { createRequest } from "./requests";
 import { SCHEMA } from "./schema";
@@ -111,6 +111,22 @@ describe("fromRequest", () => {
     expect(await tickets()).toMatchObject([
       { id: `workbot#${request.id}`, team: "operations", applied: [] },
     ]);
+  });
+});
+
+describe("saveDocument's contact", () => {
+  it("is kept only once the document is stored", async () => {
+    await expect(
+      saveDocument({
+        requestId: crypto.randomUUID(),
+        type: "invoice",
+        name: "invoice.pdf",
+        data: INVOICE,
+        confidence: {},
+        review: [],
+      }),
+    ).rejects.toThrow();
+    expect(await contacts()).toEqual([]);
   });
 });
 

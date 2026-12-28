@@ -260,4 +260,7 @@ export const SCHEMA: readonly string[] = [
     applied jsonb NOT NULL DEFAULT '[]'
   )`,
   `CREATE INDEX IF NOT EXISTS contacts_phone_idx ON contacts (phone)`,
+  // The newest updated_at a repository's pulls have seen: where the next pull starts,
+  // so a copy file_ticket writes of a new issue can't move it past older changes.
+  `ALTER TABLE syncs ADD COLUMN IF NOT EXISTS newest timestamptz`,
 ];

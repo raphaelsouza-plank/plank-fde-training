@@ -228,7 +228,7 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   takes only OPEN or CLOSED, so it is left out), parsing each page strictly
   (`parseAnswer` throws on anything but the expected JSON) and mapping each issue with
   `fromIssue`; GitHub sends no link, so `issueLink` builds it.
-  `pullTickets` asks only for what changed since the newest stored GitHub `updated_at` (all of
+  `pullTickets` asks only for what changed since the newest `updated_at` its pulls have seen (`syncs.newest`, or the newest GitHub row before a pull has recorded one, so `file_ticket`'s copy of a new issue never makes a pull skip an older change; all of
   it on the first pull; GitHub's `since` is inclusive, so that issue comes again),
   upserts each with `upsertTicket` and each assignee with `upsertContact(fromLogin(…))`,
   deletes nothing, and records the pull's time and count in `syncs`, under the

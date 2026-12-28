@@ -98,7 +98,14 @@ export function corrected(
   record: Record<string, unknown>,
   corrections: Record<string, unknown>,
 ): Record<string, unknown> {
-  const parsed = documentSchemas[kind].safeParse({ ...record, ...corrections });
+  // An invoice extracted before it had a vendor email and phone has neither: null.
+  const older =
+    kind === "invoice" ? { vendorEmail: null, vendorPhone: null } : {};
+  const parsed = documentSchemas[kind].safeParse({
+    ...older,
+    ...record,
+    ...corrections,
+  });
   if (!parsed.success) {
     throw new NonRetriableError(
       `The review's corrections don't fit the ${kind} schema: ${z.prettifyError(parsed.error)}`,

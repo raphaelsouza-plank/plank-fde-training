@@ -257,8 +257,6 @@ export async function saveDocument(
     document.data,
     document.review,
   );
-  const contact = fromDocument({ type: document.type, data } as DocumentRecord);
-  if (contact) await upsertContact(contact);
   const rows = await query(
     `INSERT INTO documents (id, request_id, type, name, data, confidence, review)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -273,7 +271,11 @@ export async function saveDocument(
       review,
     ],
   );
-  return StoredDocumentSchema.parse(rows[0]);
+  const saved = StoredDocumentSchema.parse(rows[0]);
+  // After the document, so a failed insert leaves no contact behind.
+  const contact = fromDocument({ type: document.type, data } as DocumentRecord);
+  if (contact) await upsertContact(contact);
+  return saved;
 }
 
 /**

@@ -108,11 +108,16 @@ export async function updateRequest(
 ): Promise<WorkRequest | undefined> {
   if (!isId(id)) return undefined;
   const rows = await query(
-    `UPDATE requests SET status = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
+    `UPDATE requests SET status = $2 WHERE id = $1
+     RETURNING ${COLUMNS}, now() AS "changedAt"`,
     [id, z.enum(STATUSES).parse(status)],
   );
   const request = toRequests(rows)[0];
-  if (request) await upsertTicket(fromRequest(request, new Date()));
+  // The database's clock, as created_at is: an app clock behind it would make the
+  // ticket's update look older than its row, and it would be dropped.
+  if (request) {
+    await upsertTicket(fromRequest(request, rows[0]!.changedAt as Date));
+  }
   return request;
 }
 

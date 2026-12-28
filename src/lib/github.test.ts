@@ -138,6 +138,21 @@ describe("file_ticket", () => {
     ]);
   });
 
+  it("never lets the copy of a filing make the next pull skip an older change", async () => {
+    const { github, tools } = setUp();
+    github.add({ title: "Printer jams on floor 2" });
+    await withMcp(github.connect, (mcp) => pullTickets(mcp, github.repo));
+    // Closed in GitHub after that pull, then a newer issue filed and copied at once.
+    github.close(1);
+    await tools.file_ticket.run(input);
+
+    await withMcp(github.connect, (mcp) => pullTickets(mcp, github.repo));
+
+    expect((await listTickets()).find((t) => t.id === "github#1")?.state).toBe(
+      "closed",
+    );
+  });
+
   it("still reports the filing when the copy can't read it back", async () => {
     const { github, tools } = setUp();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});

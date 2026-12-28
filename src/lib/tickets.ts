@@ -95,16 +95,24 @@ export async function* issuePages(
 }
 
 /**
- * Pulls what changed since the newest GitHub update already copied (everything on the
+ * Pulls what changed since the newest update the pulls have seen (everything on the
  * first pull, the backfill), upserts each issue over its row (the rules route one with
- * no team) and each assignee as a contact, and records the pull's time and count.
+ * no team) and each assignee as a contact, and records the pull's time, count and that
+ * newest update. The cursor is the pulls' own: file_ticket's copy of a new issue is
+ * newer than issues changed since the last pull, and must not make the next one skip
+ * them. Before a pull has recorded one, it is the newest GitHub row's.
  * Returns how many issues the pull brought. Nothing is deleted: an issue deleted in
  * GitHub stays in the copy.
  */
 export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
   const [{ since }] = await query<{ since: Date | null }>(
-    `SELECT max(updated_at) AS since FROM tickets WHERE source = 'github'`,
+    `SELECT COALESCE(
+       (SELECT newest FROM syncs WHERE source = $1),
+       (SELECT max(updated_at) FROM tickets WHERE source = 'github')
+     ) AS since`,
+    [syncKey(repo)],
   );
+  let newest = since;
   let count = 0;
   const assignees = new Set<string>();
   for await (const page of issuePages(mcp, repo, {
@@ -113,15 +121,17 @@ export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
     for (const ticket of page) {
       await upsertTicket(ticket);
       if (ticket.assignee) assignees.add(ticket.assignee);
+      if (!newest || ticket.updated_at > newest) newest = ticket.updated_at;
       count += 1;
     }
   }
   // Each login once, however many issues it is assigned.
   for (const login of assignees) await upsertContact(fromLogin(login));
   await query(
-    `INSERT INTO syncs (source, pulled_at, count) VALUES ($1, now(), $2)
-     ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at, count = excluded.count`,
-    [syncKey(repo), count],
+    `INSERT INTO syncs (source, pulled_at, count, newest) VALUES ($1, now(), $2, $3)
+     ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at,
+       count = excluded.count, newest = excluded.newest`,
+    [syncKey(repo), count, newest],
   );
   return count;
 }

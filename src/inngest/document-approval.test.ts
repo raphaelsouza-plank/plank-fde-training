@@ -233,6 +233,15 @@ describe("document-approval", () => {
     );
   });
 
+  it("takes an invoice extracted before it had a vendor email and phone, as null", () => {
+    const { vendorEmail, vendorPhone, ...older } = INVOICE;
+    expect([vendorEmail, vendorPhone]).toEqual([null, null]);
+    expect(corrected("invoice", older, { total: 10 })).toEqual({
+      ...INVOICE,
+      total: 10,
+    });
+  });
+
   it("ends a rejection and a review that never came without a request", async () => {
     const rejected = await received();
     const { result: rejection } = await answering({
