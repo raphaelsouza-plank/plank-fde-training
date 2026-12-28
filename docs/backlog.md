@@ -1246,6 +1246,23 @@ Invariants:
 
 ## Todo
 
+### Cache With a Stated Age
+
+High · M · Feature
+
+1. As an employee, when I ask WorkBot about a web page it read in the last hour, it answers from the copy it kept instead of fetching the page again, and the page text it reads starts with "As of HH:MM:", the time the copy was fetched, so the reply can say how old it is.
+2. As an employee, when the kept copy of a page is over an hour old, I still get an answer at once from that copy, marked with its time, while a fresh copy is fetched in the background for the next question.
+3. As the developer, pages read in pnpm chat are kept under a tenant of the terminal's own, the same way the web chat keeps each visitor's pages under that visitor's tenant.
+4. As an admin, I see a Cache card on /admin/tickets with the number of reads, the hit rate and the median age of what was served.
+5. src/lib/cache.ts exports cached(key, maxAgeMs, fetch), keyed by (tenant, key) in a new table, and cacheSummary(). pnpm test shows a miss, a fresh hit, a stale read that starts the replacement without waiting for it, a hit of the new value, the summary's reads, hit rate and median age, and that one tenant never receives another's value.
+
+Invariants:
+
+- A value cached for one tenant is never returned to another tenant, whatever the key.
+- A stale read never waits for its replacement; a replacement that fails leaves the cached value as it was and is logged, never stored.
+- Every read is logged with its outcome (hit, stale or miss) and the age of what it served.
+- read_url's page text is always wrapped as untrusted and states its age, whether it came from the cache or the web.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

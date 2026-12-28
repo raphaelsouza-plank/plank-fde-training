@@ -991,3 +991,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Cache With a Stated Age (a photocopy with the date on it).** WorkBot will keep a copy of
+each web page it reads for an hour, so asking about the same page again is instant, and it
+will say what time the copy is from. An older copy is still used at once while a fresh one
+is fetched for next time, and an admin page will show how often the copies were used.
