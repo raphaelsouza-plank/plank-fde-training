@@ -245,7 +245,7 @@ export function withRules(
 
 /**
  * Stores a document's record for a request and returns it, after its kind's rules
- * (`withRules`), and keeps the person it names as a contact (`fromDocument`). The record, the confidence
+ * (`withRules`). `keepContact` then keeps the person it names. The record, the confidence
  * and the review list are bound as the values themselves: postgres.js and PGlite both
  * serialize a value bound to a jsonb column, so a JSON string would be encoded twice.
  */
@@ -271,11 +271,22 @@ export async function saveDocument(
       review,
     ],
   );
-  const saved = StoredDocumentSchema.parse(rows[0]);
-  // After the document, so a failed insert leaves no contact behind.
-  const contact = fromDocument({ type: document.type, data } as DocumentRecord);
+  return StoredDocumentSchema.parse(rows[0]);
+}
+
+/**
+ * Keeps the person a stored document names as a contact (`fromDocument`), if it names
+ * one with an email. A write of its own, after the document's, so a failed save leaves
+ * no contact and a retried contact never saves the document twice.
+ */
+export async function keepContact(
+  document: Pick<StoredDocument, "type" | "data">,
+): Promise<void> {
+  const contact = fromDocument({
+    type: document.type,
+    data: document.data,
+  } as DocumentRecord);
   if (contact) await upsertContact(contact);
-  return saved;
 }
 
 /**
@@ -329,5 +340,6 @@ export async function ingest(
     confidence: result.confidence,
     review: result.review,
   });
+  await keepContact(document);
   return { request, document };
 }

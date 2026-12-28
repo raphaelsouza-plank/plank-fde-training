@@ -4,6 +4,7 @@ import { z } from "zod";
 import { modelFor } from "@/lib/routing";
 import { documentSchemas, type DocumentKind } from "@/lib/document-model";
 import {
+  keepContact,
   saveDocument,
   toRequest,
   withRules,
@@ -39,7 +40,7 @@ const WORKFLOW = (prompt: string) => ({
  *    document/reviewed, up to REVIEW_TIMEOUT; no answer runs expire, a rejection runs
  *    reject, and an approval's corrected fields are merged into the record;
  * 3. file (the request toRequest makes), attach (the record on the request, as a
- *    document), store (the row, now stored) and notify (the uploader, with the link).
+ *    document), contact (the person it names, as a contact), store (the row, now stored) and notify (the uploader, with the link).
  *
  * The wait starts together with ask-for-review, so a reviewer who answers at once is
  * never missed. An approval's corrections are checked against the kind's schema. A
@@ -223,10 +224,10 @@ export const documentApproval = inngest.createFunction(
       return { id: request.id, title: request.title, team: request.team };
     });
 
-    // Two steps, one write each, so a retry of the second never saves the record twice.
-    await step.run("attach", async () => {
+    // One write a step, so a retry of a later one never saves the record twice.
+    const attached = await step.run("attach", async () => {
       const item = await itemOf(id);
-      await saveDocument({
+      const saved = await saveDocument({
         requestId: filed.id,
         type: kind,
         name: item.name,
@@ -234,7 +235,10 @@ export const documentApproval = inngest.createFunction(
         confidence: extracted.confidence,
         review: extracted.review,
       });
+      // The record as stored, after its rules: a Date doesn't survive serialization.
+      return { type: saved.type, data: saved.data };
     });
+    await step.run("contact", () => keepContact(attached));
     await step.run("store", async () => {
       await updateItem(id, { status: "stored", record, requestId: filed.id });
     });

@@ -228,8 +228,8 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   takes only OPEN or CLOSED, so it is left out), parsing each page strictly
   (`parseAnswer` throws on anything but the expected JSON) and mapping each issue with
   `fromIssue`; GitHub sends no link, so `issueLink` builds it.
-  `pullTickets` asks only for what changed since the newest `updated_at` its pulls have seen (`syncs.newest`, or the newest GitHub row before a pull has recorded one, so `file_ticket`'s copy of a new issue never makes a pull skip an older change; all of
-  it on the first pull; GitHub's `since` is inclusive, so that issue comes again),
+  `pullTickets` asks only for what changed since the newest `updated_at` its pulls have seen (`syncs.newest`, read with `lastSync`; none recorded means a full pull), so `file_ticket`'s copy of a new issue never makes a pull skip an older change
+  (GitHub's `since` is inclusive, so that issue comes again),
   upserts each with `upsertTicket` and each assignee with `upsertContact(fromLogin(…))`,
   deletes nothing, and records the pull's time and count in `syncs`, under the
   repository's `owner/repo#`. `listTickets()` (at most 200, newest first) and
@@ -410,7 +410,9 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   `withRules(type, data, review)`: an invoice the rules flag (over 5,000, for the finance
   lead) gets `flags` and "flags" on its review list, once; the document-approval
   workflow runs it at extraction too, so the flag waits for a person in the inbox.
-  `saveDocument` also keeps the person the document names, `fromDocument`, as a contact; `listDocuments`
+  `keepContact(document)` then keeps the person a stored document names
+  (`fromDocument`) as a contact, a write of its own (`ingest` calls it, and the workflow
+  in a `contact` step after `attach`), so a retry never saves a document twice; `listDocuments`
   reads them back, leaving out a row that doesn't parse. Two model calls (`INGEST_CALLS`), so each filing costs 2 of the IP's
   hourly turns. `POST /api/documents` takes JSON `{ text }` or `{ url }` (public http(s),
   checked with `checkUrl`), or a multipart file under `document` (one check tells them

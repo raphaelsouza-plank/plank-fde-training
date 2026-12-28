@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "./db";
-import { saveDocument, type DocumentRecord } from "./documents";
+import { keepContact, saveDocument, type DocumentRecord } from "./documents";
 import { anthropic } from "./providers";
 import { createRequest } from "./requests";
 import { SCHEMA } from "./schema";
@@ -114,19 +114,28 @@ describe("fromRequest", () => {
   });
 });
 
-describe("saveDocument's contact", () => {
-  it("is kept only once the document is stored", async () => {
-    await expect(
-      saveDocument({
-        requestId: crypto.randomUUID(),
-        type: "invoice",
-        name: "invoice.pdf",
-        data: INVOICE,
-        confidence: {},
-        review: [],
-      }),
-    ).rejects.toThrow();
+describe("a document's contact", () => {
+  it("is a write of its own, after the document's: saving keeps none, keepContact keeps it", async () => {
+    const request = await createRequest({
+      title: "Pay Lumen",
+      team: "finance",
+      priority: "low",
+    });
+    const saved = await saveDocument({
+      requestId: request.id,
+      type: "invoice",
+      name: "invoice.pdf",
+      data: INVOICE,
+      confidence: {},
+      review: [],
+    });
     expect(await contacts()).toEqual([]);
+
+    await keepContact(saved);
+
+    expect((await contacts()).map((c) => c.id)).toEqual([
+      "document#billing@lumen-supply.com",
+    ]);
   });
 });
 

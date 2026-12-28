@@ -100,18 +100,12 @@ export async function* issuePages(
  * no team) and each assignee as a contact, and records the pull's time, count and that
  * newest update. The cursor is the pulls' own: file_ticket's copy of a new issue is
  * newer than issues changed since the last pull, and must not make the next one skip
- * them. Before a pull has recorded one, it is the newest GitHub row's.
+ * them. With none recorded yet, the pull brings everything again.
  * Returns how many issues the pull brought. Nothing is deleted: an issue deleted in
  * GitHub stays in the copy.
  */
 export async function pullTickets(mcp: Mcp, repo: Repo): Promise<number> {
-  const [{ since }] = await query<{ since: Date | null }>(
-    `SELECT COALESCE(
-       (SELECT newest FROM syncs WHERE source = $1),
-       (SELECT max(updated_at) FROM tickets WHERE source = 'github')
-     ) AS since`,
-    [syncKey(repo)],
-  );
+  const since = (await lastSync(repo))?.newest ?? null;
   let newest = since;
   let count = 0;
   const assignees = new Set<string>();
@@ -173,17 +167,21 @@ export async function findTickets(words: string): Promise<Ticket[]> {
 }
 
 /**
- * The repository's last pull: when, and how many issues it brought; null before the
- * first.
+ * The repository's last pull: when, how many issues it brought and the newest update
+ * the pulls have seen (where the next one starts); null before the first.
  */
 export async function lastSync(repo: Repo): Promise<{
   pulled_at: Date;
   count: number;
+  newest: Date | null;
 } | null> {
-  const [row] = await query<{ pulled_at: Date; count: number }>(
-    `SELECT pulled_at, count FROM syncs WHERE source = $1`,
-    [syncKey(repo)],
-  );
+  const [row] = await query<{
+    pulled_at: Date;
+    count: number;
+    newest: Date | null;
+  }>(`SELECT pulled_at, count, newest FROM syncs WHERE source = $1`, [
+    syncKey(repo),
+  ]);
   return row ?? null;
 }
 
