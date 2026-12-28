@@ -124,8 +124,9 @@ const LOG_KEEP_DAYS = 7;
  * newest update. The cursor is the pulls' own: file_ticket's copy of a new issue is
  * newer than issues changed since the last pull, and must not make the next one skip
  * them. With none recorded yet, the pull brings everything again.
- * Each change newer than the cursor is logged with its lag; the backfill logs none, since
- * an issue's age there says nothing about how fresh the copy is.
+ * Each change the copy didn't already hold is logged with its lag; the backfill logs
+ * none, since an issue's age there says nothing about how fresh the copy is, and a
+ * change the webhook brought first isn't logged again.
  * Returns how many issues the pull brought.
  *
  * With `{ full: true }` it is the reconciliation: it pulls every issue, naming state
@@ -159,15 +160,13 @@ export async function pullTickets(
       for (const ticket of page) {
         seen.add(ticket.id);
         if (ticket.assignee) assignees.add(ticket.assignee);
-        const had = before?.get(ticket.id);
-        // A reconciliation leaves a row it already holds as it is: nothing to write.
-        if (had !== ticket.updated_at.getTime()) await upsertTicket(ticket);
-        if (before) {
-          if (had === undefined || had < ticket.updated_at.getTime()) {
-            missed += 1;
-          }
-        } else if (since && ticket.updated_at > since) {
-          await logLag("pull", ticket.updated_at);
+        // A version the copy already holds (the cursor's own issue again, or a change
+        // the webhook brought first) is neither written nor logged a second time.
+        const had = before ? before.get(ticket.id) : await storedAt(ticket.id);
+        const changed = had === undefined || had < ticket.updated_at.getTime();
+        if (changed && (await upsertTicket(ticket))) {
+          if (before) missed += 1;
+          else if (since) await logLag("pull", ticket.updated_at);
         }
         if (!newest || ticket.updated_at > newest) newest = ticket.updated_at;
         count += 1;
@@ -196,6 +195,15 @@ export async function pullTickets(
   return { pulled: count, missed, gone: gone.length };
 }
 
+/** The `updated_at`, in ms, of the copy's row with this id; undefined with none. */
+async function storedAt(id: string): Promise<number | undefined> {
+  const [row] = await query<{ updated_at: Date }>(
+    `SELECT updated_at FROM tickets WHERE id = $1`,
+    [id],
+  );
+  return row?.updated_at.getTime();
+}
+
 /** Every GitHub ticket in the copy, by id, with its update in ms. */
 async function githubRows(): Promise<Map<string, number>> {
   const rows = await query<{ id: string; updated_at: Date }>(
@@ -219,7 +227,8 @@ async function logLag(kind: "webhook" | "pull", updatedAt: Date) {
 /**
  * Applies one change GitHub's webhook sent about issue `issue` of `repo`: `deleted`
  * drops its row, any other action replaces it (an older version is dropped, as in a
- * pull) and keeps its assignee as a contact. A replacement is logged with its lag.
+ * pull, and so is a redelivery of the version held) and keeps its assignee as a contact.
+ * A replacement is logged with its lag.
  */
 export async function applyIssueChange(
   repo: Repo,
@@ -231,6 +240,9 @@ export async function applyIssueChange(
     await deleteTickets([ticket.id]);
     return;
   }
+  // A redelivery of a version the copy holds, or an older one, changes nothing.
+  const had = await storedAt(ticket.id);
+  if (had !== undefined && had >= ticket.updated_at.getTime()) return;
   if (!(await upsertTicket(ticket))) return;
   if (ticket.assignee) await upsertContact(fromLogin(ticket.assignee));
   await logLag("webhook", ticket.updated_at);

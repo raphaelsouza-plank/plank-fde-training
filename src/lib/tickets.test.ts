@@ -114,6 +114,22 @@ describe("the sync log", () => {
     ]);
   });
 
+  it("logs no pull lag for a change the webhook already brought", async () => {
+    const github = fakeGitHub();
+    github.add({ title: "Printer jams on floor 2" });
+    await pull(github);
+    const edited = github.add({ title: "Login page is slow" });
+    // The webhook brings the new issue first, then the pull sees it again.
+    await applyIssueChange(github.repo, "opened", {
+      ...edited,
+      state: "open",
+    });
+
+    expect(await pull(github)).toBe(2);
+
+    expect((await log()).map((row) => row.kind)).toEqual(["webhook"]);
+  });
+
   it("refuses a negative lag and a reconcile row with a lag, and keeps whole seconds", async () => {
     await expect(
       query("INSERT INTO sync_log (kind, lag_s) VALUES ('pull', -1)"),
