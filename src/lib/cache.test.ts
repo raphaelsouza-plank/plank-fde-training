@@ -203,6 +203,9 @@ describe("cached", () => {
   it("refuses an empty key and a max age that isn't a positive whole number", async () => {
     const fetch = vi.fn(async () => "v");
     await expect(as("ana", () => cached("", HOUR, fetch))).rejects.toThrow();
+    await expect(as("ana", () => cached("a\0b", HOUR, fetch))).rejects.toThrow(
+      "A cache key can't hold a NUL character.",
+    );
     await expect(as("ana", () => cached("k", 0, fetch))).rejects.toThrow();
     await expect(as("ana", () => cached("k", 1.5, fetch))).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();

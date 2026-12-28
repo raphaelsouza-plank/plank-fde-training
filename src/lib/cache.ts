@@ -22,7 +22,15 @@ const KEEP_HOURS = 24;
 const PURGE_EVERY = 100;
 
 /** A key of at most 2,100 characters: a URL of up to MAX_URL_LENGTH plus a short prefix. */
-const KeySchema = z.string().min(1).max(2_100);
+const KeySchema = z
+  .string()
+  .min(1)
+  .max(2_100)
+  // Postgres text can't hold a NUL: refused here, with a clear message, not by the database.
+  .refine(
+    (key) => !key.includes("\0"),
+    "A cache key can't hold a NUL character.",
+  );
 const MaxAgeSchema = z.number().int().positive();
 
 const EntrySchema = z.object({
