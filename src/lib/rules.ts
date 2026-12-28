@@ -6,7 +6,7 @@ import {
   readCustomerFile,
   unique,
 } from "./customer.ts";
-import { readRules } from "./rule-language.ts";
+import { KEYWORDS, NAME, NUMBER, readRules } from "./rule-language.ts";
 import { parseLevel } from "./settings.ts";
 
 /**
@@ -26,7 +26,24 @@ import { parseLevel } from "./settings.ts";
 const KindSchema = z.enum(["contact", "ticket", "invoice"]);
 export type RecordKind = z.infer<typeof KindSchema>;
 
-const FieldSchema = z.string().trim().min(1);
+/** A name the rule language can write: a letter first, then letters, digits, _ or -, never a keyword. */
+const NameSchema = z
+  .string()
+  .regex(NAME, "A name starts with a letter, then letters, digits, _ or -.")
+  .refine(
+    (name) => !(KEYWORDS as readonly string[]).includes(name),
+    "A name can't be a keyword of the rule language.",
+  );
+
+const FieldSchema = NameSchema;
+
+/** A number the rule language can write: digits, a sign and a point, no exponent, not -0. */
+const NumberSchema = z
+  .number()
+  .refine(
+    (n) => NUMBER.test(String(n)) && !Object.is(n, -0),
+    "A number is digits, with a sign and a point at most: no exponent.",
+  );
 
 /** Text a rule holds, on one line: the rule language writes no line break in a string. */
 const LineSchema = z
@@ -59,7 +76,7 @@ const ConditionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("over"),
     field: FieldSchema,
-    value: z.number(),
+    value: NumberSchema,
   }),
 ]);
 
@@ -67,7 +84,7 @@ const ActionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("set"),
     field: FieldSchema,
-    value: z.union([LineSchema, z.number(), z.boolean()]),
+    value: z.union([LineSchema, NumberSchema, z.boolean()]),
   }),
   /** Rewrites the field's phone number in E.164, when `normalizePhone` can read it. */
   z.strictObject({ type: z.literal("normalizePhone"), field: FieldSchema }),
@@ -76,15 +93,17 @@ const ActionSchema = z.discriminatedUnion("type", [
   /** Adds `{ team, reason }` to the record's `flags` list, once, for that team to look at. */
   z.strictObject({
     type: z.literal("flag"),
-    team: z.string(),
+    team: NameSchema,
     reason: LineSchema.pipe(z.string().trim().min(1)),
   }),
 ]);
 
-const RuleSchema = z.strictObject({
-  id: z
-    .string()
-    .regex(/^[a-z0-9-]+$/, "An id is lowercase letters, digits and dashes."),
+/** One rule as the files hold it: only what the rule language can write, so every rule it accepts prints. */
+export const RuleSchema = z.strictObject({
+  id: NameSchema.regex(
+    /^[a-z0-9-]+$/,
+    "An id is lowercase letters, digits and dashes.",
+  ),
   on: KindSchema,
   /** Every condition must hold; none means always. */
   when: z.array(ConditionSchema),

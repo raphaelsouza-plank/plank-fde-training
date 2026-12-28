@@ -8,6 +8,7 @@ import {
   applyRules,
   normalizePhone,
   parseRules,
+  RuleSchema,
   rules,
   type RuleInput,
 } from "./rules";
@@ -386,5 +387,64 @@ describe("a typo in a rules file", () => {
     await expect(import("./rules")).rejects.toThrow(
       /content\/customers\/fieldstone-supply\.rules isn't a rules file: Line 2, col 16:/,
     );
+  });
+});
+
+describe("RuleSchema: only rules the language can write", () => {
+  const base: RuleInput = {
+    id: "big-invoice",
+    on: "invoice",
+    when: [{ type: "over", field: "total", value: 5000 }],
+    then: [{ type: "flag", team: "finance", reason: "Check it." }],
+  };
+  const over = (value: number): RuleInput => ({
+    ...base,
+    when: [{ type: "over", field: "total", value }],
+  });
+
+  it.each([
+    ["a number in exponent form", over(1e21), /no exponent/],
+    ["a small number in exponent form", over(1e-7), /no exponent/],
+    ["minus zero", over(-0), /no exponent/],
+    [
+      "an id that starts with a digit",
+      { ...base, id: "2fa-check" },
+      /starts with a letter/,
+    ],
+    ["an id that is a keyword", { ...base, id: "on" }, /keyword/],
+    [
+      "a field with a space",
+      { ...base, when: [{ type: "missing", field: "first name" }] },
+      /starts with a letter/,
+    ],
+    [
+      "a field that is a keyword",
+      { ...base, when: [{ type: "missing", field: "set" }] },
+      /keyword/,
+    ],
+    [
+      "a team that isn't a name",
+      { ...base, then: [{ type: "flag", team: "-x", reason: "Check it." }] },
+      /starts with a letter/,
+    ],
+  ] as [string, RuleInput, RegExp][])("refuses %s", (_name, rule, message) => {
+    const result = RuleSchema.safeParse(rule);
+    expect(result.success).toBe(false);
+    expect(result.error?.message).toMatch(message);
+  });
+
+  it("prints every rule it accepts in a form that reads back the same", () => {
+    const rules: RuleInput[] = [
+      over(-12.5),
+      over(0),
+      {
+        ...base,
+        id: "a1",
+        then: [{ type: "set", field: "Due_on-2", value: 3 }],
+      },
+    ];
+    for (const rule of rules)
+      expect(RuleSchema.safeParse(rule).success).toBe(true);
+    expect(readRules(printRules(rules), "test.rules").rules).toEqual(rules);
   });
 });

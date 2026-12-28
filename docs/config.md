@@ -74,4 +74,5 @@ tokens of a rule; inside a token, none may.
   - `company from email` sets `company` to the email's domain.
   - `flag finance because "…"` adds the flag once, for that team.
 - **Printing:** `printRules` writes rules back in this form, one block a rule, and
-  reading what it prints gives the same rules.
+  reading what it prints gives the same rules. The schema accepts only what the language
+  can write: names as above, never a keyword, and numbers with no exponent and no -0.

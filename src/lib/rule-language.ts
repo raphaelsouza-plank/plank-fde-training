@@ -19,6 +19,34 @@ import type { RuleInput } from "./rules.ts";
  * escape keeps its backslash, so a pattern's `\b` is written as it is. The language
  * checks the shape only: which kinds, teams and ids are allowed is the schema's job.
  */
+/** The language's keywords: whole words, which no name may be. */
+export const KEYWORDS = [
+  "rule",
+  "on",
+  "when",
+  "and",
+  "then",
+  "is",
+  "missing",
+  "matches",
+  "over",
+  "set",
+  "to",
+  "normalize",
+  "from",
+  "flag",
+  "because",
+  "true",
+  "false",
+] as const;
+
+/**
+ * What the language reads as a name and as a number, as patterns: the schema in
+ * `rules.ts` accepts only what these match, so every rule it accepts can be printed.
+ */
+export const NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
+export const NUMBER = /^-?\d+(\.\d+)?$/;
+
 const grammar = ohm.grammar(String.raw`
   Rules {
     File = Rule*
@@ -55,8 +83,7 @@ const grammar = ohm.grammar(String.raw`
     because = word<"because">
     true = word<"true">
     false = word<"false">
-    keyword = rule | on | when | and | then | is | missing | matches | over | set
-            | to | normalize | from | flag | because | true | false
+    keyword = ${KEYWORDS.map((k) => `word<"${k}">`).join(" | ")}
 
     name = ~keyword letter namePart*
     namePart = alnum | "_" | "-"
