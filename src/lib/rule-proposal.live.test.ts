@@ -1,6 +1,6 @@
 /**
  * A real rule proposal, run only by `pnpm test:live` (only this one: `pnpm test:live -t
- * "rule proposal"`). Under CUSTOMER=harbor-dental, the `generate` route's model, Claude
+ * "rule proposal"`). Under CUSTOMER=harbor-dental, the `generate` route's first model, Claude
  * Sonnet 5.5, writes "route dental claims to billing" as one rule, which must parse and
  * pass the rules schema against Harbor Dental's rules. It needs ANTHROPIC_API_KEY in
  * `.env.local` and spends the key owner's credit: one call of about 2,000 input tokens,
@@ -25,11 +25,10 @@ afterEach(() => {
 
 describe.skipIf(viaCli)("rule proposal", () => {
   it("writes route dental claims to billing as a ticket rule that sets the team to billing", async () => {
-    const { proposeRule } = await import("./rule-proposal");
-    const { modelFor } = await import("./routing");
+    const { proposalModel, proposeRule } = await import("./rule-proposal");
     const { rule, text } = await proposeRule(
       "route dental claims to billing",
-      modelFor("generate"),
+      proposalModel(),
     );
     console.log(text);
     expect(rule.on).toBe("ticket");

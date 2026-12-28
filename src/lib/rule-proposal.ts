@@ -12,6 +12,7 @@ import { customer, readContentFile, readCustomerFile } from "./customer.ts";
 import { query } from "./db.ts";
 import { InvoiceSchema } from "./document-model.ts";
 import { GRAMMAR, printRules, readRules } from "./rule-language.ts";
+import { modelOf, routes } from "./routing.ts";
 import {
   applyRules,
   parseCustomerRules,
@@ -59,6 +60,59 @@ const FIELDS: Record<RecordKind, readonly string[]> = {
   invoice: Object.keys(InvoiceSchema.shape),
 };
 
+/**
+ * The model a proposal runs on: the `generate` route's first, alone, not its fallback
+ * chain, so a failed call is never answered by another model behind it.
+ */
+export const proposalModel = () => modelOf(routes().generate[0]);
+
+/** The longest pattern a proposal may hold. */
+const PATTERN_LENGTH = 200;
+
+/**
+ * A group that repeats with a repeat inside it, like `(a+)+` or `(\w*){2,}`: the shape
+ * that makes a regular expression backtrack for ever on long text.
+ */
+const NESTED_REPEAT =
+  /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/;
+
+/**
+ * Why `rule` would do nothing once stored, or would be slow to run, or null: a field its
+ * kind doesn't keep, a flag on a record that keeps no flags (only an invoice does),
+ * `company from email` on other than a contact, or a pattern over PATTERN_LENGTH or with
+ * a nested repeat.
+ */
+function uselessOrSlow(rule: RuleInput): string | null {
+  const known = FIELDS[rule.on];
+  const fields = [
+    ...rule.when.map((condition) => condition.field),
+    ...rule.then.flatMap((action) => ("field" in action ? [action.field] : [])),
+  ];
+  const unknown = fields.find((field) => !known.includes(field));
+  if (unknown) {
+    return `A ${rule.on} has no field "${unknown}": use one of ${known.join(", ")}.`;
+  }
+  if (rule.on !== "invoice" && rule.then.some((a) => a.type === "flag")) {
+    return `A ${rule.on} keeps no flags: only an invoice can be flagged.`;
+  }
+  if (
+    rule.on !== "contact" &&
+    rule.then.some((a) => a.type === "companyFromEmail")
+  ) {
+    return "company from email works only on a contact.";
+  }
+  for (const condition of rule.when) {
+    if (condition.type !== "matches") continue;
+    if (condition.pattern.length > PATTERN_LENGTH) {
+      return `The pattern is over ${PATTERN_LENGTH} characters.`;
+    }
+    if (NESTED_REPEAT.test(condition.pattern)) {
+      return `The pattern "${condition.pattern}" repeats a group that repeats inside it, like (a+)+, which can take for ever on long text: write it without the nesting.`;
+    }
+  }
+  return null;
+}
+
 /** A model's answer the rule language or the rules schema refused, with why. */
 export class RefusedRule extends Error {}
 
@@ -101,7 +155,8 @@ function withRule(rule: string) {
 /**
  * Reads a model's answer as one new rule for the served customer, or throws a
  * RefusedRule saying why: the text isn't the language (with the line and column), it
- * holds other than one rule, or the customer's rules file with it appended doesn't load.
+ * holds other than one rule, the rule would do nothing once stored or be slow to run
+ * (`uselessOrSlow`), or the customer's rules file with it appended doesn't load.
  */
 export function checkProposal(answer: string): Proposal {
   try {
@@ -111,6 +166,8 @@ export function checkProposal(answer: string): Proposal {
         `The answer holds ${read.length} rules; write exactly one.`,
       );
     }
+    const useless = uselessOrSlow(read[0]);
+    if (useless) throw new Error(useless);
     const text = printRules(read);
     return { rule: withRule(text).rules.at(-1)!, text };
   } catch (error) {
@@ -122,7 +179,7 @@ export function checkProposal(answer: string): Proposal {
  * Asks `model` to write `sentence` as one rule, and checks the answer
  * (`checkProposal`). A refused answer goes back with the error for one correction; a
  * second refusal throws, with both errors. A failed model call throws as it is, never
- * retried here.
+ * retried (`maxRetries: 0`), so a run makes at most PROPOSAL_ATTEMPTS calls.
  */
 export async function proposeRule(
   sentence: string,
@@ -137,6 +194,7 @@ export async function proposeRule(
       system,
       messages,
       maxOutputTokens: PROPOSAL_MAX_OUTPUT_TOKENS,
+      maxRetries: 0,
     });
     try {
       return checkProposal(text);
@@ -164,7 +222,7 @@ export type DryRun = {
   changes: { id: string; applied: Applied[] }[];
 };
 
-/** The newest stored records of each kind, as the rules see them: read only. */
+/** Stored records of each kind, as the rules see them, the newest first (contacts, which keep no time, by id): read only. */
 const RECORDS: Record<RecordKind, string> = {
   ticket: `SELECT * FROM tickets ORDER BY updated_at DESC LIMIT ${DRY_RUN_LIMIT}`,
   contact: `SELECT * FROM contacts ORDER BY id LIMIT ${DRY_RUN_LIMIT}`,
@@ -172,15 +230,19 @@ const RECORDS: Record<RecordKind, string> = {
 };
 
 /**
- * Applies `rule` alone to up to DRY_RUN_LIMIT stored records of its kind, the newest
- * first, and lists each one it would change and how. It only reads: nothing is stored.
+ * Applies `rule` alone to up to DRY_RUN_LIMIT stored records of its kind (`RECORDS`),
+ * and lists each one it would change and how. A stored contact keeps the name, email,
+ * phone and company it has (`upsertContact`), so a change to one of those that already
+ * holds a value isn't listed. It only reads: nothing is stored.
  */
 export async function dryRun(rule: Rule): Promise<DryRun> {
   const rows = await query<Record<string, unknown>>(RECORDS[rule.on]);
   const changes = rows.flatMap((row) => {
     const record =
       rule.on === "invoice" ? (row.data as Record<string, unknown>) : row;
-    const { applied } = applyRules(rule.on, record, [rule]);
+    const applied = applyRules(rule.on, record, [rule]).applied.filter(
+      (change) => rule.on !== "contact" || row[change.field] == null,
+    );
     return applied.length ? [{ id: String(row.id), applied }] : [];
   });
   return { kind: rule.on, seen: rows.length, changes };
@@ -240,7 +302,11 @@ const change = ({ field, from, to }: Applied) =>
 
 /** A dry run as the terminal shows it: the count, then each record and its changes. */
 export function formatDryRun({ kind, seen, changes }: DryRun): string {
-  const head = `Dry run on the ${seen} newest stored ${kind}(s): ${changes.length} would change.`;
+  const which =
+    kind === "contact"
+      ? `the first ${seen} stored contact(s) by id`
+      : `the ${seen} newest stored ${kind}(s)`;
+  const head = `Dry run on ${which}: ${changes.length} would change.`;
   return [
     head,
     ...changes.map(
@@ -248,3 +314,6 @@ export function formatDryRun({ kind, seen, changes }: DryRun): string {
     ),
   ].join("\n");
 }
+
+/** Whether a person's answer to "Append this rule?" is yes: `y` or `yes`, case ignored. */
+export const isYes = (answer: string) => /^y(es)?$/i.test(answer.trim());

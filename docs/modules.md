@@ -116,19 +116,25 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `proposeRule(sentence, model)` shows the model the grammar (`GRAMMAR`), the fields of
   each kind (typed against the ticket and contact shapes, and the invoice schema's keys),
   the customer's teams and the rules files as they are, and `checkProposal` reads its
-  answer: `readRules` (the line and column), exactly one rule, then the customer's rules
-  file with the printed rule appended through `parseCustomerRules` (an id any rule has,
-  an unknown team, a bad pattern), or a `RefusedRule` with why. A refused answer goes
-  back with its error once (`PROPOSAL_ATTEMPTS`, 2 calls at most, 1,000 output tokens
-  each); a second refusal throws with both errors; a failed model call throws as it is,
-  not retried. Never patched up: the proposal's text is the rule as `printRules` writes
-  it. `dryRun(rule)` applies the rule alone to the 100 newest stored records of its kind
-  (tickets, contacts, or the invoices in `documents`), only reading, and lists each it
-  would change with its `applied`. `approve(proposal)` reads the file again and appends
-  the rule only after the file as it will be passes the same check, so the rules there
-  stay byte for byte and the file still loads; the app reads it at its next start.
-  `ruleOptions` reads the CLI's sentence (1 to 500 characters) and `--approve`, throwing
-  one error with every mistake; `formatDryRun` prints a dry run. Calls are traced under
+  answer: `readRules` (the line and column), exactly one rule, a rule that would do
+  something once stored and run fast (its fields are its kind's, a `flag` only on an
+  invoice, `company from email` only on a contact, a pattern of at most 200 characters
+  with no nested repeat like `(a+)+`), then the customer's rules file with the printed
+  rule appended through `parseCustomerRules` (an id any rule has, an unknown team, a bad
+  pattern), or a `RefusedRule` with why. A refused answer goes back with its error once
+  (`PROPOSAL_ATTEMPTS`, 2 calls at most, 1,000 output tokens each); a second refusal
+  throws with both errors; a failed model call throws as it is, with `maxRetries: 0`.
+  `proposalModel()` is the `generate` route's first model alone, without its fallback
+  chain. Never patched up: the proposal's text is the rule as `printRules` writes it.
+  `dryRun(rule)` applies the rule alone to up to 100 stored records of its kind (the
+  newest tickets and invoices, the first contacts by id, which keep no time), only
+  reading, and lists each it would change with its `applied`, leaving out a contact
+  field that already holds a value (`upsertContact` keeps it). `approve(proposal)` reads
+  the file again and appends the rule only after the file as it will be passes the same
+  check, so the rules there stay byte for byte and the file still loads; the app reads
+  it at its next start. `ruleOptions` reads the CLI's sentence (1 to 500 characters) and
+  `--approve`, throwing one error with every mistake; `isYes` reads the CLI's "Append
+  this rule?" answer; `formatDryRun` prints a dry run. Calls are traced under
   `PROPOSAL_TENANT` (`rules`)
 - `src/lib/routing.ts`: which model each task runs on, from the resolved settings and
   nothing else (`src/lib/settings.ts`): a route is `${ProviderName}/${Size}`,

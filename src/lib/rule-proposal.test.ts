@@ -1,17 +1,22 @@
+import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "./db";
+import { saveDocument } from "./documents";
 import {
   checkProposal,
   dryRun,
   formatDryRun,
+  isYes,
   PROPOSAL_ATTEMPTS,
   proposeRule,
   RefusedRule,
   ruleOptions,
 } from "./rule-proposal";
-import { upsertTicket, type NewTicket } from "./unified";
+import { createRequest } from "./requests";
+import { rules } from "./rules";
+import { upsertContact, upsertTicket, type NewTicket } from "./unified";
 
 const usage = {
   inputTokens: {
@@ -24,13 +29,14 @@ const usage = {
 };
 
 /** A model that answers its calls with `answers` in turn, recording what each call was sent. */
-function scripted(...answers: string[]) {
+function scripted(...answers: (string | Error)[]) {
   const prompts: string[] = [];
   const model = new MockLanguageModelV4({
     doGenerate: async ({ prompt }) => {
       prompts.push(JSON.stringify(prompt));
       const text = answers[prompts.length - 1];
       if (text === undefined) throw new Error("No more scripted answers.");
+      if (text instanceof Error) throw text;
       return {
         content: [{ type: "text", text }],
         finishReason: { unified: "stop", raw: undefined },
@@ -87,6 +93,38 @@ describe("proposeRule", () => {
     expect(prompts).toHaveLength(PROPOSAL_ATTEMPTS);
   });
 
+  it("doesn't retry a call the provider failed with a retryable error", async () => {
+    const overloaded = new APICallError({
+      message: "The provider answered 529.",
+      url: "https://api.anthropic.com/v1/messages",
+      requestBodyValues: {},
+      statusCode: 529,
+      isRetryable: true,
+    });
+    const { model, prompts } = scripted(overloaded, CLAIMS, CLAIMS);
+    await expect(proposeRule("route claims", model)).rejects.toThrow(
+      "The provider answered 529.",
+    );
+    expect(prompts).toHaveLength(1);
+  });
+
+  it("runs on the generate route's first model", async () => {
+    // A fake key: the model is only built here, never called.
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+    vi.resetModules();
+    try {
+      const { proposalModel } = await import("./rule-proposal");
+      const { modelIdFor } = await import("./routing");
+      const model = proposalModel();
+      expect(typeof model === "string" ? model : model.modelId).toBe(
+        modelIdFor("generate"),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it("doesn't retry a failed model call", async () => {
     const { model, prompts } = scripted();
     await expect(proposeRule("route claims", model)).rejects.toThrow(
@@ -125,8 +163,62 @@ describe("checkProposal", () => {
     ],
     ["no rule", "# nothing\n", /holds 0 rules/],
     ["a rule in a code fence", "```\n" + CLAIMS + "```\n", /Line 1, col 1:/],
+    [
+      "a field a ticket doesn't keep",
+      CLAIMS.replace("set team", "set colour"),
+      /A ticket has no field "colour": use one of title/,
+    ],
+    [
+      "a condition on a field a ticket doesn't keep",
+      CLAIMS.replace("when team", "when owner"),
+      /no field "owner"/,
+    ],
+    [
+      "a flag on a ticket",
+      CLAIMS.replace(
+        'set team to "finance"',
+        'flag finance because "Check it."',
+      ),
+      /A ticket keeps no flags/,
+    ],
+    [
+      "company from email on a ticket",
+      CLAIMS.replace('set team to "finance"', "company from email"),
+      /works only on a contact/,
+    ],
+    [
+      "a nested repeat",
+      CLAIMS.replace("\\bclaims?\\b", "(a+)+$"),
+      /repeats a group that repeats inside it/,
+    ],
+    [
+      "a nested bounded repeat",
+      CLAIMS.replace("\\bclaims?\\b", "(\\w*){2,}"),
+      /repeats a group/,
+    ],
+    [
+      "a pattern over 200 characters",
+      CLAIMS.replace("claims?", "x".repeat(201)),
+      /over 200 characters/,
+    ],
   ])("refuses %s", (_name, answer, message) => {
     expect(() => checkProposal(answer)).toThrow(message);
+  });
+
+  it("takes every pattern the rules files hold now, written as a new rule", () => {
+    const patterns = rules.flatMap((rule) =>
+      rule.when.flatMap((c) =>
+        c.type === "matches" ? [c.pattern.source] : [],
+      ),
+    );
+    expect(patterns.length).toBeGreaterThan(0);
+    for (const pattern of patterns) {
+      const answer = CLAIMS.replace(
+        "\\bclaims?\\b",
+        pattern.replaceAll("\\", "\\\\").replaceAll('"', '\\"'),
+      );
+      expect(() => checkProposal(answer)).not.toThrow();
+    }
   });
 });
 
@@ -175,6 +267,95 @@ describe("dryRun", () => {
     expect(formatDryRun(run)).toBe(
       'Dry run on the 2 newest stored ticket(s): 1 would change.\n- github#1: team: null → "finance"',
     );
+  });
+});
+
+describe("dryRun on contacts and invoices", () => {
+  beforeEach(async () => {
+    await query("DELETE FROM contacts");
+    await query("DELETE FROM requests");
+  });
+
+  it("leaves out a change to a contact field that already holds a value, as a store would", async () => {
+    const contact = (id: string, company: string | null) => ({
+      id,
+      source: "github" as const,
+      name: id,
+      email: null,
+      phone: null,
+      company,
+    });
+    await upsertContact(contact("github#ana", "Acme"));
+    await upsertContact(contact("github#bo", null));
+    const { rule } = checkProposal(`rule company-default on contact
+  when company is missing
+  then set company to "Fieldstone"
+`);
+    const run = await dryRun(rule);
+    expect(run.changes).toEqual([
+      {
+        id: "github#bo",
+        applied: [
+          {
+            rule: "company-default",
+            field: "company",
+            from: null,
+            to: "Fieldstone",
+          },
+        ],
+      },
+    ]);
+    expect(formatDryRun(run)).toMatch(
+      /^Dry run on the first 2 stored contact\(s\) by id: 1 would change\./,
+    );
+
+    const always = checkProposal(`rule company-always on contact
+  then set company to "Fieldstone"
+`);
+    // Ana keeps Acme when she is stored again, so only Bo's change is listed.
+    expect((await dryRun(always.rule)).changes.map((c) => c.id)).toEqual([
+      "github#bo",
+    ]);
+  });
+
+  it("applies an invoice rule to the stored invoice's record", async () => {
+    const request = await createRequest({
+      title: "Pay Lumen",
+      team: "finance",
+      priority: "low",
+    });
+    const saved = await saveDocument({
+      requestId: request.id,
+      type: "invoice",
+      name: "invoice.pdf",
+      data: { vendor: "Lumen Supply", currency: "USD", total: 1200 },
+      confidence: {},
+      review: [],
+    });
+    const { rule } = checkProposal(`rule flag-over-1000 on invoice
+  when total over 1000
+  then flag finance because "Over 1,000."
+`);
+    expect(await dryRun(rule)).toMatchObject({
+      kind: "invoice",
+      seen: 1,
+      changes: [
+        { id: saved.id, applied: [{ rule: "flag-over-1000", field: "flags" }] },
+      ],
+    });
+  });
+});
+
+describe("isYes", () => {
+  it.each([
+    ["y", true],
+    ["Yes", true],
+    [" YES ", true],
+    ["", false],
+    ["n", false],
+    ["yep", false],
+  ])("reads %j as %s", (answer, yes) => {
+    expect(isYes(answer)).toBe(yes);
   });
 });
 
@@ -246,6 +427,28 @@ describe("approve", () => {
     expect(after).toHaveLength(before + 1);
     expect(after.at(-1)?.id).toBe("route-claims");
   });
+
+  it.each([
+    ["without a final line break", (t: string) => t.trimEnd(), "\n\n"],
+    [
+      "with Windows line breaks",
+      (t: string) => t.replaceAll("\n", "\r\n"),
+      "\n",
+    ],
+    ["empty", () => "", ""],
+  ])(
+    "appends to a file %s, leaving its bytes as they were",
+    async (_name, shape, gap) => {
+      const { approve, checkProposal } = await import("./rule-proposal");
+      const { parseCustomerRules } = await import("./rules");
+      text = shape(original);
+      const was = text;
+      const before = parseCustomerRules(was, FILE).length;
+      expect(approve(checkProposal(CLAIMS)).count).toBe(before + 1);
+      expect(text).toBe(`${was}${gap}${CLAIMS}`);
+      expect(parseCustomerRules(text, FILE).at(-1)?.id).toBe("route-claims");
+    },
+  );
 
   it("writes nothing when the file as it would be doesn't load", async () => {
     const { approve, checkProposal } = await import("./rule-proposal");

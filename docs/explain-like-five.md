@@ -1021,10 +1021,11 @@ first step towards it suggesting new rules.
 `pnpm rule "route dental claims to billing"`, and the model writes it as a rule in the
 rule language. WorkBot then shows what that rule alone would change on the 100 newest
 stored records of its kind, such as a ticket's team going from empty to billing, and
-changes nothing. If the rule doesn't read, reuses a name or names a team the customer
-doesn't have, the model gets one chance to fix it; a second miss stops with the reason.
-Add `--approve` and the rule is added to the end of the customer's rules file, which
-WorkBot reads the next time it starts.
+changes nothing. If the rule doesn't read, reuses a name, names a team the customer
+doesn't have, or would do nothing or run slowly once stored, the model gets one chance
+to fix it; a second miss stops with the reason, after at most 2 calls. Add `--approve`
+and WorkBot asks "Append this rule?"; on a yes, the rule you just read is added to the
+end of the customer's rules file, which WorkBot reads the next time it starts.
 
 ## Comparing agent frameworks
 
