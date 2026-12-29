@@ -1113,3 +1113,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Remove the Shared Access Key (taking the one key off the hook).** Today one shared
+password guards the chat, the forms and the admin pages, and the browser asks for it. This
+takes it away, so nothing asks for a key, while each address still gets at most 10 paid
+requests an hour. Real sign-in, roles and per-person keys come in the tickets after it.
