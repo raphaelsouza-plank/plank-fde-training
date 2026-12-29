@@ -1390,8 +1390,6 @@ Invariants:
 - Every generated route and form validates the input with the entity's schema before it reaches the database; invalid input is refused (400 on the route) and nothing is stored.
 - A generated API route is reached only with the access key (`Authorization: Bearer <CHAT_API_SECRET>`), with the same hourly limit on wrong keys as /api/requests.
 
-## Todo
-
 ### Check as a Task Graph
 
 High · M · Improvement
@@ -1406,6 +1404,8 @@ Invariants:
 - A cache hit is replayed only when every input of its task is unchanged: a change to any file a check reads (source, config, lockfile, or a description in content/entities/) runs that check again, so a broken file can never pass on a stale cache.
 - A failing check fails `pnpm check` with its output, cold or warm: a failure is never cached as a pass.
 - Nothing leaves the machine or the CI runner: turbo's telemetry is off and no remote cache is used; the cache lives in .turbo locally and in CI's own cache.
+
+## Todo
 
 ## Backlog
 
