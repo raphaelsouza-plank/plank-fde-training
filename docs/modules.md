@@ -70,11 +70,13 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   Node can't resolve
 - `src/lib/settings.ts`: the settings in levels and the one place their precedence is
   decided. `DEFAULTS` is `content/defaults.json` (every task's routes, `pageMaxAgeMs`
-  for read_url's cache), parsed with `SettingsSchema`; a customer's `settings` are
-  `OverridesSchema` (any field, any task's chain); both are strict, so an unknown field,
+  for read_url's cache, and `retention`, the days each of `RETAINED` is kept: whole
+  days, at least 1), parsed with `SettingsSchema`; a customer's `settings` are
+  `OverridesSchema` (any field, any task's chain, any retention window no longer than
+  the default's, so a customer can shorten one and never lengthen it); both are strict, so an unknown field,
   task or route, an empty chain or a route named twice in one throws on load, naming the
   file. `resolve(defaults, overrides, env)` takes the defaults, each customer field in
-  its place (a chain whole), then each ROUTES route first in its task's chain;
+  its place (a chain whole, a retention window on its own), then each ROUTES route first in its task's chain;
   `parseRoutes` reads ROUTES and throws for a pair that names no task or no route, or a
   task twice, listing `TASKS` and `allRoutes`. The route vocabulary (`TASKS`, `SIZES`,
   `PROVIDER_NAMES`, `Route`, `Chain`) lives here; `routing.ts` re-exports it. User
@@ -730,7 +732,10 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the daily run and a manual one don't nudge it twice, and a record that can't make a
   request still gets its reminder, sent to the reviewers of the customer's `filing.other` team (operations-reviewers). Notifications link to
   the document's row, `/admin/inbox#<id>`. `functions.ts` lists what `/api/inngest` serves: document-approval,
-  its failure handler, reminders, watch, sync-tickets and reconcile. `sync.ts` holds
+  its failure handler, reminders, watch, sync-tickets, reconcile and retention.
+  `retention.ts` runs every night at 02:30 UTC (`cron("30 2 * * *")`): one `purge`
+  step, `purge()` (`src/lib/retention.ts`) on the windows `resolve` gives (the
+  defaults, shortened by the customer's file), returning how many rows each table lost. `sync.ts` holds
   both: sync-tickets runs every 15 minutes (`cron("*/15 * * * *")`) and on
   `tickets/sync-requested`, in 3 steps: `issues`, `syncTickets()`
   (`src/lib/github.ts`), which returns `{ skipped: true }` and calls nothing without
@@ -751,8 +756,17 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `waitForEvent` step fails inngest 4's event validation in `@inngest/test` 1.0.0, so a
   test replaces the step tool itself through `transformCtx` (with `mockCtx`); a stub that
   holds its answer back shows the run paused at review
+- `src/lib/retention.ts`: `purge(retention)`, what the nightly retention job deletes:
+  traces, cache reads and sync log entries older than their window, every session past
+  its expiry, and the original (the bytes) of each document whose run ended (stored,
+  rejected, expired or failed) longer ago than its window, by `updated_at`, the row,
+  its record and its request kept. A document still in its run keeps its original
+  however old. It touches no other table, deletes only the deployment's own tenant's
+  rows (the app queries as workbot_app), and returns how many rows each statement
+  changed; a second run straight after deletes nothing.
 - `src/lib/inbox.ts`: the `inbox` table, documents the workflow reads: the file's bytes
-  (bytea), its name, type and uploader, its status (received, extracted,
+  (bytea, null once retention deleted the original, `original: false` on the item, and
+  `fileOf` then throws), its name, type and uploader, its status (received, extracted,
   awaiting_review, stored, rejected, expired or failed), the kind, record, confidence and
   review fields, the request it became and the error. `receive`, `fileOf` (the bytes as
   a file source), `getItem`, `updateItem` (jsonb bound as values), `deleteItem`,

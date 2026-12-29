@@ -1,0 +1,248 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { createUser, issueKey, startSession } from "./auth";
+import { config } from "./config";
+import { query } from "./db";
+import {
+  fileOf,
+  getItem,
+  receive,
+  updateItem,
+  type InboxStatus,
+} from "./inbox";
+import { createRequest } from "./requests";
+import { purge } from "./retention";
+import { DEFAULTS } from "./settings";
+
+// Rows are written straight into each table with a chosen time, as far past or short of
+// its window as a test needs; a second deployment sharing the database is stood in for
+// by switching app.tenant on the app's connection, as src/lib/tenancy.test.ts does.
+const WINDOWS = DEFAULTS.retention;
+const OTHER = "harbor-dental";
+const setTenant = (tenant: string) =>
+  query(`SELECT set_config('app.tenant', $1, false)`, [tenant]);
+
+const DAY = 24 * 60 * 60 * 1000;
+const ago = (days: number) => new Date(Date.now() - days * DAY);
+
+async function trace(at: Date): Promise<void> {
+  await query(
+    `INSERT INTO traces (time, caller, name, prompt, model, input, output, cached, dollars, ok)
+     VALUES ($1, 'system', 'test', 'p', 'm', 1, 1, 0, 0, true)`,
+    [at],
+  );
+}
+const cacheRead = (at: Date) =>
+  query(
+    `INSERT INTO cache_reads (time, caller, outcome, age_ms) VALUES ($1, 'system', 'hit', 0)`,
+    [at],
+  );
+const syncLog = (at: Date) =>
+  query(`INSERT INTO sync_log (time, kind, lag_s) VALUES ($1, 'pull', 0)`, [
+    at,
+  ]);
+
+/** A document at `status`, its run last touched `days` ago. */
+async function document(status: InboxStatus, days: number) {
+  const item = await receive({
+    name: `${status}.pdf`,
+    mediaType: "application/pdf",
+    bytes: new Uint8Array([1, 2, 3]),
+    uploadedBy: "admin",
+  });
+  await updateItem(item.id, { status });
+  await query(`UPDATE inbox SET updated_at = $2 WHERE id = $1`, [
+    item.id,
+    ago(days),
+  ]);
+  return item.id;
+}
+
+const count = async (table: string) =>
+  Number(
+    (await query<{ n: string }>(`SELECT count(*) AS n FROM ${table}`))[0]!.n,
+  );
+
+const NONE = {
+  traces: 0,
+  cacheReads: 0,
+  syncLog: 0,
+  sessions: 0,
+  documents: 0,
+};
+
+beforeEach(async () => {
+  for (const table of [
+    "traces",
+    "cache_reads",
+    "sync_log",
+    "sessions",
+    "inbox",
+    "requests",
+  ]) {
+    await query(`DELETE FROM ${table}`);
+  }
+});
+afterEach(() => setTenant(config.customer));
+
+describe("purge", () => {
+  it("deletes traces past 90 days and cache reads and sync log entries past 30, and keeps the newer ones", async () => {
+    await trace(ago(WINDOWS.traces + 1));
+    await trace(ago(WINDOWS.traces - 1));
+    await cacheRead(ago(WINDOWS.cacheReads + 1));
+    await cacheRead(ago(WINDOWS.cacheReads - 1));
+    await syncLog(ago(WINDOWS.syncLog + 1));
+    await syncLog(ago(WINDOWS.syncLog - 1));
+
+    expect(await purge(WINDOWS)).toEqual({
+      ...NONE,
+      traces: 1,
+      cacheReads: 1,
+      syncLog: 1,
+    });
+    expect([
+      await count("traces"),
+      await count("cache_reads"),
+      await count("sync_log"),
+    ]).toEqual([1, 1, 1]);
+    // The ones kept are the newer ones.
+    const [kept] = await query<{ time: Date }>(`SELECT time FROM traces`);
+    expect(kept!.time.getTime()).toBeGreaterThan(ago(WINDOWS.traces).getTime());
+  });
+
+  it("deletes every session past its expiry, and keeps a live one", async () => {
+    const user = await createUser({
+      name: "Dana",
+      kind: "person",
+      role: "viewer",
+    });
+    const { key } = await issueKey(user.id);
+    const live = await startSession(key);
+    await query(
+      `INSERT INTO sessions (id, key_id, hash, expires_at)
+       SELECT $1, key_id, repeat('0', 64), now() - interval '1 second' FROM sessions`,
+      [crypto.randomUUID()],
+    );
+
+    expect((await purge(WINDOWS)).sessions).toBe(1);
+    const left = await query<{ expires_at: Date }>(
+      `SELECT expires_at FROM sessions`,
+    );
+    expect(left.map((row) => row.expires_at)).toEqual([live!.expiresAt]);
+  });
+
+  it("deletes a document's original 30 days after its run ended, and keeps its record and its request", async () => {
+    const request = await createRequest({
+      title: "Pay the invoice",
+      details: "From the inbox",
+      team: "finance",
+      priority: "medium",
+    });
+    const id = await document("stored", WINDOWS.documents + 1);
+    await updateItem(id, {
+      kind: "invoice",
+      record: { total: 120 },
+      requestId: request.id,
+    });
+    await query(`UPDATE inbox SET updated_at = $2 WHERE id = $1`, [
+      id,
+      ago(WINDOWS.documents + 1),
+    ]);
+    const recent = await document("rejected", WINDOWS.documents - 1);
+
+    expect((await purge(WINDOWS)).documents).toBe(1);
+    expect(await getItem(id)).toMatchObject({
+      original: false,
+      kind: "invoice",
+      record: { total: 120 },
+      requestId: request.id,
+      status: "stored",
+    });
+    await expect(fileOf(id)).rejects.toThrow(/original .* was deleted/);
+    expect(await count("requests")).toBe(1);
+    expect((await getItem(recent))!.original).toBe(true);
+  });
+
+  it("deletes the original of every ended run, stored, rejected, expired or failed", async () => {
+    const ended = await Promise.all(
+      (["stored", "rejected", "expired", "failed"] as const).map((status) =>
+        document(status, WINDOWS.documents + 1),
+      ),
+    );
+    expect((await purge(WINDOWS)).documents).toBe(4);
+    for (const id of ended) expect((await getItem(id))!.original).toBe(false);
+  });
+
+  it("keeps the original of a document still in its run, however old", async () => {
+    const running = await Promise.all(
+      (["received", "extracted", "awaiting_review"] as const).map((status) =>
+        document(status, 10 * 365),
+      ),
+    );
+    expect((await purge(WINDOWS)).documents).toBe(0);
+    for (const id of running) {
+      expect((await fileOf(id))!.data).toEqual(new Uint8Array([1, 2, 3]));
+    }
+  });
+
+  it("deletes nothing on a second run straight after the first", async () => {
+    await trace(ago(WINDOWS.traces + 1));
+    await cacheRead(ago(WINDOWS.cacheReads + 1));
+    await syncLog(ago(WINDOWS.syncLog + 1));
+    await document("failed", WINDOWS.documents + 1);
+    await trace(ago(1));
+
+    expect(await purge(WINDOWS)).not.toEqual(NONE);
+    expect(await purge(WINDOWS)).toEqual(NONE);
+    expect(await count("traces")).toBe(1);
+  });
+
+  it("keeps a row one day inside a shortened window, and deletes one a day past it", async () => {
+    await trace(ago(6));
+    await trace(ago(8));
+    expect((await purge({ ...WINDOWS, traces: 7 })).traces).toBe(1);
+    expect(await count("traces")).toBe(1);
+  });
+
+  it("deletes only this deployment's rows, never another tenant's", async () => {
+    await setTenant(OTHER);
+    await trace(ago(WINDOWS.traces + 1));
+    await syncLog(ago(WINDOWS.syncLog + 1));
+    await setTenant(config.customer);
+    await trace(ago(WINDOWS.traces + 1));
+
+    expect((await purge(WINDOWS)).traces).toBe(1);
+    expect((await purge(WINDOWS)).syncLog).toBe(0);
+    await setTenant(OTHER);
+    expect([await count("traces"), await count("sync_log")]).toEqual([1, 1]);
+    await query(`DELETE FROM traces`);
+    await query(`DELETE FROM sync_log`);
+  });
+
+  it("touches no other table", async () => {
+    const tables = (
+      await query<{ name: string }>(
+        `SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`,
+      )
+    )
+      .map((row) => row.name)
+      .filter(
+        (name) =>
+          !["traces", "cache_reads", "sync_log", "sessions", "inbox"].includes(
+            name,
+          ),
+      );
+    // An old row in every other table that has a time to be old by.
+    await createRequest({
+      title: "Old request",
+      details: "Filed long ago",
+      team: "operations",
+      priority: "low",
+    });
+    await query(`UPDATE requests SET created_at = $1`, [ago(10 * 365)]);
+    const before = await Promise.all(tables.map(count));
+
+    await purge(WINDOWS);
+    expect(await Promise.all(tables.map(count))).toEqual(before);
+  });
+});

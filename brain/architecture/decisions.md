@@ -419,3 +419,28 @@ holds the system as a whole; this note is the why.
   Language) and a08e12c (Configuration in Levels), newest first. The `vendors` and
   `locations` tables stay in the database until dropped by hand, and a rule appended by
   `pnpm rule` since has to be moved back into code by hand.
+
+## D23. Delete old data on a schedule, keep the record
+
+- **Decision:** a nightly job, `retention` ([src/inngest/retention.ts](../../src/inngest/retention.ts)),
+  deletes what has outlived its window ([src/lib/retention.ts](../../src/lib/retention.ts)):
+  traces after 90 days, cache reads and sync log entries after 30, every session past
+  its expiry, and a document's original 30 days after its run ends. The windows are
+  settings, `retention` in `content/defaults.json`, which a customer's file may shorten
+  but never lengthen. A document's original goes by setting the inbox row's `bytes` to
+  null, a column made nullable for it, so the row, its extracted record and the request
+  it became stay.
+- **Ticket:** Data Retention.
+- **Turned down:** deleting the whole inbox row, which loses the record a request was
+  filed from; keeping `bytes` required and storing an empty file, which looks like a
+  real one; a window a customer could lengthen, which lets one file keep personal data
+  past what the product promises; and a delete on every read (as `startSession` already
+  does for sessions), which only cleans what a request happens to touch.
+- **Price:** a deleted original is gone: a run can't be replayed from it, and `fileOf`
+  throws for it. A document's window counts from `updated_at`, the last step of its run,
+  so a later update to the row would restart it. Rows are deleted at most once a day,
+  so one lives up to a day past its window.
+- **Revisit:** when a customer needs a longer window (a legal hold), or a table outside
+  these five holds personal data that should go.
+- **To reverse:** `git revert` the Data Retention squash commit. The `bytes` column stays
+  nullable, and an original already deleted can't be brought back.

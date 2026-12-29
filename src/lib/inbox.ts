@@ -41,6 +41,8 @@ export const InboxItemSchema = z.object({
   review: z.array(z.string()).nullable(),
   requestId: z.uuid().nullable(),
   error: z.string().nullable(),
+  /** False once retention deleted the original (src/lib/retention.ts). */
+  original: z.boolean(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -49,7 +51,7 @@ export type InboxItem = z.infer<typeof InboxItemSchema>;
 
 const COLUMNS = `id, name, media_type AS "mediaType", uploaded_by AS "uploadedBy", status,
   kind, record, confidence, review, request_id AS "requestId", error,
-  created_at AS "createdAt", updated_at AS "updatedAt"`;
+  bytes IS NOT NULL AS original, created_at AS "createdAt", updated_at AS "updatedAt"`;
 
 function isId(id: string): boolean {
   return z.uuid().safeParse(id).success;
@@ -88,7 +90,10 @@ export async function receive(document: {
   return InboxItemSchema.parse(rows[0]);
 }
 
-/** A row's file as a source for content(), or undefined for no such row. */
+/**
+ * A row's file as a source for content(), or undefined for no such row. Throws for a
+ * row whose original retention deleted, which only an ended run can have.
+ */
 export async function fileOf(
   id: string,
 ): Promise<Extract<Source, { kind: "file" }> | undefined> {
@@ -100,8 +105,9 @@ export async function fileOf(
   if (!row) return undefined;
   const { mediaType, bytes } = row as {
     mediaType: MediaType;
-    bytes: Uint8Array;
+    bytes: Uint8Array | null;
   };
+  if (!bytes) throw new Error(`The original of document ${id} was deleted.`);
   return { kind: "file", data: new Uint8Array(bytes), mediaType };
 }
 
