@@ -1140,3 +1140,8 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Tool Roles (a key for each drawer).** WorkBot's helpers will each say who may use them,
+and check it every time, whatever the assistant asks. A visitor will get only the public
+answers, a viewer reading tools, and only an employee or above the tools that change
+tickets, so a note hidden in a ticket can't make a viewer's chat write anything.

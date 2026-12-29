@@ -1471,6 +1471,23 @@ Invariants:
 
 ## Todo
 
+### Tool Roles
+
+High · M · Feature
+
+1. As a visitor who isn't signed in, the web chat answers with the faq and policies sections, the calculator and read_url, and nothing else; once I sign in, it uses every tool my role reaches.
+2. As a viewer, when I ask the chat to file a ticket, I get an answer that I can't, and no ticket is filed.
+3. As a viewer, when the assistant reads a ticket whose text orders it to comment, the comment is refused even if the model obeys, and the chat never offered me the write.
+4. As a signed-in person, what the chat remembers about me follows my account across browsers, and a visitor's memory still follows their browser.
+5. tool() requires an access role, so a definition without one does not compile; toolsFor(role) replaces customerTools and employeeTools; a run with no role in its context is the public; cli/chat.ts, pnpm explain and the scripts run as asOperator (admin); tests that call a tool directly use actingAs(role, tools); pnpm test shows each role's tools and the refusal a tool sends the model below its role; docs/modules.md records the limit that the agent role is offered writes, so only the model's judgment and the confirmation step stop a planted instruction there.
+
+Invariants:
+
+- A tool runs only when the caller's role reaches its access role, checked inside the run whatever the model asks; below it, the model gets a refusal sentence and nothing changes.
+- A run with no role set gets the public's tools and access, never more.
+- The ticket write tools are never offered to or run for a role below employee (D20), and the tools that read personal data are never offered to the public.
+- The chat's role comes only from the caller's key or session on the server, never from the request body.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason
