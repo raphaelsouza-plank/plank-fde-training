@@ -213,6 +213,8 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   the database holds none that works. `userOf(headers)` reads a bearer key, else the
   session cookie, and finds no user for a malformed, unknown or revoked key, an expired
   session or one whose key is revoked: revoking ends a key's sessions at once.
+  `claimsKey(headers)` says whether the request sends a `wbk_` bearer at all, so a route
+  that serves the public (`/api/chat`) can refuse a wrong key instead of ignoring it.
   `authorized(request, role)` is a route's check: the user, or a 401 (with
   `WWW-Authenticate: Bearer`) without one, or a 403 below the role. `listUsers` gives
   the users and their keys' dates, never a key, for `/admin/users`. Plain Node loads it

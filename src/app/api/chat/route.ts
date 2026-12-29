@@ -2,7 +2,7 @@ import { safeValidateUIMessages, type UIMessage } from "ai";
 import { after } from "next/server";
 
 import { replacements } from "@/lib/cache";
-import { userOf } from "@/lib/auth";
+import { claimsKey, userOf } from "@/lib/auth";
 import { chatTools, streamChat, unknownTools, webTools } from "@/lib/chat";
 import {
   CHAT_BURST,
@@ -25,9 +25,6 @@ import { withTrace } from "@/lib/tracing";
 import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
 
 const headers = { "Cache-Control": "no-store" };
-
-/** A bearer that claims to be a WorkBot key (`wbk_…`). */
-const WORKBOT_BEARER = /^Bearer wbk_/;
 
 /** Seconds a chat may stream at most, 8 steps included. */
 export const maxDuration = 60;
@@ -96,18 +93,7 @@ export async function POST(request: Request) {
   // A WorkBot key that signs no one in (mistyped, unknown or revoked) is refused, not
   // served as the public, so its owner finds out. Any other Authorization header, such as
   // the retired shared secret, is still ignored (D5).
-  if (
-    !user &&
-    WORKBOT_BEARER.test(request.headers.get("authorization") ?? "")
-  ) {
-    return Response.json(
-      {
-        error: "That key doesn't sign anyone in: send a valid key, or none.",
-        issues: [],
-      } satisfies ErrorResponse,
-      { status: 401, headers: { ...headers, "WWW-Authenticate": "Bearer" } },
-    );
-  }
+  if (!user && claimsKey(request.headers)) return unauthorized();
   // Whose memory, summaries and notes this chat reads and keeps, if anyone's.
   const owner = memoryOwner(user, visitor);
   const tools = chatTools(
@@ -278,6 +264,16 @@ function textOf(message: UIMessage | undefined): string {
 const MAX_TOOL_NAME_LENGTH = 64;
 
 /** 503: the chat isn't configured or its database is down; the detail is in the log. */
+function unauthorized() {
+  return Response.json(
+    {
+      error: "That key doesn't sign anyone in: send a valid key, or none.",
+      issues: [],
+    } satisfies ErrorResponse,
+    { status: 401, headers: { ...headers, "WWW-Authenticate": "Bearer" } },
+  );
+}
+
 function unavailable() {
   return Response.json(
     {

@@ -118,7 +118,7 @@ export async function endSession(session: string): Promise<void> {
  * unknown or revoked key, and an expired session, are no user.
  */
 export async function userOf(request: Headers): Promise<User | null> {
-  const bearer = /^Bearer (\S+)$/.exec(request.get("authorization") ?? "")?.[1];
+  const bearer = bearerOf(request);
   if (bearer !== undefined) {
     if (!KEY.test(bearer)) return null;
     return one(
@@ -135,6 +135,19 @@ export async function userOf(request: Headers): Promise<User | null> {
      WHERE s.hash = $1 AND s.expires_at > now() AND k.revoked_at IS NULL`,
     hashOf(session),
   );
+}
+
+/** The `Authorization: Bearer <token>` a request sends, if any. */
+function bearerOf(request: Headers): string | undefined {
+  return /^Bearer (\S+)$/.exec(request.get("authorization") ?? "")?.[1];
+}
+
+/**
+ * Whether a request sends a bearer that claims to be a WorkBot key (`wbk_…`), well
+ * formed or not: where `userOf` finds no user, such a key is wrong, not missing.
+ */
+export function claimsKey(request: Headers): boolean {
+  return bearerOf(request)?.startsWith("wbk_") ?? false;
 }
 
 async function one(text: string, hash: string): Promise<User | null> {
