@@ -1492,7 +1492,7 @@ Invariants:
 
 High · M · Feature
 
-1. As a signed-in person, I can connect my own GitHub token on /admin/settings, see that it is connected and since when (never the token itself), and disconnect it; the chat then reaches GitHub's tickets with my token, and without one it uses the deployment's own token.
+1. As a signed-in person, I can connect my own GitHub token on /admin/settings, see that it is connected and since when (never the token itself), and disconnect it; a ticket filed or commented on from the terminal as me (pnpm chat --as with my user id) then goes to GitHub with my token, and without one it uses the deployment's own token.
 2. As an admin, I can connect a token for a person with pnpm users connect, and revoke anyone's token from /admin/users or the terminal; a revoked token is never used again.
 3. As the developer, I can rotate the key that seals tokens: with the new key set and the old one kept as the previous key, every stored token still opens, and one command reseals them all under the new key, after which the old key can be removed.
 4. As an admin reading a trace, an error that held an email, a phone number, a card number, a US Social Security number or a key or token shows a label in its place, while an invoice or order number that isn't a valid card number stays as written.
