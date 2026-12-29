@@ -207,7 +207,7 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   `RESET ROLE` or set `app.tenant`: the separation holds against the app's own queries.
   `applySchema(run, exec?)` sends each part in one round trip when given `exec`. The
   MCP database server connects the same way, read-only, sets the role and tenant again
-  at the start of every query's transaction, and refuses SQL that calls `set_config`
+  at the start of every query's transaction, and refuses SQL that names `set_config`, a best effort that an escaped identifier gets past for one query: the boundary is the owner's credentials, which it holds
 - `src/lib/schema.ts`: `BASE_SCHEMA`, the statements written by hand, and `SCHEMA`, those
   then `ENTITY_TABLES`; then `CHUNKS_SCHEMA`, the knowledge chunks (pgvector), and
   `TENANCY`, the last statements, which cover every table there is, a later one
