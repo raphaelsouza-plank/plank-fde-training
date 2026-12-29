@@ -1142,3 +1142,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Sealed Tokens And Redacted Traces (a locked envelope and a black marker).** People will be able to give WorkBot their own GitHub key, which it keeps locked so even the database can't read it, and an admin can take one back. When something goes wrong, the error WorkBot writes down will have emails, phone numbers, card numbers and secret keys blacked out.
