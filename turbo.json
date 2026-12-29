@@ -7,27 +7,35 @@
   },
   "tasks": {
     "//#generate:check": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
     },
     "//#lint": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
     },
-    "//#format:check": {},
+    "//#format:check": {
+      "outputs": []
+    },
     "//#typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
     },
     "//#test": {
-      "env": ["CUSTOMER", "DATABASE_URL"]
+      "env": ["CUSTOMER", "DATABASE_URL"],
+      "outputs": []
     },
     "//#build": {
       "env": ["CUSTOMER", "DATABASE_URL"],
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
     },
     "typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
     },
     "build": {
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
