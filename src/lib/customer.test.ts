@@ -167,6 +167,27 @@ describe("WorkBot on an invalid customer file", () => {
     }
   });
 
+  it("fails at load on a retention window longer than the default, or under a day, naming the file", async () => {
+    for (const [retention, message] of [
+      [{ traces: 91 }, /never lengthen it past the default 90 days/],
+      [{ documents: 31 }, /never lengthen it past the default 30 days/],
+      [{ syncLog: 0 }, /retention\.syncLog/],
+      [{ cacheReads: 1.5 }, /retention\.cacheReads/],
+      [{ inbox: 7 }, /inbox/],
+    ] as const) {
+      const loading = withCustomer(
+        { ...data, settings: { retention } },
+        "./customer",
+      );
+      await expect(loading, JSON.stringify(retention)).rejects.toThrow(
+        /content\/customers\/fieldstone-supply\.json is invalid/,
+      );
+      await expect(
+        withCustomer({ ...data, settings: { retention } }, "./customer"),
+      ).rejects.toThrow(message);
+    }
+  });
+
   it("fails when CUSTOMER names no file, or a path outside content/customers", async () => {
     vi.resetModules();
     vi.stubEnv("CUSTOMER", "nobody");

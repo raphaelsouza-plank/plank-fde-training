@@ -29,6 +29,15 @@ describe("content/defaults.json", () => {
     expect(DEFAULTS.pageMaxAgeMs).toBe(60 * 60 * 1000);
   });
 
+  it("keeps traces 90 days, cache reads, sync log entries and a document's original 30", () => {
+    expect(DEFAULTS.retention).toEqual({
+      traces: 90,
+      cacheReads: 30,
+      syncLog: 30,
+      documents: 30,
+    });
+  });
+
   it("is refused at load with a task left out, an unknown task, a bad route or an unknown field", () => {
     const defaults = JSON.parse(readFileSync("content/defaults.json", "utf8"));
     const { chat: _left, ...withoutChat } = defaults.routes;
@@ -60,6 +69,11 @@ describe("content/defaults.json", () => {
       ],
       [{ ...defaults, theme: "dark" }, /theme/],
       [{ ...defaults, pageMaxAgeMs: -1 }, /pageMaxAgeMs/],
+      [
+        { ...defaults, retention: { ...defaults.retention, traces: 0 } },
+        /retention\.traces/,
+      ],
+      [{ ...defaults, retention: { traces: 90 } }, /retention\.cacheReads/],
     ] as const) {
       expect(
         () => parseLevel(SettingsSchema, bad, "content/defaults.json"),
@@ -116,6 +130,10 @@ describe("resolve: the precedence, level by level", () => {
       ...defaults,
       pageMaxAgeMs: 5 * 60 * 1000,
     });
+    // A retention window a customer shortens replaces the default's; the rest stay.
+    expect(
+      resolve(defaults, { retention: { traces: 7 } }, none).retention,
+    ).toEqual({ ...defaults.retention, traces: 7 });
     // A chain replaces the default's whole, so a customer can drop a route.
     expect(
       resolve(defaults, { routes: { chat: ["anthropic/large"] } }, none).routes

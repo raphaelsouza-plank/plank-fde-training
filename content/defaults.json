@@ -10,5 +10,11 @@
     "read": ["anthropic/small", "anthropic/large"],
     "judge": ["anthropic/large", "anthropic/small"]
   },
-  "pageMaxAgeMs": 3600000
+  "pageMaxAgeMs": 3600000,
+  "retention": {
+    "traces": 90,
+    "cacheReads": 30,
+    "syncLog": 30,
+    "documents": 30
+  }
 }
