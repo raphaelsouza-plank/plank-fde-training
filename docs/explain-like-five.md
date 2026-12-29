@@ -906,7 +906,8 @@ help. Those two are the next fixes, in that order, because a question happens fa
 often than a new customer.
 
 **Customer Configuration (one settings card per customer).** Everything that changes from
-one company to the next now sits on one card, `content/customer.json`: the company's
+one company to the next now sits on one card, `content/customer.json` (since split into
+one card per customer, `content/customers/<id>.json`): the company's
 name, the assistant's name, its six teams and what gets filed to each, which team gets
 an invoice, a complaint or a letter, who owns its documents, and which help pages
 customers may read. Every prompt, the request form's team list, the sorting of free-form
