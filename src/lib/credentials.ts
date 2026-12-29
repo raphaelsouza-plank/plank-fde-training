@@ -5,7 +5,7 @@ import { isCurrent, open, seal } from "./secrets.ts";
 
 /**
  * A person's own token for a service, kept sealed (src/lib/secrets.ts) in the
- * `credentials` table: one live token per person and service, a new one revoking the
+ * `credentials` table: one live token per person and service, a new one replacing the
  * last. Nothing here returns a token but `openCredential`, for the one call that needs
  * it; a person or an admin sees only that one is connected, and since when. Plain Node
  * loads it (`pnpm users`).
@@ -30,12 +30,15 @@ export async function saveCredential(
   token: string,
 ): Promise<Connected> {
   const { fingerprint, sealed } = seal(TokenSchema.parse(token), userId);
-  // Two statements: one live token per person and service (a unique index), so the
-  // old one is revoked first; a save racing this one fails on that index, loudly.
-  await revokeCredential(userId, service);
+  // One statement, so a failed save never leaves the person without their old token:
+  // the live row (one per person and service, a unique index) takes the new one.
   const [row] = await query<Connected>(
     `INSERT INTO credentials (id, user_id, service, fingerprint, sealed)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id, user_id, created_at`,
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (user_id, service) WHERE revoked_at IS NULL DO UPDATE
+       SET id = excluded.id, fingerprint = excluded.fingerprint,
+           sealed = excluded.sealed, created_at = now()
+     RETURNING id, user_id, created_at`,
     [crypto.randomUUID(), userId, service, fingerprint, sealed],
   );
   return row!;

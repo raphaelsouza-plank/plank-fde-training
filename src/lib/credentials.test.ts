@@ -100,6 +100,24 @@ describe("credentials", () => {
     expect((await connectedByUser("github")).size).toBe(0);
   });
 
+  it("keeps the old token when saving a new one fails, and two saves at once leave one live token", async () => {
+    const ana = await person("Ana");
+    await saveCredential(ana.id, "github", TOKEN);
+    vi.stubEnv("SECRETS_KEY", "");
+    await expect(saveCredential(ana.id, "github", OTHER)).rejects.toThrow();
+    vi.stubEnv("SECRETS_KEY", KEY_A);
+    expect(await openCredential(ana.id, "github")).toBe(TOKEN);
+
+    await Promise.all([
+      saveCredential(ana.id, "github", OTHER),
+      saveCredential(ana.id, "github", OTHER),
+    ]);
+    expect(
+      await query(`SELECT id FROM credentials WHERE revoked_at IS NULL`),
+    ).toHaveLength(1);
+    expect(await openCredential(ana.id, "github")).toBe(OTHER);
+  });
+
   it("refuses a malformed token and an unknown user, storing nothing", async () => {
     const ana = await person("Ana");
     for (const bad of [

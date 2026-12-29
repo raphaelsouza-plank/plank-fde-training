@@ -253,7 +253,7 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   Plain Node loads it
 - `src/lib/credentials.ts`: a person's own token for a service (`github` only), sealed,
   in the `credentials` table: one live token per person and service (a unique index), a
-  new one revoking the last. `saveCredential` checks the token (`TokenSchema`: one word
+  new one replacing the last in one statement. `saveCredential` checks the token (`TokenSchema`: one word
   of 20 to 255 characters) and seals it; `connected` and `connectedByUser` give only its
   id, user and date; `openCredential` opens it for the one call that needs it, or null;
   `revokeCredential` revokes it, and a revoked token is never read again. `resealAll()`
