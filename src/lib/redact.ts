@@ -15,7 +15,8 @@
 // would slip past it.
 const KEY =
   /(?<![A-Za-z0-9])(?:(?:(?:sk|pa)-|gh[pousr]_|github_pat_|wb[ks]_|ph[xc]_|xox[abprs]-)[\w-]{16,}|AKIA[0-9A-Z]{16}\b)/g;
-const BEARER = /\b(Bearer\s+)[\w.~+/=-]{8,}/gi;
+// A bearer credential runs to the next space or quote, whatever it holds.
+const BEARER = /\b(Bearer\s+)[^\s"'`]{8,}/gi;
 const EMAIL = /[\w.%+-]+@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}/gi;
 const SSN = /\b\d{3}-\d{2}-\d{4}\b/g;
 const CARD = /(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])/g;

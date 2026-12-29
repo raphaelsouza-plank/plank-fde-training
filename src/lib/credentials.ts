@@ -14,11 +14,18 @@ import { isCurrent, open, seal } from "./secrets.ts";
 /** The services a token can be for; the table's CHECK holds the same list. */
 export type Service = "github";
 
-/** A token as pasted: one line of 20 to 255 visible characters, trimmed. */
+/**
+ * A token as pasted, trimmed: 20 to 255 printable ASCII characters, as every GitHub
+ * token is. A control or non-ASCII character is refused: in an HTTP header it would
+ * throw an error that quotes the token, past where redaction can tell it ends.
+ */
 export const TokenSchema = z
   .string()
   .trim()
-  .regex(/^\S{20,255}$/, "A token is one word of 20 to 255 characters.");
+  .regex(
+    /^[\x21-\x7e]{20,255}$/,
+    "A token is one word of 20 to 255 characters.",
+  );
 
 /** What anyone may see of a connected token: that it is there, and since when. */
 export type Connected = { id: string; user_id: string; created_at: Date };

@@ -27,6 +27,10 @@ describe("redact", () => {
     ],
     ["key_sk-ant-api03-abcdefghijklmnop_QRST bad", "key_[key] bad"],
     ["Authorization: Bearer abc.def.ghi-123456", "Authorization: Bearer [key]"],
+    [
+      'Headers.append: "Bearer ghp_aaaaaaaaaaaaaaaaaaaa\u0000SECRETTAIL1234" is an invalid header value.',
+      'Headers.append: "Bearer [key]" is an invalid header value.',
+    ],
   ])("labels %j", (text, expected) => {
     expect(redact(text)).toBe(expected);
   });

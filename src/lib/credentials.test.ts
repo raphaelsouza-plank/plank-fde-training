@@ -119,6 +119,9 @@ describe("credentials", () => {
     for (const bad of [
       "",
       "short",
+      "ghp_aaaaaaaaaaaaaaaaaaaa\u0000zz",
+      "ghp_aaaaaaaaaaaaaaaaaaaaé",
+      "ghp_aaaaaaaaaaaaaaaaaaaa\u{1F511}",
       "two words that are long enough",
       "x".repeat(256),
     ]) {
