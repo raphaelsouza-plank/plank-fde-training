@@ -169,12 +169,17 @@ describe("pnpm check as a task graph", () => {
         path.join(dir, "turbo.json"),
         JSON.stringify({ tasks: { fail: {}, pass: {} } }),
       );
+      // Streamed logs keep each line's `task:` prefix; turbo groups them without it on CI.
       const run = () =>
-        spawnSync(TURBO, ["run", "pass", "fail", "--continue"], {
-          cwd: dir,
-          env: ENV,
-          encoding: "utf8",
-        });
+        spawnSync(
+          TURBO,
+          ["run", "pass", "fail", "--continue", "--log-order=stream"],
+          {
+            cwd: dir,
+            env: ENV,
+            encoding: "utf8",
+          },
+        );
       // The first run writes a pnpm-lock.yaml into the fixture, which changes its
       // hashes once: the two runs compared come after it, on the same inputs.
       run();
