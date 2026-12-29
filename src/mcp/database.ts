@@ -124,6 +124,13 @@ export function databaseServer(query: Query): McpServer {
       // statement, or an INSERT/UPDATE/DELETE, is a syntax error inside the parentheses.
       // The line breaks keep a trailing "-- comment" from swallowing the ")".
       const statement = sql.trim().replace(/;+\s*$/, "");
+      // set_config is the one function a SELECT can call to change the session's
+      // tenant or role (row-level security, src/lib/schema.ts), so it is refused.
+      if (/set_config/i.test(statement)) {
+        return failure(
+          "The query calls set_config, which could change the tenant or the role: refused.",
+        );
+      }
       try {
         const rows = await query(
           `SELECT * FROM (\n${statement}\n) AS result LIMIT ${MAX_ROWS + 1}`,

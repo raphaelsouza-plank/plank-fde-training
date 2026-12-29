@@ -48,12 +48,32 @@ const sql = postgres(url, {
   },
 });
 
-const query: Query = async (text, params = []) => [
-  // simple: false: one statement per call, even without parameters.
-  ...(await sql.unsafe(text, params as postgres.ParameterOrJSON<never>[], {
-    simple: false,
-  })),
-];
+// Each query runs in a transaction that first sets the role and the tenant again, so
+// nothing an earlier query changed carries over to the next.
+const pinned = (text: string, params: unknown[]) =>
+  sql.begin(async (tx) => {
+    await tx.unsafe(
+      "SELECT set_config('role', 'workbot_app', true), set_config('app.tenant', $1, true)",
+      [tenant],
+    );
+    // simple: false: one statement per call, even without parameters.
+    return [
+      ...(await tx.unsafe(text, params as postgres.ParameterOrJSON<never>[], {
+        simple: false,
+      })),
+    ];
+  });
+
+const query: Query = (text, params = []) =>
+  pinned(text, params).catch((error: unknown) => {
+    // The app creates workbot_app when it first opens this database.
+    if (/role "workbot_app" does not exist/.test(String(error))) {
+      throw new Error(
+        `${error} Start the app once on this database (pnpm dev) to create it.`,
+      );
+    }
+    throw error;
+  });
 
 const server = databaseServer(query);
 

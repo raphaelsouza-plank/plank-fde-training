@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { createRequest } from "@/lib/requests";
 
@@ -193,6 +194,22 @@ describe("query", () => {
         "SELECT count(*)::int AS n FROM requests WHERE status = 'open'",
       ),
     ).toEqual([{ n: 4 }]);
+  });
+
+  it("refuses set_config, which could switch the tenant or the role", async () => {
+    for (const sql of [
+      "SELECT set_config('app.tenant', 'harbor-dental', false)",
+      "SELECT pg_catalog.SET_CONFIG('role', 'none', false)",
+    ]) {
+      expect(await callFailing("query", { sql })).toMatch(
+        /set_config.*refused/,
+      );
+    }
+    expect(
+      await query(
+        "SELECT current_setting('app.tenant') AS tenant, current_user AS role",
+      ),
+    ).toEqual([{ tenant: config.customer, role: "workbot_app" }]);
   });
 
   it("reports SQL errors instead of throwing", async () => {

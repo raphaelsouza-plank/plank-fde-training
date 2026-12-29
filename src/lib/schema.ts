@@ -316,9 +316,10 @@ const CURRENT_TENANT = `nullif(current_setting('app.tenant', true), '')`;
 const TENANT_SQL = CURRENT_TENANT.replaceAll("'", "''");
 
 /**
- * The tables keyed by something other than a random id, and their key without the
- * tenant: each key gets the tenant in front, so two tenants can hold the same issue,
- * login, prompt or cache key. A table whose rows have a random uuid needs none.
+ * The tables keyed by something other than the tenant, and their key without it: each
+ * key gets the tenant in front, so two tenants can hold the same issue, login, prompt,
+ * cache key or entity id. Tables no other table points at; requests, which notes and
+ * recordings reference, keep their uuid key.
  */
 const NATURAL_KEYS: readonly [table: string, columns: string][] = [
   ["tickets", "id"],
@@ -330,6 +331,11 @@ const NATURAL_KEYS: readonly [table: string, columns: string][] = [
   ["syncs", "source"],
   ["filings", "kind, key"],
   ["chat_notes", "visitor, chat"],
+  // Every generated entity, a later one included: two tenants may hold the same id.
+  ...ENTITY_TABLES.flatMap((statement): [string, string][] => {
+    const table = /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(statement)?.[1];
+    return table ? [[table, "id"]] : [];
+  }),
 ];
 
 /**
@@ -349,7 +355,11 @@ const NATURAL_KEYS: readonly [table: string, columns: string][] = [
  * 4. The tenant joins every natural key (NATURAL_KEYS), and memories' (visitor, text).
  *
  * The separation holds against the app's own queries, not against someone with the
- * owner's credentials, who can set app.tenant or connect as the owner.
+ * owner's credentials, who can set app.tenant or connect as the owner. Nor does it hold
+ * against SQL the app was tricked into running: the app's connection logs in as the
+ * owner and steps down, so such SQL could step back (RESET ROLE) or set app.tenant. A
+ * login of its own for workbot_app would close the first; nothing here closes the
+ * second.
  */
 export const TENANCY: readonly string[] = [
   `DO $$ DECLARE t text; BEGIN
