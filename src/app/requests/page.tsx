@@ -26,7 +26,7 @@ export const metadata = pageMetadata({
 export default async function RequestsPage({
   searchParams,
 }: PageProps<"/requests">) {
-  const user = await requireUser("viewer");
+  const canFile = permits(await requireUser("viewer"), "employee");
   return (
     <main className="mx-auto w-full max-w-5xl px-6 py-16">
       <Track path="/requests" />
@@ -37,7 +37,7 @@ export default async function RequestsPage({
             Work asked of each team, newest first.
           </p>
         </div>
-        {permits(user, "employee") ? (
+        {canFile ? (
           <Link href="/requests/new" className={buttonVariants()}>
             <Plus aria-hidden />
             New request
@@ -51,10 +51,7 @@ export default async function RequestsPage({
             <p className="text-sm text-muted-foreground">Loading requests…</p>
           }
         >
-          <FilteredRequests
-            searchParams={searchParams}
-            canFile={permits(user, "employee")}
-          />
+          <FilteredRequests searchParams={searchParams} canFile={canFile} />
         </Suspense>
       </div>
     </main>

@@ -20,11 +20,10 @@ const {
   issueKey,
   permits,
   revokeKey,
-  ROLES,
   startSession,
   userOf,
 } = await import("./auth");
-const { SESSION_COOKIE } = await import("./sign-in");
+const { ROLES, SESSION_COOKIE } = await import("./sign-in");
 const { requireUser } = await import("./require-user");
 
 const bearer = (key: string) => new Headers({ authorization: `Bearer ${key}` });

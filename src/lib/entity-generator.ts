@@ -252,6 +252,7 @@ export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 function routeOf(entity: Entity): string {
   const n = namesOf(entity);
+  const staff = entity.access === "employee";
   const path = apiPathOf(entity);
   return `${header(n.source)}
 import { entityRoute } from "@/lib/entities";
@@ -260,9 +261,9 @@ import { create${n.type}, list${n.plural} } from "@/lib/generated/${entity.name}
 import { PostRequestSchema } from "./types";
 
 /**
- * ${path}, ${entity.access === "employee" ? "for a signed-in caller (401 without a key, 403 below the role)" : "open to customers"}: GET lists
- * the 100 newest ${n.nouns} as \`{ ${entity.plural} }\`${entity.access === "employee" ? " to a viewer or above" : ""}; POST adds one from a JSON body its
- * schema takes${entity.access === "employee" ? ", for an employee or above" : ""}, answering 201 with \`{ ${entity.name} }\`, or 400 with the issues and nothing
+ * ${path}, ${staff ? "for a signed-in caller (401 without a key, 403 below the role)" : "open to customers"}: GET lists
+ * the 100 newest ${n.nouns} as \`{ ${entity.plural} }\`${staff ? " to a viewer or above" : ""}; POST adds one from a JSON body its
+ * schema takes${staff ? ", for an employee or above" : ""}, answering 201 with \`{ ${entity.name} }\`, or 400 with the issues and nothing
  * stored. The contract is in ./types.ts; the handlers are \`entityRoute\` (src/lib/entities.ts).
  */
 export const { GET, POST } = entityRoute({

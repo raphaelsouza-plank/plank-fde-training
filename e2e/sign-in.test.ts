@@ -1,29 +1,20 @@
 import { describe, expect, inject, it } from "vitest";
 
+import { submitForm } from "./submit-request";
+
 const BASE_URL = inject("baseUrl");
 const ADMIN_KEY = inject("adminKey");
 const VIEWER = { authorization: `Bearer ${inject("viewerKey")}` };
 /** Not signed in: e2e/setup.ts leaves a request with a cookie header of its own alone. */
 const NO_ONE = { cookie: "" };
 
-/** Posts the /sign-in form as a browser without JavaScript would, with `key` and the page's own `next`. */
-async function signIn(key: string, next: string) {
-  const page = `${BASE_URL}/sign-in?next=${encodeURIComponent(next)}`;
-  const html = await (await fetch(page, { headers: NO_ONE })).text();
-  const body = new FormData();
-  for (const [, name, value = ""] of html.matchAll(
-    /<input type="hidden" name="([^"]+)"(?: value="([^"]*)")?/g,
-  )) {
-    body.set(name, value.replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
-  }
-  body.set("key", key);
-  return fetch(page, {
-    method: "POST",
-    body,
-    headers: NO_ONE,
-    redirect: "manual",
-  });
-}
+/** Posts the /sign-in form with `key` and the page's own `next`, as no one signed in. */
+const signIn = (key: string, next: string) =>
+  submitForm(
+    `${BASE_URL}/sign-in?next=${encodeURIComponent(next)}`,
+    { key },
+    NO_ONE,
+  );
 
 describe("signing in (production build)", () => {
   it("sends an employee page without a session to /sign-in, naming the page", async () => {

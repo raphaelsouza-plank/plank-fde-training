@@ -13,8 +13,6 @@ import {
   SESSION_SECONDS,
 } from "./sign-in.ts";
 
-export { ROLES, type Role };
-
 /**
  * Who is asking, and what they may do. A person or a service signs in with a key: a
  * bearer key on an API call, or a key traded at /sign-in for a session cookie that
@@ -168,17 +166,14 @@ export async function authorized(
   return user;
 }
 
+type KeyDates<T> = { id: string; created_at: T; revoked_at: T | null };
+
 /** Every user with their keys (ids and when made or revoked, never a key), for admins. */
 export async function listUsers(): Promise<
-  (User & {
-    keys: { id: string; created_at: Date; revoked_at: Date | null }[];
-  })[]
+  (User & { keys: KeyDates<Date>[] })[]
 > {
-  const rows = await query<
-    User & {
-      keys: { id: string; created_at: string; revoked_at: string | null }[];
-    }
-  >(
+  // json_agg sends the dates as text: they are read back as Dates below.
+  const rows = await query<User & { keys: KeyDates<string>[] }>(
     `SELECT u.id, u.name, u.kind, u.role,
             coalesce(json_agg(json_build_object('id', k.id, 'created_at', k.created_at,
               'revoked_at', k.revoked_at) ORDER BY k.created_at)

@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { type z } from "zod";
 
 import { invalid, NO_STORE, readJson } from "@/lib/api-lock";
-import { authorized, type Role } from "@/lib/auth";
+import { authorized } from "@/lib/auth";
 import { type Entity, type FormField } from "@/lib/entity-model";
 
 /**
@@ -125,12 +125,9 @@ export function entityRoute<T, R extends { createdAt: Date }>({
   create: (input: T) => Promise<R>;
   list: () => Promise<R[]>;
 }) {
-  /** The 401 or 403 to answer, or null to go on. */
-  const check = async (request: Request, role: Role) => {
-    if (access === "customer") return null;
-    const user = await authorized(request, role);
-    return user instanceof Response ? user : null;
-  };
+  /** The caller, or the 401 or 403 to answer; a customer entity's route is open. */
+  const check = (request: Request, role: "viewer" | "employee") =>
+    access === "customer" ? null : authorized(request, role);
   const toJson = (record: R) => ({
     ...record,
     createdAt: record.createdAt.toISOString(),
@@ -138,7 +135,7 @@ export function entityRoute<T, R extends { createdAt: Date }>({
   return {
     async GET(request: Request) {
       const caller = await check(request, "viewer");
-      if (caller) return caller;
+      if (caller instanceof Response) return caller;
       await connection();
       return Response.json(
         { [many]: (await list()).map(toJson) },
@@ -147,7 +144,7 @@ export function entityRoute<T, R extends { createdAt: Date }>({
     },
     async POST(request: Request) {
       const caller = await check(request, "employee");
-      if (caller) return caller;
+      if (caller instanceof Response) return caller;
       const read = await readJson(request, MAX_BODY_BYTES);
       if (read instanceof Response) return read;
       const input = schema.safeParse(read.body);

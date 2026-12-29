@@ -4,7 +4,8 @@ import { headers } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 import { cache } from "react";
 
-import { permits, type Role, type User, userOf } from "@/lib/auth";
+import { permits, type User, userOf } from "@/lib/auth";
+import { type Role } from "@/lib/sign-in";
 
 /**
  * Who is signed in, for pages and Server Actions (routes use `authorized`, in

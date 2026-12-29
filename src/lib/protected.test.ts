@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { createUser, issueKey, ROLES, type Role } from "./auth";
+import { createUser, issueKey } from "./auth";
+import { ROLES, type Role } from "./sign-in";
 import { query } from "./db";
 
 /**

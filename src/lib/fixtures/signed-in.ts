@@ -1,4 +1,4 @@
-import { type Role, type User } from "@/lib/auth";
+import { type User } from "@/lib/auth";
 
 /**
  * Stands in for src/lib/require-user.ts in the tests of what a page or a Server Action
@@ -16,10 +16,7 @@ export const SIGNED_IN: User = {
 
 export const currentUser = async (): Promise<User | null> => SIGNED_IN;
 
-export const requireUser = async (_role: Role): Promise<User> => SIGNED_IN;
+export const requireUser = async (): Promise<User> => SIGNED_IN;
 
 /** The same for a route: `authorized` always lets the admin through. */
-export const authorized = async (
-  _request: Request,
-  _role: Role,
-): Promise<User | Response> => SIGNED_IN;
+export const authorized = async (): Promise<User | Response> => SIGNED_IN;

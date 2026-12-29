@@ -8,8 +8,8 @@ import {
   listUsers,
   NewUserSchema,
   revokeKey,
-  ROLES,
 } from "./auth.ts";
+import { ROLES } from "./sign-in.ts";
 
 /**
  * `pnpm users`, apart from the terminal (cli/users.ts): who may sign in, in the database
@@ -81,10 +81,10 @@ export async function runUsers(args: readonly string[]): Promise<string> {
       const userId = z.uuid().safeParse(target);
       if (!userId.success)
         throw usage("key needs a user id (pnpm users list).");
-      const known = (await listUsers()).some(({ id }) => id === userId.data);
-      if (!known) throw usage(`No user has the id ${userId.data}.`);
-      const { id, key } = await issueKey(userId.data);
-      return shown(id, key);
+      // The key's user must exist (a foreign key), so an unknown id stores nothing.
+      const issued = await issueKey(userId.data).catch(() => null);
+      if (!issued) throw usage(`No user has the id ${userId.data}.`);
+      return shown(issued.id, issued.key);
     }
     case "revoke": {
       const keyId = z.uuid().safeParse(target);
