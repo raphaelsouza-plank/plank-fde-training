@@ -16,8 +16,15 @@ describe("GET /chat (production build)", () => {
     expect(html).toMatch(/<nav aria-label="Main"[\s\S]*href="\/chat"/);
   });
 
-  it("bakes no conversation id into the page", async () => {
-    const html = await (await fetch(`${BASE_URL}/chat`)).text();
-    expect(html).not.toMatch(UUID);
+  it("bakes no conversation id into the page: each visit gets its own", async () => {
+    // The header reads the session, so the page renders per request, and the chat's
+    // new conversation id with it: two visits never share one.
+    const [first, second] = await Promise.all(
+      [1, 2].map(
+        async () =>
+          UUID.exec(await (await fetch(`${BASE_URL}/chat`)).text())?.[0],
+      ),
+    );
+    expect(first).not.toBe(second);
   });
 });
