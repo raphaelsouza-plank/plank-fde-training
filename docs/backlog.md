@@ -1436,8 +1436,6 @@ Invariants:
 - A request refused by the budget or burst limit is never counted and never reaches a model.
 - When the budget can't be checked, a paid route refuses with 503 and is never left open.
 
-## Todo
-
 ### Separate Tenants in the Database
 
 High · M · Feature
@@ -1454,6 +1452,8 @@ Invariants:
 - A row written as one tenant is never read, changed or deleted by another tenant's connection, and a write that names another tenant is refused.
 - workbot_app owns no table and bypasses no policy, and every table, including one added after this ticket, has row-level security enabled and forced with its one policy.
 - Applying the whole schema twice to the same database succeeds: the rename to caller runs only where caller is missing, never because a tenant column exists.
+
+## Todo
 
 ## Backlog
 
