@@ -200,6 +200,47 @@ describe("traced", () => {
     ]);
   });
 
+  it("stores a failed call's error with labels where the personal data and keys were", async () => {
+    const leak = new Error(
+      "401 for sk-ant-api03-abcdefghijklmnop_QRST on behalf of ana@fieldstone.example, card 4111 1111 1111 1111, SSN 123-45-6789, phone (415) 555-0134, invoice 1234567812345678",
+    );
+    await expect(
+      withTrace(CHAT, () =>
+        traced(
+          new MockLanguageModelV4({
+            modelId: "claude-haiku-5-5",
+            doGenerate: async () => {
+              throw leak;
+            },
+          }),
+        ).doGenerate(PARAMS),
+      ),
+    ).rejects.toBe(leak);
+
+    const [row] = await traces();
+    expect(row!.error).toBe(
+      "401 for [key] on behalf of [email], card [card], SSN [ssn], phone [phone], invoice 1234567812345678",
+    );
+  });
+
+  it("redacts a recorded error before cutting it to 1,000 characters, so a cut never leaves part of a key", async () => {
+    const key = `ghp_${"a".repeat(40)}`;
+    await recordTrace({
+      ...CHAT,
+      model: "claude-haiku-5-5",
+      input: 0,
+      output: 0,
+      cached: 0,
+      dollars: 0,
+      ms: 1,
+      ok: false,
+      error: `${"x".repeat(990)} ${key}`,
+    });
+    const [row] = await traces();
+    expect(row!.error).toBe(`${"x".repeat(990)} [key]`);
+    expect(row!.error).not.toContain("ghp_");
+  });
+
   it("records a stream whose doStream rejects as failed, and still throws", async () => {
     await expect(
       withTrace(CHAT, () =>

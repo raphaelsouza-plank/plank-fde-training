@@ -8,6 +8,7 @@ import { z } from "zod";
 // Relative `.ts` imports, not `@/`, so `pnpm chat` (plain Node) can load this module.
 import { query } from "./db.ts";
 import { costOf, type CallUsage } from "./providers.ts";
+import { redact } from "./redact.ts";
 
 /**
  * A row per model call in the `traces` table: who it was for, what it cost and how long
@@ -110,7 +111,8 @@ async function insert(trace: Trace): Promise<void> {
       trace.dollars,
       trace.ms,
       trace.ok,
-      trace.error?.slice(0, MAX_ERROR) ?? null,
+      // Redacted before the cut, so a cut never leaves part of a key unlabelled.
+      trace.error === null ? null : redact(trace.error).slice(0, MAX_ERROR),
     ],
   );
 }
