@@ -63,14 +63,6 @@ const PageMaxAgeSchema = z
   .min(1_000)
   .max(24 * 60 * 60 * 1000);
 
-/** What the nightly retention job deletes (src/lib/retention.ts), each after its window. */
-export const RETAINED = [
-  "traces",
-  "cacheReads",
-  "syncLog",
-  "documents",
-] as const;
-
 /** A retention window, in whole days: at least 1. */
 const DaysSchema = z.number().int().min(1);
 
@@ -81,12 +73,12 @@ const DaysSchema = z.number().int().min(1);
 export const SettingsSchema = z.strictObject({
   routes: z.record(z.enum(TASKS), ChainSchema),
   pageMaxAgeMs: PageMaxAgeSchema,
-  retention: z.strictObject(
-    Object.fromEntries(RETAINED.map((name) => [name, DaysSchema])) as Record<
-      (typeof RETAINED)[number],
-      typeof DaysSchema
-    >,
-  ),
+  retention: z.strictObject({
+    traces: DaysSchema,
+    cacheReads: DaysSchema,
+    syncLog: DaysSchema,
+    documents: DaysSchema,
+  }),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -110,6 +102,13 @@ export const DEFAULTS = parseLevel(
   "content/defaults.json",
 );
 
+/** A customer's retention window: at least a day, and never longer than the default's. */
+const shorter = (name: keyof Settings["retention"]) =>
+  DaysSchema.max(
+    DEFAULTS.retention[name],
+    `A customer may shorten ${name} retention, never lengthen it past the default ${DEFAULTS.retention[name]} days.`,
+  ).optional();
+
 /**
  * What a customer may override: any setting, any task's chain, left out to keep the
  * default's, and any retention window, which it may shorten but never lengthen past
@@ -119,17 +118,12 @@ export const OverridesSchema = z.strictObject({
   routes: z.partialRecord(z.enum(TASKS), ChainSchema).optional(),
   pageMaxAgeMs: PageMaxAgeSchema.optional(),
   retention: z
-    .strictObject(
-      Object.fromEntries(
-        RETAINED.map((name) => [
-          name,
-          DaysSchema.max(
-            DEFAULTS.retention[name],
-            `A customer may shorten ${name} retention, never lengthen it past the default ${DEFAULTS.retention[name]} days.`,
-          ).optional(),
-        ]),
-      ) as Record<(typeof RETAINED)[number], z.ZodOptional<typeof DaysSchema>>,
-    )
+    .strictObject({
+      traces: shorter("traces"),
+      cacheReads: shorter("cacheReads"),
+      syncLog: shorter("syncLog"),
+      documents: shorter("documents"),
+    })
     .optional(),
 });
 export type Overrides = z.infer<typeof OverridesSchema>;

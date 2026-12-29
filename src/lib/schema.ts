@@ -320,6 +320,8 @@ export const BASE_SCHEMA: readonly string[] = [
   // A document's original goes 30 days after its run ends (src/lib/retention.ts); the
   // row, its record and its request stay, with no bytes.
   `ALTER TABLE inbox ALTER COLUMN bytes DROP NOT NULL`,
+  // For the nightly delete of expired sessions, without reading every one.
+  `CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions (expires_at)`,
 ];
 
 /**

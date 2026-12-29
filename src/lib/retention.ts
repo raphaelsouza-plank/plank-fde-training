@@ -1,38 +1,52 @@
 import { query } from "./db.ts";
+import { ENDED_STATUSES } from "./inbox.ts";
 import { type Settings } from "./settings.ts";
+
+/** Each count purge returns, and the part of its statement it counts. */
+const PARTS = {
+  traces: "traces",
+  cacheReads: "cache_reads",
+  syncLog: "sync_log",
+  sessions: "sessions",
+  documents: "documents",
+} as const;
 
 /**
  * Deletes what has outlived its retention window (`retention` in the settings, in days):
  * traces, cache reads and sync log entries by their time, every session past its
- * expiry, and the original of each document whose run ended (stored, rejected, expired
- * or failed) longer ago than its window, keeping the row, its record and its request.
- * A document still in its run keeps its original, however old. The app queries as
- * workbot_app for one tenant (src/lib/db.ts), so only that tenant's rows go. Each
- * statement deletes only what is past its window, so a second run deletes nothing.
- * Returns how many rows each one changed.
+ * expiry, and the original of each document whose run ended (`ENDED_STATUSES`) longer
+ * ago than its window, keeping the row, its record and its request. A document still
+ * in its run keeps its original, however old. The app queries as workbot_app for one
+ * tenant (src/lib/db.ts), so only that tenant's rows go. One statement, so one round
+ * trip and one snapshot; each part takes only what is past its window, so a second run
+ * deletes nothing. Returns how many rows each part changed.
  */
-export async function purge(retention: Settings["retention"]) {
-  const older = (column: string) =>
-    `${column} < now() - make_interval(days => $1::int)`;
-  const count = async (sql: string, params: unknown[] = []) =>
-    (await query(`${sql} RETURNING 1`, params)).length;
-  return {
-    traces: await count(`DELETE FROM traces WHERE ${older("time")}`, [
+export async function purge(
+  retention: Settings["retention"],
+): Promise<Record<keyof typeof PARTS, number>> {
+  const older = (column: string, param: number) =>
+    `${column} < now() - make_interval(days => $${param}::int)`;
+  const [counts] = await query<Record<keyof typeof PARTS, number>>(
+    `WITH traces AS (DELETE FROM traces WHERE ${older("time", 1)} RETURNING 1),
+       cache_reads AS (DELETE FROM cache_reads WHERE ${older("time", 2)} RETURNING 1),
+       sync_log AS (DELETE FROM sync_log WHERE ${older("time", 3)} RETURNING 1),
+       sessions AS (DELETE FROM sessions WHERE expires_at <= now() RETURNING 1),
+       documents AS (
+         UPDATE inbox SET bytes = NULL
+         WHERE bytes IS NOT NULL AND status = ANY($5) AND ${older("updated_at", 4)}
+         RETURNING 1)
+     SELECT ${Object.entries(PARTS)
+       .map(
+         ([name, part]) => `(SELECT count(*)::int FROM ${part}) AS "${name}"`,
+       )
+       .join(", ")}`,
+    [
       retention.traces,
-    ]),
-    cacheReads: await count(`DELETE FROM cache_reads WHERE ${older("time")}`, [
       retention.cacheReads,
-    ]),
-    syncLog: await count(`DELETE FROM sync_log WHERE ${older("time")}`, [
       retention.syncLog,
-    ]),
-    sessions: await count(`DELETE FROM sessions WHERE expires_at <= now()`),
-    documents: await count(
-      `UPDATE inbox SET bytes = NULL
-       WHERE bytes IS NOT NULL
-         AND status IN ('stored', 'rejected', 'expired', 'failed')
-         AND ${older("updated_at")}`,
-      [retention.documents],
-    ),
-  };
+      retention.documents,
+      [...ENDED_STATUSES],
+    ],
+  );
+  return counts!;
 }

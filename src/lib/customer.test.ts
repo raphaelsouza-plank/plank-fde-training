@@ -175,16 +175,17 @@ describe("WorkBot on an invalid customer file", () => {
       [{ cacheReads: 1.5 }, /retention\.cacheReads/],
       [{ inbox: 7 }, /inbox/],
     ] as const) {
-      const loading = withCustomer(
+      const error: Error = await withCustomer(
         { ...data, settings: { retention } },
         "./customer",
+      ).then(
+        () => new Error(`${JSON.stringify(retention)} loaded`),
+        (thrown: Error) => thrown,
       );
-      await expect(loading, JSON.stringify(retention)).rejects.toThrow(
+      expect(error.message).toMatch(
         /content\/customers\/fieldstone-supply\.json is invalid/,
       );
-      await expect(
-        withCustomer({ ...data, settings: { retention } }, "./customer"),
-      ).rejects.toThrow(message);
+      expect(error.message).toMatch(message);
     }
   });
 

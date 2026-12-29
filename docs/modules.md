@@ -756,14 +756,17 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `waitForEvent` step fails inngest 4's event validation in `@inngest/test` 1.0.0, so a
   test replaces the step tool itself through `transformCtx` (with `mockCtx`); a stub that
   holds its answer back shows the run paused at review
-- `src/lib/retention.ts`: `purge(retention)`, what the nightly retention job deletes:
-  traces, cache reads and sync log entries older than their window, every session past
-  its expiry, and the original (the bytes) of each document whose run ended (stored,
-  rejected, expired or failed) longer ago than its window, by `updated_at`, the row,
-  its record and its request kept. A document still in its run keeps its original
-  however old. It touches no other table, deletes only the deployment's own tenant's
-  rows (the app queries as workbot_app), and returns how many rows each statement
-  changed; a second run straight after deletes nothing.
+- `src/lib/retention.ts`: `purge(retention)`, what the nightly retention job deletes,
+  in one statement (one round trip, one snapshot): traces, cache reads and sync log
+  entries older than their window, every session past its expiry (by
+  `sessions_expires_at_idx`), and the original (the bytes) of each document whose run
+  ended (`ENDED_STATUSES` in `inbox.ts`: stored, rejected, expired or failed) longer ago
+  than its window, by `updated_at`, the row, its record and its request kept. A document
+  still in its run keeps its original however old. It touches no other table, deletes
+  only the deployment's own tenant's rows (the app queries as workbot_app), and returns
+  how many rows each part changed; a second run straight after deletes nothing. The
+  cache's own housekeeping (`cache.ts`) already deletes reads after 24 hours, now and
+  then, so the 30 days for cache reads is a ceiling the job guarantees.
 - `src/lib/inbox.ts`: the `inbox` table, documents the workflow reads: the file's bytes
   (bytea, null once retention deleted the original, `original: false` on the item, and
   `fileOf` then throws), its name, type and uploader, its status (received, extracted,

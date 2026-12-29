@@ -9,6 +9,7 @@ import {
   receive,
   updateItem,
   type InboxStatus,
+  type InboxUpdate,
 } from "./inbox";
 import { createRequest } from "./requests";
 import { purge } from "./retention";
@@ -42,15 +43,19 @@ const syncLog = (at: Date) =>
     at,
   ]);
 
-/** A document at `status`, its run last touched `days` ago. */
-async function document(status: InboxStatus, days: number) {
+/** A document at `status`, with `fields`, its run last touched `days` ago. */
+async function document(
+  status: InboxStatus,
+  days: number,
+  fields: InboxUpdate = {},
+) {
   const item = await receive({
     name: `${status}.pdf`,
     mediaType: "application/pdf",
     bytes: new Uint8Array([1, 2, 3]),
     uploadedBy: "admin",
   });
-  await updateItem(item.id, { status });
+  await updateItem(item.id, { status, ...fields });
   await query(`UPDATE inbox SET updated_at = $2 WHERE id = $1`, [
     item.id,
     ago(days),
@@ -138,16 +143,11 @@ describe("purge", () => {
       team: "finance",
       priority: "medium",
     });
-    const id = await document("stored", WINDOWS.documents + 1);
-    await updateItem(id, {
+    const id = await document("stored", WINDOWS.documents + 1, {
       kind: "invoice",
       record: { total: 120 },
       requestId: request.id,
     });
-    await query(`UPDATE inbox SET updated_at = $2 WHERE id = $1`, [
-      id,
-      ago(WINDOWS.documents + 1),
-    ]);
     const recent = await document("rejected", WINDOWS.documents - 1);
 
     expect((await purge(WINDOWS)).documents).toBe(1);
@@ -211,8 +211,7 @@ describe("purge", () => {
     await setTenant(config.customer);
     await trace(ago(WINDOWS.traces + 1));
 
-    expect((await purge(WINDOWS)).traces).toBe(1);
-    expect((await purge(WINDOWS)).syncLog).toBe(0);
+    expect(await purge(WINDOWS)).toMatchObject({ traces: 1, syncLog: 0 });
     await setTenant(OTHER);
     expect([await count("traces"), await count("sync_log")]).toEqual([1, 1]);
     await query(`DELETE FROM traces`);

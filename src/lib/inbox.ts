@@ -29,6 +29,14 @@ export const INBOX_STATUSES = [
 ] as const;
 export type InboxStatus = (typeof INBOX_STATUSES)[number];
 
+/** The statuses a run ends at; a document at one of them may lose its original. */
+export const ENDED_STATUSES = [
+  "stored",
+  "rejected",
+  "expired",
+  "failed",
+] as const satisfies readonly InboxStatus[];
+
 export const InboxItemSchema = z.object({
   id: z.uuid(),
   name: z.string(),
