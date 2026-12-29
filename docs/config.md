@@ -1,11 +1,9 @@
 # Configuration
 
-What a customer changes is configuration, not code: its file in `content/customers/`, the
-product's defaults in `content/defaults.json`, its rules in the
-[rule language](#the-rule-language) ([grammar](#grammar)), and each kind of record it
-keeps, described in `content/entities/`. The code is the interpreter of those files:
-it reads them, refuses what it can't use, and never names a customer, a team or a
-model itself (D22).
+What a customer changes is configuration, in `content/`; the code is its interpreter: it
+reads those files, refuses what it can't use, and never names a customer, a team or a
+model itself (D22). The rules are written in the [rule language](#the-rule-language)
+([grammar](#grammar)).
 
 ## What is configuration, and what is code
 
@@ -22,7 +20,7 @@ What stays code on purpose: a request's fields (a new one touches 10 files, per
 `docs/architecture.md`, Score), the tools and what they may reach, the access key and
 the rate limits, and the prompts' wording around the customer's words. Two customers run
 today: Fieldstone Supply (assistant WorkBot, 6 teams) and Harbor Dental (assistant
-Molar, 4 teams, the chat on the large model first).
+Molar, 4 teams).
 
 ## The levels
 
@@ -44,7 +42,7 @@ A level that names a task, a provider or a size that doesn't exist stops the app
 starts, naming the field. **A tenant is a build:** `CUSTOMER` (`fieldstone-supply` when
 unset, checked against `content/customers/`) is read when the app is built and starts,
 so `CUSTOMER=harbor-dental pnpm build && pnpm start` serves Harbor Dental, with no change
-to code. One deployment serves one customer. `docs/routing.md` has each task's chain and
+to code. `docs/routing.md` has each task's chain and
 why.
 
 ## The rule language
@@ -123,16 +121,15 @@ tokens of a rule; inside a token, none may.
 ## Rules the model proposes
 
 `pnpm rule "<sentence>"` turns one sentence into one rule for the customer `CUSTOMER`
-names (`src/lib/rule-proposal.ts`, `cli/rule.ts`):
+names (`src/lib/rule-proposal.ts`, `cli/rule.ts`; every check and limit is in
+`docs/commands.md`):
 
 1. **Propose.** The `generate` route's first model (Sonnet by default) is shown this
    page's grammar, the fields of each kind of record, the customer's teams and the rules
    there are now, and writes one rule.
-2. **Check, with one retry.** Its answer is read by the grammar and checked by the rules
-   schema, as a file is: a reused id, an unknown team or field, a flag on other than an
-   invoice, or a pattern that could run slowly is refused. A refused answer goes back
-   once with the error; a second refusal stops with both errors and writes nothing: at
-   most 2 calls.
+2. **Check, with one retry.** Its answer is checked as a rules file is. A refused answer
+   goes back once with the error; a second refusal stops with both errors and writes
+   nothing: at most 2 calls.
 3. **Dry run.** It prints the rule as the language writes it, then applies it alone to
    up to 100 stored records of its kind (the newest tickets and invoices, the first
    contacts by id) and prints what would change, storing nothing.
@@ -161,11 +158,12 @@ entities with one name, or a table or route that already exists. `pnpm generate`
 | `src/app/admin/<plural>/actions.ts`        | The form's Server Action, behind the same key                                      |
 
 and 2 shared indexes: `src/lib/generated/tables.ts`, every entity's table statement,
-spread into the schema, and `pages.ts`, spread into the admin sidebar. Counted at 0f17666 (2026-12-29): `vendor.json` (11 lines,
-4 fields) gives 391 lines in its 6 files and `location.json` (10 lines) gives 387, with
-30 lines in the 2 indexes: 808 generated lines from 21 lines of description, by a
-generator of 877 lines (`entity-generator.ts`, `entity-model.ts`, `entity-files.ts` and
-`cli/generate.ts`). `pnpm generate --check` writes nothing and fails, naming the file,
+spread into the schema, and `pages.ts`, spread into the admin sidebar.
+
+**21 lines of description give 808 generated lines,** counted at 0f17666 (2026-12-29):
+`vendor.json` (11 lines, 4 fields) gives 391 lines in its 6 files, `location.json` (10
+lines) 387, and the 2 indexes 30. The generator that writes them is 877 lines
+(`entity-generator.ts`, `entity-model.ts`, `entity-files.ts` and `cli/generate.ts`). `pnpm generate --check` writes nothing and fails, naming the file,
 when a generated file differs from its description, is missing or is left over;
 `pnpm check` runs it, so a hand edit to a generated file fails the gate.
 
@@ -173,10 +171,10 @@ when a generated file differs from its description, is missing or is left over;
 
 `pnpm check` is a turbo task graph (`turbo.json`): the generate check, lint, the format
 check and the typecheck of the app, and the site's lint and typecheck, side by side,
-each replayed from `.turbo/` while none of its inputs changed. Measured on an M-series
-Mac on 2026-12-29 (WB-125's run, `docs/commands.md`): the old sequential chain took 9.7
-to 10.1 s, the graph takes 4.2 to 4.4 s cold and 0.17 to 0.18 s warm with nothing
-changed. CI restores the cache from its previous run. A failing check is never cached.
+each replayed from `.turbo/` while none of its inputs changed: 0.17 to 0.18 s warm and
+4.2 to 4.4 s cold, against 9.7 to 10.1 s for the old sequential chain (WB-125's run on
+an M-series Mac, 2026-12-29). Its inputs, CI's cache and the rest are in
+`docs/commands.md`.
 
 ## Not built
 
@@ -187,6 +185,5 @@ changed. CI restores the cache from its previous run. A failing check is never c
 - **A monorepo** of `apps/` and `packages/`: today one package with the site beside it.
   It would be worth it when a second app needs the app's code, or when the app's
   typecheck alone passes 30 s; `docs/architecture.md`, Tradeoffs, gives the price.
-- **A tenant per request:** one deployment serves one customer, chosen at build time.
-  Serving several from one deployment would put `CUSTOMER` on every request, through
-  every cache and table; nothing asks for it yet.
+- **A tenant per request:** serving several customers from one deployment would put
+  `CUSTOMER` on every request, through every cache and table.
