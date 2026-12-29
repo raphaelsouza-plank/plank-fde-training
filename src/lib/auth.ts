@@ -50,6 +50,15 @@ export function permits(user: User | null, role: Role): boolean {
   return reaches(user?.role ?? null, role);
 }
 
+/** The user with `id`, or null. */
+export async function getUser(id: string): Promise<User | null> {
+  const [row] = await query(
+    `SELECT id, name, kind, role FROM users WHERE id = $1`,
+    [z.uuid().parse(id)],
+  );
+  return row ? UserSchema.parse(row) : null;
+}
+
 /** Adds a person or a service; the input is checked first, and a bad one throws. */
 export async function createUser(input: NewUser): Promise<User> {
   const user = { id: crypto.randomUUID(), ...NewUserSchema.parse(input) };

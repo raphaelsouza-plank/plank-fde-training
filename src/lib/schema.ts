@@ -303,6 +303,20 @@ export const BASE_SCHEMA: readonly string[] = [
     created_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL
   )`,
+  // A person's own token for a service (src/lib/credentials.ts), sealed by
+  // src/lib/secrets.ts: only ciphertext and its key's fingerprint, never the token.
+  `CREATE TABLE IF NOT EXISTS credentials (
+    id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    service text NOT NULL CHECK (service IN ('github')),
+    fingerprint text NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{16}$'),
+    sealed text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    revoked_at timestamptz
+  )`,
+  // One live token per person and service.
+  `CREATE UNIQUE INDEX IF NOT EXISTS credentials_live
+    ON credentials (user_id, service) WHERE revoked_at IS NULL`,
 ];
 
 /**
