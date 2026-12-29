@@ -169,16 +169,14 @@ async function decide(id: string, decision: string): Promise<ReviewState> {
  * so it is open until sign-in exists, like the rest of /admin.
  */
 export async function runReminders(): Promise<ReviewState> {
-  return withTrace(TRACE, remind);
-}
-
-async function remind(): Promise<ReviewState> {
-  try {
-    await inngest.send({ name: "reminders/requested", data: {} });
-  } catch (error) {
-    console.error(`runReminders: ${error}`);
-    return { error: "The reminders couldn't be started. Try again." };
-  }
-  refresh();
-  return { error: null };
+  return withTrace(TRACE, async () => {
+    try {
+      await inngest.send({ name: "reminders/requested", data: {} });
+    } catch (error) {
+      console.error(`runReminders: ${error}`);
+      return { error: "The reminders couldn't be started. Try again." };
+    }
+    refresh();
+    return { error: null };
+  });
 }

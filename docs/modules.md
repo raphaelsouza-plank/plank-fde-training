@@ -189,7 +189,7 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   message with the form's values and stores nothing
 - `src/lib/api-lock.ts`: the answers `/api/requests` and the generated routes share.
   `readJson(request, maxBytes)` reads a JSON body or answers the 400 (too big, not
-  JSON), `invalid(issues)` is the 400, `apiError` any error body, and `NO_STORE` the
+  JSON), `invalid(issues)` is the 400, and `NO_STORE` the
   header every answer carries. It holds no lock any more: the shared key is gone (D5,
   partly reversed), and sign-in will put the session's check here
 - `src/lib/schema.ts`: `BASE_SCHEMA`, the statements written by hand, and `SCHEMA`, those

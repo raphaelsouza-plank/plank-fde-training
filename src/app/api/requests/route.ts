@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 
-import { invalid, NO_STORE as headers, readJson } from "@/lib/api-lock";
+import { invalid, NO_STORE, readJson } from "@/lib/api-lock";
 import { type WorkRequest } from "@/lib/request-model";
 import { createRequest, listRequests } from "@/lib/requests";
 
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
 
   return Response.json(
     { requests: (await listRequests()).map(toJson) } satisfies GetResponse,
-    { headers },
+    { headers: NO_STORE },
   );
 }
 
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 
   return Response.json(
     { request: toJson(await createRequest(input.data)) } satisfies PostResponse,
-    { status: 201, headers },
+    { status: 201, headers: NO_STORE },
   );
 }
 

@@ -8,22 +8,12 @@ export const NO_STORE = { "Cache-Control": "no-store" };
 /** An API error's body, as each route's `ErrorResponseSchema` gives it. */
 type Issue = { code: string; message: string; path: PropertyKey[] };
 
-/** An API error: `{ error, issues }` with `status`, never cached. */
-export function apiError(
-  status: number,
-  error: string,
-  issues: readonly Issue[] = [],
-  extra: Record<string, string> = {},
-): Response {
-  return Response.json(
-    { error, issues },
-    { status, headers: { ...NO_STORE, ...extra } },
-  );
-}
-
-/** 400: the body or query `issues` say what is wrong. */
+/** 400, never cached: the body or query `issues` say what is wrong. */
 export function invalid(issues: readonly Issue[]): Response {
-  return apiError(400, "Invalid request", issues);
+  return Response.json(
+    { error: "Invalid request", issues },
+    { status: 400, headers: NO_STORE },
+  );
 }
 
 /**

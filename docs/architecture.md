@@ -278,7 +278,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 **Guards**
 
 - Access and validation:
-  - No key until sign-in exists (D5, partly reversed). Every route that calls a model (chat, generated views, intake, voice, documents, the new-request page's document upload, the inbox upload and recordings on a request's page) checks the client IP's hourly budget before the model and counts only what it serves; the chat also keeps 20 messages in 5 minutes per browser.
+  - No key and no accounts yet (D5, partly reversed). Every route that calls a model (chat, generated views, intake, voice, documents, the new-request page's document upload, the inbox upload and recordings on a request's page) checks the client IP's hourly budget before the model and counts only what it serves; the chat also keeps 20 messages in 5 minutes per browser.
   - The writes that call no model (/api/requests, the generated entities' routes and forms, prompt changes, ticket sync, "run the reminders now", Approve and Reject) are open with no budget, as are /admin/traces and /admin/settings.
   - Zod on every input and every model reply.
   - Signed Inngest calls; a deploy without the signing key refuses unsigned ones.
