@@ -68,11 +68,11 @@ describe("/api/admin/locations (generated from content/entities/location.json)",
   it("creates a location from a valid body, and lists it", async () => {
     const created = await post(VALID);
     expect(created.status).toBe(201);
-    const { location } = PostResponseSchema.parse(await created.json());
-    expect(location).toMatchObject(VALID);
+    const { location: record } = PostResponseSchema.parse(await created.json());
+    expect(record).toMatchObject(VALID);
 
     const listed = GetResponseSchema.parse(await (await get()).json());
-    expect(listed.locations.map(({ id }) => id)).toEqual([location.id]);
+    expect(listed.locations.map(({ id }) => id)).toEqual([record.id]);
   });
 
   it.each(["name", "address"])(

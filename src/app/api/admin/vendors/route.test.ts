@@ -69,11 +69,11 @@ describe("/api/admin/vendors (generated from content/entities/vendor.json)", () 
   it("creates a vendor from a valid body, and lists it", async () => {
     const created = await post(VALID);
     expect(created.status).toBe(201);
-    const { vendor } = PostResponseSchema.parse(await created.json());
-    expect(vendor).toMatchObject(VALID);
+    const { vendor: record } = PostResponseSchema.parse(await created.json());
+    expect(record).toMatchObject(VALID);
 
     const listed = GetResponseSchema.parse(await (await get()).json());
-    expect(listed.vendors.map(({ id }) => id)).toEqual([vendor.id]);
+    expect(listed.vendors.map(({ id }) => id)).toEqual([record.id]);
   });
 
   it.each(["name"])(

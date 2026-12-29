@@ -85,6 +85,36 @@ describe("readEntities", () => {
       /The field "name" is named twice/,
     ],
     [
+      "a name ending in _",
+      { ...VENDOR, name: "vendor_" },
+      /The name must be lowercase/,
+    ],
+    [
+      "a field name with two _ in a row",
+      withField({ name: "post__code", type: "text" }),
+      /A field's name must be lowercase/,
+    ],
+    [
+      "a name over 40 characters",
+      { ...VENDOR, plural: "v".repeat(41) },
+      /The plural must be lowercase/,
+    ],
+    [
+      "a field named after a word the database keeps",
+      withField({ name: "order", type: "number" }),
+      /A field's name can't be "order", a word the database keeps/,
+    ],
+    [
+      "a plural the database keeps",
+      { ...VENDOR, plural: "user" },
+      /The plural can't be "user"/,
+    ],
+    [
+      "a field named key, which carries the access key",
+      withField({ name: "key", type: "text" }),
+      /key is the form field that carries the access key/,
+    ],
+    [
       "a field named like a column every table has",
       withField({ name: "created_at", type: "text" }),
       /columns every table has/,

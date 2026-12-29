@@ -83,6 +83,31 @@ describe("generate", () => {
     expect(source).toContain("z.strictObject(");
   });
 
+  it("gives its test a sample a short text field keeps as it is, trimmed", () => {
+    const tag = entity({
+      name: "tag",
+      plural: "tags",
+      access: "employee",
+      fields: [{ name: "label", type: "text", max: 8 }],
+    });
+    const test = generate([tag]).get("src/app/api/admin/tags/route.test.ts")!;
+    expect(test).toContain('"label": "Example"');
+  });
+
+  it("names the test's record apart from the entity, so any name runs", () => {
+    const post = entity({
+      name: "post",
+      plural: "posts",
+      access: "employee",
+      fields: [{ name: "title", type: "text" }],
+    });
+    const test = generate([post]).get("src/app/api/admin/posts/route.test.ts")!;
+    expect(test).toContain(
+      "const { post: record } = PostResponseSchema.parse(",
+    );
+    expect(test).not.toMatch(/const \{ post \}/);
+  });
+
   it("writes only the indexes when there is no description", () => {
     expect([...generate([]).keys()]).toEqual([
       "src/lib/generated/tables.ts",

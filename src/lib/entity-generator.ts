@@ -266,10 +266,10 @@ function samplesOf(field: Field): { valid: unknown; wrong: unknown[] } {
   switch (field.type) {
     case "text":
       return {
-        valid: `Example ${labelOf(field.name).toLowerCase()}`.slice(
-          0,
-          field.max,
-        ),
+        // Trimmed after the cut, as the schema trims what it stores.
+        valid: `Example ${labelOf(field.name).toLowerCase()}`
+          .slice(0, field.max)
+          .trim(),
         wrong: [42, "x".repeat(field.max + 1)],
       };
     case "email":
@@ -347,11 +347,11 @@ describe(${quote(`${path} (generated from ${n.source})`)}, () => {
   it("creates a ${n.noun} from a valid body, and lists it", async () => {
     const created = await post(VALID);
     expect(created.status).toBe(201);
-    const { ${entity.name} } = PostResponseSchema.parse(await created.json());
-    expect(${entity.name}).toMatchObject(VALID);
+    const { ${entity.name}: record } = PostResponseSchema.parse(await created.json());
+    expect(record).toMatchObject(VALID);
 
     const listed = GetResponseSchema.parse(await (await get()).json());
-    expect(listed.${entity.plural}.map(({ id }) => id)).toEqual([${entity.name}.id]);
+    expect(listed.${entity.plural}.map(({ id }) => id)).toEqual([record.id]);
   });
 ${
   required.length

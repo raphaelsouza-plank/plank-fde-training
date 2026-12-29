@@ -7,18 +7,53 @@ import { z } from "zod";
  * what a description may say; anything else is refused with its file and the reason.
  */
 
-/** A lowercase name, a letter then letters, digits or `_`: it names a table, a column, a file and a path. */
-const NAME = /^[a-z][a-z0-9_]{0,39}$/;
+/**
+ * A lowercase name, a letter then letters and digits, words joined by one `_`, at most
+ * 40: it names a table, a column, a file, a path and a type (`work_sites` → `WorkSites`).
+ */
+const NAME = /^(?=.{1,40}$)[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
+
+/**
+ * Postgres's reserved words, which can't name a table or a column unquoted (and the
+ * generated SQL doesn't quote): `order`, `user`, `group`, `default`…
+ */
+const SQL_RESERVED = new Set(
+  (
+    "all analyse analyze and any array as asc asymmetric authorization binary both case " +
+    "cast check collate collation column concurrently constraint create cross " +
+    "current_catalog current_date current_role current_schema current_time " +
+    "current_timestamp current_user default deferrable desc distinct do else end except " +
+    "false fetch for foreign freeze from full grant group having ilike in initially " +
+    "inner intersect into is isnull join lateral leading left like limit localtime " +
+    "localtimestamp natural not notnull null offset on only or order outer overlaps " +
+    "placing primary references returning right select session_user similar some " +
+    "symmetric system_user table tablesample then to trailing true union unique user " +
+    "using variadic verbose when where window with"
+  ).split(" "),
+);
+
 const name = (what: string) =>
   z
     .string()
     .regex(
       NAME,
-      `${what} must be lowercase: a letter, then letters, digits or _ (at most 40).`,
-    );
+      `${what} must be lowercase: a letter, then letters or digits, words joined by one _ (at most 40).`,
+    )
+    .superRefine((value, context) => {
+      if (SQL_RESERVED.has(value)) {
+        context.addIssue({
+          code: "custom",
+          message: `${what} can't be "${value}", a word the database keeps for itself.`,
+        });
+      }
+    });
 
-/** Columns every entity's table has: no field may take their names. */
+/**
+ * Names no field may take: the columns every entity's table has, and `key`, the form
+ * field that carries the access key.
+ */
 const COLUMNS_OF_EVERY_TABLE = ["id", "created_at", "seq"];
+const KEY_FIELD = "key";
 
 /** Names the generated index files take in `src/lib/generated/`: no entity may take them. */
 const INDEX_NAMES = ["tables", "pages"];
@@ -26,10 +61,15 @@ const INDEX_NAMES = ["tables", "pages"];
 /** A text field's longest value when its description gives no `max`. */
 export const TEXT_MAX = 200;
 
-const fieldName = name("A field's name").refine(
-  (value) => !COLUMNS_OF_EVERY_TABLE.includes(value),
-  `id, created_at and seq are the columns every table has: name the field otherwise.`,
-);
+const fieldName = name("A field's name")
+  .refine(
+    (value) => !COLUMNS_OF_EVERY_TABLE.includes(value),
+    `id, created_at and seq are the columns every table has: name the field otherwise.`,
+  )
+  .refine(
+    (value) => value !== KEY_FIELD,
+    "key is the form field that carries the access key: name the field otherwise.",
+  );
 
 /** One field: its type decides what else it may say (only text has a `max`, a boolean is never required). */
 const FieldSchema = z.discriminatedUnion("type", [
