@@ -20,7 +20,7 @@ const MemoryIdSchema = z.uuid();
  */
 export async function forgetMemory(id: string): Promise<void> {
   const user = await requireUser("admin");
-  return withTrace(TRACE, () => forgetOne(memoryOwner(user, undefined)!, id));
+  return withTrace(TRACE, () => forgetOne(memoryOwner(user), id));
 }
 
 async function forgetOne(owner: string, id: string): Promise<void> {
@@ -34,7 +34,7 @@ async function forgetOne(owner: string, id: string): Promise<void> {
 export async function forgetAllMemories(): Promise<void> {
   const user = await requireUser("admin");
   return withTrace(TRACE, async () => {
-    await forgetAll(memoryOwner(user, undefined)!);
+    await forgetAll(memoryOwner(user));
     refresh();
   });
 }

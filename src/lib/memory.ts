@@ -90,9 +90,14 @@ export async function listMemories(
  * Whose memory a request reads and keeps: a signed-in person's (`user:<id>`, the same on
  * every browser), else the browser's visitor id, else no one's.
  */
+export function memoryOwner(user: { id: string }): string;
 export function memoryOwner(
   user: { id: string } | null,
   visitor: string | undefined,
+): string | undefined;
+export function memoryOwner(
+  user: { id: string } | null,
+  visitor?: string,
 ): string | undefined {
   return user ? `user:${user.id}` : visitor;
 }

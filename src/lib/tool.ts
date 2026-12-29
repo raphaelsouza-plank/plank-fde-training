@@ -71,10 +71,10 @@ export function tool<Input extends z.ZodObject>(definition: {
 }
 
 /** The role the current run is for; none for someone who isn't signed in. */
-const acting = new AsyncLocalStorage<Role>();
+const acting = new AsyncLocalStorage<Role | null>();
 
 /** What the model reads when a tool is above the caller's role. */
-export function refusal(name: string, access: Access, role: Role | null) {
+function refusal(name: string, access: Access, role: Role | null) {
   const who = role ? `a ${role}` : "someone who isn't signed in";
   return `Refused: ${name} needs the ${access} role or above, and this conversation is with ${who}, so nothing was done. Tell them you can't do that for them.`;
 }
@@ -86,11 +86,13 @@ export function refusal(name: string, access: Access, role: Role | null) {
 export function actingAs(role: Role | null, tools: readonly Tool[]): Tool[] {
   return tools.map((entry) => ({
     ...entry,
-    run: (input) =>
-      role
-        ? acting.run(role, () => entry.run(input))
-        : acting.exit(() => entry.run(input)),
+    run: (input) => runAs(role, () => entry.run(input)),
   }));
+}
+
+/** Runs `body` for `role` (null: someone who isn't signed in), and nothing after it. */
+export function runAs<T>(role: Role | null, body: () => T): T {
+  return acting.run(role, body);
 }
 
 /**

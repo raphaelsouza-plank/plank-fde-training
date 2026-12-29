@@ -94,7 +94,7 @@ export async function POST(request: Request) {
   // Whose memory, summaries and notes this chat reads and keeps, if anyone's.
   const owner = memoryOwner(user, visitor);
   const tools = chatTools(
-    webTools(user && { role: user.role, noteOwner: owner! }),
+    webTools(user && { role: user.role, noteOwner: memoryOwner(user) }),
   );
   const messages = await safeValidateUIMessages({
     messages: input.data.messages,
