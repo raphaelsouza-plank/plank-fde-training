@@ -8,7 +8,7 @@ import {
   readPolicy,
   searchKnowledgeBase,
 } from "./knowledge-tools";
-import type { Tool } from "./tool";
+import { actingAs, type Tool } from "./tool";
 import { parsePolicy } from "./policies";
 import { runTool } from "./providers";
 
@@ -90,7 +90,8 @@ describe("readPolicy", () => {
 
 describe("knowledgeTools, over the indexed corpus", () => {
   // No embedder, so find searches by words; the first find builds the index.
-  const employee = knowledgeTools(undefined, null);
+  // Every section is for signed-in people: bound to a viewer, the lowest such role.
+  const employee = actingAs("viewer", knowledgeTools(undefined, null));
   const customer = knowledgeTools(customerSections, null);
   const named = (tools: Tool[], name: string) =>
     tools.find((entry) => entry.name === name)!;
@@ -184,7 +185,7 @@ describe("knowledgeTools, over the indexed corpus", () => {
       expect(text).not.toContain("[Cut at");
     }
 
-    const short = knowledgeTools(undefined, null, 200);
+    const short = actingAs("viewer", knowledgeTools(undefined, null, 200));
     const cut = await named(short, "cat").run({ path: "policies/refunds" });
     expect(cut.length).toBeLessThan(600);
     expect(cut).toContain(

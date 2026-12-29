@@ -9,6 +9,17 @@
 export const ROLES = ["viewer", "employee", "agent", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 
+/** Who may use something: anyone (`public`), or a role and every role above it. */
+export type Access = "public" | Role;
+
+/** Whether `role` (null: someone not signed in) reaches `access`. */
+export function reaches(role: Role | null, access: Access): boolean {
+  return (
+    access === "public" ||
+    (role !== null && ROLES.indexOf(role) >= ROLES.indexOf(access))
+  );
+}
+
 /** The cookie that carries a session token. */
 export const SESSION_COOKIE = "workbot_session";
 

@@ -186,6 +186,7 @@ export function githubTools(
   const [findTicket, ...writes] = [
     tool({
       name: "find_ticket",
+      access: "viewer",
       description:
         "Searches the customer's tickets (GitHub issues, and the requests filed here) for " +
         "ones whose title or body holds every word given, and returns each one's id " +
@@ -224,6 +225,7 @@ export function githubTools(
     }),
     tool({
       name: "file_ticket",
+      access: "employee",
       description:
         "Files a new ticket (a GitHub issue) in the customer's repository, which " +
         "everyone with access to it can see, and returns its number and link. Call " +
@@ -270,6 +272,7 @@ export function githubTools(
     }),
     tool({
       name: "comment_on_ticket",
+      access: "employee",
       description:
         "Adds a comment to a ticket (a GitHub issue) by its number, which everyone " +
         "with access to the repository can see, and returns the comment's link. Call " +

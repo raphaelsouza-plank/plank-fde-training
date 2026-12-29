@@ -7,6 +7,7 @@ import { z } from "zod";
 import { NO_STORE } from "./api-lock.ts";
 import { query } from "./db.ts";
 import {
+  reaches,
   ROLES,
   type Role,
   SESSION_COOKIE,
@@ -46,7 +47,7 @@ const hashOf = (secret: string) =>
 
 /** Whether `user` holds `role` or one above it. No user permits nothing. */
 export function permits(user: User | null, role: Role): boolean {
-  return user !== null && ROLES.indexOf(user.role) >= ROLES.indexOf(role);
+  return reaches(user?.role ?? null, role);
 }
 
 /** Adds a person or a service; the input is checked first, and a bad one throws. */

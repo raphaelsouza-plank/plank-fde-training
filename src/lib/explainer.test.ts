@@ -1,5 +1,6 @@
 import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
+import { asAdmin } from "@/lib/fixtures/operator";
 
 import {
   AGENTS,
@@ -358,26 +359,33 @@ describe("the agents", () => {
 });
 
 describe("the knowledge server", () => {
-  it("serves find, ls, cat and grep over every section in process, under the name knowledge", async () => {
-    const server = knowledgeServer();
-    expect(server).toMatchObject({ type: "sdk", name: KNOWLEDGE_SERVER });
-    expect(KNOWLEDGE_TOOLS).toEqual(
-      sdkKnowledgeTools().map((entry) => `mcp__knowledge__${entry.name}`),
-    );
+  it(
+    "serves find, ls, cat and grep over every section in process, under the name knowledge",
+    asAdmin(async () => {
+      const server = knowledgeServer();
+      expect(server).toMatchObject({ type: "sdk", name: KNOWLEDGE_SERVER });
+      expect(KNOWLEDGE_TOOLS).toEqual(
+        sdkKnowledgeTools().map((entry) => `mcp__knowledge__${entry.name}`),
+      );
 
-    const [find, ls, cat] = sdkKnowledgeTools();
-    const found = await find!.handler({ query: "refund" }, undefined);
-    expect(found.content[0]).toMatchObject({
-      type: "text",
-      text: expect.stringContaining("policies/refunds#"),
-    });
-    // The researcher works for employees: every section is there.
-    const sections = await ls!.handler({}, undefined);
-    expect((sections.content[0] as { text: string }).text).toContain("people/");
-    const missing = await cat!.handler({ path: "policies/nope" }, undefined);
-    expect(missing.isError).toBe(true);
-    expect(missing.content[0]).toMatchObject({
-      text: expect.stringContaining('There is no document at "policies/nope"'),
-    });
-  });
+      const [find, ls, cat] = sdkKnowledgeTools();
+      const found = await find!.handler({ query: "refund" }, undefined);
+      expect(found.content[0]).toMatchObject({
+        type: "text",
+        text: expect.stringContaining("policies/refunds#"),
+      });
+      // The researcher works for employees: every section is there.
+      const sections = await ls!.handler({}, undefined);
+      expect((sections.content[0] as { text: string }).text).toContain(
+        "people/",
+      );
+      const missing = await cat!.handler({ path: "policies/nope" }, undefined);
+      expect(missing.isError).toBe(true);
+      expect(missing.content[0]).toMatchObject({
+        text: expect.stringContaining(
+          'There is no document at "policies/nope"',
+        ),
+      });
+    }),
+  );
 });

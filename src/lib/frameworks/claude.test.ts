@@ -7,6 +7,7 @@ import type {
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { asAdmin } from "@/lib/fixtures/operator";
 
 import { costOf } from "../providers";
 import {
@@ -174,46 +175,49 @@ describe("toolLog", () => {
 });
 
 describe("runClaude", () => {
-  it("returns the shared result, with every tool call, the hook's count and costOf's dollars", async () => {
-    const { run } = scripted(researchCalls);
-    const logged: string[] = [];
+  it(
+    "returns the shared result, with every tool call, the hook's count and costOf's dollars",
+    asAdmin(async () => {
+      const { run } = scripted(researchCalls);
+      const logged: string[] = [];
 
-    const result = await runClaude({
-      topic: refunds,
-      model: HAIKU,
-      embedder: null,
-      log: (tool) => logged.push(tool),
-      run,
-    });
+      const result = await runClaude({
+        topic: refunds,
+        model: HAIKU,
+        embedder: null,
+        log: (tool) => logged.push(tool),
+        run,
+      });
 
-    const usage = {
-      inputTokens: 370,
-      outputTokens: 40,
-      inputTokenDetails: { cacheReadTokens: 50, cacheWriteTokens: 20 },
-    };
-    expect(result).toMatchObject({
-      model: HAIKU,
-      report: "Up to $200 alone (Refunds).",
-      findings: [FINDING],
-      steps: 4,
-      hookCalls: 3,
-      usage: {
+      const usage = {
         inputTokens: 370,
         outputTokens: 40,
-        cacheReadTokens: 50,
-        cacheWriteTokens: 20,
-      },
-      dollars: costOf(HAIKU, usage),
-    });
-    expect(result.toolCalls.map((call) => call.name)).toEqual([
-      "search",
-      "save_finding",
-      "write_report",
-    ]);
-    expect(logged).toEqual(
-      researchCalls.map(([name]) => `mcp__${RESEARCH_SERVER}__${name}`),
-    );
-  });
+        inputTokenDetails: { cacheReadTokens: 50, cacheWriteTokens: 20 },
+      };
+      expect(result).toMatchObject({
+        model: HAIKU,
+        report: "Up to $200 alone (Refunds).",
+        findings: [FINDING],
+        steps: 4,
+        hookCalls: 3,
+        usage: {
+          inputTokens: 370,
+          outputTokens: 40,
+          cacheReadTokens: 50,
+          cacheWriteTokens: 20,
+        },
+        dollars: costOf(HAIKU, usage),
+      });
+      expect(result.toolCalls.map((call) => call.name)).toEqual([
+        "search",
+        "save_finding",
+        "write_report",
+      ]);
+      expect(logged).toEqual(
+        researchCalls.map(([name]) => `mcp__${RESEARCH_SERVER}__${name}`),
+      );
+    }),
+  );
 
   it("counts model calls as the API responses streamed, not the SDK's num_turns", async () => {
     // The live run that found it: 4 responses, num_turns 12.

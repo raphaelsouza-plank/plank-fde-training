@@ -16,7 +16,7 @@ import {
 import { MODEL_UNAVAILABLE } from "./chat-errors.ts";
 import { summaryNote } from "./context.ts";
 import { MAX_TOOL_ROUNDS, runTool } from "./providers.ts";
-import { customerTools, type Tool } from "./tools.ts";
+import { type Caller, toolsFor, type Tool } from "./tools.ts";
 
 /**
  * The web chat's model and tools, through the AI SDK. The model ids come from the same
@@ -25,11 +25,12 @@ import { customerTools, type Tool } from "./tools.ts";
  */
 
 /**
- * The web chat's tools: the customer set, with the knowledge tools scoped to the faq
- * and policies sections, the calculator and read_url (`customerTools`).
+ * The web chat's tools: what `caller` reaches (`toolsFor`), without the ticket writes,
+ * which need the terminal's confirmation. Someone who isn't signed in gets the knowledge
+ * tools over the faq and policies sections, the calculator and read_url.
  */
-export function webTools(): Tool[] {
-  return customerTools();
+export function webTools(caller: Caller | null = null): Tool[] {
+  return toolsFor(caller);
 }
 
 /** Output tokens per step at most, so one request can't run up a large bill. */

@@ -36,7 +36,8 @@ import {
 } from "@/lib/providers";
 import { modelIdFor, type Task } from "@/lib/routing";
 import { SCHEMA, tablesOf } from "@/lib/schema";
-import { customerTools, employeeTools } from "@/lib/tools";
+import { ROLES } from "@/lib/sign-in";
+import { toolsFor } from "@/lib/tools";
 
 /**
  * docs/architecture.md states numbers that live in the code: these tests fail when one
@@ -170,15 +171,16 @@ describe("docs/architecture.md", () => {
   it("lists the tools src/lib/tools.ts gives the web chat and the terminal", () => {
     const agents = section("## Agents");
     const web = row(agents, "Web chat");
-    for (const tool of customerTools())
-      expect(mentions(web, tool.name), tool.name).toBe(true);
+    for (const role of [null, ...ROLES])
+      for (const tool of toolsFor(role && { role, noteOwner: "someone" }))
+        expect(mentions(web, tool.name), tool.name).toBe(true);
     const terminal = row(agents, "Terminal chat");
-    for (const tool of employeeTools("someone"))
+    for (const tool of toolsFor({ role: "admin", noteOwner: "someone" }))
       expect(mentions(terminal, tool.name), tool.name).toBe(true);
     expect(mentions(terminal, "web_search")).toBe(true);
-    // The web chat has no notes and no web search.
-    expect(mentions(web, "save_note")).toBe(false);
-    expect(mentions(web, "web_search")).toBe(false);
+    // The web chat never writes a ticket: no one is there to confirm it.
+    expect(mentions(web, "file_ticket")).toBe(false);
+    expect(mentions(web, "comment_on_ticket")).toBe(false);
   });
 
   it("states the chat's limits, memory and review threshold as the code sets them", () => {
