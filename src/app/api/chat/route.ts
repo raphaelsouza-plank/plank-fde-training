@@ -2,7 +2,8 @@ import { safeValidateUIMessages, type UIMessage } from "ai";
 import { after } from "next/server";
 
 import { replacements } from "@/lib/cache";
-import { chatTools, streamChat, unknownTools } from "@/lib/chat";
+import { userOf } from "@/lib/auth";
+import { chatTools, streamChat, unknownTools, webTools } from "@/lib/chat";
 import {
   CHAT_BURST,
   CHAT_REQUESTS_PER_HOUR,
@@ -14,7 +15,7 @@ import {
 import { chatSummary, keepChatSummary } from "@/lib/chat-summary";
 import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
-import { chatMemoryNote, rememberExchange } from "@/lib/memory";
+import { chatMemoryNote, memoryOwner, rememberExchange } from "@/lib/memory";
 import { promptOf, SYSTEM_PROMPT_NAME } from "@/lib/prompts";
 import { ModelError, modelFor } from "@/lib/routing";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
@@ -47,8 +48,13 @@ export const maxDuration = 60;
  * (`promptOf`, split at /admin/prompts), pinned for the chat's id, and the reply's calls
  * are traced under its label, as workbot/system@2; a 503 when it can't be read.
  *
- * With a visitor id (the browser's cookie), the reply knows what earlier conversations
- * taught WorkBot about the person, as it stood when this chat began (the note never
+ * The tools are the ones the caller's role reaches (`webTools`), the role read from their
+ * key or session cookie on the server (`userOf`), never from the body: someone who isn't
+ * signed in gets the public's. A signed-in caller's memory and notes follow their
+ * account; a visitor's follow their browser.
+ *
+ * With a memory owner (the signed-in person, else the browser's visitor cookie), the
+ * reply knows what earlier conversations taught WorkBot about the person, as it stood when this chat began (the note never
  * changes mid-chat), and once the reply has gone out, the provider's small model picks
  * up to 3 new facts from the question and the reply to keep. Without one, such as a
  * curl, nothing is read or kept.
@@ -77,7 +83,19 @@ export async function POST(request: Request) {
   const input = PostRequestSchema.safeParse(body);
   if (!input.success) return invalid(input.error.issues);
 
-  const tools = chatTools();
+  let user;
+  try {
+    user = await userOf(request.headers);
+  } catch (error) {
+    console.error(`/api/chat: the caller can't be looked up: ${error}`);
+    return unavailable();
+  }
+  const visitor = await visitorId();
+  // Whose memory, summaries and notes this chat reads and keeps, if anyone's.
+  const owner = memoryOwner(user, visitor);
+  const tools = chatTools(
+    webTools(user && { role: user.role, noteOwner: owner! }),
+  );
   const messages = await safeValidateUIMessages({
     messages: input.data.messages,
     tools,
@@ -125,7 +143,6 @@ export async function POST(request: Request) {
       status: 429,
       headers: { ...headers, "Retry-After": String(retryAfterSeconds) },
     });
-  const visitor = await visitorId();
   const ip = clientIp(request.headers);
   const room = peekChatBurst(visitor, ip);
   if (!room.allowed) {
@@ -164,8 +181,8 @@ export async function POST(request: Request) {
     promptOf(SYSTEM_PROMPT_NAME, caller, SYSTEM_PROMPT, input.data.id).catch(
       unreadable("the system prompt"),
     ),
-    visitor
-      ? chatMemoryNote(visitor, input.data.id).catch(
+    owner
+      ? chatMemoryNote(owner, input.data.id).catch(
           unreadable("the chat's memory note"),
         )
       : "",
@@ -177,7 +194,7 @@ export async function POST(request: Request) {
   return withTrace({ caller, name: "chat", prompt: prompt.label }, async () => {
     after(replacements);
     let finished: (reply: UIMessage | null) => void = () => {};
-    if (visitor) {
+    if (owner) {
       const reply = new Promise<UIMessage | null>((resolve) => {
         finished = resolve;
       });
@@ -191,7 +208,7 @@ export async function POST(request: Request) {
         if (!message || !textOf(message)) return;
         try {
           await rememberExchange({
-            visitor,
+            visitor: owner,
             model: modelFor("extract"),
             exchange: {
               user: textOf(messages.data.findLast((m) => m.role === "user")),
@@ -208,14 +225,14 @@ export async function POST(request: Request) {
     // from the small model, building on the chat's last summary (kept only with a
     // visitor id, for that visitor). Within budget, the messages go as they came.
     const history = await compact(messages.data, () => modelFor("summarize"), {
-      previous: visitor ? chatSummary(visitor, input.data.id) : undefined,
+      previous: owner ? chatSummary(owner, input.data.id) : undefined,
       onError: (error) =>
         console.error(
           `/api/chat: the conversation can't be summarized: ${error}`,
         ),
     });
-    if (visitor && history.summary) {
-      keepChatSummary(visitor, input.data.id, history.summary);
+    if (owner && history.summary) {
+      keepChatSummary(owner, input.data.id, history.summary);
     }
 
     return streamChat({

@@ -4,9 +4,8 @@ import { requireUser } from "@/lib/require-user";
 import { refresh } from "next/cache";
 import { z } from "zod";
 
-import { forgetAll, forgetById } from "@/lib/memory";
+import { forgetAll, forgetById, memoryOwner } from "@/lib/memory";
 import { withTrace } from "@/lib/tracing";
-import { visitorId } from "@/lib/visitor";
 
 /** Admin actions are traced as admin; none of them calls a model today. */
 const TRACE = { caller: "admin", name: "settings", prompt: "none" };
@@ -16,34 +15,26 @@ const MemoryIdSchema = z.uuid();
 
 /**
  * Server Function behind each memory's Forget button, bound to its id. Forgets it for
- * this browser's visitor only, so an id from someone else's list deletes nothing. A
- * request without a visitor id, or an id that isn't a UUID, changes nothing.
+ * the signed-in admin only, so an id from someone else's list deletes nothing. An id
+ * that isn't a UUID changes nothing.
  */
 export async function forgetMemory(id: string): Promise<void> {
-  await requireUser("admin");
-  return withTrace(TRACE, () => forgetOne(id));
+  const user = await requireUser("admin");
+  return withTrace(TRACE, () => forgetOne(memoryOwner(user, undefined)!, id));
 }
 
-async function forgetOne(id: string): Promise<void> {
+async function forgetOne(owner: string, id: string): Promise<void> {
   const memoryId = MemoryIdSchema.safeParse(id);
   if (!memoryId.success) return;
-  const visitor = await visitorId();
-  if (!visitor) return;
-
-  await forgetById(visitor, memoryId.data);
+  await forgetById(owner, memoryId.data);
   refresh();
 }
 
-/** Server Function behind Forget all: forgets every memory of this browser's visitor. */
+/** Server Function behind Forget all: forgets every memory of the signed-in admin. */
 export async function forgetAllMemories(): Promise<void> {
-  await requireUser("admin");
-  return withTrace(TRACE, () => forgetEverything());
-}
-
-async function forgetEverything(): Promise<void> {
-  const visitor = await visitorId();
-  if (!visitor) return;
-
-  await forgetAll(visitor);
-  refresh();
+  const user = await requireUser("admin");
+  return withTrace(TRACE, async () => {
+    await forgetAll(memoryOwner(user, undefined)!);
+    refresh();
+  });
 }
