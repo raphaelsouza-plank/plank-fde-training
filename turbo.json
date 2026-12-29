@@ -8,18 +8,18 @@
   },
   "tasks": {
     "//#generate:check": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!site/**"],
       "outputs": []
     },
     "//#lint": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!site/**"],
       "outputs": []
     },
     "//#format:check": {
       "outputs": []
     },
     "//#typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!site/**"],
       "outputs": []
     },
     "//#test": {

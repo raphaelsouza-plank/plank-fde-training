@@ -147,6 +147,13 @@ describe("pnpm check as a task graph", () => {
     // Prettier formats site/ too, from the root.
     expect(of("//#format:check")).toContain("site/src/app/page.tsx");
     expect(of("//#format:check")).toContain("docs/commands.md");
+    // The root's lint and typecheck skip site/ (its own checks cover it), as generate does.
+    for (const task of ["//#generate:check", "//#lint", "//#typecheck"]) {
+      expect(
+        of(task).filter((file) => file.startsWith("site/")),
+        task,
+      ).toEqual([]);
+    }
     for (const task of ["//#generate:check", "//#lint", "//#typecheck"]) {
       expect(
         of(task).filter((file) => file.endsWith(".md")),
