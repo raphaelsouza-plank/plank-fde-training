@@ -1420,8 +1420,6 @@ Invariants:
 - Every number the change adds names the run or commit it was measured in (D21); none is estimated.
 - No live API call is made.
 
-## Todo
-
 ### Remove the Shared Access Key
 
 High · M · Improvement
@@ -1437,6 +1435,8 @@ Invariants:
 - Every route that calls a paid model still checks the per-IP hourly budget before its costly work and counts the request, and the chat keeps its 20-in-5-minutes burst limit.
 - A request refused by the budget or burst limit is never counted and never reaches a model.
 - When the budget can't be checked, a paid route refuses with 503 and is never left open.
+
+## Todo
 
 ## Backlog
 
