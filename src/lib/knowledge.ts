@@ -36,7 +36,7 @@ export { SECTION_LABELS, SECTIONS, type Section };
 /** Lowercase words joined by single hyphens, e.g. "remote-work". */
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-/** The teams that own documents: the customer's `owners` (`content/customer.json`). */
+/** The teams that own documents: the customer's `owners` (`content/customers/<id>.json`). */
 export const OWNERS = ids(customer.owners);
 /** An owner id from the customer's configuration, checked by `z.enum(OWNERS)`. */
 export type Owner = string;

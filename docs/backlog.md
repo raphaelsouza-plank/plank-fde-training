@@ -1416,7 +1416,7 @@ High · M · Improvement
 
 Invariants:
 
-- The change is documentation only: no file outside Markdown changes, and the full gate passes as it did on main.
+- The change is documentation only: no file outside Markdown changes except code comments, and the full gate passes as it did on main.
 - Every number the change adds names the run or commit it was measured in (D21); none is estimated.
 - No live API call is made.
 

@@ -4,7 +4,7 @@ import { customer, type Customer } from "./customer.ts";
  * WorkBot's system prompt, written as prose a person can review. Its four paragraphs are,
  * in order: who the assistant is and whom it serves, where its answers come from, what it
  * must never do, and how it writes. Every fact about the customer comes from its
- * configuration (`content/customer.json`): its name and what it is, the assistant's name,
+ * configuration (`content/customers/<id>.json`): its name and what it is, the assistant's name,
  * the owners to ask (those with `answers`, the policy owners in `src/lib/policies.ts`) and
  * where incidents and HR matters go.
  *

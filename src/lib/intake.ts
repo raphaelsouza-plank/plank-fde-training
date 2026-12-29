@@ -29,9 +29,9 @@ export const TRIAGE_TIMEOUT_MS = 30_000;
 
 /**
  * What the model makes of a message, and how to decide each field. The routing rules
- * live in `content/customer.json`, one line per kind of request under its team's
- * `files`: to move a kind of request to another team, such as vendor questions, move its
- * line there.
+ * live in the customer's file, `content/customers/<id>.json`, one line per kind of
+ * request under its team's `files`: to move a kind of request to another team, such as
+ * vendor questions, move its line there.
  */
 export const TriageSchema = z.object({
   title: z
