@@ -308,9 +308,13 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   model answers, the stream's `onError` tells the browser only `MODEL_UNAVAILABLE` (in
   `src/lib/chat-errors.ts`, which the page shows with a Retry button), and a turn with no
   reply goes to no memory extraction; and
-  `chatTools()` wraps `customerTools` from the same registry: the
-  knowledge tools scoped to `customerSections` (faq and policies), the calculator and
-  `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` limits the route, open to anyone, signed
+  `chatTools()` wraps `webTools(caller)`, which is `toolsFor(caller)` from the same
+  registry without a confirmation step, so the web chat never offers a ticket write.
+  The route reads the caller with `userOf` from their key or session cookie, never the
+  body: someone who isn't signed in gets the knowledge tools scoped to `customerSections`
+  (faq and policies), the calculator and `read_url`; a signed-in person gets what their
+  role reaches, with save_note and their memory kept under `user:<id>`
+  (`memoryOwner`), the same on every browser. `src/lib/chat-access.ts` limits the route, open to anyone, signed
   in or not: each client IP gets 10 requests an hour, counted in `chat_requests`.
   Before that, each browser gets 20 messages in 5 minutes (`peekChatBurst` and `countChatBurst`, with
   `CHAT_BURST`, through `check` and `record` from `src/lib/rate-limit.ts`, a sliding
@@ -366,7 +370,19 @@ web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgen
   so `pnpm chat` can load them
 - `src/lib/tool.ts`: the `Tool` type, `tool()` and `inputSchema()`, which every registry
   tool is built with (`src/lib/tools.ts` re-exports them). `run` parses its input with
-  the tool's schema, so defaults and trimming apply to every caller, tests included
+  the tool's schema, so defaults and trimming apply to every caller, tests included.
+  Every tool names its `access` (`public`, or a role and those above it, from
+  `src/lib/sign-in.ts`); a definition without one doesn't compile. `run` checks the
+  role in the request context (an `AsyncLocalStorage`) before anything else: below
+  `access` it returns `refusal(...)`, a sentence the model reads, and does nothing.
+  `actingAs(role, tools)` binds a set to a role, for the web chat and the tests;
+  `asOperator()`, a terminal program's first line (`pnpm chat`, `pnpm explain`,
+  `pnpm compare:retrieval`, `pnpm frameworks`), runs the rest of the program as an admin.
+  A run with no role set is for someone who isn't signed in, so a caller that forgets
+  one fails closed. Tests that run agents building their own tools use `asAdmin` from
+  `src/lib/fixtures/operator.ts`. The limit: an agent or an admin is offered the ticket
+  writes, so there only the model's judgment and the terminal's confirmation stop an
+  order planted in a ticket or a document
 - `src/lib/web.ts`: `fetchPage(url)` fetches a public page and returns its HTML and the
   address it was finally read from: only http(s), never a private or local address
   (checked after DNS, on every redirect, and again on connect), HTML or plain text only,
@@ -482,7 +498,8 @@ confirm)` are 3 tools, or only `find_ticket` without `confirm`, the question to 
   title and body among the issues updated since an hour before the claim, newest first,
   a lost comment by its body among the issue's comments. No tool closes, reassigns or deletes a ticket.
   `configuredTicketTools(confirm)` is those tools, or none without `config.github`;
-  `employeeTools(noteOwner, confirm)` adds them, `customerTools` never does. `syncTickets()` pulls the copy,
+  `toolsFor` offers find_ticket from a viewer up, and the writes (access `employee`)
+  only from an employee up and only with `confirm`, which the web chat never passes. `syncTickets()` pulls the copy,
   or skips; `reconcileTickets()` runs the full pull, or skips. Every write is attributed to the token's account. Tests run on
   `src/lib/fixtures/fake-github.ts`, an in-memory fake of the server that pages by 2 and
   can fail a write before or after making it, and a read back
@@ -982,12 +999,15 @@ text)` writes into `dir` and refuses a name that would land outside it.
   Their descriptions say when to call each, find first and then cat on the paths that
   look right; the order comes from the descriptions and the system prompt, not code. A
   path outside the allowed sections throws "There is no document at", the same as a
-  wrong path. `customerSections` is the customer's `readableSections`, `["faq", "policies"]`; `employeeTools` and
-  `customerTools` in `src/lib/tools.ts` are the two sets built from them (`employeeTools`
-  adds `find_contact`, over the contacts of `src/lib/unified.ts` by a phone typed any way
-  or a name, email or company, its lines wrapped by `untrusted`, and the ticket tools
-  when they are configured; contacts hold personal data, so `customerTools` never has
-  it). The older
+  wrong path. `customerSections` is the customer's `readableSections`, `["faq", "policies"]`:
+  over those alone the four tools are `public`, over any other section `viewer`.
+  `toolsFor(caller, confirm?)` in `src/lib/tools.ts` builds a caller's set from them: the
+  public gets the public sections, the calculator and `read_url`; a viewer every
+  section, `save_note`, `find_contact` (over the contacts of `src/lib/unified.ts` by a
+  phone typed any way or a name, email or company, its lines wrapped by `untrusted`;
+  contacts hold personal data, so never the public) and `find_ticket`; an employee and
+  above `web_search` and, with `confirm`, the ticket writes. Each tool in the set is
+  bound to the caller's role (`actingAs`). The older
   pair over the policies, which nothing uses now: `searchKnowledgeBase()` (`search_knowledge_base`,
   through `searchPolicies` in `src/lib/policies.ts`: whole-word matching, each matching
   line counts once and each question word in the title three times; at most 5 policies
@@ -1086,8 +1106,9 @@ text)` writes into `dir` and refuses a name that would land outside it.
   in memory (`chatSummary`, `keepChatSummary`), keyed by the visitor and the chat id's
   hash, the 10,000 used last; `/api/chat` reads and keeps it only with a visitor id, and
   each instance keeps its own
-- `src/lib/memory.ts`: what the web chat remembers about a visitor, in the `memories`
-  table: `listMemories`, `remember` (a sentence a visitor already has is skipped),
+- `src/lib/memory.ts`: what the web chat remembers about a person, in the `memories`
+  table, under `memoryOwner(user, visitor)`: `user:<id>` for someone signed in, the
+  same on every browser, else the browser's visitor id: `listMemories`, `remember` (a sentence a visitor already has is skipped),
   `forget`, `forgetAll`, `memoryNote` for the instructions, and `extractMemories`, which
   asks the small model (`modelFor("extract")`) for up to 3 new facts per
   exchange. `/api/chat` reads them before the reply and extracts in `after()`, once the

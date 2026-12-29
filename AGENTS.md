@@ -113,8 +113,9 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   A tenant is a build: set `CUSTOMER` before `pnpm build`. The whole split, what is
   configuration and what stays code, is in `docs/config.md` (D22).
 - **Tickets: terminal only.** WorkBot reaches GitHub issues in one repository through
-  GitHub's MCP server. The ticket tools go in `employeeTools`, never the web chat's
-  `customerTools`. `GITHUB_TOKEN` and `GITHUB_REPO` are read only in
+  GitHub's MCP server. `toolsFor` offers find_ticket from a viewer up, and the writes
+  only to an employee or above with a confirmation step, which only the terminal has,
+  so the web chat never writes a ticket. `GITHUB_TOKEN` and `GITHUB_REPO` are read only in
   `src/lib/config.ts`; without both, no ticket tool is offered (D20).
 - **Data: one copy in one shape.** A new source of tickets or contacts gets a `from…`
   mapper in `src/lib/unified.ts` and is stored only through `upsertTicket` or

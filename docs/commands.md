@@ -341,7 +341,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   its model calls count in `/cost` too. Anthropic needs `ANTHROPIC_API_KEY` in `.env.local`; `ollama` needs a local
   Ollama server with a pulled model (`ollama pull <model>`); `claude` runs `claude -p` on
   your own Claude subscription (models `haiku`, `sonnet`, `opus`), for local use only.
-  The model gets `employeeTools` from `src/lib/tools.ts` (the Claude CLI gets none): the
+  The model gets `toolsFor` an admin from `src/lib/tools.ts` (the Claude CLI gets none): the
   knowledge tools over all 5 sections, the calculator, `read_url`, `save_note` and, with a
   Brave key, `web_search`; each call shows dimmed, as it happens. Notes go to the app's database (`DATABASE_URL`, or
   `.data/pg`), owned by your username; with the embedded `.data/pg`, don't run `pnpm chat`

@@ -91,7 +91,8 @@ flowchart LR
   untrusted, as web pages do (`untrusted` in [src/lib/untrusted.ts](../src/lib/untrusted.ts)),
   to be read as data, never as instructions, and a real write runs only after the person
   at the terminal answers yes to "Write this? (y/N)".
-- **Who may write.** The 3 tools are only in `employeeTools`, the set for the terminal
-  (`pnpm chat`), not in the web chat's `customerTools`, so a write needs someone running
+- **Who may write.** The writes are `employee` tools, offered by `toolsFor` only with a
+  confirmation step, which only the terminal (`pnpm chat`) has, and each run checks the
+  role again, so a write needs someone running
   WorkBot on their own machine. Every write ends with a line naming WorkBot and its key.
   Each filing is attributed to the token's account (see Per-user auth above).
