@@ -73,10 +73,13 @@ export function open({ fingerprint, sealed }: Sealed, owner: string): string {
   }
   const bytes = Buffer.from(sealed, "base64");
   try {
+    if (bytes.length < NONCE_BYTES + TAG_BYTES) throw new Error("too short");
+    // The tag's full length, so a tag cut short in the row is refused.
     const decipher = createDecipheriv(
       "aes-256-gcm",
       key,
       bytes.subarray(0, NONCE_BYTES),
+      { authTagLength: TAG_BYTES },
     );
     decipher.setAAD(Buffer.from(owner));
     decipher.setAuthTag(bytes.subarray(NONCE_BYTES, NONCE_BYTES + TAG_BYTES));

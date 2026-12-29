@@ -69,6 +69,19 @@ describe("secrets", () => {
       open({ ...sealed, sealed: bytes.toString("base64") }, ANA),
     ).toThrow(/damaged/);
 
+    // A tag cut short, and a value too short to hold a nonce and a tag, are refused.
+    const full = Buffer.from(sealed.sealed, "base64");
+    const shortTag = Buffer.concat([
+      full.subarray(0, 12 + 8),
+      full.subarray(12 + 16),
+    ]);
+    expect(() =>
+      open({ ...sealed, sealed: shortTag.toString("base64") }, ANA),
+    ).toThrow(/can't be opened/);
+    expect(() =>
+      open({ ...sealed, sealed: full.subarray(0, 20).toString("base64") }, ANA),
+    ).toThrow(/can't be opened/);
+
     vi.stubEnv("SECRETS_KEY", "");
     expect(() => seal(TOKEN, ANA)).toThrow(/SECRETS_KEY isn't set/);
     expect(() => open(sealed, ANA)).toThrow(/SECRETS_KEY isn't set/);
