@@ -173,8 +173,9 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   and lists each generated file that differs, is missing or is left over (`problems`).
   It throws before writing, naming the description, when a description is refused,
   a file it would write wasn't generated, or a file in `content/entities/` isn't a
-  lowercase `<name>.json` (hidden files left out). The tables written by hand, which no plural may take, are those
-  `BASE_SCHEMA` creates
+  lowercase `<name>.json` (hidden files left out). The tables written by hand, which no plural may take, are every table a source
+  file under `src/` creates (`BASE_SCHEMA`, and `chunks` in `knowledge.ts`), the
+  generated ones aside
 - `src/lib/entities.ts`: what generated code calls at run time. `entityRoute({ path,
 nouns, one, many, schema, create, list })` is a generated route's `GET` and `POST`,
   behind `refuseCall`: GET lists, POST reads the JSON body (`readJson`, at most

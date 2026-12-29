@@ -136,6 +136,18 @@ describe("generateFiles", () => {
     expect(existsSync(at(ROUTE))).toBe(true);
   });
 
+  it("refuses a plural that is a table any source file creates, outside the schema too", async () => {
+    write(
+      "src/lib/knowledge.ts",
+      "export const SCHEMA = [`CREATE TABLE IF NOT EXISTS shops (id text)`];\n",
+    );
+    describeShop();
+    await expect(generateFiles(root, false)).rejects.toThrow(
+      /^content\/entities\/shop\.json: [\s\S]*the table "shops" already exists/,
+    );
+    expect(existsSync(at(ROUTE))).toBe(false);
+  });
+
   it("leaves files written by hand where generated ones go", async () => {
     write("src/app/api/health/route.ts", "export function GET() {}\n");
     await generateFiles(root, false);

@@ -18,19 +18,15 @@ import {
   isDescriptionFile,
   readEntities,
 } from "./entity-model.ts";
-import { BASE_SCHEMA } from "./schema.ts";
 
 /** Where the descriptions are. */
 export const DESCRIPTIONS = "content/entities";
 
 /** The folders generated files go in, searched for ones left over. */
-const SCANNED = ["src/lib/generated", "src/app/api", "src/app/admin"];
+/** Where the generated modules and index files go. */
+const GENERATED_TABLES_DIR = "src/lib/generated";
 
-/** The tables written by hand: no entity's plural may take one. */
-const TABLES_BY_HAND = BASE_SCHEMA.flatMap(
-  (statement) =>
-    /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(statement)?.slice(1) ?? [],
-);
+const SCANNED = [GENERATED_TABLES_DIR, "src/app/api", "src/app/admin"];
 
 /** What `pnpm generate` did, or with `check`, what it found wrong. */
 type GenerateResult = {
@@ -82,7 +78,25 @@ export async function generateFiles(
   const descriptions = inDescriptions
     .sort()
     .map((file) => ({ file, text: textOf(file)! }));
-  const entities = readEntities(descriptions, TABLES_BY_HAND);
+  // The tables written by hand, which no plural may take: every table a source file
+  // creates, wherever it is (`BASE_SCHEMA`, and `chunks` in knowledge.ts), but the
+  // generated ones.
+  const tablesByHand = [
+    ...new Set(
+      filesUnder("src")
+        .filter(
+          (file) =>
+            /\.tsx?$/.test(file) &&
+            !file.startsWith(`${GENERATED_TABLES_DIR}/`),
+        )
+        .flatMap((file) =>
+          [...textOf(file)!.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map(
+            (match) => match[1]!,
+          ),
+        ),
+    ),
+  ];
+  const entities = readEntities(descriptions, tablesByHand);
 
   const expected = new Map<string, string>();
   for (const [file, text] of generate(entities)) {
