@@ -4,13 +4,14 @@ import { z } from "zod";
 
 import {
   createUser,
+  getUser,
   issueKey,
   listUsers,
   NewUserSchema,
   revokeKey,
 } from "./auth.ts";
 import {
-  listConnected,
+  connectedByUser,
   resealAll,
   revokeCredential,
   saveCredential,
@@ -36,6 +37,9 @@ export const USERS_USAGE = `Usage:
  * `token` is what `connect` reads from standard input, so a token never sits in the
  * shell's history or the process list.
  */
+/** The commands that take no argument at all. */
+const NO_TARGET = new Set(["list", "reseal"]);
+
 export async function runUsers(
   args: readonly string[],
   token?: () => Promise<string>,
@@ -50,8 +54,7 @@ export async function runUsers(
   });
   const [command, target, ...rest] = positionals;
   const usage = (problem: string) => new Error(`${problem}\n\n${USERS_USAGE}`);
-  const extra =
-    command === "list" || command === "reseal" ? [target, ...rest] : rest;
+  const extra = NO_TARGET.has(command ?? "") ? [target, ...rest] : rest;
   if (extra.some((arg) => arg !== undefined)) {
     throw usage(`Unexpected: ${extra.join(" ")}`);
   }
@@ -60,9 +63,8 @@ export async function runUsers(
     case "list": {
       const [users, tokens] = await Promise.all([
         listUsers(),
-        listConnected("github"),
+        connectedByUser("github"),
       ]);
-      const tokenOf = new Map(tokens.map((token) => [token.user_id, token]));
       if (users.length === 0) {
         return 'No users yet. Make the first admin with pnpm users add "<name>" --role admin.';
       }
@@ -78,9 +80,9 @@ export async function runUsers(
                     : ""
                 }`,
             ),
-            ...(tokenOf.has(user.id)
+            ...(tokens.has(user.id)
               ? [
-                  `  GitHub token connected ${tokenOf.get(user.id)!.created_at.toISOString()}`,
+                  `  GitHub token connected ${tokens.get(user.id)!.created_at.toISOString()}`,
                 ]
               : []),
           ].join("\n"),
@@ -131,16 +133,10 @@ export async function runUsers(
           "connect reads the GitHub token from standard input: pnpm users connect <user id> < token.txt",
         );
       }
-      // The token's user must exist (a foreign key), so an unknown id stores nothing.
-      const saved = await saveCredential(
-        userId.data,
-        "github",
-        pasted.data,
-      ).catch((error: Error) => {
-        if (/SECRETS_KEY/.test(error.message)) throw error;
-        return null;
-      });
-      if (!saved) throw usage(`No user has the id ${userId.data}.`);
+      if (!(await getUser(userId.data))) {
+        throw usage(`No user has the id ${userId.data}.`);
+      }
+      await saveCredential(userId.data, "github", pasted.data);
       return `Connected a GitHub token for ${userId.data}, sealed: only its ciphertext is kept.`;
     }
     case "disconnect": {

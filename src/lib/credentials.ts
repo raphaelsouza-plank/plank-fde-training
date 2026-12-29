@@ -11,8 +11,8 @@ import { isCurrent, open, seal } from "./secrets.ts";
  * loads it (`pnpm users`).
  */
 
-export const SERVICES = ["github"] as const;
-export type Service = (typeof SERVICES)[number];
+/** The services a token can be for; the table's CHECK holds the same list. */
+export type Service = "github";
 
 /** A token as pasted: one line of 20 to 255 visible characters, trimmed. */
 export const TokenSchema = z
@@ -54,13 +54,16 @@ export async function connected(
   return row ?? null;
 }
 
-/** Every live token for `service`, for an admin's list: who, and since when. */
-export async function listConnected(service: Service): Promise<Connected[]> {
-  return query<Connected>(
+/** Every live token for `service` by its user, for an admin's list: since when. */
+export async function connectedByUser(
+  service: Service,
+): Promise<Map<string, Connected>> {
+  const rows = await query<Connected>(
     `SELECT id, user_id, created_at FROM credentials
-     WHERE service = $1 AND revoked_at IS NULL ORDER BY created_at`,
+     WHERE service = $1 AND revoked_at IS NULL`,
     [service],
   );
+  return new Map(rows.map((row) => [row.user_id, row]));
 }
 
 /**

@@ -63,7 +63,9 @@ describe("Your GitHub token, on /admin/settings (production build)", () => {
 
     expect(html).toContain(">Your GitHub token</h2>");
     expect(html).toContain("No token connected.");
-    expect(html).toMatch(/<input(?=[^>]*name="token")(?=[^>]*type="password")[^>]*>/);
+    expect(html).toMatch(
+      /<input(?=[^>]*name="token")(?=[^>]*type="password")[^>]*>/,
+    );
     expect(html).toContain("pnpm chat --as");
   });
 });

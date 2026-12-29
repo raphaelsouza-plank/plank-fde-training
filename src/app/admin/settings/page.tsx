@@ -4,6 +4,7 @@ import { describeDeployment, type DeploymentInfo } from "@/lib/deployment";
 import { config } from "@/lib/config";
 import { permits } from "@/lib/auth";
 import { requireUser } from "@/lib/require-user";
+import { utcMinute } from "@/lib/utils";
 import { pageMetadata } from "@/lib/metadata";
 
 import { Button } from "@/components/ui/button";
@@ -63,11 +64,7 @@ export default async function SettingsPage() {
         </p>
         {github ? (
           <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-            <span>
-              Connected since{" "}
-              {github.created_at.toISOString().slice(0, 16).replace("T", " ")}{" "}
-              UTC
-            </span>
+            <span>Connected since {utcMinute(github.created_at)} UTC</span>
             <form action={disconnectGithub}>
               <Button type="submit" variant="outline" size="sm">
                 Disconnect

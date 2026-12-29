@@ -1,7 +1,8 @@
 import { listUsers } from "@/lib/auth";
-import { listConnected } from "@/lib/credentials";
+import { connectedByUser } from "@/lib/credentials";
 import { pageMetadata } from "@/lib/metadata";
 import { requireUser } from "@/lib/require-user";
+import { utcMinute as when } from "@/lib/utils";
 
 import {
   AddKeyButton,
@@ -17,8 +18,6 @@ export const metadata = pageMetadata({
   path: "/admin/users",
 });
 
-const when = (date: Date) => date.toISOString().slice(0, 16).replace("T", " ");
-
 /**
  * Who may sign in, admins only: add a person or a service with a role, issue a key
  * beside the ones they hold, and revoke a key, which ends its sessions at once. A key
@@ -29,9 +28,8 @@ export default async function UsersPage() {
   await requireUser("admin");
   const [users, tokens] = await Promise.all([
     listUsers(),
-    listConnected("github"),
+    connectedByUser("github"),
   ]);
-  const tokenOf = new Map(tokens.map((token) => [token.user_id, token]));
 
   return (
     <main>
@@ -64,11 +62,11 @@ export default async function UsersPage() {
                   {key.revoked_at ? null : <RevokeButton keyId={key.id} />}
                 </li>
               ))}
-              {tokenOf.has(user.id) ? (
+              {tokens.has(user.id) ? (
                 <li className="flex flex-wrap items-center gap-3">
                   <span className="text-muted-foreground">
                     GitHub token connected{" "}
-                    {when(tokenOf.get(user.id)!.created_at)}
+                    {when(tokens.get(user.id)!.created_at)}
                   </span>
                   <RevokeGithubButton user={user.id} />
                 </li>

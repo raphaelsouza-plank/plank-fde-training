@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUser, getUser } from "./auth";
 import {
   connected,
-  listConnected,
+  connectedByUser,
   openCredential,
   resealAll,
   revokeCredential,
@@ -89,13 +89,15 @@ describe("credentials", () => {
 
     const second = await saveCredential(ana.id, "github", OTHER);
     expect(await openCredential(ana.id, "github")).toBe(OTHER);
-    expect(await listConnected("github")).toEqual([second]);
+    expect(await connectedByUser("github")).toEqual(
+      new Map([[ana.id, second]]),
+    );
 
     expect(await revokeCredential(ana.id, "github")).toBe(true);
     expect(await revokeCredential(ana.id, "github")).toBe(false);
     expect(await openCredential(ana.id, "github")).toBeNull();
     expect(await connected(ana.id, "github")).toBeNull();
-    expect(await listConnected("github")).toEqual([]);
+    expect((await connectedByUser("github")).size).toBe(0);
   });
 
   it("refuses a malformed token and an unknown user, storing nothing", async () => {

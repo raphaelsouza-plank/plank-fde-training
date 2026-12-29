@@ -111,8 +111,11 @@ async function insert(trace: Trace): Promise<void> {
       trace.dollars,
       trace.ms,
       trace.ok,
-      // Redacted before the cut, so a cut never leaves part of a key unlabelled.
-      trace.error === null ? null : redact(trace.error).slice(0, MAX_ERROR),
+      // Redacted before the cut, so a cut never leaves part of a key unlabelled; a
+      // margin past MAX_ERROR bounds the scan of a huge error and still holds any key.
+      trace.error === null
+        ? null
+        : redact(trace.error.slice(0, MAX_ERROR + 256)).slice(0, MAX_ERROR),
     ],
   );
 }

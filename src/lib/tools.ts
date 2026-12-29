@@ -191,7 +191,6 @@ export const findContact = tool({
   },
 });
 
-/** Who the tools run for: a signed-in person's role, and whom their notes belong to. */
 /**
  * Who the tools run for: their role, whose notes save_note keeps, and, in the terminal
  * with `pnpm chat --as`, the person whose own GitHub token the ticket writes use.
