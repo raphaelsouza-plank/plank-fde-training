@@ -36,14 +36,21 @@ vi.mock("next/headers", () => ({
 }));
 
 // The real ingest and database; only the model is the SDK's fake, answering in turn.
-const model = vi.hoisted(() => ({ replies: [] as unknown[], calls: 0 }));
+const model = vi.hoisted(() => ({
+  replies: [] as unknown[],
+  calls: 0,
+  unavailable: false,
+}));
 vi.mock("@/lib/routing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/routing")>();
   const { MockLanguageModelV4 } = await import("ai/test");
   return {
     ...actual,
-    modelFor: () =>
-      new MockLanguageModelV4({
+    modelFor: () => {
+      if (model.unavailable) {
+        throw new actual.ModelError("The web chat needs ANTHROPIC_API_KEY.");
+      }
+      return new MockLanguageModelV4({
         doGenerate: async () => {
           model.calls += 1;
           return {
@@ -63,7 +70,8 @@ vi.mock("@/lib/routing", async (importOriginal) => {
             warnings: [],
           };
         },
-      }),
+      });
+    },
   };
 });
 
@@ -339,6 +347,20 @@ describe("submitDocument", () => {
 
     expect(state.error).toMatch(/couldn't read that document/);
     expect(await listRequests()).toEqual([]);
+  });
+
+  it("takes no turn when no model can read documents", async () => {
+    model.unavailable = true;
+    try {
+      const state = await submitDocument({ error: null }, documentForm(PDF));
+      expect(state.error).toMatch(/can't read documents right now/);
+    } finally {
+      model.unavailable = false;
+    }
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(turns).toEqual({ count: 0 });
   });
 
   it("answers with the limit when fewer than 2 turns are left this hour", async () => {

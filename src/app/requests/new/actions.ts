@@ -131,6 +131,8 @@ async function fileDocument(
 
   let filed: WorkRequest;
   try {
+    // The model first: without one, no turn is spent on a document nothing can read.
+    const model = modelFor("extract");
     const ip = clientIp(await headers());
     if (!(await takeChatRequest(ip, { turns: INGEST_CALLS })).allowed) {
       return { error: LIMIT_MESSAGE };
@@ -142,7 +144,7 @@ async function fileDocument(
         mediaType: mediaType as MediaType,
       },
       file.name,
-      modelFor("extract"),
+      model,
     );
     filed = request;
   } catch (error) {
