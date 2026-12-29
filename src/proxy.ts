@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { POSTHOG_ASSETS_HOST, POSTHOG_INGEST_HOST } from "@/lib/posthog";
+import { isSignedInPage, SESSION_COOKIE } from "@/lib/sign-in";
 import {
   isVisitorId,
   newVisitorId,
@@ -9,7 +10,7 @@ import {
 } from "@/lib/visitor";
 
 /**
- * Two jobs, before a request reaches the app:
+ * Three jobs, before a request reaches the app:
  *
  * - A reverse proxy for PostHog: the browser sends analytics to `/ingest/*` on WorkBot's
  *   own domain, and this forwards it to PostHog's US servers. Requests to our own domain
@@ -18,6 +19,9 @@ import {
  * - The visitor id: a page request from a browser without a valid id gets a new one, in
  *   an httpOnly cookie that lasts a year. The page rendering for that same request
  *   already sees it. API routes are skipped, so an API caller is never given an id.
+ * - Sign-in: a staff page (`isSignedInPage`) asked for without a session cookie or a
+ *   key goes to `/sign-in?next=<the page>`. This only looks for one: the page checks it
+ *   on the server (`requireUser`, src/lib/auth.ts), which is the boundary.
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -27,7 +31,18 @@ export function proxy(request: NextRequest) {
   // A prefetch isn't a visit: the page the browser opens sets the id, so a new browser's
   // prefetches don't each mint one.
   if (isPrefetch(request)) return NextResponse.next();
+  if (isSignedInPage(pathname) && !hasCredentials(request)) {
+    const url = new URL("/sign-in", request.url);
+    url.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+    return NextResponse.redirect(url);
+  }
   return withVisitorId(request);
+}
+
+function hasCredentials(request: NextRequest): boolean {
+  return (
+    request.cookies.has(SESSION_COOKIE) || request.headers.has("authorization")
+  );
 }
 
 /** Next.js's own link prefetches, and browsers' speculative ones. */

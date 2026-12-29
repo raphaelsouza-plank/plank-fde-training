@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { HeaderLink } from "@/components/header-link";
+import { HeaderUser } from "@/components/header-user";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { customer } from "@/lib/customer";
@@ -21,7 +22,7 @@ const linkClass = cn(
   "aria-[current=page]:bg-muted aria-[current=page]:text-foreground",
 );
 
-/** Top bar on every page: the WorkBot mark linking home, and main navigation. */
+/** Top bar on every page: the WorkBot mark linking home, main navigation, and who is signed in. */
 export function SiteHeader() {
   return (
     <header className="border-b border-border">
@@ -49,6 +50,10 @@ export function SiteHeader() {
             ))}
           </Suspense>
         </nav>
+        {/* Reads the session, so it streams in; the rest of the header is static. */}
+        <Suspense fallback={null}>
+          <HeaderUser />
+        </Suspense>
       </div>
     </header>
   );

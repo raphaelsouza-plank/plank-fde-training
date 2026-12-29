@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   experimental: {
+    // forbidden() in a page or a Server Action below its role (src/lib/auth.ts).
+    authInterrupts: true,
     serverActions: {
       // A request's recordings upload through a Server Action; the default is 1 MB.
       // Vercel caps request bodies at 4.5 MB whatever this says (and has no ffmpeg).
