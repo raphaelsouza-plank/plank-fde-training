@@ -29,8 +29,8 @@ const page = (text: string): Page => ({
   truncated: false,
 });
 
-const read = (tenant: string, url = "https://venue.example/") =>
-  withTrace({ tenant, name: "chat", prompt: "test" }, () =>
+const read = (caller: string, url = "https://venue.example/") =>
+  withTrace({ caller, name: "chat", prompt: "test" }, () =>
     readUrl.run(readUrl.input.parse({ url })),
   );
 
@@ -86,7 +86,7 @@ describe("read_url", () => {
     expect(pages.calls).toBe(2);
   });
 
-  it("keeps each tenant's copy apart: the terminal never gets a visitor's page", async () => {
+  it("keeps each caller's copy apart: the terminal never gets a visitor's page", async () => {
     pages.next = [page("The visitor's copy."), page("The terminal's copy.")];
     await read("visitor-1");
     const terminal = await read("terminal");

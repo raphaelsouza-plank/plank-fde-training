@@ -34,7 +34,7 @@ const DATA: EvalsData = {
     value: [
       {
         time: new Date("2026-12-23T09:30:00Z"),
-        tenant: "3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b",
+        caller: "3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b",
         name: "chat",
         from: "claude-sonnet-5-5",
         to: "claude-haiku-5-5",

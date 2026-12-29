@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { API_TENANT } from "@/lib/tracing";
+import { API_CALLER } from "@/lib/tracing";
 
 import {
   isVisitorId,
   newVisitorId,
   VISITOR_COOKIE,
   visitorId,
-  visitorTenant,
+  visitorCaller,
 } from "./visitor";
 
 // The request's cookies, set per test.
@@ -52,11 +52,11 @@ describe("newVisitorId", () => {
   });
 });
 
-describe("visitorTenant", () => {
-  it("is the visitor's id, or api without one: the shared tenant the cache keeps nothing for", async () => {
-    expect(await visitorTenant()).toBe(API_TENANT);
+describe("visitorCaller", () => {
+  it("is the visitor's id, or api without one: the shared caller the cache keeps nothing for", async () => {
+    expect(await visitorCaller()).toBe(API_CALLER);
     const id = newVisitorId();
     jar.cookies.set(VISITOR_COOKIE, id);
-    expect(await visitorTenant()).toBe(id);
+    expect(await visitorCaller()).toBe(id);
   });
 });

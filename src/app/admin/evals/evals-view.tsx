@@ -13,7 +13,7 @@ import type { Fleet, Table as MarkdownTable } from "@/lib/eval-board";
 import { fixed, margin, type Run } from "@/lib/eval-gate";
 import type { Failover } from "@/lib/tracing";
 
-import { shortTenant, Stat } from "../traces/traces-view";
+import { shortCaller, Stat } from "../traces/traces-view";
 import { Sparkline } from "./sparkline";
 
 /** A section's data, or why it couldn't be read: shown, never left out quietly. */
@@ -145,7 +145,7 @@ function Failovers({ failovers }: { failovers: Failover[] }) {
       <TableHeader>
         <TableRow>
           <TableHead>When (UTC)</TableHead>
-          <TableHead>Tenant</TableHead>
+          <TableHead>Caller</TableHead>
           <TableHead>Name</TableHead>
           <TableHead>From</TableHead>
           <TableHead>To</TableHead>
@@ -157,7 +157,7 @@ function Failovers({ failovers }: { failovers: Failover[] }) {
           <TableRow key={i}>
             <TableCell>{TIME.format(f.time)}</TableCell>
             <TableCell className="font-mono text-xs">
-              {shortTenant(f.tenant)}
+              {shortCaller(f.caller)}
             </TableCell>
             <TableCell>{f.name}</TableCell>
             <TableCell>{f.from}</TableCell>

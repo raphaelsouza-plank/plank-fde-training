@@ -178,7 +178,7 @@ export async function pullTickets(
   for (const login of assignees) await upsertContact(fromLogin(login));
   await query(
     `INSERT INTO syncs (source, pulled_at, count, newest) VALUES ($1, now(), $2, $3)
-     ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at,
+     ON CONFLICT (tenant, source) DO UPDATE SET pulled_at = excluded.pulled_at,
        count = excluded.count, newest = excluded.newest`,
     [syncKey(repo), count, newest],
   );
@@ -412,7 +412,7 @@ async function claimKey(
 ): Promise<{ since: Date; taken: boolean } | Once> {
   const [claimed] = await query<{ created_at: Date; taken: boolean }>(
     `INSERT INTO filings (kind, key, claim) VALUES ($1, $2, $3)
-     ON CONFLICT (kind, key) DO UPDATE SET claimed_at = now(), claim = excluded.claim
+     ON CONFLICT (tenant, kind, key) DO UPDATE SET claimed_at = now(), claim = excluded.claim
        WHERE filings.link IS NULL
          AND filings.claimed_at < now() - make_interval(mins => $4)
      RETURNING created_at, xmax <> 0 AS taken`,

@@ -34,8 +34,8 @@ import type { Contact, NewTicket } from "./unified.ts";
  * refused. Run from the terminal by `pnpm rule` (`cli/rule.ts`).
  */
 
-/** The tenant a proposal's model calls are traced under. */
-export const PROPOSAL_TENANT = "rules";
+/** The caller a proposal's model calls are traced under. */
+export const PROPOSAL_CALLER = "rules";
 
 /** Model calls one proposal may make: the first answer and one correction. */
 export const PROPOSAL_ATTEMPTS = 2;

@@ -8,7 +8,7 @@
  * overwrite that file. Without it, checks every label, then has the judge task's model
  * score the same replies, prints a row per reply with both scores, and ends with
  * "Agreement k of n": the replies where the judge was within 0.25 of the person, and its
- * average offset. Every call is traced under the tenant `eval`. It spends
+ * average offset. Every call is traced under the caller `eval`. It spends
  * ANTHROPIC_API_KEY credit: see docs/commands.md.
  */
 import { readFile } from "node:fs/promises";
@@ -17,7 +17,7 @@ import { argv, stderr, stdout } from "node:process";
 import { terminalText } from "../src/lib/chat-commands.ts";
 import { config } from "../src/lib/config.ts";
 import {
-  EVAL_TENANT,
+  EVAL_CALLER,
   GOLDEN_FILE,
   JUDGE_LABEL,
   parseGolden,
@@ -56,7 +56,7 @@ try {
     await refuseExisting();
     const prompt = await promptText({ version: 1, label: "workbot/system@1" });
     const trace = {
-      tenant: EVAL_TENANT,
+      caller: EVAL_CALLER,
       name: "eval/calibrate",
       prompt: prompt.label,
     };
@@ -79,7 +79,7 @@ try {
     // Every label is checked before the first judge call.
     const scored = parseLabels(text, golden);
     const trace = {
-      tenant: EVAL_TENANT,
+      caller: EVAL_CALLER,
       name: JUDGE_LABEL,
       prompt: "calibrate",
     };

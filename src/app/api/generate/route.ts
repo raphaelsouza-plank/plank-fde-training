@@ -11,7 +11,7 @@ import { customerCatalog, streamView } from "@/lib/generate";
 import { readBody } from "@/lib/http";
 import { requestSummary } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
-import { visitorTenant } from "@/lib/visitor";
+import { visitorCaller } from "@/lib/visitor";
 
 import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
 import { customer } from "@/lib/customer";
@@ -35,7 +35,7 @@ export const maxDuration = 60;
  */
 export async function POST(request: Request) {
   return withTrace(
-    { tenant: await visitorTenant(), name: "generate", prompt: "generate-v1" },
+    { caller: await visitorCaller(), name: "generate", prompt: "generate-v1" },
     () => post(request),
   );
 }

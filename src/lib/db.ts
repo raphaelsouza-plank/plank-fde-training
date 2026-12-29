@@ -10,7 +10,7 @@ import postgres from "postgres";
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too (`pnpm chat`
 // runs it with --conditions=react-server, under which `server-only` is an empty module).
 import { config } from "./config.ts";
-import { SCHEMA } from "./schema.ts";
+import { CHUNKS_SCHEMA, SCHEMA, TENANCY } from "./schema.ts";
 
 /**
  * The database. `config.databaseUrl` picks it:
@@ -19,13 +19,24 @@ import { SCHEMA } from "./schema.ts";
  * - unset: an embedded PGlite database stored in `.data/pg`
  * PGlite loads the pgvector extension, so `CREATE EXTENSION vector` works there as on
  * a Postgres server that has pgvector installed (Neon has it).
- * Opening a database runs every statement in `SCHEMA` first, so it is always ready.
+ *
+ * Rows are separated by tenant, the customer this deployment serves (`config.customer`).
+ * The owner (the URL's user) applies the schema first (`applySchema`), and the app then
+ * queries as `workbot_app` with `app.tenant` set to that customer, so row-level security
+ * shows and accepts only the customer's rows (TENANCY, src/lib/schema.ts). On a
+ * Postgres server that is a second connection, started with
+ * `-c role=workbot_app -c app.tenant=<customer>`; an embedded database has one
+ * connection, so the owner steps down to the role on it.
  */
 
 /** A row as an object, keyed by column name. */
 export type Row = Record<string, unknown>;
 
-type Run = (text: string, params: unknown[]) => Promise<Row[]>;
+/** Runs one statement with its parameters. */
+export type Run = (text: string, params: unknown[]) => Promise<Row[]>;
+
+/** The role the app queries as: it owns no table and bypasses no policy. */
+export const APP_ROLE = "workbot_app";
 
 const EMBEDDED_DIR = path.join(".data", "pg");
 
@@ -35,33 +46,68 @@ const cache = globalThis as typeof globalThis & {
   workbotDatabases?: Map<string, Promise<Run>>;
 };
 
-function connect(url: string | null): Run {
-  if (url?.startsWith("postgres")) {
-    // Silence notices such as "relation already exists, skipping" from the schema.
-    const sql = postgres(url, { onnotice: () => {} });
-    return async (text, params) => [
-      // simple: false sends the statement with the extended protocol even without
-      // parameters, which, like PGlite, refuses more than one statement.
-      ...(await sql.unsafe(text, params as postgres.ParameterOrJSON<never>[], {
-        simple: false,
-      })),
-    ];
+/**
+ * Applies the whole schema as the owner: SCHEMA, then the knowledge chunks (skipped on
+ * a server without pgvector, so the rest of the app works there), then TENANCY, which
+ * covers every table there is. The owner's app.tenant must already be set: rows written
+ * before the tenant column existed take it.
+ */
+export async function applySchema(run: Run): Promise<void> {
+  for (const statement of SCHEMA) await run(statement, []);
+  try {
+    for (const statement of CHUNKS_SCHEMA) await run(statement, []);
+  } catch (error) {
+    console.warn(
+      `The knowledge chunks aren't set up, so search fails: ${error}`,
+    );
   }
-  if (url) return pglite(new PGlite(url, { extensions: { vector } }));
+  for (const statement of TENANCY) await run(statement, []);
+}
 
+function postgresRun(url: string, options: string, max?: number) {
+  // Silence notices such as "relation already exists, skipping" from the schema.
+  const sql = postgres(url, {
+    max,
+    onnotice: () => {},
+    connection: { options },
+  });
+  const run: Run = async (text, params) => [
+    // simple: false sends the statement with the extended protocol even without
+    // parameters, which, like PGlite, refuses more than one statement.
+    ...(await sql.unsafe(text, params as postgres.ParameterOrJSON<never>[], {
+      simple: false,
+    })),
+  ];
+  return { run, end: () => sql.end() };
+}
+
+function embedded(url: string | null): PGlite {
+  if (url) return new PGlite(url, { extensions: { vector } });
   // PGlite does not create missing parent folders, so make .data/pg first.
   const dir = path.join(process.cwd(), EMBEDDED_DIR);
   mkdirSync(dir, { recursive: true });
-  return pglite(new PGlite(dir, { extensions: { vector } }));
-}
-
-function pglite(db: PGlite): Run {
-  return async (text, params) => (await db.query<Row>(text, params)).rows;
+  return new PGlite(dir, { extensions: { vector } });
 }
 
 async function open(url: string | null): Promise<Run> {
-  const run = connect(url);
-  for (const statement of SCHEMA) await run(statement, []);
+  // config.customer is lowercase letters, digits and dashes, so it is safe in options.
+  const tenant = config.customer;
+  if (url?.startsWith("postgres")) {
+    const owner = postgresRun(url, `-c app.tenant=${tenant}`, 1);
+    try {
+      await applySchema(owner.run);
+    } finally {
+      await owner.end();
+    }
+    return postgresRun(url, `-c role=${APP_ROLE} -c app.tenant=${tenant}`).run;
+  }
+
+  const db = embedded(url);
+  const run: Run = async (text, params) =>
+    (await db.query<Row>(text, params)).rows;
+  await run(`SELECT set_config('app.tenant', $1, false)`, [tenant]);
+  await applySchema(run);
+  await run(`SET ROLE ${APP_ROLE}`, []);
   return run;
 }
 

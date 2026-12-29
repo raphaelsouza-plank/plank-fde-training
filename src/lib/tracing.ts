@@ -17,7 +17,7 @@ import { costOf, type CallUsage } from "./providers.ts";
 
 /** Who a call is for (a visitor id, `api`, `admin`, `workflow`, `terminal`), what made it, and the prompt's version. */
 export const TraceContextSchema = z.object({
-  tenant: z.string().trim().min(1).max(100),
+  caller: z.string().trim().min(1).max(100),
   name: z.string().trim().min(1).max(100),
   prompt: z.string().trim().min(1).max(100),
 });
@@ -25,13 +25,13 @@ export type TraceContext = z.infer<typeof TraceContextSchema>;
 
 /** The context of a call made outside any `withTrace`: recorded, never dropped. */
 export const UNTRACED: TraceContext = {
-  tenant: "unknown",
+  caller: "unknown",
   name: "unknown",
   prompt: "unknown",
 };
 
-/** The tenant every API caller without a visitor cookie shares (a curl, a script). */
-export const API_TENANT = "api";
+/** The caller every API caller without a visitor cookie shares (a curl, a script). */
+export const API_CALLER = "api";
 
 const store = new AsyncLocalStorage<TraceContext>();
 
@@ -40,9 +40,9 @@ export function withTrace<T>(context: TraceContext, fn: () => T): T {
   return store.run(TraceContextSchema.parse(context), fn);
 }
 
-/** The tenant of the current `withTrace`, `unknown` outside any, as its calls are traced. */
-export function currentTenant(): string {
-  return (store.getStore() ?? UNTRACED).tenant;
+/** The caller of the current `withTrace`, `unknown` outside any, as its calls are traced. */
+export function currentCaller(): string {
+  return (store.getStore() ?? UNTRACED).caller;
 }
 
 /** One model call, as it is stored. */
@@ -97,10 +97,10 @@ async function record(row: () => Trace): Promise<void> {
 async function insert(trace: Trace): Promise<void> {
   await query(
     `INSERT INTO traces
-       (tenant, name, prompt, model, input, output, cached, dollars, ms, ok, error)
+       (caller, name, prompt, model, input, output, cached, dollars, ms, ok, error)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
-      trace.tenant,
+      trace.caller,
       trace.name,
       trace.prompt,
       trace.model,
@@ -269,8 +269,8 @@ const SummarySchema = z.object({
   p95: z.coerce.number().nullable(),
 });
 
-const TenantSpendSchema = z.object({
-  tenant: z.string(),
+const CallerSpendSchema = z.object({
+  caller: z.string(),
   calls: z.coerce.number(),
   dollars: z.coerce.number(),
 });
@@ -285,7 +285,7 @@ const PromptSpendSchema = z.object({
 
 const StoredTraceSchema = z.object({
   time: z.coerce.date(),
-  tenant: z.string(),
+  caller: z.string(),
   name: z.string(),
   prompt: z.string(),
   model: z.string(),
@@ -300,7 +300,7 @@ const StoredTraceSchema = z.object({
 export type StoredTrace = z.infer<typeof StoredTraceSchema>;
 
 export type TraceSummary = z.infer<typeof SummarySchema> & {
-  byTenant: z.infer<typeof TenantSpendSchema>[];
+  byCaller: z.infer<typeof CallerSpendSchema>[];
   byPrompt: z.infer<typeof PromptSpendSchema>[];
   latest: StoredTrace[];
 };
@@ -342,15 +342,15 @@ const SpendSchema = z.object({
  * prompt.
  */
 export async function spend(
-  ctx: { tenant: string; name: string; prompt: string | null },
+  ctx: { caller: string; name: string; prompt: string | null },
   since: Date,
 ): Promise<z.infer<typeof SpendSchema>> {
   const [row] = await query(
     `SELECT count(*) AS calls, coalesce(sum(dollars), 0) AS dollars,
        percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95
      FROM traces
-     WHERE tenant = $1 AND name = $2 AND prompt IS NOT DISTINCT FROM $3 AND time >= $4`,
-    [ctx.tenant, ctx.name, ctx.prompt, since.toISOString()],
+     WHERE caller = $1 AND name = $2 AND prompt IS NOT DISTINCT FROM $3 AND time >= $4`,
+    [ctx.caller, ctx.name, ctx.prompt, since.toISOString()],
   );
   return SpendSchema.parse(row);
 }
@@ -360,14 +360,14 @@ export const LATEST_CALLS = 20;
 
 /**
  * The last `hours` of calls: their count, errors, dollars and cached tokens, the median
- * (p50) and 95th percentile (p95) latency in ms, spend by tenant, spend and latency by
+ * (p50) and 95th percentile (p95) latency in ms, spend by caller, spend and latency by
  * prompt version, and the latest calls, newest first.
  */
 export async function traceSummary(hours: number): Promise<TraceSummary> {
   const window = windowOf(hours);
   const latency = `percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) AS p50,
     percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95`;
-  const [totals, tenants, prompts, latest] = await Promise.all([
+  const [totals, callers, prompts, latest] = await Promise.all([
     query(
       `SELECT count(*) AS calls, count(*) FILTER (WHERE NOT ok) AS errors,
          coalesce(sum(dollars), 0) AS dollars, coalesce(sum(cached), 0) AS cached,
@@ -376,9 +376,9 @@ export async function traceSummary(hours: number): Promise<TraceSummary> {
       [window],
     ),
     query(
-      `SELECT tenant, count(*) AS calls, sum(dollars) AS dollars
+      `SELECT caller, count(*) AS calls, sum(dollars) AS dollars
        FROM traces WHERE ${since}
-       GROUP BY tenant ORDER BY dollars DESC, tenant`,
+       GROUP BY caller ORDER BY dollars DESC, caller`,
       [window],
     ),
     query(
@@ -388,7 +388,7 @@ export async function traceSummary(hours: number): Promise<TraceSummary> {
       [window],
     ),
     query(
-      `SELECT time, tenant, name, prompt, model, input, output, cached, dollars, ms, ok,
+      `SELECT time, caller, name, prompt, model, input, output, cached, dollars, ms, ok,
          error
        FROM traces WHERE ${since}
        ORDER BY time DESC, seq DESC LIMIT ${LATEST_CALLS}`,
@@ -397,7 +397,7 @@ export async function traceSummary(hours: number): Promise<TraceSummary> {
   ]);
   return {
     ...SummarySchema.parse(totals[0]),
-    byTenant: tenants.map((row) => TenantSpendSchema.parse(row)),
+    byCaller: callers.map((row) => CallerSpendSchema.parse(row)),
     byPrompt: prompts.map((row) => PromptSpendSchema.parse(row)),
     latest: latest.map((row) => StoredTraceSchema.parse(row)),
   };
@@ -405,7 +405,7 @@ export async function traceSummary(hours: number): Promise<TraceSummary> {
 
 const FailoverSchema = z.object({
   time: z.coerce.date(),
-  tenant: z.string(),
+  caller: z.string(),
   name: z.string(),
   from: z.string(),
   to: z.string(),
@@ -418,19 +418,19 @@ export const LATEST_FAILOVERS = 50;
 
 /**
  * The last `hours` of failovers, newest first: a failed call whose next call under the
- * same tenant, name and prompt ran on another model within a minute, as the routing
+ * same caller, name and prompt ran on another model within a minute, as the routing
  * chain falls back (src/lib/routing.ts). The chain records no row of its own, so this is
  * read from the calls each model recorded: a failed call the caller retried on another
  * model by hand counts too.
  */
 export async function failovers(hours: number): Promise<Failover[]> {
   const rows = await query(
-    `SELECT time, tenant, name, model AS "from", next_model AS "to", error
+    `SELECT time, caller, name, model AS "from", next_model AS "to", error
      FROM (
-       SELECT time, tenant, name, model, ok, error, seq,
+       SELECT time, caller, name, model, ok, error, seq,
          lead(model) OVER calls AS next_model, lead(time) OVER calls AS next_time
        FROM traces WHERE ${since}
-       WINDOW calls AS (PARTITION BY tenant, name, prompt ORDER BY seq)
+       WINDOW calls AS (PARTITION BY caller, name, prompt ORDER BY seq)
      ) AS calls
      WHERE NOT ok AND next_model <> model AND next_time - time < interval '1 minute'
      ORDER BY time DESC, seq DESC LIMIT ${LATEST_FAILOVERS}`,

@@ -9,7 +9,7 @@ describe("GET /admin/traces (production build)", () => {
 
     expect(response.status).toBe(200);
     expect(html).toContain("<title>Traces · WorkBot</title>");
-    expect(html).toContain(">Spend by tenant</h2>");
+    expect(html).toContain(">Spend by caller</h2>");
     expect(html).toContain(">Spend and latency by prompt version</h2>");
     expect(html).toContain(">Latest calls</h2>");
     expect(html).toContain('href="/admin/traces"');

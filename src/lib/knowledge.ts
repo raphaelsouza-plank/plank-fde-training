@@ -288,45 +288,6 @@ export function chunksOf(document: KnowledgeDocument): Chunk[] {
     }));
 }
 
-/**
- * The chunks table. Its statements run once per process, before the first index or
- * search, rather than with the app's schema, so the rest of the app works on a Postgres
- * server without pgvector. `embedding` is `vector(1024)`, voyage-3.5's size: a model
- * of another size needs a column of that size (EMBEDDING_DIMENSIONS).
- */
-export const CHUNKS_SCHEMA: readonly string[] = [
-  `CREATE EXTENSION IF NOT EXISTS vector`,
-  `CREATE TABLE IF NOT EXISTS chunks (
-    id text PRIMARY KEY,
-    path text NOT NULL,
-    section text NOT NULL,
-    title text NOT NULL,
-    heading text NOT NULL,
-    position integer NOT NULL,
-    content text NOT NULL,
-    document_hash text NOT NULL,
-    tsv tsvector GENERATED ALWAYS AS (
-      to_tsvector('english', title || ' ' || heading || ' ' || content)
-    ) STORED,
-    embedding vector(${EMBEDDING_DIMENSIONS})
-  )`,
-  `CREATE INDEX IF NOT EXISTS chunks_path_idx ON chunks (path)`,
-  `CREATE INDEX IF NOT EXISTS chunks_section_idx ON chunks (section)`,
-  `CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv)`,
-];
-
-let chunksTable: Promise<void> | undefined;
-
-/** Creates the chunks table if it isn't there, once per process. */
-function ensureChunksTable(): Promise<void> {
-  chunksTable ??= (async () => {
-    for (const statement of CHUNKS_SCHEMA) await query(statement);
-  })();
-  // A failed attempt (no pgvector on the server) is tried again on the next call.
-  chunksTable.catch(() => (chunksTable = undefined));
-  return chunksTable;
-}
-
 /** A vector as pgvector's text form, `[0.1,0.2,…]`. */
 function vectorText(values: number[]): string {
   return `[${values.join(",")}]`;
@@ -372,7 +333,6 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
         `chunks table stores vector(${EMBEDDING_DIMENSIONS}); it needs a column of that size.`,
     );
   }
-  await ensureChunksTable();
   const documents = listDocuments();
   const stored = new Map(
     (
@@ -435,7 +395,7 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
        SELECT t.id, $2, $3, $4, t.heading, t.position, t.content, $5, t.embedding::vector
        FROM unnest($1::text[], $6::text[], $7::int[], $8::text[], $9::text[])
          AS t(id, heading, position, content, embedding)
-       ON CONFLICT (id) DO UPDATE SET
+       ON CONFLICT (tenant, id) DO UPDATE SET
          path = EXCLUDED.path,
          section = EXCLUDED.section,
          title = EXCLUDED.title,
@@ -545,7 +505,6 @@ export async function find(
   /** Chunks to return at most. */
   limit: number = FIND_LIMIT,
 ): Promise<FindResult> {
-  await ensureChunksTable();
   // A build in progress finishes first, so the search never sees a partial index.
   await indexing;
   const allowed = [...sections];

@@ -323,13 +323,13 @@ describe("/research", () => {
     };
   }
 
-  it("runs the command, and every model call it makes, under the tenant terminal", async () => {
-    const { currentTenant } = await import("@/lib/tracing");
+  it("runs the command, and every model call it makes, under the caller terminal", async () => {
+    const { currentCaller } = await import("@/lib/tracing");
     const provider = chainProvider();
     const seen: string[] = [];
     const stream = provider.stream.bind(provider);
     provider.stream = async (completion, events) => {
-      seen.push(currentTenant());
+      seen.push(currentCaller());
       return stream(completion, events);
     };
     const commands = new ChatCommands(new Session({ provider }), {
@@ -338,7 +338,7 @@ describe("/research", () => {
     await commands.run("/research What is the refund limit?");
     expect(seen.length).toBeGreaterThan(0);
     expect(new Set(seen)).toEqual(new Set(["terminal"]));
-    expect(currentTenant()).toBe("unknown");
+    expect(currentCaller()).toBe("unknown");
   });
 
   it("streams the steps and the cited answer, and /cost then lists the chain's calls", async () => {

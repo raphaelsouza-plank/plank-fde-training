@@ -404,7 +404,7 @@ describe("record", () => {
 });
 
 describe("traces", () => {
-  it("stores each turn in the traces table under the tenant terminal, with its tokens, dollars and time", async () => {
+  it("stores each turn in the traces table under the caller terminal, with its tokens, dollars and time", async () => {
     await query("DELETE FROM traces");
     const { provider } = fakeProvider(
       "anthropic",
@@ -427,14 +427,14 @@ describe("traces", () => {
 
     const rows = await vi.waitFor(async () => {
       const found = await query(
-        `SELECT tenant, model, input, output, cached, dollars, ms, ok
+        `SELECT caller, model, input, output, cached, dollars, ms, ok
          FROM traces ORDER BY seq`,
       );
       expect(found).toHaveLength(2);
       return found;
     });
     expect(rows[0]).toMatchObject({
-      tenant: "terminal",
+      caller: "terminal",
       model: "haiku",
       input: 1_000,
       output: 100,
@@ -446,13 +446,13 @@ describe("traces", () => {
       12,
     );
     expect(rows[0]!.ms).toBeGreaterThanOrEqual(0);
-    expect(rows[1]).toMatchObject({ tenant: "terminal", input: 10, ms: null });
+    expect(rows[1]).toMatchObject({ caller: "terminal", input: 10, ms: null });
   });
 });
 
-describe("the terminal's tenant", () => {
-  it("runs each turn, and the tools it calls, under the tenant terminal", async () => {
-    const { currentTenant } = await import("@/lib/tracing");
+describe("the terminal's caller", () => {
+  it("runs each turn, and the tools it calls, under the caller terminal", async () => {
+    const { currentCaller } = await import("@/lib/tracing");
     const seen: string[] = [];
     const provider: Provider = {
       name: "anthropic",
@@ -461,7 +461,7 @@ describe("the terminal's tenant", () => {
       // A provider runs the turn's tools inside stream, as the real ones do.
       async stream(_completion, events) {
         await Promise.resolve();
-        seen.push(currentTenant());
+        seen.push(currentCaller());
         events.text("Done.");
         return { inputTokens: 0, outputTokens: 0 };
       },
@@ -469,6 +469,6 @@ describe("the terminal's tenant", () => {
     const session = new Session({ provider });
     await session.send("Read the page", () => {});
     expect(seen).toEqual(["terminal"]);
-    expect(currentTenant()).toBe("unknown");
+    expect(currentCaller()).toBe("unknown");
   });
 });

@@ -13,6 +13,7 @@ import {
 } from "@/lib/inbox";
 
 import { review, runReminders, uploadDocuments } from "./actions";
+import { asOwner } from "@/lib/fixtures/owner";
 
 // The engine: what the actions send, and whether sending fails.
 const engine = vi.hoisted(() => ({
@@ -129,13 +130,17 @@ describe("uploadDocuments", () => {
   });
 
   it("refuses an upload when the turns can't be counted, keeping and sending nothing", async () => {
-    await query("ALTER TABLE chat_requests RENAME TO chat_requests_away");
+    await asOwner(() =>
+      query("ALTER TABLE chat_requests RENAME TO chat_requests_away"),
+    );
     try {
       expect((await upload([pdf("a.pdf")])).error).toBe(
         "Uploading documents isn't available right now.",
       );
     } finally {
-      await query("ALTER TABLE chat_requests_away RENAME TO chat_requests");
+      await asOwner(() =>
+        query("ALTER TABLE chat_requests_away RENAME TO chat_requests"),
+      );
     }
     expect(await listInbox()).toEqual([]);
     expect(engine.sent).toEqual([]);

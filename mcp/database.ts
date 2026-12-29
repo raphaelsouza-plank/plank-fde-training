@@ -22,11 +22,23 @@ if (!url || !/^postgres(ql)?:\/\//.test(url)) {
   process.exit(1);
 }
 
+// The deployment's customer, as src/lib/config.ts reads it: row-level security shows
+// only that tenant's rows, and only to a connection that names it (src/lib/schema.ts).
+const tenant = process.env.CUSTOMER?.trim() || "fieldstone-supply";
+if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(tenant)) {
+  console.error(
+    `workbot-database: CUSTOMER is "${tenant}"; expected lowercase letters, digits and dashes.`,
+  );
+  process.exit(1);
+}
+
 const sql = postgres(url, {
   max: 1,
   onnotice: () => {},
   connection: {
     application_name: "workbot-database-mcp",
+    // As the app queries: workbot_app, for this deployment's tenant.
+    options: `-c role=workbot_app -c app.tenant=${tenant}`,
     // Every transaction is read-only, so Postgres itself rejects any write, including
     // one made by a function called from a SELECT.
     default_transaction_read_only: true,

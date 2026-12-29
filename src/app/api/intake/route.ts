@@ -12,7 +12,7 @@ import {
 import { readBody } from "@/lib/http";
 import { intake, InvalidTriageError } from "@/lib/intake";
 import { type WorkRequest } from "@/lib/request-model";
-import { API_TENANT, withTrace } from "@/lib/tracing";
+import { API_CALLER, withTrace } from "@/lib/tracing";
 
 import {
   MAX_BODY_BYTES,
@@ -43,7 +43,7 @@ const headers = { "Cache-Control": "no-store" };
  */
 export async function POST(request: Request) {
   return withTrace(
-    { tenant: API_TENANT, name: "intake", prompt: "intake-v1" },
+    { caller: API_CALLER, name: "intake", prompt: "intake-v1" },
     () => post(request),
   );
 }

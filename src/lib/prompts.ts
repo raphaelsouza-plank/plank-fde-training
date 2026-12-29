@@ -9,8 +9,8 @@ import { query } from "./db.ts";
 /**
  * Versioned prompts in the `prompts` table, split between visitors for A/B tests. Each
  * prompt (a name such as `workbot/system`) has numbered versions, each with a whole
- * percent of the traffic; the shares add up to 100. A tenant's bucket, the FNV-1a hash
- * of the tenant modulo 100, picks its version, so the same tenant gets the same version
+ * percent of the traffic; the shares add up to 100. A caller's bucket, the FNV-1a hash
+ * of the caller modulo 100, picks its version, so the same caller gets the same version
  * while the split stays. A hosted prompt registry (Langfuse's prompt API returns the
  * same fields) would plug in at `promptOf`, the one place that reads them.
  */
@@ -79,9 +79,9 @@ export function fnv1a(text: string): number {
   return hash;
 }
 
-/** A tenant's bucket, 0 to 99: the same tenant, the same bucket. */
-export function bucketOf(tenant: string): number {
-  return fnv1a(tenant) % 100;
+/** A caller's bucket, 0 to 99: the same caller, the same bucket. */
+export function bucketOf(caller: string): number {
+  return fnv1a(caller) % 100;
 }
 
 /**
@@ -142,7 +142,7 @@ async function seed(name: string, text: string): Promise<void> {
   await query(
     `INSERT INTO prompts (name, version, text, note, share)
      VALUES ($1, 1, $2, $3, 100)
-     ON CONFLICT (name, version) DO NOTHING`,
+     ON CONFLICT (tenant, name, version) DO NOTHING`,
     [name, text, SEED_NOTE],
   );
 }
@@ -211,7 +211,7 @@ export async function setShares(
 }
 
 /**
- * The version of `name` that `tenant` gets, seeding version 1 from `seedText` on first
+ * The version of `name` that `caller` gets, seeding version 1 from `seedText` on first
  * use. With `chat`, the chat keeps the version it started with: the first request pins
  * it, and every later one gets the same, whatever the split says by then. One indexed
  * query on most requests (the versions and the chat's pin together); a new chat adds
@@ -219,7 +219,7 @@ export async function setShares(
  */
 export async function promptOf(
   name: string,
-  tenant: string,
+  caller: string,
   seedText: string,
   chat?: string,
 ): Promise<Prompt> {
@@ -237,9 +237,9 @@ export async function promptOf(
       `SELECT p.version, p.text, p.share, c.version AS pinned,
          c.used_at < now() - interval '1 day' AS stale
        FROM prompts p LEFT JOIN chat_prompts c
-         ON c.tenant = $2 AND c.chat = $3 AND c.name = p.name
+         ON c.caller = $2 AND c.chat = $3 AND c.name = p.name
        WHERE p.name = $1 ORDER BY p.version`,
-      [name, tenant, chatHash ?? ""],
+      [name, caller, chatHash ?? ""],
     );
 
   let rows = await read();
@@ -260,14 +260,14 @@ export async function promptOf(
     if (stale) {
       await query(
         `UPDATE chat_prompts SET used_at = now()
-         WHERE tenant = $1 AND chat = $2 AND name = $3`,
-        [tenant, chatHash, name],
+         WHERE caller = $1 AND chat = $2 AND name = $3`,
+        [caller, chatHash, name],
       );
     }
     return toPrompt(pinned);
   }
 
-  const chosen = pick(rows, bucketOf(tenant)).version;
+  const chosen = pick(rows, bucketOf(caller)).version;
   if (!chatHash) return toPrompt(chosen);
 
   if (Math.random() < 1 / PURGE_EVERY) {
@@ -281,10 +281,10 @@ export async function promptOf(
   }
   // Two first requests of a chat at once: the first pin wins, and both get its version.
   const [pin] = await query<{ version: number }>(
-    `INSERT INTO chat_prompts (tenant, chat, name, version) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (tenant, chat, name) DO UPDATE SET version = chat_prompts.version
+    `INSERT INTO chat_prompts (caller, chat, name, version) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (tenant, caller, chat, name) DO UPDATE SET version = chat_prompts.version
      RETURNING version`,
-    [tenant, chatHash, name, chosen],
+    [caller, chatHash, name, chosen],
   );
   return toPrompt(pin!.version);
 }

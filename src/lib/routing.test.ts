@@ -177,7 +177,7 @@ describe("aiModel tracing", () => {
       const model = modelFor("chat");
       if (typeof model === "string") throw new Error("Expected a model object");
       await withTrace(
-        { tenant: "visitor-1", name: "chat", prompt: "chat-v1" },
+        { caller: "visitor-1", name: "chat", prompt: "chat-v1" },
         () =>
           model.doGenerate({
             prompt: [
@@ -190,11 +190,11 @@ describe("aiModel tracing", () => {
     }
 
     const rows = await query(
-      "SELECT tenant, model, input, output, ok FROM traces",
+      "SELECT caller, model, input, output, ok FROM traces",
     );
     expect(rows).toEqual([
       {
-        tenant: "visitor-1",
+        caller: "visitor-1",
         model: "claude-haiku-5-5",
         input: 20,
         output: 5,
@@ -360,7 +360,7 @@ describe("OUTAGE", () => {
     const asked = fakeAnthropic();
 
     const result = await withTrace(
-      { tenant: "visitor-1", name: "chat", prompt: "chat-v1" },
+      { caller: "visitor-1", name: "chat", prompt: "chat-v1" },
       () => modelFor("chat").doGenerate({ prompt }),
     );
 

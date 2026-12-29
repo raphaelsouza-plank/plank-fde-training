@@ -26,7 +26,7 @@ import { withTrace } from "@/lib/tracing";
 import { customer } from "@/lib/customer";
 
 /** Admin actions are traced as admin; none of them calls a model itself. */
-const TRACE = { tenant: "admin", name: "inbox", prompt: "none" };
+const TRACE = { caller: "admin", name: "inbox", prompt: "none" };
 
 /**
  * Server Action behind the inbox's upload (a FileUpload with `multiple`), open to any

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { pageMetadata } from "@/lib/metadata";
 import { traceSummary } from "@/lib/tracing";
 
-import { TENANT_CHARACTERS, TracesView } from "./traces-view";
+import { CALLER_CHARACTERS, TracesView } from "./traces-view";
 
 export const metadata = pageMetadata({
   title: "Traces",
@@ -23,7 +23,7 @@ export default function TracesPage() {
       <h1 className="text-2xl font-semibold tracking-tight">Traces</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Every model call in the last {WINDOW_HOURS} hours. A visitor shows as
-        the first {TENANT_CHARACTERS} characters of their id.
+        the first {CALLER_CHARACTERS} characters of their id.
       </p>
       <Suspense
         fallback={

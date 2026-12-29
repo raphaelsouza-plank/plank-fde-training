@@ -33,7 +33,7 @@ import {
   VideoError,
 } from "@/lib/video";
 import { withTrace } from "@/lib/tracing";
-import { visitorTenant } from "@/lib/visitor";
+import { visitorCaller } from "@/lib/visitor";
 import { customer } from "@/lib/customer";
 
 // Bound arguments are sent back by the browser, so they are untrusted input.
@@ -119,7 +119,7 @@ export async function attachRecording(
 ): Promise<AttachState> {
   return withTrace(
     {
-      tenant: await visitorTenant(),
+      caller: await visitorCaller(),
       name: "recordings",
       prompt: "video-notes-v1",
     },
@@ -235,7 +235,7 @@ export async function askAboutRecording(
 ): Promise<AskState> {
   return withTrace(
     {
-      tenant: await visitorTenant(),
+      caller: await visitorCaller(),
       name: "recordings",
       prompt: "recording-question-v1",
     },

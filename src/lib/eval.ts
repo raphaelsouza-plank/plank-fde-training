@@ -48,8 +48,8 @@ export const GOLDEN_FILE = "content/eval/golden.json";
 /** Steps an answer may take, tool calls included, before it must stand as it is. */
 export const ANSWER_MAX_STEPS = 6;
 
-/** Every eval call is traced under this tenant, so /admin/traces keeps it apart. */
-export const EVAL_TENANT = "eval";
+/** Every eval call is traced under this caller, so /admin/traces keeps it apart. */
+export const EVAL_CALLER = "eval";
 
 /**
  * The trace label of the judge's calls, and the name they run under: their own, so the

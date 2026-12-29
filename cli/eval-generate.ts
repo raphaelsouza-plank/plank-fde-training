@@ -14,7 +14,7 @@
 import { argv, stderr, stdout } from "node:process";
 
 import { config } from "../src/lib/config.ts";
-import { EVAL_TENANT } from "../src/lib/eval.ts";
+import { EVAL_CALLER } from "../src/lib/eval.ts";
 import {
   chatCandidates,
   customerDocuments,
@@ -45,7 +45,7 @@ if (!config.anthropicApiKey) {
 // The small model, by the decision that made this command: cheap enough to write many.
 const model = modelOf("anthropic/small");
 const { task, count } = options;
-const trace = { tenant: EVAL_TENANT, name: "eval/generate", prompt: task };
+const trace = { caller: EVAL_CALLER, name: "eval/generate", prompt: task };
 try {
   // Seeds first (they throw when there are too few), then one call a candidate.
   const { cases, files = [] } = await withTrace(

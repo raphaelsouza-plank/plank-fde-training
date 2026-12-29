@@ -8,7 +8,7 @@ import { withTrace } from "@/lib/tracing";
 import { visitorId } from "@/lib/visitor";
 
 /** Admin actions are traced as admin; none of them calls a model today. */
-const TRACE = { tenant: "admin", name: "settings", prompt: "none" };
+const TRACE = { caller: "admin", name: "settings", prompt: "none" };
 
 // Bound arguments come back from the browser, so they are untrusted input.
 const MemoryIdSchema = z.uuid();

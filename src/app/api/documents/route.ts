@@ -18,7 +18,7 @@ import {
 import { readBody } from "@/lib/http";
 import { type WorkRequest } from "@/lib/request-model";
 import { checkUrl, ReadPageError } from "@/lib/web";
-import { API_TENANT, withTrace } from "@/lib/tracing";
+import { API_CALLER, withTrace } from "@/lib/tracing";
 
 import {
   MAX_JSON_BYTES,
@@ -59,7 +59,7 @@ type Issue = { code: string; message: string; path: PropertyKey[] };
  */
 export async function POST(request: Request) {
   return withTrace(
-    { tenant: API_TENANT, name: "documents", prompt: "documents-v1" },
+    { caller: API_CALLER, name: "documents", prompt: "documents-v1" },
     () => post(request),
   );
 }

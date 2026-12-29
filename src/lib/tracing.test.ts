@@ -13,8 +13,9 @@ import {
   withTrace,
   type Trace,
 } from "./tracing";
+import { asOwner } from "./fixtures/owner";
 
-const CHAT = { tenant: "visitor-1", name: "chat", prompt: "chat-v1" };
+const CHAT = { caller: "visitor-1", name: "chat", prompt: "chat-v1" };
 
 const USAGE = {
   inputTokens: {
@@ -87,7 +88,7 @@ function mock({
 
 async function traces() {
   return query(
-    `SELECT tenant, name, prompt, model, input, output, cached, dollars, ms, ok, error
+    `SELECT caller, name, prompt, model, input, output, cached, dollars, ms, ok, error
      FROM traces ORDER BY seq`,
   );
 }
@@ -125,7 +126,7 @@ afterEach(() => {
 });
 
 describe("traced", () => {
-  it("records a call with its tenant, tokens, cached tokens and dollars", async () => {
+  it("records a call with its caller, tokens, cached tokens and dollars", async () => {
     const { text } = await withTrace(CHAT, () =>
       generateText({ model: traced(mock()), prompt: "Hello" }),
     );
@@ -170,11 +171,11 @@ describe("traced", () => {
     expect(rows[0]!.dollars).toBeCloseTo(dollarsOn("claude-sonnet-5-5"), 12);
   });
 
-  it("records a call made outside withTrace under the tenant unknown", async () => {
+  it("records a call made outside withTrace under the caller unknown", async () => {
     await generateText({ model: traced(mock()), prompt: "Hello" });
 
     expect((await traces())[0]).toMatchObject({
-      tenant: "unknown",
+      caller: "unknown",
       name: "unknown",
       prompt: "unknown",
     });
@@ -302,7 +303,7 @@ describe("traced", () => {
 
   it("never fails the call when tracing fails: it logs, and the reply still goes out", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    await query("ALTER TABLE traces RENAME TO traces_away");
+    await asOwner(() => query("ALTER TABLE traces RENAME TO traces_away"));
     try {
       const { text } = await withTrace(CHAT, () =>
         generateText({ model: traced(mock()), prompt: "Hello" }),
@@ -316,13 +317,13 @@ describe("traced", () => {
       expect(log).toHaveBeenCalledTimes(2);
       expect(String(log.mock.calls[0]![0])).toContain("Tracing failed");
     } finally {
-      await query("ALTER TABLE traces_away RENAME TO traces");
+      await asOwner(() => query("ALTER TABLE traces_away RENAME TO traces"));
     }
   });
 
-  it("rejects an empty tenant before running anything", () => {
+  it("rejects an empty caller before running anything", () => {
     const fn = vi.fn();
-    expect(() => withTrace({ ...CHAT, tenant: " " }, fn)).toThrow();
+    expect(() => withTrace({ ...CHAT, caller: " " }, fn)).toThrow();
     expect(fn).not.toHaveBeenCalled();
   });
 
@@ -336,7 +337,7 @@ describe("traced", () => {
 describe("traceSummary", () => {
   function trace(overrides: Partial<Trace>): Trace {
     return {
-      tenant: "visitor-1",
+      caller: "visitor-1",
       name: "chat",
       prompt: "chat-v1",
       model: "claude-haiku-5-5",
@@ -351,15 +352,15 @@ describe("traceSummary", () => {
     };
   }
 
-  it("adds up the last hours: totals, latency percentiles, spend by tenant and by prompt, and the latest calls", async () => {
+  it("adds up the last hours: totals, latency percentiles, spend by caller and by prompt, and the latest calls", async () => {
     await recordTrace(trace({ ms: 100, cached: 50, dollars: 0.01 }));
     await recordTrace(trace({ ms: 200, dollars: 0.02 }));
     await recordTrace(
-      trace({ tenant: "api", prompt: "intake-v1", ms: 300, dollars: 0.03 }),
+      trace({ caller: "api", prompt: "intake-v1", ms: 300, dollars: 0.03 }),
     );
     await recordTrace(
       trace({
-        tenant: "api",
+        caller: "api",
         prompt: "intake-v1",
         ms: 400,
         dollars: 0,
@@ -368,9 +369,9 @@ describe("traceSummary", () => {
       }),
     );
     // A day and a half old: outside the window.
-    await recordTrace(trace({ tenant: "old", dollars: 5 }));
+    await recordTrace(trace({ caller: "old", dollars: 5 }));
     await query(
-      `UPDATE traces SET time = now() - interval '36 hours' WHERE tenant = 'old'`,
+      `UPDATE traces SET time = now() - interval '36 hours' WHERE caller = 'old'`,
     );
 
     const summary = await traceSummary(24);
@@ -382,15 +383,15 @@ describe("traceSummary", () => {
     expect(summary.p50).toBeCloseTo(250, 6);
     expect(summary.p95).toBeCloseTo(385, 6);
 
-    expect(summary.byTenant).toEqual([
-      { tenant: "api", calls: 2, dollars: expect.closeTo(0.03, 12) },
-      { tenant: "visitor-1", calls: 2, dollars: expect.closeTo(0.03, 12) },
+    expect(summary.byCaller).toEqual([
+      { caller: "api", calls: 2, dollars: expect.closeTo(0.03, 12) },
+      { caller: "visitor-1", calls: 2, dollars: expect.closeTo(0.03, 12) },
     ]);
-    const tenantTotal = summary.byTenant.reduce(
+    const callerTotal = summary.byCaller.reduce(
       (sum, row) => sum + row.dollars,
       0,
     );
-    expect(tenantTotal).toBeCloseTo(summary.dollars, 12);
+    expect(callerTotal).toBeCloseTo(summary.dollars, 12);
 
     expect(summary.byPrompt).toEqual([
       {
@@ -421,7 +422,7 @@ describe("traceSummary", () => {
       cached: 0,
       p50: null,
       p95: null,
-      byTenant: [],
+      byCaller: [],
       byPrompt: [],
       latest: [],
     });
@@ -434,7 +435,7 @@ describe("traceSummary", () => {
 
 describe("spend", () => {
   const row = (overrides: Partial<Trace>): Trace => ({
-    tenant: "routes",
+    caller: "routes",
     name: "routes/chat",
     prompt: "anthropic/small",
     model: "claude-haiku-5-5",
@@ -451,7 +452,7 @@ describe("spend", () => {
   it("counts only the calls under the context since the moment: their calls, dollars and p95", async () => {
     await query("DELETE FROM traces");
     await recordTrace(row({ dollars: 0.5, ms: 9_000 }));
-    // Before the moment, in another context's name, prompt or tenant: none counts.
+    // Before the moment, in another context's name, prompt or caller: none counts.
     await query(`UPDATE traces SET time = now() - interval '1 hour'`);
     const since = new Date();
     for (const ms of [100, 200, 300, 400]) {
@@ -459,10 +460,10 @@ describe("spend", () => {
     }
     await recordTrace(row({ name: "routes/judge", dollars: 1 }));
     await recordTrace(row({ prompt: "anthropic/large", dollars: 1 }));
-    await recordTrace(row({ tenant: "visitor-1", dollars: 1 }));
+    await recordTrace(row({ caller: "visitor-1", dollars: 1 }));
 
     const bill = await spend(
-      { tenant: "routes", name: "routes/chat", prompt: "anthropic/small" },
+      { caller: "routes", name: "routes/chat", prompt: "anthropic/small" },
       since,
     );
     expect(bill.calls).toBe(4);
@@ -477,7 +478,7 @@ describe("spend", () => {
     await recordTrace(row({}));
     expect(
       await spend(
-        { tenant: "routes", name: "routes/chat", prompt: null },
+        { caller: "routes", name: "routes/chat", prompt: null },
         since,
       ),
     ).toEqual({ calls: 0, dollars: 0, p95: null });
@@ -486,7 +487,7 @@ describe("spend", () => {
 
 describe("failovers", () => {
   const call = (overrides: Partial<Trace>): Trace => ({
-    tenant: "visitor-1",
+    caller: "visitor-1",
     name: "chat",
     prompt: "workbot/system@1",
     model: "claude-sonnet-5-5",
@@ -511,14 +512,14 @@ describe("failovers", () => {
     await recordTrace(call({ name: "triage", ...down }));
     await recordTrace(call({ name: "triage" }));
     await recordTrace(call({ name: "summarize", ...down }));
-    await recordTrace(call({ tenant: "api", ...down }));
-    await recordTrace(call({ tenant: "eval", model: "claude-haiku-5-5" }));
+    await recordTrace(call({ caller: "api", ...down }));
+    await recordTrace(call({ caller: "eval", model: "claude-haiku-5-5" }));
 
     const found = await failovers(24);
 
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({
-      tenant: "visitor-1",
+      caller: "visitor-1",
       name: "chat",
       from: "claude-sonnet-5-5",
       to: "claude-haiku-5-5",
@@ -531,10 +532,10 @@ describe("failovers", () => {
     await recordTrace(call(down));
     await query(`UPDATE traces SET time = now() - interval '2 minutes'`);
     await recordTrace(call({ model: "claude-haiku-5-5" }));
-    await recordTrace(call({ tenant: "old", ...down }));
-    await recordTrace(call({ tenant: "old", model: "claude-haiku-5-5" }));
+    await recordTrace(call({ caller: "old", ...down }));
+    await recordTrace(call({ caller: "old", model: "claude-haiku-5-5" }));
     await query(
-      `UPDATE traces SET time = time - interval '36 hours' WHERE tenant = 'old'`,
+      `UPDATE traces SET time = time - interval '36 hours' WHERE caller = 'old'`,
     );
 
     expect(await failovers(24)).toEqual([]);

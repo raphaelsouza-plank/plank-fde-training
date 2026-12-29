@@ -60,9 +60,9 @@ export type Cost = {
   subscription: string[];
 };
 
-/** The context `pnpm chat` runs and is traced under: the terminal's own tenant. */
+/** The context `pnpm chat` runs and is traced under: the terminal's own caller. */
 export const TERMINAL: TraceContext = {
-  tenant: "terminal",
+  caller: "terminal",
   name: "pnpm chat",
   prompt: "terminal",
 };
@@ -128,7 +128,7 @@ export class Session {
     ];
     let reply = "";
     const began = performance.now();
-    // The tools run under the terminal's tenant, so read_url keeps its pages apart.
+    // The tools run under the terminal's caller, so read_url keeps its pages apart.
     const usage = await withTrace(TERMINAL, () =>
       this.provider.stream(
         {
@@ -171,7 +171,7 @@ export class Session {
 
   /**
    * Records a model call, priced by its own model, so `cost()` counts it, and stores it
-   * in the traces table under the tenant `terminal` (`ms` is null when untimed). `send`
+   * in the traces table under the caller `terminal` (`ms` is null when untimed). `send`
    * records its own turns; other callers record calls made outside it, such as a step
    * of the research chain. The history is left as it is.
    */
