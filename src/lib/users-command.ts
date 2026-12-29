@@ -33,13 +33,13 @@ export const USERS_USAGE = `Usage:
   pnpm users disconnect <user id>
   pnpm users reseal`;
 
+/** The commands that take no argument at all. */
+const NO_TARGET = new Set(["list", "reseal"]);
+
 /**
  * `token` is what `connect` reads from standard input, so a token never sits in the
  * shell's history or the process list.
  */
-/** The commands that take no argument at all. */
-const NO_TARGET = new Set(["list", "reseal"]);
-
 export async function runUsers(
   args: readonly string[],
   token?: () => Promise<string>,
