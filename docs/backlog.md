@@ -1392,6 +1392,21 @@ Invariants:
 
 ## Todo
 
+### Check as a Task Graph
+
+High · M · Improvement
+
+1. As the developer, I can run `pnpm check` twice with nothing changed, and the second run finishes in well under 1 second, every task replayed from the cache with its output.
+2. As the developer, when I change one file and run `pnpm check`, only the checks whose inputs include that file run again (a Markdown edit reruns the format check, not lint or the typecheck), and the others are replayed from the cache.
+3. As the developer, CI restores the task cache from the previous run, so a push that changes only some files skips the checks it doesn't touch, and its log shows which tasks were cache hits.
+4. The check is a turbo task graph: turbo.json declares the root tasks (generate check, lint, format check, typecheck, test, build) and the site's lint, typecheck and build, each with its inputs and outputs; build outputs are .next/\*\* without .next/cache/\*\* and the dev state; test and build hash CUSTOMER and DATABASE_URL. docs/commands.md gives the cold, warm and sequential timings, measured; AGENTS.md describes the gate; the monorepo layout, and when it would be worth it, is written down, not built.
+
+Invariants:
+
+- A cache hit is replayed only when every input of its task is unchanged: a change to any file a check reads (source, config, lockfile, or a description in content/entities/) runs that check again, so a broken file can never pass on a stale cache.
+- A failing check fails `pnpm check` with its output, cold or warm: a failure is never cached as a pass.
+- Nothing leaves the machine or the CI runner: turbo's telemetry is off and no remote cache is used; the cache lives in .turbo locally and in CI's own cache.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

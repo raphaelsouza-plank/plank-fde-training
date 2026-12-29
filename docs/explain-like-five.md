@@ -1093,3 +1093,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Check as a Task Graph (a checklist that remembers what it already ticked).** `pnpm
+check`, the quick test that runs before every commit, will remember which of its checks
+already passed on exactly the same files. Run it again with nothing changed and it
+should answer in well under a second; change one file and only the checks that read it
+run again.
