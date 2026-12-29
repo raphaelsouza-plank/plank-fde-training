@@ -1374,8 +1374,6 @@ Invariants:
 - The dry run never changes a stored record.
 - One `pnpm rule` run makes at most 2 model calls.
 
-## Todo
-
 ### Entities from Descriptions
 
 High · M · Feature
@@ -1391,6 +1389,8 @@ Invariants:
 - Generated files are written only by `pnpm generate`: right after it runs, `pnpm generate --check` passes, and any difference between a generated file and what the descriptions give fails it.
 - Every generated route and form validates the input with the entity's schema before it reaches the database; invalid input is refused (400 on the route) and nothing is stored.
 - A generated API route is reached only with the access key (`Authorization: Bearer <CHAT_API_SECRET>`), with the same hourly limit on wrong keys as /api/requests.
+
+## Todo
 
 ## Backlog
 
