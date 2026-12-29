@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { config } from "./config";
 import { APP_ROLE, applySchema, pgliteRun, query, type Run } from "./db";
+import { asOwner } from "./fixtures/owner";
 import { find } from "./knowledge";
 import { BASE_SCHEMA } from "./schema";
 import { upsertTicket, type NewTicket } from "./unified";
@@ -110,9 +111,50 @@ describe("two tenants on one database", () => {
       await query("UPDATE notes SET title = 'Mine now' RETURNING id"),
     ).toEqual([]);
     expect(await query("DELETE FROM notes RETURNING id")).toEqual([]);
+    await query(
+      "INSERT INTO notes (id, title, content) VALUES ($1, 'Mine', 'x')",
+      [crypto.randomUUID()],
+    );
+    await expect(
+      query("UPDATE notes SET tenant = $1", [OTHER]),
+    ).rejects.toThrow(/row-level security/);
     expect(
       await asTenant(OTHER, () => query("SELECT title FROM notes")),
     ).toEqual([{ title: "Theirs" }]);
+  });
+
+  it("each keep their own copy of the same key, in every keyed table, entities included", async () => {
+    const keys = await query<{ table: string }>(
+      `SELECT c.relname AS table FROM pg_index i
+       JOIN pg_class c ON c.oid = i.indrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+       WHERE n.nspname = 'public' AND i.indisprimary AND a.attname = 'tenant'
+       ORDER BY 1`,
+    );
+    expect(keys.map((k) => k.table)).toEqual(
+      expect.arrayContaining([
+        "cache",
+        "chat_notes",
+        "chat_prompts",
+        "chunks",
+        "contacts",
+        "filings",
+        "locations",
+        "prompts",
+        "syncs",
+        "tickets",
+        "vendors",
+      ]),
+    );
+    const id = crypto.randomUUID();
+    await query("INSERT INTO vendors (id) VALUES ($1)", [id]);
+    await asTenant(OTHER, () =>
+      query("INSERT INTO vendors (id) VALUES ($1)", [id]),
+    );
+    expect(await query("SELECT id FROM vendors WHERE id = $1", [id])).toEqual([
+      { id },
+    ]);
   });
 
   it("search the knowledge base among their own chunks only", async () => {
@@ -128,6 +170,17 @@ describe("two tenants on one database", () => {
     expect(theirs.results.map((r) => r.path)).toEqual(["faq/secret.md"]);
     const ours = await find("zyzzogeton", null);
     expect(ours.results).toEqual([]);
+  });
+});
+
+describe("knowledge search without the chunks table", () => {
+  it("says pgvector is missing, rather than a bare missing relation", async () => {
+    await asOwner(() => query("ALTER TABLE chunks RENAME TO chunks_away"));
+    try {
+      await expect(find("refund", null)).rejects.toThrow(/no pgvector/);
+    } finally {
+      await asOwner(() => query("ALTER TABLE chunks_away RENAME TO chunks"));
+    }
   });
 });
 
@@ -214,7 +267,10 @@ describe("the whole schema, on a database of its own", () => {
       );
       await run("CREATE TABLE later (id int)", []);
 
-      await applySchema(run);
+      // Once in one round trip a part, as the app starts; once a statement at a time.
+      await applySchema(run, async (script) => {
+        await db.exec(script);
+      });
       await applySchema(run);
 
       expect(await run("SELECT caller, tenant FROM traces", [])).toEqual([

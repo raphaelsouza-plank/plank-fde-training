@@ -202,8 +202,12 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   `app.tenant` set to `config.customer` so rows already there take it; the app then
   queries as `workbot_app` (`APP_ROLE`) for that tenant: a second postgres.js
   connection started with `-c role=workbot_app -c app.tenant=<customer>`, or, on the
-  embedded database's one connection, `SET ROLE workbot_app`. The MCP database server
-  connects the same way, read-only
+  embedded database's one connection, `SET ROLE workbot_app`. The connection logs in
+  as the owner, so SQL the app was tricked into running could step back with
+  `RESET ROLE` or set `app.tenant`: the separation holds against the app's own queries.
+  `applySchema(run, exec?)` sends each part in one round trip when given `exec`. The
+  MCP database server connects the same way, read-only, sets the role and tenant again
+  at the start of every query's transaction, and refuses SQL that calls `set_config`
 - `src/lib/schema.ts`: `BASE_SCHEMA`, the statements written by hand, and `SCHEMA`, those
   then `ENTITY_TABLES`; then `CHUNKS_SCHEMA`, the knowledge chunks (pgvector), and
   `TENANCY`, the last statements, which cover every table there is, a later one

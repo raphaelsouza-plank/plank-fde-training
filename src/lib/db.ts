@@ -46,22 +46,31 @@ const cache = globalThis as typeof globalThis & {
   workbotDatabases?: Map<string, Promise<Run>>;
 };
 
+/** Runs several statements, separated by semicolons, in one round trip. */
+export type Exec = (script: string) => Promise<void>;
+
 /**
  * Applies the whole schema as the owner: SCHEMA, then the knowledge chunks (skipped on
  * a server that offers no pgvector, so the rest of the app works there; any other
- * failure throws), then TENANCY, which
- * covers every table there is. The owner's app.tenant must already be set: rows written
- * before the tenant column existed take it.
+ * failure throws), then TENANCY, which covers every table there is. The owner's
+ * app.tenant must already be set: rows written before the tenant column existed take
+ * it. With `exec`, each part is one round trip, so a start costs three; without, one
+ * statement at a time through `run`.
  */
-export async function applySchema(run: Run): Promise<void> {
-  for (const statement of SCHEMA) await run(statement, []);
+export async function applySchema(run: Run, exec?: Exec): Promise<void> {
+  const apply = async (statements: readonly string[]) => {
+    if (exec) await exec(statements.join(";\n"));
+    else for (const statement of statements) await run(statement, []);
+  };
+  await apply(SCHEMA);
   const [vector] = await run(
     "SELECT 1 FROM pg_available_extensions WHERE name = 'vector'",
     [],
   );
-  if (vector) for (const statement of CHUNKS_SCHEMA) await run(statement, []);
-  else console.warn("The server has no pgvector, so knowledge search fails.");
-  for (const statement of TENANCY) await run(statement, []);
+  if (!vector) {
+    console.warn("The server has no pgvector, so knowledge search fails.");
+  }
+  await apply([...(vector ? CHUNKS_SCHEMA : []), ...TENANCY]);
 }
 
 function postgresRun(url: string, options: string, max?: number) {
@@ -78,7 +87,11 @@ function postgresRun(url: string, options: string, max?: number) {
       simple: false,
     })),
   ];
-  return { run, end: () => sql.end() };
+  // simple: true, the simple protocol, takes several statements at once.
+  const exec: Exec = async (script) => {
+    await sql.unsafe(script, [], { simple: true });
+  };
+  return { run, exec, end: () => sql.end() };
 }
 
 /** A PGlite database as a Run. */
@@ -100,16 +113,19 @@ async function open(url: string | null): Promise<Run> {
   if (url?.startsWith("postgres")) {
     const owner = postgresRun(url, `-c app.tenant=${tenant}`, 1);
     try {
-      await applySchema(owner.run);
+      await applySchema(owner.run, owner.exec);
     } finally {
       await owner.end();
     }
     return postgresRun(url, `-c role=${APP_ROLE} -c app.tenant=${tenant}`).run;
   }
 
-  const run = pgliteRun(embedded(url));
+  const db = embedded(url);
+  const run = pgliteRun(db);
   await run(`SELECT set_config('app.tenant', $1, false)`, [tenant]);
-  await applySchema(run);
+  await applySchema(run, async (script) => {
+    await db.exec(script);
+  });
   await run(`SET ROLE ${APP_ROLE}`, []);
   return run;
 }

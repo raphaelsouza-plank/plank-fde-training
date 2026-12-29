@@ -323,6 +323,27 @@ export function indexKnowledge(
   return run;
 }
 
+/**
+ * A query on the chunks table, with a clear error when the table is missing: the owner
+ * creates it only on a server that offers pgvector (applySchema, src/lib/db.ts), and
+ * the app creates it the next time it starts after the extension is installed.
+ */
+async function onChunks<T extends Record<string, unknown>>(
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  try {
+    return await query<T>(text, params);
+  } catch (error) {
+    if ((error as { code?: string }).code === "42P01") {
+      throw new Error(
+        "Knowledge search is unavailable: the database has no pgvector, so the chunks table was not created. Install it, then restart the app.",
+      );
+    }
+    throw error;
+  }
+}
+
 /** The build in progress, or a resolved promise; builds queue behind it. */
 let indexing: Promise<unknown> = Promise.resolve();
 
@@ -336,7 +357,7 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
   const documents = listDocuments();
   const stored = new Map(
     (
-      await query<{ path: string; hash: string | null; embedded: boolean }>(
+      await onChunks<{ path: string; hash: string | null; embedded: boolean }>(
         // A document's chunks all carry one hash unless a run was cut off: then the
         // hash is null, and the document is written again.
         `SELECT path,
@@ -512,7 +533,7 @@ export async function find(
   // carry embeddings.
   const state = async () =>
     (
-      await query<{ count: number; embedded: boolean | null }>(
+      await onChunks<{ count: number; embedded: boolean | null }>(
         `SELECT count(*)::int AS count,
                 bool_or(embedding IS NOT NULL AND section = ANY($1::text[])) AS embedded
          FROM chunks`,
