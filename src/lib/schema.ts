@@ -279,6 +279,30 @@ export const BASE_SCHEMA: readonly string[] = [
     CHECK ((kind = 'reconcile') = (missed IS NOT NULL AND gone IS NOT NULL))
   )`,
   `CREATE INDEX IF NOT EXISTS sync_log_time_idx ON sync_log (time)`,
+  // Who may sign in (src/lib/auth.ts): people and services, each with one role, each
+  // holding keys; a key is kept only as its sha256 hash, and so is a session's token.
+  // A session belongs to the key that started it, so revoking the key ends it.
+  `CREATE TABLE IF NOT EXISTS users (
+    id uuid PRIMARY KEY,
+    name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+    kind text NOT NULL CHECK (kind IN ('person', 'service')),
+    role text NOT NULL CHECK (role IN ('viewer', 'employee', 'agent', 'admin')),
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS keys (
+    id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    hash text NOT NULL UNIQUE CHECK (hash ~ '^[0-9a-f]{64}$'),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    revoked_at timestamptz
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id uuid PRIMARY KEY,
+    key_id uuid NOT NULL REFERENCES keys (id) ON DELETE CASCADE,
+    hash text NOT NULL UNIQUE CHECK (hash ~ '^[0-9a-f]{64}$'),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL
+  )`,
 ];
 
 /**

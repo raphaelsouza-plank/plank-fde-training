@@ -75,9 +75,9 @@ export type Deployment = ReturnType<typeof readDeployment>;
  */
 function readDatabaseUrl(): string | null {
   const value = optional(process.env.DATABASE_URL);
-  if (value && !/^(postgres(ql)?|memory):\/\//.test(value)) {
+  if (value && !/^(postgres(ql)?|memory|file):\/\//.test(value)) {
     throw new Error(
-      "Invalid DATABASE_URL. Expected a postgres:// or postgresql:// URL, or memory://.",
+      "Invalid DATABASE_URL. Expected a postgres:// or postgresql:// URL, memory://, or file://<folder>.",
     );
   }
   return value;

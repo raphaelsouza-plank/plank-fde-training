@@ -16,6 +16,8 @@ import { CHUNKS_SCHEMA, SCHEMA, TENANCY } from "./schema.ts";
  * The database. `config.databaseUrl` picks it:
  * - a `postgres://` URL: that Postgres server, through postgres.js
  * - `memory://`: an in-memory PGlite database, gone when the process ends (tests)
+ * - `file://<folder>`: an embedded PGlite database stored in that folder (the e2e
+ *   server's, where `pnpm users` makes its keys before the server starts)
  * - unset: an embedded PGlite database stored in `.data/pg`
  * PGlite loads the pgvector extension, so `CREATE EXTENSION vector` works there as on
  * a Postgres server that has pgvector installed (Neon has it).
