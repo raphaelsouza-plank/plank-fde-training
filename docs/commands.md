@@ -299,7 +299,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   the old sequential chain took 9.7 to 10.1 s; the graph takes 4.2 to 4.4 s cold (6
   tasks run) and 0.17 to 0.18 s warm with nothing changed (6 replayed, "FULL TURBO").
   CI restores the cache from the newest earlier run (`actions/cache`, keyed by commit),
-  and its log says which tasks were a `cache hit`. Before saving it again, CI drops task results stored more than 7 days ago, so the cache doesn't grow with every commit (a result still in use then runs once more). Free, local only
+  and its log says which tasks were a `cache hit`. Each run drops task results stored more than 7 days ago (`cacheMaxAge` in `turbo.json`), so the cache, here and in CI, doesn't grow with every commit; a result still in use then runs once more. Free, local only
 - `pnpm turbo <args>`: turbo with its telemetry off (`TURBO_TELEMETRY_DISABLED=1`);
   `turbo.json` turns its remote cache and update check off, so nothing leaves the
   machine. `pnpm turbo run test build` runs the declared tests and builds (each hashes

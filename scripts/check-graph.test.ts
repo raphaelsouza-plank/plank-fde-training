@@ -93,8 +93,10 @@ describe("pnpm check as a task graph", () => {
     }
   });
 
-  it("keeps the cache on the machine: no remote cache, no update check", () => {
+  it("keeps the cache on the machine, a week deep: no remote cache, no update check", () => {
     expect(turboJson.remoteCache).toEqual({ enabled: false });
+    // Each run evicts older results, so the cache doesn't grow with every commit.
+    expect(turboJson.cacheMaxAge).toBe("7d");
     expect(turboJson.noUpdateNotifier).toBe(true);
   });
 
@@ -114,21 +116,15 @@ describe("pnpm check as a task graph", () => {
       key: "turbo-${{ runner.os }}-${{ github.sha }}",
       "restore-keys": "turbo-${{ runner.os }}-",
     });
-    // The cache is restored before the check that reads it, and pruned after it, so it
-    // doesn't grow with every commit.
-    const check = steps.findIndex((step) => step.run === "pnpm check");
-    const prune = steps.findIndex((step) =>
-      step.run?.startsWith("find .turbo/cache "),
+    // The cache is restored before the check that reads it.
+    expect(cache).toBeLessThan(
+      steps.findIndex((step) => step.run === "pnpm check"),
     );
-    expect(cache).toBeLessThan(check);
-    expect(prune).toBeGreaterThan(check);
   });
 
   it("hashes every file each check reads, a new uncommitted one too, and a Markdown file only for the format check", () => {
     // At the root, away from the folders other tests list while this one runs.
     const probe = "zz-check-graph-probe.ts";
-    // A run that crashed before its cleanup may have left one behind.
-    rmSync(path.join(ROOT, probe), { force: true });
     writeFileSync(path.join(ROOT, probe), "export const probe = 1;\n");
     let inputs: Map<string, string[]>;
     try {

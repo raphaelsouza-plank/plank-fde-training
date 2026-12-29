@@ -41,10 +41,6 @@ jobs:
       # then the unit tests.
       - name: Check
         run: pnpm check
-      # The cache above is saved again after the job; drop task results unused for 7 days
-      # first, so it doesn't grow with every commit.
-      - name: Prune the task cache
-        run: find .turbo/cache -type f -mtime +7 -delete
       # The video tests need ffmpeg: they run in the video job, alongside this one.
       - name: Unit tests
         run: pnpm test:unit

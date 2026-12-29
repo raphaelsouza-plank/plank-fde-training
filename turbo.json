@@ -2,6 +2,7 @@
   "$schema": "./node_modules/turbo/schema.json",
   "ui": "stream",
   "noUpdateNotifier": true,
+  "cacheMaxAge": "7d",
   "remoteCache": {
     "enabled": false
   },
