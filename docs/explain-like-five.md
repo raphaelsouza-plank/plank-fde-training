@@ -549,7 +549,7 @@ reopened chat answers, even one left unused for 30 days whose notes were started
 Within one reply, WorkBot still keeps its thinking from one tool to the next.
 
 **Remove the Shared Access Key (taking the one key off the hook).** The one shared
-password (`CHAT_API_SECRET`) is gone, so the chat, the Dashboards page, the voice line,
+password is gone, so the chat, the Dashboards page, the voice line,
 document upload and the /admin forms no longer ask for it. Whatever calls the paid model
 still counts against each address's 10 requests an hour, and then says how long to wait;
 a refused request isn't counted, and if the count can't be read the request is turned
