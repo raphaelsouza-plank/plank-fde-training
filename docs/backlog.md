@@ -1486,8 +1486,6 @@ Invariants:
 - The ticket write tools are never offered to or run for a role below employee (D20), and the tools that read personal data are never offered to the public.
 - The chat's role comes only from the caller's key or session on the server, never from the request body.
 
-## Todo
-
 ### Sealed Tokens And Redacted Traces
 
 High · M · Feature
@@ -1504,6 +1502,8 @@ Invariants:
 - A sealed token opens only under the key whose fingerprint it carries, the current or the previous one; with no such key, or a damaged token, the call fails with a clear message and never falls back to another token.
 - One person's token is used only for that person's own requests, never for someone else, a visitor or the background sync.
 - Every trace error is redacted before it is stored.
+
+## Todo
 
 ## Backlog
 
