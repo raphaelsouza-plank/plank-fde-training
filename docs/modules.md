@@ -207,7 +207,8 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   that role and those after it, never one before, and no user nothing. `createUser`
   checks the input first (`NewUserSchema`); `issueKey` makes a random `wbk_` key beside
   any the user holds and returns it once; `revokeKey` marks it revoked; `startSession`
-  trades a live key for a random `wbs_` token that lasts 7 days, belonging to its key;
+  trades a live key for a random `wbs_` token that lasts 7 days, belonging to its key,
+  after deleting every expired session;
   `endSession` deletes one. A key and a token are stored only as their sha256 hash, so
   the database holds none that works. `userOf(headers)` reads a bearer key, else the
   session cookie, and finds no user for a malformed, unknown or revoked key, an expired
@@ -228,7 +229,8 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   `ROLES`, the `workbot_session` cookie, `SESSION_SECONDS` (7 days), `isSignedInPage`
   (`/requests`, `/dashboards`, `/voice` and `/admin`, each with what is under it), and
   `safeNext(next)`, where to go after signing in: a path on this site, resolved as a URL
-  against a placeholder origin, else `/`, so `//x`, `/\x` and `https://x` stay home.
+  against a placeholder origin, else `/`, so `//x`, `/\x`, `https://x` and `/.//x` (whose
+  dot segments fold into `//x`) stay home.
   `src/proxy.ts` sends a staff page asked for without a session cookie or a key to
   `/sign-in?next=<the page>`; it only looks for one, and the page checks it.
   `/sign-in` (`src/app/sign-in/`) sets the session in an httpOnly, SameSite=Lax cookie,

@@ -87,8 +87,7 @@ export async function revokeKey(id: string): Promise<boolean> {
 
 /**
  * Trades a live key for a session token that lasts 7 days, or null for any other key.
- * Each sign-in first deletes the sessions already expired, so the table keeps only live
- * ones and those revoked keys still hold until they expire.
+ * Each sign-in first deletes every expired session, so the table doesn't grow forever.
  */
 export async function startSession(
   key: string,
