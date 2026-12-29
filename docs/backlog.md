@@ -1469,8 +1469,6 @@ Invariants:
 - The roles are ordered viewer, employee, agent, admin: a check for a role admits that role and those above it, never one below.
 - After sign-in, the redirect goes only to a path on this site; any other target, however written, goes to the home page.
 
-## Todo
-
 ### Tool Roles
 
 High · M · Feature
@@ -1487,6 +1485,8 @@ Invariants:
 - A run with no role set gets the public's tools and access, never more.
 - The ticket write tools are never offered to or run for a role below employee (D20), and the tools that read personal data are never offered to the public.
 - The chat's role comes only from the caller's key or session on the server, never from the request body.
+
+## Todo
 
 ## Backlog
 
