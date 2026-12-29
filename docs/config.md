@@ -34,16 +34,17 @@ field, in `resolve` (`src/lib/settings.ts`):
    replaces the default, a task's chain whole; the fields it leaves out keep theirs.
    Fieldstone Supply sets none; Harbor Dental sets
    `"routes": { "chat": ["anthropic/large", "anthropic/small"] }`.
-3. **`ROUTES`**, the environment variable (`chat=anthropic/large`, comma-separated pairs):
+3. **`ROUTES`**, the environment variable (`chat=anthropic/large`, pairs separated by commas or
+   spaces):
    each route goes first in its task's chain, the task's other routes behind it in their
    order.
 
-A level that names a task, a provider or a size that doesn't exist stops the app as it
-starts, naming the field. **A tenant is a build:** `CUSTOMER` (`fieldstone-supply` when
+A task, a provider or a size that doesn't exist in the defaults or a customer's
+`settings` stops the app as it starts, naming the field; a bad `ROUTES` pair fails the
+request that asks for a model, with the reason in the server log, not the deployment. **A tenant is a build:** `CUSTOMER` (`fieldstone-supply` when
 unset, checked against `content/customers/`) is read when the app is built and starts,
 so `CUSTOMER=harbor-dental pnpm build && pnpm start` serves Harbor Dental, with no change
-to code. `docs/routing.md` has each task's chain and
-why.
+to code. `docs/routing.md` has each task's chain and why.
 
 ## The rule language
 
