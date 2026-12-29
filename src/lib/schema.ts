@@ -1,11 +1,13 @@
+import { ENTITY_TABLES } from "./generated/tables.ts";
+
 /**
- * The database schema: statements `src/lib/db.ts` runs, in order, every time it opens
+ * The statements written by hand: statements `src/lib/db.ts` runs, in order, every time it opens
  * the database. Each one must be idempotent, safe to run again on a database that
  * already has it (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`,
  * `ALTER TABLE … ADD COLUMN IF NOT EXISTS`). To change the schema, append a statement;
  * never edit or remove one that has already run against a real database.
  */
-export const SCHEMA: readonly string[] = [
+export const BASE_SCHEMA: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS requests (
     id uuid PRIMARY KEY,
     title text NOT NULL,
@@ -277,3 +279,9 @@ export const SCHEMA: readonly string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS sync_log_time_idx ON sync_log (time)`,
 ];
+
+/**
+ * The database schema: the statements written by hand, then the generated entities'
+ * tables (`pnpm generate`), each idempotent.
+ */
+export const SCHEMA: readonly string[] = [...BASE_SCHEMA, ...ENTITY_TABLES];
