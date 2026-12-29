@@ -18,7 +18,7 @@ the entry up to date when you change the command.
 - `pnpm format`: format all files with Prettier (`format:check` only checks)
 - `pnpm typecheck`: generate Next.js route types, then `tsc --noEmit`
 - `pnpm check`: the fast gate, a turbo task graph: `pnpm generate --check`, lint, format check and typecheck of the app and the site, each replayed from `.turbo/` while its inputs are unchanged (about 0.2 s warm, 4 s cold)
-- `pnpm turbo <args>`: turbo with telemetry off; `turbo.json` declares the tasks and turns the remote cache off
+- `pnpm turbo <args>`: turbo with telemetry off (never a bare `turbo` or `npx turbo`, which keep it on); `turbo.json` declares the tasks and turns the remote cache off
 - `pnpm test`: every test (`vitest run`): unit and e2e. Run `pnpm build` first, since e2e tests use the production build
 - `pnpm test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed
 - `pnpm test:e2e`: end-to-end tests in `e2e/` against the production build (run `pnpm build` first)
