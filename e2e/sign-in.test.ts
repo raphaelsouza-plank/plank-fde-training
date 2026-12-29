@@ -54,6 +54,7 @@ describe("signing in (production build)", () => {
     "/\\attacker.example",
     "//attacker.example",
     "https://attacker.example",
+    "/.//attacker.example",
   ])("keeps a sign-in link to %s on this site", async (next) => {
     const response = await signIn(ADMIN_KEY, next);
     expect(response.status).toBe(303);

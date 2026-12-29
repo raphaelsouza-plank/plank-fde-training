@@ -23,14 +23,16 @@ export function isSignedInPage(pathname: string): boolean {
 /**
  * Where to go after signing in: `next` when it is a path on this site, else the home
  * page. It is resolved as a URL against a placeholder origin, so `//x`, `/\x`,
- * `https://x` and anything else that leaves the site all fall back to "/".
+ * `https://x` and anything else that leaves the site all fall back to "/". The resolved
+ * path is checked too: resolving folds dot segments, so `/.//x` becomes `//x`, which a
+ * browser reads as another site.
  */
 export function safeNext(next: unknown): string {
   if (typeof next !== "string" || !next.startsWith("/")) return "/";
   const base = "http://workbot.invalid";
   try {
     const url = new URL(next, base);
-    return url.origin === base
+    return url.origin === base && !url.pathname.startsWith("//")
       ? `${url.pathname}${url.search}${url.hash}`
       : "/";
   } catch {
