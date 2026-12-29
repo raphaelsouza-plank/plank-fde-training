@@ -1046,6 +1046,17 @@ the app's checks run again while the site's stay ticked. A check that fails is n
 remembered, so it runs again every time until it passes. The automatic checks on each
 push keep the same memory between runs, and nothing about it leaves the computer.
 
+**Config-First Write-Up (the instruction booklet in the box).** One page, the
+configuration guide, now says what a customer changes by editing files (its name, its
+teams, its rules, which brain answers each job, new kinds of records) and what still
+needs a programmer. It shows how the three layers of settings stack, from the product's
+defaults to the customer's own choices to a switch set on the server, and that each
+customer gets its own build. It gives the measured numbers: 21 lines describing vendors
+and locations turn into 808 lines of finished code, and the quick check answers in under
+a fifth of a second when nothing changed. The project's decision log gained a new entry
+explaining why, and the older pages that still pointed at the old routing table now
+point at the settings.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares
@@ -1101,9 +1112,3 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Config-First Write-Up (the instruction booklet in the box).** One page will explain
-what a customer can change by editing settings files, and what still needs a programmer:
-how the three layers of settings stack, how rules are written and proposed, and how a
-new kind of record is made from a short description. It will also say what this cost
-and saved, with measured numbers, and what was left unbuilt on purpose.
