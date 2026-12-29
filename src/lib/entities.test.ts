@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addVendor } from "@/app/admin/vendors/actions";
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
-import { listVendors } from "@/lib/generated/vendor";
+import { listVendors, NewVendorSchema } from "@/lib/generated/vendor";
 
 import { readForm } from "./entities";
 import { type FormField } from "./entity-model";
@@ -55,6 +55,21 @@ describe("readForm", () => {
   it("reads a number that isn't one as NaN, an unticked box as false, and nothing it doesn't know", () => {
     const values = readForm(form({ size: "many", colour: "red" }), FIELDS);
     expect(values).toEqual({ size: NaN, open: false });
+  });
+});
+
+describe("a generated schema's messages (vendors)", () => {
+  it("says a required field left out is required, and a value of the wrong type what it must be", () => {
+    const message = (input: unknown) =>
+      NewVendorSchema.safeParse(input).error?.issues.map((i) => i.message);
+    expect(message({})).toEqual(["Name is required."]);
+    expect(message({ name: 5 })).toEqual(["Name must be text."]);
+    expect(message({ name: "a\u0000b" })).toEqual([
+      "Name can't hold a NUL character.",
+    ]);
+    expect(message({ name: "Lumen", email: 5 })).toEqual([
+      "Email must be an email address.",
+    ]);
   });
 });
 

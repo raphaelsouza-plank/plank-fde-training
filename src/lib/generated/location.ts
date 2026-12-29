@@ -10,17 +10,37 @@ import { type FormField } from "@/lib/entity-model";
 /** A new location, as the API route's body and the admin form give it: each field checked, nothing else taken. */
 export const NewLocationSchema = z.strictObject({
   name: z
-    .string({ error: "Name is required." })
+    .string({
+      error: (issue) =>
+        issue.input === undefined ? "Name is required." : "Name must be text.",
+    })
+    .refine(
+      (value) => !value.includes("\u0000"),
+      "Name can't hold a NUL character.",
+    )
     .trim()
     .min(1, "Name is required.")
     .max(200, "Name can be at most 200 characters."),
   address: z
-    .string({ error: "Address is required." })
+    .string({
+      error: (issue) =>
+        issue.input === undefined
+          ? "Address is required."
+          : "Address must be text.",
+    })
+    .refine(
+      (value) => !value.includes("\u0000"),
+      "Address can't hold a NUL character.",
+    )
     .trim()
     .min(1, "Address is required.")
     .max(200, "Address can be at most 200 characters."),
   city: z
     .string({ error: "City must be text." })
+    .refine(
+      (value) => !value.includes("\u0000"),
+      "City can't hold a NUL character.",
+    )
     .trim()
     .max(200, "City can be at most 200 characters.")
     .transform((value) => value || null)

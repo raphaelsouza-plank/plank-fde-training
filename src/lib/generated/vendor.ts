@@ -10,7 +10,14 @@ import { type FormField } from "@/lib/entity-model";
 /** A new vendor, as the API route's body and the admin form give it: each field checked, nothing else taken. */
 export const NewVendorSchema = z.strictObject({
   name: z
-    .string({ error: "Name is required." })
+    .string({
+      error: (issue) =>
+        issue.input === undefined ? "Name is required." : "Name must be text.",
+    })
+    .refine(
+      (value) => !value.includes("\u0000"),
+      "Name can't hold a NUL character.",
+    )
     .trim()
     .min(1, "Name is required.")
     .max(200, "Name can be at most 200 characters."),
@@ -20,12 +27,20 @@ export const NewVendorSchema = z.strictObject({
     .nullish(),
   phone: z
     .string({ error: "Phone must be text." })
+    .refine(
+      (value) => !value.includes("\u0000"),
+      "Phone can't hold a NUL character.",
+    )
     .trim()
     .max(40, "Phone can be at most 40 characters.")
     .transform((value) => value || null)
     .nullish(),
   website: z
     .string({ error: "Website must be text." })
+    .refine(
+      (value) => !value.includes("\u0000"),
+      "Website can't hold a NUL character.",
+    )
     .trim()
     .max(500, "Website can be at most 500 characters.")
     .transform((value) => value || null)

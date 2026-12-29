@@ -75,21 +75,28 @@ const quote = (text: string) => JSON.stringify(text);
 function zodOf(field: Field): string {
   const label = labelOf(field.name);
   const optional = (schema: string) => `${schema}.nullish()`;
+  // Postgres can't store a NUL character in text: refused here, as a 400, not a 500 there.
+  const noNul = `.refine((value) => !value.includes("\\u0000"), ${quote(`${label} can't hold a NUL character.`)})`;
+  // A required field left out says it is required; a value of the wrong type says what it must be.
+  const typeError = (wrong: string) =>
+    "required" in field && field.required
+      ? `(issue) => issue.input === undefined ? ${quote(`${label} is required.`)} : ${quote(wrong)}`
+      : quote(wrong);
   switch (field.type) {
     case "text": {
       const max = `.max(${field.max}, ${quote(`${label} can be at most ${field.max} characters.`)})`;
       return field.required
-        ? `z.string({ error: ${quote(`${label} is required.`)} }).trim().min(1, ${quote(`${label} is required.`)})${max}`
+        ? `z.string({ error: ${typeError(`${label} must be text.`)} })${noNul}.trim().min(1, ${quote(`${label} is required.`)})${max}`
         : optional(
-            `z.string({ error: ${quote(`${label} must be text.`)} }).trim()${max}.transform((value) => value || null)`,
+            `z.string({ error: ${quote(`${label} must be text.`)} })${noNul}.trim()${max}.transform((value) => value || null)`,
           );
     }
     case "email": {
-      const schema = `z.email({ error: ${quote(`${label} must be an email address.`)} }).max(254, ${quote(`${label} can be at most 254 characters.`)})`;
+      const schema = `z.email({ error: ${typeError(`${label} must be an email address.`)} }).max(254, ${quote(`${label} can be at most 254 characters.`)})`;
       return field.required ? schema : optional(schema);
     }
     case "number": {
-      const schema = `z.number({ error: ${quote(`${label} must be a number.`)} })`;
+      const schema = `z.number({ error: ${typeError(`${label} must be a number.`)} })`;
       return field.required ? schema : optional(schema);
     }
     case "boolean":
