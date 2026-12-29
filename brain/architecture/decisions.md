@@ -224,7 +224,8 @@ holds the system as a whole; this note is the why.
   on judgement; the measured rows rest on 12 to 19 cases, too few to tell the two sizes
   apart; a measuring run costs about 0.39 dollars. OpenAI's rows are placeholders until it
   has a provider and a key.
-- **To reverse:** change a task's row in `ROUTE_TABLE`, or put a route first with
+- **To reverse:** change a task's chain in `routes` in `content/defaults.json` (or one
+  customer's `settings.routes`, per D22), or put a route first with
   `ROUTES=<task>=<provider>/<size>`, after `pnpm routes` on a set that can tell the sizes
   apart shows the gain is worth the price; keep docs/routing.md's table in step (a test
   checks it).
@@ -251,9 +252,9 @@ holds the system as a whole; this note is the why.
   about 0.18 dollars more; a 3-point
   change needs about 490 scored answers, 245 cases run twice. The calibration rests on
   20 replies a person scored, most of them full marks, so it tests few partial scores.
-- **To reverse:** set the judge's row back to small first in `ROUTE_TABLE` (or
-  `ROUTES=judge=anthropic/small`) after `pnpm eval:calibrate` shows Haiku agrees with the
-  person as well; keep docs/routing.md's table in step.
+- **To reverse:** set the judge's chain back to small first in `content/defaults.json`
+  (or `ROUTES=judge=anthropic/small`) after `pnpm eval:calibrate` shows Haiku agrees
+  with the person as well; keep docs/routing.md's table in step.
 
 ## D19. One agent for an investigation
 
@@ -283,9 +284,8 @@ holds the system as a whole; this note is the why.
   migration commit fdd1c9c, which restores the analyst, its specialists, their prompts and
   `pnpm compare:agents`; on main it conflicts in 2 files, `src/lib/investigate.ts` and
   `cli/compare-retrieval.ts`, which later commits changed; or run the comparison again
-  from 3a90e56 on a set with web questions, and move the investigate row in `ROUTE_TABLE`
-  ([src/lib/routing.ts](../../src/lib/routing.ts)) if it shows the delegation or the large
-  model helps.
+  from 3a90e56 on a set with web questions, and move the investigate chain in
+  `content/defaults.json` (per D22) if it shows the delegation or the large model helps.
 
 ## D20. GitHub's MCP server for tickets, with a sync of our own
 
@@ -348,3 +348,47 @@ holds the system as a whole; this note is the why.
   stay in the database until dropped by hand. The migration that re-keyed tickets to
   `github#N` and dropped `number` doesn't run backwards, so drop `tickets` by hand
   before the older code starts: it makes the table again and the next pull refills it.
+
+## D22. Configuration is the behaviour, code its interpreter
+
+- **Decision:** what a customer would change lives in files the code reads, not in
+  code: its name, assistant, teams and filing in `content/customers/<id>.json`; each
+  task's models in `content/defaults.json`, under the customer's `settings` and then
+  `ROUTES`, field by field ([src/lib/settings.ts](../../src/lib/settings.ts)); its rules
+  in a small language, `content/rules.rules` and `content/customers/<id>.rules`
+  ([src/lib/rule-language.ts](../../src/lib/rule-language.ts)), which a model can
+  propose in and a person approves (`pnpm rule`); and each kind of record it keeps as a
+  description in `content/entities/`, from which `pnpm generate` writes the table, the
+  module, the route, the page and a test. `pnpm check` fails when a generated file
+  differs from its description, and runs as a cached turbo graph (`turbo.json`). The
+  split, the levels, the grammar, the flows and the measured figures are in
+  [docs/config.md](../../docs/config.md).
+- **Ticket:** Configuration in Levels, Rule Language, Rule Proposals, Entities from
+  Descriptions, Check as a Task Graph.
+- **Turned down:** a branch or an `if` per customer, which makes every customer a
+  release; settings kept in the database behind an admin page, which nothing asks for
+  yet and which a build can't check; rules in JSON (the first step of Configuration in
+  Levels), which a person reads badly and a model writes worse; rules as code or a
+  general scripting language, which a person can't read or approve line by line; record
+  kinds written by hand, about 390 lines each; a request's fields as JSONB, which keeps
+  them out of the types (`docs/architecture.md`, Tradeoffs); and a monorepo of packages,
+  written down in `docs/architecture.md` but not built.
+- **Price:** a tenant is a build: one deployment serves one customer, chosen by
+  `CUSTOMER` before `pnpm build`. The rule language is our own grammar to keep, on
+  `ohm-js`, and says only what its 4 actions and 3 conditions can. The generator is 877
+  lines to write 808 (counted at 0f17666, 2026-12-29, for 2 entities); a generated file
+  can't be edited by hand, a field taken out of a description keeps its column, and a
+  type changed in place isn't migrated. A proposed rule costs up to 2 calls on the
+  `generate` route. `turbo` is a dev dependency, and the check's cache is one more
+  thing that can be stale if an input is left out of `turbo.json`; a test checks the
+  inputs.
+- **Revisit:** when one deployment must serve several customers (`CUSTOMER` per
+  request, through every cache and table); when a customer needs a field on a request,
+  or a rule needs more than the language says (dates, `or`, another record's fields);
+  when a third entity needs a relation to another; or when the app's typecheck alone
+  passes 30 s, the monorepo's trigger.
+- **To reverse:** `git revert` the squash commits dcc89de (Check as a Task Graph),
+  1d55c80 (Entities from Descriptions), 308ccc0 (Rule Proposals), 5dcac69 (Rule
+  Language) and a08e12c (Configuration in Levels), newest first. The `vendors` and
+  `locations` tables stay in the database until dropped by hand, and a rule appended by
+  `pnpm rule` since has to be moved back into code by hand.
