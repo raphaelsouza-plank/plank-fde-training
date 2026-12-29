@@ -124,8 +124,11 @@ export function databaseServer(query: Query): McpServer {
       // statement, or an INSERT/UPDATE/DELETE, is a syntax error inside the parentheses.
       // The line breaks keep a trailing "-- comment" from swallowing the ")".
       const statement = sql.trim().replace(/;+\s*$/, "");
-      // set_config is the one function a SELECT can call to change the session's
-      // tenant or role (row-level security, src/lib/schema.ts), so it is refused.
+      // set_config, called from a SELECT, changes the session's tenant or role (row-
+      // level security, src/lib/schema.ts), so it is refused. Best effort, not a
+      // boundary: dynamic SQL (query_to_xml) gets past a check on the text. The entry
+      // point sets the role and tenant again before every query, so a change lasts one
+      // query at most; the boundary is the owner's credentials, which this server holds.
       if (/set_config/i.test(statement)) {
         return failure(
           "The query calls set_config, which could change the tenant or the role: refused.",

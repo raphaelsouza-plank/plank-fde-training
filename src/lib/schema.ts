@@ -316,6 +316,21 @@ const CURRENT_TENANT = `nullif(current_setting('app.tenant', true), '')`;
 const TENANT_SQL = CURRENT_TENANT.replaceAll("'", "''");
 
 /**
+ * The tables the CREATE TABLE statements among `statements` create, in order; a CREATE
+ * TABLE whose name it can't read throws, so no table is left out unseen.
+ */
+export function tablesOf(statements: readonly string[]): string[] {
+  return statements
+    .filter((statement) => statement.startsWith("CREATE TABLE"))
+    .map((statement) => {
+      const table = /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(statement)?.[1];
+      if (!table)
+        throw new Error(`Can't read the table in: ${statement.slice(0, 80)}`);
+      return table;
+    });
+}
+
+/**
  * The tables keyed by something other than the tenant, and their key without it: each
  * key gets the tenant in front, so two tenants can hold the same issue, login, prompt,
  * cache key or entity id. Tables no other table points at; requests, which notes and
@@ -332,10 +347,7 @@ const NATURAL_KEYS: readonly [table: string, columns: string][] = [
   ["filings", "kind, key"],
   ["chat_notes", "visitor, chat"],
   // Every generated entity, a later one included: two tenants may hold the same id.
-  ...ENTITY_TABLES.flatMap((statement): [string, string][] => {
-    const table = /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(statement)?.[1];
-    return table ? [[table, "id"]] : [];
-  }),
+  ...tablesOf(ENTITY_TABLES).map((table): [string, string] => [table, "id"]),
 ];
 
 /**

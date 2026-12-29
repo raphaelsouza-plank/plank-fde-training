@@ -324,7 +324,7 @@ export function indexKnowledge(
 }
 
 /**
- * A query on the chunks table, with a clear error when the table is missing: the owner
+ * Every query on the chunks table, with a clear error when the table is missing: the owner
  * creates it only on a server that offers pgvector (applySchema, src/lib/db.ts), and
  * the app creates it the next time it starts after the extension is installed.
  */
@@ -400,7 +400,7 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
   let next = 0;
   for (const { path, hash, pieces } of changed) {
     if (pieces.length === 0) {
-      await query(`DELETE FROM chunks WHERE path = $1`, [path]);
+      await onChunks(`DELETE FROM chunks WHERE path = $1`, [path]);
       continue;
     }
     const embeddings = pieces.map(() =>
@@ -410,7 +410,7 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
     // a search never sees the document without chunks and a failure writes nothing.
     // Then its chunks that no longer exist are removed. A run cut off between the two
     // leaves rows with another hash, so the next run writes the document again.
-    await query(
+    await onChunks(
       `INSERT INTO chunks
          (id, path, section, title, heading, position, content, document_hash, embedding)
        SELECT t.id, $2, $3, $4, t.heading, t.position, t.content, $5, t.embedding::vector
@@ -437,7 +437,7 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
         embeddings,
       ],
     );
-    await query(
+    await onChunks(
       `DELETE FROM chunks WHERE path = $1 AND NOT (id = ANY($2::text[]))`,
       [path, pieces.map((chunk) => chunk.id)],
     );
@@ -445,7 +445,7 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
   const written = changed.length;
   // What is left in `stored` is no longer in the knowledge base.
   for (const path of stored.keys()) {
-    await query(`DELETE FROM chunks WHERE path = $1`, [path]);
+    await onChunks(`DELETE FROM chunks WHERE path = $1`, [path]);
   }
   return {
     documents: documents.length,
@@ -555,7 +555,7 @@ export async function find(
         [queryText.trim().slice(0, MAX_QUERY_LENGTH)],
         "query",
       );
-      const rows = await query<ChunkRow>(
+      const rows = await onChunks<ChunkRow>(
         `SELECT path, section, title, heading, position, content,
                 1 - (embedding <=> $1::vector) AS score
          FROM chunks
@@ -577,7 +577,7 @@ export async function find(
   const words = wordsOf(queryText);
   if (words.length === 0) return { mode: "words", results: [], note };
   // Each word becomes its own query, so the score counts how many of them match.
-  const rows = await query<ChunkRow>(
+  const rows = await onChunks<ChunkRow>(
     `SELECT path, section, title, heading, position, content, matched AS score
      FROM (
        SELECT c.*,
