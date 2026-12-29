@@ -56,7 +56,7 @@ holds the system as a whole; this note is the why.
   `ROUTES=chat=anthropic/large`, after `pnpm eval` shows the gain is worth about 20
   times the spend ([src/lib/eval.ts](../../src/lib/eval.ts)).
 
-## D5. A shared access key and an hourly budget per IP
+## D5. A shared access key and an hourly budget per IP (key removed)
 
 - **Decision:** the paid routes need `Authorization: Bearer <CHAT_API_SECRET>`, and each
   client IP gets 10 requests an hour, counted in `chat_requests`
@@ -68,6 +68,11 @@ holds the system as a whole; this note is the why.
 - **To reverse:** sign-in (item 6 of the proposed backlog in
   [docs/architecture.md](../../docs/architecture.md#proposed-backlog)), then limits per
   person instead of per IP.
+- **Partly reversed** by Remove the Shared Access Key: the shared key is gone, so sign-in,
+  roles and per-person keys can replace it. The hourly budget per IP stays on every route
+  that calls a model, and the chat keeps its burst limit per browser. Until sign-in
+  exists the routes are open to anyone, and the writes that call no model (requests,
+  prompts, ticket sync, the generated entities) have no limit at all.
 
 ## D6. Conversations stay in the browser
 

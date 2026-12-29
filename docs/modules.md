@@ -142,7 +142,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `order` or `user`, since the generated SQL doesn't quote names; the name not `tables`
   or `pages`, the index files), an `access` of `employee` or `customer`, and 1 to 30
   `fields`, each a name under the same rules (not `id`, `created_at` or `seq`, which
-  every table has, nor `key`, the form field that carries the access key) and a type: `text` (`required`, `max` 1 to 10,000,
+  every table has) and a type: `text` (`required`, `max` 1 to 10,000,
   `TEXT_MAX` 200 by default), `number` or `email` (`required`), or `boolean` (never
   required). Every key it doesn't name is refused. `readEntities(files, takenTables)`
   reads all the descriptions or none, throwing an `EntityError` that names the file and
@@ -176,37 +176,30 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   lowercase `<name>.json` (hidden files left out). The tables written by hand, which no plural may take, are every table a source
   file under `src/` creates (`BASE_SCHEMA`, and `chunks` in `knowledge.ts`), the
   generated ones aside
-- `src/lib/entities.ts`: what generated code calls at run time. `entityRoute({ path,
-nouns, one, many, schema, create, list })` is a generated route's `GET` and `POST`,
-  behind `refuseCall`: GET lists, POST reads the JSON body (`readJson`, at most
+- `src/lib/entities.ts`: what generated code calls at run time. `entityRoute({ one,
+many, schema, create, list })` is a generated route's `GET` and `POST`, open until
+  sign-in exists (neither calls a model, so neither takes a turn of the hourly budget):
+  GET lists, POST reads the JSON body (`readJson`, at most
   `MAX_BODY_BYTES`, 16 KB), checks it with the schema (400 with the issues, nothing
   stored) and answers 201 with the record, dates as ISO strings. `readForm(formData,
 fields)` reads a form for the schema (text trimmed and left out when empty, a number
   as a number or NaN, a checkbox as a boolean, nothing else). `addRecord(formData, {
-page, noun, fields, schema, create })` is a generated page's Server Action: with the
-  chat's access key under `key` (once the IP's hour's budget is used, no key is
-  tried, right or wrong, as on the route; a wrong one counts a turn; when the budget
-  can't be checked, or without a secret outside development, nothing is added), it stores what the schema takes and
-  refreshes the page, or answers every message with the form's values (the key left
-  out) and stores nothing
-- `src/lib/api-lock.ts`: the lock on the API routes that need the chat's access key, used
-  by `/api/requests` and the generated routes. `refuseCall(request, route, what)` answers
-  null to go on, 429 when the IP used up its hour's budget, 401 for a missing or wrong
-  key (counted against that budget), or 503 without a secret outside development or
-  when the budget can't be checked. `readJson(request, maxBytes)` reads a JSON body or answers the 400 (too big, not
-  JSON), `gateKey(authorization, ip, caller)` is the
-  key and budget check `refuseCall` and `addRecord` share: over the hour, no key is
-  tried; a wrong key takes a turn; the right key takes none. `invalid(issues)` is the 400, `apiError` any error
-  body, and `NO_STORE` the header every answer carries
+page, noun, fields, schema, create })` is a generated page's Server Action, open in the
+  same way: it stores what the schema takes and refreshes the page, or answers every
+  message with the form's values and stores nothing
+- `src/lib/api-lock.ts`: the answers `/api/requests` and the generated routes share.
+  `readJson(request, maxBytes)` reads a JSON body or answers the 400 (too big, not
+  JSON), `invalid(issues)` is the 400, `apiError` any error body, and `NO_STORE` the
+  header every answer carries. It holds no lock any more: the shared key is gone (D5,
+  partly reversed), and sign-in will put the session's check here
 - `src/lib/schema.ts`: `BASE_SCHEMA`, the statements written by hand, and `SCHEMA`, those
   then `ENTITY_TABLES`, which `src/lib/db.ts` runs at every open
-- `src/components/use-keyed-action.tsx`: `useKeyedAction(action, needs)`, a form's action
-  that sends the chat's access key kept for the tab under `key` and, when the action
-  answers `needsKey`, a field labelled `needs` that asks for it; it gives the form's
-  message and a refused form's values. The prompt forms and `EntityForm` use it
+- `src/components/use-form-action.tsx`: `useFormAction(action)`, a form's action through
+  `useActionState`, with the form's message (the error, or what was saved) and a refused
+  form's values (`FormActionState`). The prompt forms and `EntityForm` use it
 - `src/components/entity-form.tsx`: `EntityForm`, a generated page's "Add" form: an input
   per field (email and number typed, a checkbox for a boolean, the optional ones marked),
-  sent through `useKeyedAction`, starting again from what was typed after a refusal
+  sent through `useFormAction`, starting again from what was typed after a refusal
 - `src/components/entity-table.tsx`: `EntityTable`, the records a generated page lists, a
   column per field and the day each was added (a dash for an empty value, Yes or No for
   a boolean), or "No <plural> yet."
@@ -247,17 +240,16 @@ page, noun, fields, schema, create })` is a generated page's Server Action: with
   reply goes to no memory extraction; and
   `chatTools()` wraps `customerTools` from the same registry: the
   knowledge tools scoped to `customerSections` (faq and policies), the calculator and
-  `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` guards the route: callers send
-  `Authorization: Bearer <CHAT_API_SECRET>` (without a secret, it is open only on a local
-  dev server), and each client IP gets 10 requests an hour, counted in `chat_requests`.
+  `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` limits the route, open to anyone until
+  sign-in exists: each client IP gets 10 requests an hour, counted in `chat_requests`.
   Before that, each browser gets 20 messages in 5 minutes (`peekChatBurst` and `countChatBurst`, with
   `CHAT_BURST`, through `check` and `record` from `src/lib/rate-limit.ts`, a sliding
   window in memory, so each instance counts only its own calls, kept to the 10,000 keys
   used last). The route checks the burst, then takes the hourly budget, and counts the
   burst only once both allow the message, so a refused one isn't counted; each refusal
-  is a 429 with Retry-After. `/api/requests` (GET and POST) needs the same key, and each
-  wrong key counts against that hourly budget (the intake form files through its Server
-  Action, and the e2e server runs with a throwaway key)
+  is a 429 with Retry-After. `/api/requests` (GET and POST) calls no model, so it takes
+  no turn (the intake form files through its Server Action). The e2e server runs with
+  every paid key blank, so an open route can never spend credit there
 - `src/lib/agent.ts`: `runAgent`, an agent loop over the AI SDK: one model call per step
   (15 steps, $0.10 and one minute at most by default), each tool call run by the loop
   and its result appended as one tool message per step. A throwing tool or an invalid
@@ -573,13 +565,11 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   reads them back, leaving out a row that doesn't parse. Two model calls (`INGEST_CALLS`), so each filing costs 2 of the IP's
   hourly turns. `POST /api/documents` takes JSON `{ text }` or `{ url }` (public http(s),
   checked with `checkUrl`), or a multipart file under `document` (one check tells them
-  apart), behind the chat key, and answers 201 with `{ request, document }`. On the
+  apart), within the hourly budget, and answers 201 with `{ request, document }`. On the
   new-request page, "File it from a document" (a `FileUpload` from
   `src/components/file-upload.tsx`, which "Attach a recording" uses too, wrapped in
-  `DocumentUpload`) calls `submitDocument`. It needs the chat's access key, which the page
-  sends from the tab's sessionStorage (`src/lib/access-key.ts`) and asks for when it is
-  missing or wrong (a wrong key costs a turn); then it checks the file's type and size
-  before reading it, ingests it and redirects to the request. A failure to record
+  `DocumentUpload`) calls `submitDocument`, which checks the file's type and size
+  before reading it, takes the 2 turns, ingests it and redirects to the request. A failure to record
   analytics never fails a filed request; the request's page shows the record under Documents with
   `DocumentFields`, a Check badge on each field to review. The page and the route allow
   120 seconds
@@ -644,17 +634,16 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   a file source), `getItem`, `updateItem` (jsonb bound as values), `deleteItem`,
   `listInbox` (newest first, or one status) and `waitingSince(hours)` (rows awaiting
   review for that long). `/admin/inbox` (`src/app/admin/inbox/`) is its page: an upload
-  of up to 10 PDFs or images at once (`KeyedFileUpload` from
-  `src/components/keyed-file-upload.tsx`, the chat's access key asked on the page and,
-  with it, no hourly turns counted), whose action `uploadDocuments` keeps each file
+  of up to 10 PDFs or images at once (a `FileUpload`), whose action `uploadDocuments`
+  checks the files, takes one turn of the IP's hourly budget (the runs it starts call
+  the model; refused, keeping nothing, when the hour is used or can't be read), keeps each file
   (uploaded by "admin") and sends one `document/received` per file in one
   `inngest.send`, returning before any model call; if the send fails, the rows are
   deleted and the error shown. A table of the documents (kind, status, fields to check,
   time) refreshes every 3 seconds while a run is reading, with Approve and Reject
   (`review(id, decision)`, checked with Zod, then `document/reviewed`) on the waiting
   ones and a link to the request on the filed ones; under it, the outbox and "Run the
-  reminders now" (`runReminders(key)`, `reminders/requested`, with the chat's access key,
-  asked on the page like the upload's). The inbox takes files only: a
+  reminders now" (`runReminders()`, `reminders/requested`, open: it calls no model). The inbox takes files only: a
   page by its address goes through `POST /api/documents`
 - `src/lib/tracing.ts`: a row per model call in the `traces` table (time, tenant,
   name, prompt version, model, input, output and cached tokens, dollars, ms, ok and
@@ -717,9 +706,8 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   summary as a second system message only when one has something to say, since the API
   rejects an empty text block. `/admin/prompts` lists the versions (note, date, share,
   text folded) with a form to save the split and one to add a version, both Server
-  Actions (`src/app/admin/prompts/actions.ts`) that need the chat's access key, asked
-  on the page like the inbox's (a wrong one costs a turn). A refused change sends the
-  form's fields back (`values`, the key left out), so the form keeps what was typed
+  Actions (`src/app/admin/prompts/actions.ts`), open until sign-in exists. A refused
+  change sends the form's fields back (`values`), so the form keeps what was typed
 - `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.
   Nothing sends them yet
@@ -1005,8 +993,7 @@ text)` writes into `dir` and refuses a name that would land outside it.
   microphone; `webSpeechSpeaker()` (`{ speak(text), stop() }`) resolves `speak` on the
   utterance's end or error (a cancel fires error), or after `speechTimeout(text)` (3
   seconds plus 90 ms a character), since Chrome doesn't always fire end. The reducer
-  lives in the component: entering thinking posts the turns (the chat's access key,
-  asked for on a 401), entering speaking reads the last line, and leaving it early (a
+  lives in the component: entering thinking posts the turns, entering speaking reads the last line, and leaving it early (a
   cut-in) runs the effect's cleanup, which cancels the speech; the effect's `current`
   flag keeps the cut-off line's late resolve from dispatching. Once a request is filed
   it stops listening, reads the filing line and ends the call, since another turn would

@@ -18,7 +18,7 @@ jobs that outlive a request, and Anthropic's Claude models behind every AI featu
 
 Each line is one thing a person can do, and where.
 
-- **Ask about policies** in the chat at `/chat`, with the access key: the assistant
+- **Ask about policies** in the chat at `/chat`: the assistant
   searches the FAQ and policies and names the document it used.
 - **File a request** for another team at `/requests/new`, by form or from a document, then
   follow it on `/requests`.
@@ -64,8 +64,8 @@ flowchart LR
 
 The path of one chat message:
 
-1. **Arrives.** The browser posts the conversation to `/api/chat` with the access key; a
-   cookie stands in for the person.
+1. **Arrives.** The browser posts the conversation to `/api/chat`; a cookie stands in for
+   the person.
 2. **Checked.** At most 20 messages in 5 minutes per browser and 10 requests an hour per
    IP; a refusal comes before any model call.
 3. **Prepared.** It reads the prompt version for this visitor (an A/B split) and the
@@ -133,7 +133,7 @@ Each decision is the choice, why, and what it costs; the full record is in
 - **Haiku as the default chat model** (D4). The small model answers the chat; each task
   has its own row in a routing table (D17). Price: weaker answers on hard questions, for
   about a twentieth of the cost.
-- **A shared access key and an hourly budget per IP** (D5), and **a cookie instead of
+- **An hourly budget per IP, with no key until sign-in** (D5), and **a cookie instead of
   sign-in** (D7). Price: a new browser starts with no memory, and reviewers are team
   addresses, not people.
 - **Conversations stay in the browser; traces hold no content** (D6, D14). No chat
@@ -154,13 +154,14 @@ Each decision is the choice, why, and what it costs; the full record is in
 
 ## Safety and cost
 
-Most paid routes need a key and keep to a budget, outside text is treated as data, and
+Every paid route keeps to a budget, outside text is treated as data, and
 every model call is priced.
 
-- **Paid routes:** the API routes (the chat, generated views, requests, intake, voice and
-  documents) and a few admin actions need the access key, with the budgets in step 2 of
-  the chat path. Not everything does: recordings on a request's page are held only by the
-  hourly budget per IP.
+- **Paid routes:** the routes that call a model (the chat, generated views, intake, voice,
+  documents, the document form and the inbox upload) are open to anyone until sign-in
+  exists, held by the budgets in step 2 of the chat path; so are recordings on a
+  request's page. The writes that call no model (requests, prompts, ticket sync, the
+  generated entities) are open with no budget.
 - **Secrets:** only `src/lib/config.ts` reads them, and nothing that runs in the browser
   imports it.
 - **Untrusted text:** web pages and ticket text reach the model wrapped as data, not

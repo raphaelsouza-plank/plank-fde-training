@@ -207,13 +207,14 @@ An invariant is a rule that holds for every input and every path, not one scenar
 must never happen, or must always be true, at a boundary (a route, a form, a model's
 reply, the database). A test or a reviewer can try to break it. Write it plainly, with
 the real limits; take it from the description and from rules the touched code already
-keeps (for example the access key and hourly budget on a paid route), and ask about any
+keeps (for example the hourly budget on a paid route), and ask about any
 you are unsure of rather than inventing one.
 
 Good:
 
 - "A title over 120 characters is rejected before it reaches the database."
-- "A page's text never reaches the model without the caller's access key."
+- "A paid route checks the IP's hourly budget before any model call, and a refused
+  request is never counted."
 - "A malformed model reply fails the request with a message; it is never patched up and
   stored."
 
