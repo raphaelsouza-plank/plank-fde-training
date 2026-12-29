@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser, issueKey } from "./auth";
 import { ROLES, type Role } from "./sign-in";
 import { query } from "./db";
+import { createRequest } from "./requests";
 
 /**
  * Every protected route, Server Action and page refuses a caller without a key or a
@@ -256,6 +257,31 @@ describe("every signed-in page", () => {
       if (lower) {
         as(lower);
         await expect(Page(props)).rejects.toThrow("forbidden");
+      }
+    },
+  );
+  // Metadata renders apart from the page, so it checks for itself: a caller the proxy
+  // lets through with a junk cookie or a prefetch must not read a title off it.
+  it.each(Object.keys(PAGES))(
+    "%s builds its metadata from nothing without a caller",
+    async (path) => {
+      const { generateMetadata } = (await pageFiles[path]!()) as {
+        generateMetadata?: (props: unknown) => Promise<unknown>;
+      };
+      if (!generateMetadata) return;
+      const secret = await createRequest({
+        title: "Secret merger plan",
+        team: "finance",
+      });
+      const props = { params: Promise.resolve({ id: secret.id }) };
+      for (const header of [
+        {},
+        { authorization: "Bearer wbk_junk" },
+      ] as HeadersInit[]) {
+        request.headers = new Headers(header);
+        const metadata = JSON.stringify(await generateMetadata(props));
+        expect(metadata).not.toContain("Secret merger plan");
+        expect(metadata).not.toContain("finance");
       }
     },
   );

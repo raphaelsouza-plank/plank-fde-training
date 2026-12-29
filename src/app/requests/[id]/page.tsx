@@ -13,7 +13,7 @@ import {
 import { track } from "@/lib/analytics";
 import { listDocuments } from "@/lib/documents";
 import { permits } from "@/lib/auth";
-import { requireUser } from "@/lib/require-user";
+import { currentUser, requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { listRecordings } from "@/lib/recordings";
 import { type WorkRequest } from "@/lib/request-model";
@@ -55,9 +55,21 @@ async function findRequest(
   return request;
 }
 
+/**
+ * The title names the request only for a signed-in caller: metadata renders apart from
+ * the page, so it checks for itself before reading, and anyone else gets a plain title.
+ */
 export async function generateMetadata({
   params,
 }: PageProps<"/requests/[id]">) {
+  const user = await currentUser();
+  if (!permits(user, "viewer")) {
+    return pageMetadata({
+      title: "Request",
+      description: `A request filed with ${customer.assistant}.`,
+      path: `/requests/${(await params).id}`,
+    });
+  }
   const request = await findRequest(params);
 
   return pageMetadata({
