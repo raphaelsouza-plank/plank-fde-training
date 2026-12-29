@@ -9,7 +9,6 @@ import { inngest } from "@/inngest/client";
 import { REVIEW_DECISIONS } from "@/inngest/events";
 import {
   CHAT_REQUESTS_PER_HOUR,
-  chatRequestsLeft,
   clientIp,
   takeChatRequest,
 } from "@/lib/chat-access";
@@ -82,14 +81,13 @@ async function upload(
   }
 
   const turns = typed.length * INGEST_CALLS;
-  const limited = {
-    error: `Each document takes ${INGEST_CALLS} of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with ${customer.assistant}, shared with the chat, and ${typed.length === 1 ? "this one needs" : `these ${typed.length} need`} ${turns}. Try fewer, or again later.`,
-  };
   try {
-    const ip = clientIp(await headers());
-    if ((await chatRequestsLeft(ip)) < turns) return limited;
-    for (let turn = 0; turn < turns; turn += 1) {
-      if (!(await takeChatRequest(ip)).allowed) return limited;
+    if (
+      !(await takeChatRequest(clientIp(await headers()), { turns })).allowed
+    ) {
+      return {
+        error: `Each document takes ${INGEST_CALLS} of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with ${customer.assistant}, shared with the chat, and ${typed.length} file(s) need ${turns}. Try fewer, or again later.`,
+      };
     }
   } catch (error) {
     console.error(

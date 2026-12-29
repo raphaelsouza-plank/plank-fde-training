@@ -80,6 +80,17 @@ describe("takeChatRequest", () => {
     expect(refused.retryAfterSeconds).toBeLessThanOrEqual(30 * 60);
   });
 
+  it("takes several turns at once, all or none", async () => {
+    for (let n = 0; n < CHAT_REQUESTS_PER_HOUR - 3; n += 1) await madeAgo(10);
+    const refused = await takeChatRequest(IP, { turns: 4, purge: false });
+    expect(refused.allowed).toBe(false);
+    expect(await chatRequestsLeft(IP)).toBe(3);
+    expect(await takeChatRequest(IP, { turns: 3, purge: false })).toEqual({
+      allowed: true,
+    });
+    expect(await chatRequestsLeft(IP)).toBe(0);
+  });
+
   it("forgets requests older than an hour", async () => {
     for (let n = 0; n < CHAT_REQUESTS_PER_HOUR; n += 1) await madeAgo(61);
     expect(await takeChatRequest(IP, { purge: false })).toEqual({

@@ -104,7 +104,7 @@ describe("uploadDocuments", () => {
 
   it("refuses files needing more turns than are left, taking none and keeping nothing", async () => {
     const files = Array.from({ length: 6 }, (_, i) => pdf(`${i}.pdf`));
-    expect((await upload(files)).error).toMatch(/these 6 need 12/);
+    expect((await upload(files)).error).toMatch(/6 file\(s\) need 12/);
     const [turns] = await query(
       "SELECT count(*)::int AS count FROM chat_requests",
     );

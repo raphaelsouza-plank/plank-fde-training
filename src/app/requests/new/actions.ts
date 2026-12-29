@@ -9,7 +9,6 @@ import { track } from "@/lib/analytics";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
-  chatRequestsLeft,
   clientIp,
   takeChatRequest,
 } from "@/lib/chat-access";
@@ -133,11 +132,8 @@ async function fileDocument(
   let filed: WorkRequest;
   try {
     const ip = clientIp(await headers());
-    if ((await chatRequestsLeft(ip)) < INGEST_CALLS) {
+    if (!(await takeChatRequest(ip, { turns: INGEST_CALLS })).allowed) {
       return { error: LIMIT_MESSAGE };
-    }
-    for (let turn = 0; turn < INGEST_CALLS; turn += 1) {
-      if (!(await takeChatRequest(ip)).allowed) return { error: LIMIT_MESSAGE };
     }
     const { request } = await ingest(
       {

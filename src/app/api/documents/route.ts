@@ -2,7 +2,6 @@ import { track } from "@/lib/analytics";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
-  chatRequestsLeft,
   clientIp,
   peekChatRequest,
   takeChatRequest,
@@ -86,17 +85,11 @@ async function post(request: Request) {
   }
 
   // Counted once it is about to be served: one turn per model call.
-  const left = await quotaOr503(async () => ({
-    allowed: (await chatRequestsLeft(ip)) >= INGEST_CALLS,
-    retryAfterSeconds: 3_600,
-  }));
-  if (left instanceof Response) return left;
-  if (!left.allowed) return limited(left.retryAfterSeconds);
-  for (let turn = 0; turn < INGEST_CALLS; turn += 1) {
-    const quota = await quotaOr503(() => takeChatRequest(ip));
-    if (quota instanceof Response) return quota;
-    if (!quota.allowed) return limited(quota.retryAfterSeconds);
-  }
+  const quota = await quotaOr503(() =>
+    takeChatRequest(ip, { turns: INGEST_CALLS }),
+  );
+  if (quota instanceof Response) return quota;
+  if (!quota.allowed) return limited(quota.retryAfterSeconds);
 
   let filed: { request: WorkRequest; document: StoredDocument };
   try {
