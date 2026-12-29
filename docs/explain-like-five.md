@@ -1082,3 +1082,8 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Entities from Descriptions (a cookie cutter for record kinds).** You will describe a
+new kind of record, such as a vendor or a location, in one short file. One command,
+`pnpm generate`, then makes its table, its page with a form under admin, and its
+locked web address, with nothing typed by hand.

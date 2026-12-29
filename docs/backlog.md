@@ -1376,6 +1376,22 @@ Invariants:
 
 ## Todo
 
+### Entities from Descriptions
+
+High · M · Feature
+
+1. As the developer, I can describe a record kind in one file under content/entities/ (its name, its plural, its fields with their types and which are required, and whether employees or customers reach it), run `pnpm generate`, and get its table, its module, its API route, an admin page with a form to add one, and its test, with nothing written by hand.
+2. As an employee, I can open a generated entity's page from the admin sidebar, see the stored records, and add one through its form; a missing required field or a value of the wrong type shows a clear message and stores nothing.
+3. As the developer, when I delete an entity's description and run `pnpm generate`, its generated files are removed; when I edit a generated file by hand, `pnpm generate --check`, which runs first in `pnpm check`, fails and names the file.
+4. Vendor and location exist from their descriptions alone (content/entities/vendor.json and content/entities/location.json): each one's route creates a record from a valid body and refuses an invalid one with 400, as its generated test says. `pnpm generate` has a docs/commands.md entry, and AGENTS.md says where generated files go and that they are never edited by hand.
+
+Invariants:
+
+- A description the schema refuses (an unknown field type, a name that isn't a lowercase identifier, a field named twice, two entities with one name, or a name that clashes with an existing table or route) generates nothing and fails with the file and the reason.
+- Generated files are written only by `pnpm generate`: right after it runs, `pnpm generate --check` passes, and any difference between a generated file and what the descriptions give fails it.
+- Every generated route and form validates the input with the entity's schema before it reaches the database; invalid input is refused (400 on the route) and nothing is stored.
+- A generated API route is reached only with the access key (`Authorization: Bearer <CHAT_API_SECRET>`), with the same hourly limit on wrong keys as /api/requests.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason
