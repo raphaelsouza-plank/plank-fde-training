@@ -116,8 +116,8 @@ why, in the PR or in a decision.
 
 ### What happens when a provider is down?
 
-- **Today:** each task's routes in [src/lib/routing.ts](../../src/lib/routing.ts) form a
-  chain, so a model that fails hands the call to the next. Every route is Anthropic's, so
+- **Today:** each task's routes, from the settings
+  ([content/defaults.json](../../content/defaults.json), D22), form a chain, so a model that fails hands the call to the next. Every route is Anthropic's, so
   when Anthropic is down every model feature is down (D2) and the chat offers a retry.
   Every other service's case is under Reliability in
   [docs/architecture.md](../../docs/architecture.md#reliability).
@@ -139,7 +139,8 @@ why, in the PR or in a decision.
 
 - **Today, yes for:** the customer, from
   [content/customers/fieldstone-supply.json](../../content/customers/fieldstone-supply.json); each task's model, from
-  `ROUTE_TABLE` in [src/lib/routing.ts](../../src/lib/routing.ts) or `ROUTES`; the
+  `routes` in [content/defaults.json](../../content/defaults.json), the customer's
+  `settings` or `ROUTES` (D22); the
   search index, which `pnpm knowledge:index` rebuilds from the Markdown at any time
   (D12).
 - **Today, no for:** a request field (question 1), and the structure of each prompt,

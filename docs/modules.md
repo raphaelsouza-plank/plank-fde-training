@@ -965,7 +965,8 @@ text)` writes into `dir` and refuses a name that would land outside it.
 - `src/lib/intake.ts`: a message in free form, such as an email, becomes a request.
   `triage(message, model)` returns a `Triage` (title, body, team, priority), and the
   `TriageSchema` field descriptions carry the routing and priority rules, one line per
-  rule; the routing lines come from each team's `files` in `content/customer.json`: to
+  rule; the routing lines come from each team's `files` in the customer's file,
+  `content/customers/<id>.json`: to
   move vendor questions to another team, move that line there.
   `intake(message, model)` parses the triage through `NewRequestSchema` (a title over 120
   characters throws `InvalidTriageError` and stores nothing) and creates the request.

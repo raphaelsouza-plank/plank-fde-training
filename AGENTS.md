@@ -109,7 +109,8 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   `content/defaults.json`, a customer's `settings` replace it field by field, and
   `ROUTES` goes over both, all in `resolve` (`src/lib/settings.ts`). Never write the
   assistant's name or a customer's team in code; a client component gets them as props.
-  A tenant is a build: set `CUSTOMER` before `pnpm build`.
+  A tenant is a build: set `CUSTOMER` before `pnpm build`. The whole split, what is
+  configuration and what stays code, is in `docs/config.md` (D22).
 - **Tickets: terminal only.** WorkBot reaches GitHub issues in one repository through
   GitHub's MCP server. The ticket tools go in `employeeTools`, never the web chat's
   `customerTools`. `GITHUB_TOKEN` and `GITHUB_REPO` are read only in

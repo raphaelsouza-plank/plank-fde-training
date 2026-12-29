@@ -906,7 +906,8 @@ help. Those two are the next fixes, in that order, because a question happens fa
 often than a new customer.
 
 **Customer Configuration (one settings card per customer).** Everything that changes from
-one company to the next now sits on one card, `content/customer.json`: the company's
+one company to the next now sits on one card, `content/customer.json` (since split into
+one card per customer, `content/customers/<id>.json`): the company's
 name, the assistant's name, its six teams and what gets filed to each, which team gets
 an invoice, a complaint or a letter, who owns its documents, and which help pages
 customers may read. Every prompt, the request form's team list, the sorting of free-form
@@ -1045,6 +1046,17 @@ second run answers in about 0.2 seconds instead of 10; even from scratch it take
 the app's checks run again while the site's stay ticked. A check that fails is never
 remembered, so it runs again every time until it passes. The automatic checks on each
 push keep the same memory between runs, and nothing about it leaves the computer.
+
+**Config-First Write-Up (the instruction booklet in the box).** One page, the
+configuration guide, now says what a customer changes by editing files (its name, its
+teams, its rules, which brain answers each job, new kinds of records) and what still
+needs a programmer. It shows how the three layers of settings stack, from the product's
+defaults to the customer's own choices to a switch set on the server, and that each
+customer gets its own build. It gives the measured numbers: 21 lines describing vendors
+and locations turn into 808 lines of finished code, and the quick check answers in under
+a fifth of a second when nothing changed. The project's decision log gained a new entry
+explaining why, and the older pages that still pointed at the old routing table now
+point at the settings.
 
 ## Comparing agent frameworks
 

@@ -1405,6 +1405,21 @@ Invariants:
 - A failing check fails `pnpm check` with its output, cold or warm: a failure is never cached as a pass.
 - Nothing leaves the machine or the CI runner: turbo's telemetry is off and no remote cache is used; the cache lives in .turbo locally and in CI's own cache.
 
+### Config-First Write-Up
+
+High · M · Improvement
+
+1. As a developer new to WorkBot, I can read on one page what a customer changes in configuration and what stays in code, how the three levels (the defaults, the customer's settings, the ROUTES variable) combine field by field, and that a tenant is a build, with the rule language's grammar, the rule proposal flow (propose, one retry, a dry run on the 100 newest records, approve to append) and the entity generator each explained.
+2. As a developer, I can see the config-first work's measured figures, each naming the run it came from: the files and lines `pnpm generate` writes per entity, and the check's timings (9.7 to 10.1 s sequential, 4.2 to 4.4 s cold, 0.17 to 0.18 s warm); and what is not built (user preferences as a fourth level, the monorepo), with when each would be worth it.
+3. As a developer, I can read D22 in the decision log, "configuration is the behaviour, code its interpreter", in the same form as D21: the decision, its tickets, what was turned down, its price, when to revisit and how to reverse it.
+4. docs/config.md holds the write-up and links the rule language's grammar; D22 is in brain/architecture/decisions.md; and no doc, guide or brain note still describes the old state (a routing table in code, ROUTE_TABLE; rules in JSON; one content/customer.json): each names the settings, the .rules files and content/customers/<id>.json instead.
+
+Invariants:
+
+- The change is documentation only: no file outside Markdown changes except code comments, and the full gate passes as it did on main.
+- Every number the change adds names the run or commit it was measured in (D21); none is estimated.
+- No live API call is made.
+
 ## Todo
 
 ## Backlog
