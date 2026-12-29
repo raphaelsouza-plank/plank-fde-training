@@ -9,9 +9,11 @@ import { inngest } from "@/inngest/client";
 import { REVIEW_DECISIONS } from "@/inngest/events";
 import {
   CHAT_REQUESTS_PER_HOUR,
+  chatRequestsLeft,
   clientIp,
   takeChatRequest,
 } from "@/lib/chat-access";
+import { INGEST_CALLS } from "@/lib/documents";
 import { MAX_FILE_BYTES, MEDIA_TYPES, type MediaType } from "@/lib/extract";
 import {
   deleteItem,
@@ -30,9 +32,11 @@ const TRACE = { tenant: "admin", name: "inbox", prompt: "none" };
 /**
  * Server Action behind the inbox's upload (a FileUpload with `multiple`), open to any
  * caller until sign-in exists. It checks 1 to 10 files under `documents`, each a PDF,
- * PNG, JPEG or WebP within its size limit, before reading any; then, since the runs it
- * starts call the model, takes one of the client IP's hourly turns, shared with the
- * chat (refused, with nothing kept, once the hour is used up or can't be checked); keeps
+ * PNG, JPEG or WebP within its size limit, before reading any; then, since each file's
+ * run makes INGEST_CALLS (2) model calls, takes that many of the client IP's hourly
+ * turns per file, shared with the chat, as /api/documents does (refused, with nothing
+ * taken or kept, when fewer are left or they can't be checked; so at most 5 files an
+ * hour). The turns stay spent if the send then fails, as on the other routes. It keeps
  * each in the inbox (uploaded by "admin"), and sends one document/received event
  * for each with a single inngest.send. It returns before any model call: the runs read
  * the documents. When the send fails, the rows are deleted and the error shown, so no
@@ -77,11 +81,15 @@ async function upload(
     typed.push({ file, mediaType: mediaType as MediaType });
   }
 
+  const turns = typed.length * INGEST_CALLS;
+  const limited = {
+    error: `Each document takes ${INGEST_CALLS} of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with ${customer.assistant}, shared with the chat, and ${typed.length === 1 ? "this one needs" : `these ${typed.length} need`} ${turns}. Try fewer, or again later.`,
+  };
   try {
-    if (!(await takeChatRequest(clientIp(await headers()))).allowed) {
-      return {
-        error: `Uploading takes one of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with ${customer.assistant}, shared with the chat. Try again later.`,
-      };
+    const ip = clientIp(await headers());
+    if ((await chatRequestsLeft(ip)) < turns) return limited;
+    for (let turn = 0; turn < turns; turn += 1) {
+      if (!(await takeChatRequest(ip)).allowed) return limited;
     }
   } catch (error) {
     console.error(

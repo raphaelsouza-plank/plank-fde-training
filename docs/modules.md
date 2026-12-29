@@ -635,8 +635,10 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `listInbox` (newest first, or one status) and `waitingSince(hours)` (rows awaiting
   review for that long). `/admin/inbox` (`src/app/admin/inbox/`) is its page: an upload
   of up to 10 PDFs or images at once (a `FileUpload`), whose action `uploadDocuments`
-  checks the files, takes one turn of the IP's hourly budget (the runs it starts call
-  the model; refused, keeping nothing, when the hour is used or can't be read), keeps each file
+  checks the files, takes `INGEST_CALLS` (2) turns of the IP's hourly budget per file,
+  one per model call its run makes, as `/api/documents` does (refused, taking and
+  keeping nothing, when fewer are left or they can't be read, so at most 5 files an
+  hour; the turns stay spent if the send fails), keeps each file
   (uploaded by "admin") and sends one `document/received` per file in one
   `inngest.send`, returning before any model call; if the send fails, the rows are
   deleted and the error shown. A table of the documents (kind, status, fields to check,

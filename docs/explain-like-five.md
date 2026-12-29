@@ -553,7 +553,8 @@ password is gone, so the chat, the Dashboards page, the voice line,
 document upload and the /admin forms no longer ask for it. Whatever calls the paid model
 still counts against each address's 10 requests an hour, and then says how long to wait;
 a refused request isn't counted, and if the count can't be read the request is turned
-away rather than let through. Writes that cost nothing, like filing a request, editing a
+away rather than let through. A document costs 2 of those 10, one for each time the
+model reads it, so the inbox takes at most 5 files an hour from one address. Writes that cost nothing, like filing a request, editing a
 prompt or syncing tickets, are now open to anyone who reaches the page. That is a gap on
 purpose: real sign-in, roles and per-person keys come in the tickets built on top of this
 one, which is left open, not merged, until they are done.

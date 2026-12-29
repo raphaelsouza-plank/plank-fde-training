@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
+import { INGEST_CALLS } from "@/lib/documents";
 import { query } from "@/lib/db";
 import {
   getItem,
@@ -92,13 +93,24 @@ describe("uploadDocuments", () => {
     expect(await listInbox()).toEqual([]);
   });
 
-  it("takes one hourly turn per upload, since its runs call the model", async () => {
+  it(`takes ${INGEST_CALLS} hourly turns per file, one per model call its run makes`, async () => {
     vi.stubEnv("NODE_ENV", "production");
     expect(await upload([pdf("a.pdf"), pdf("b.pdf")])).toEqual({ error: null });
     const [turns] = await query(
       "SELECT count(*)::int AS count FROM chat_requests",
     );
-    expect(turns).toEqual({ count: 1 });
+    expect(turns).toEqual({ count: 2 * INGEST_CALLS });
+  });
+
+  it("refuses files needing more turns than are left, taking none and keeping nothing", async () => {
+    const files = Array.from({ length: 6 }, (_, i) => pdf(`${i}.pdf`));
+    expect((await upload(files)).error).toMatch(/these 6 need 12/);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(turns).toEqual({ count: 0 });
+    expect(await listInbox()).toEqual([]);
+    expect(engine.sent).toEqual([]);
   });
 
   it(`refuses an upload once the IP used its ${CHAT_REQUESTS_PER_HOUR} turns, keeping and sending nothing`, async () => {
@@ -108,6 +120,10 @@ describe("uploadDocuments", () => {
       ]);
     }
     expect((await upload([pdf("a.pdf")])).error).toMatch(/hourly turns/);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(turns).toEqual({ count: CHAT_REQUESTS_PER_HOUR });
     expect(await listInbox()).toEqual([]);
     expect(engine.sent).toEqual([]);
   });
