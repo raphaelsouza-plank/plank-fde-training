@@ -1,5 +1,6 @@
 "use server";
 
+import { requireUser } from "@/lib/require-user";
 import { refresh } from "next/cache";
 
 import { reconcileTickets, syncTickets } from "@/lib/github";
@@ -17,10 +18,11 @@ export type SyncState = {
 
 /**
  * Server Action behind Sync now: pulls what changed in GitHub into the copy, then
- * refreshes the page. A failed pull leaves the copy as it was. It calls no model, so it
- * is open until sign-in exists, like the rest of /admin.
+ * refreshes the page. A failed pull leaves the copy as it was. For an employee or above;
+ * it calls no model, so it takes no turn of the hourly budget.
  */
 export async function syncNow(): Promise<SyncState> {
+  await requireUser("employee");
   return pullInto("syncNow", syncTickets);
 }
 
@@ -29,6 +31,7 @@ export async function syncNow(): Promise<SyncState> {
  * GitHub no longer has, and says how many were missed and gone.
  */
 export async function reconcileNow(): Promise<SyncState> {
+  await requireUser("employee");
   return pullInto("reconcileNow", reconcileTickets);
 }
 

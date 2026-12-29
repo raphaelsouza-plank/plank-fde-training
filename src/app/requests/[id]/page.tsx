@@ -12,6 +12,8 @@ import {
 } from "@/components/request-badges";
 import { track } from "@/lib/analytics";
 import { listDocuments } from "@/lib/documents";
+import { permits } from "@/lib/auth";
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { listRecordings } from "@/lib/recordings";
 import { type WorkRequest } from "@/lib/request-model";
@@ -66,7 +68,10 @@ export async function generateMetadata({
 }
 
 // The back link is static; the request itself is read per request and streams in.
-export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
+export default async function RequestPage({
+  params,
+}: PageProps<"/requests/[id]">) {
+  const user = await requireUser("viewer");
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-16">
       <Link
@@ -82,13 +87,20 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
           <p className="mt-6 text-sm text-muted-foreground">Loading request…</p>
         }
       >
-        <RequestDetails params={params} />
+        <RequestDetails params={params} canAct={permits(user, "employee")} />
       </Suspense>
     </main>
   );
 }
 
-async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
+/** The request; changing its status and adding a recording show only when `canAct`. */
+async function RequestDetails({
+  params,
+  canAct,
+}: {
+  params: Promise<{ id: string }>;
+  canAct: boolean;
+}) {
   const request = await findRequest(params);
   const [recordings, documents] = await Promise.all([
     listRecordings(request.id),
@@ -143,14 +155,16 @@ async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
 
       <DocumentsSection documents={documents} />
 
-      <section aria-labelledby="change-status" className="mt-10">
-        <h2 id="change-status" className="text-lg font-medium">
-          Change status
-        </h2>
-        <div className="mt-3">
-          <StatusButtons request={request} />
-        </div>
-      </section>
+      {canAct ? (
+        <section aria-labelledby="change-status" className="mt-10">
+          <h2 id="change-status" className="text-lg font-medium">
+            Change status
+          </h2>
+          <div className="mt-3">
+            <StatusButtons request={request} />
+          </div>
+        </section>
+      ) : null}
 
       <section aria-labelledby="recordings-heading" className="mt-10">
         <h2 id="recordings-heading" className="text-lg font-medium">
@@ -161,9 +175,11 @@ async function RequestDetails({ params }: { params: Promise<{ id: string }> }) {
           notes and a timeline, not the video. It doesn&apos;t hear the sound.
         </p>
         <RecordingsSection recordings={recordings} />
-        <div className="mt-4">
-          <RecordingUpload requestId={request.id} />
-        </div>
+        {canAct ? (
+          <div className="mt-4">
+            <RecordingUpload requestId={request.id} />
+          </div>
+        ) : null}
       </section>
 
       <p className="mt-10 text-sm text-muted-foreground">

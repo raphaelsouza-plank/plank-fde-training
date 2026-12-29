@@ -11,6 +11,7 @@ import {
   ReceiptText,
   Settings,
   Ticket,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -33,6 +34,7 @@ export const ADMIN_LINKS: NavLink[] = [
   { href: "/admin/evals", label: "Evals", icon: ChartLine },
   // The generated entities' pages (pnpm generate), each with the same icon.
   ...ENTITY_PAGES.map((page) => ({ ...page, icon: Database })),
+  { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 

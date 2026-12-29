@@ -6,6 +6,12 @@ vi.mock("next/server", async (importOriginal) => ({
   connection: vi.fn(async () => {}),
 }));
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth")>()),
+  authorized: (await import("@/lib/fixtures/signed-in")).authorized,
+}));
+
 /**
  * The second caller, brought up from its files alone: the modules are loaded fresh under
  * CUSTOMER=harbor-dental, as a deployment built for it reads them, and everything a

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { comparison, fleet, scoreboard } from "@/lib/eval-board";
 import { EvalError } from "@/lib/eval-cases";
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { failovers } from "@/lib/tracing";
 
@@ -20,7 +21,8 @@ export const metadata = pageMetadata({
 const WINDOW_HOURS = 24;
 
 /** The recorded eval runs and what surrounds them. */
-export default function EvalsPage() {
+export default async function EvalsPage() {
+  await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Evals</h1>

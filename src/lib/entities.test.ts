@@ -9,6 +9,9 @@ import { listVendors, NewVendorSchema } from "@/lib/generated/vendor";
 import { readForm } from "./entities";
 import { type FormField } from "./entity-model";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/require-user", () => import("@/lib/fixtures/signed-in"));
+
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 
 const form = (values: Record<string, string>) => {

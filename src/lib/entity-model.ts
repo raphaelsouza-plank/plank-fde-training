@@ -85,7 +85,7 @@ const EntitySchema = z
       "tables and pages are the generated index files: name the entity otherwise.",
     ),
     plural: name("The plural"),
-    /** Who reaches its API route: employees at /api/admin/<plural>, customers at /api/<plural>. Both are open until sign-in exists. */
+    /** Who reaches its API route: signed-in staff at /api/admin/<plural> (a viewer reads, an employee adds), or anyone at /api/<plural> for customers. */
     access: z.enum(["employee", "customer"]),
     fields: z.array(FieldSchema).min(1).max(30),
   })

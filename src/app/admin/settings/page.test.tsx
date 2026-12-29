@@ -16,6 +16,9 @@ vi.mock("@/lib/config", () => mockConfig);
 
 import SettingsPage from "./page";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/require-user", () => import("@/lib/fixtures/signed-in"));
+
 const NO_DEPLOYMENT: Deployment = {
   commitSha: null,
   commitMessage: null,
@@ -27,8 +30,8 @@ const NO_DEPLOYMENT: Deployment = {
   productionUrl: null,
 };
 
-function render() {
-  return renderToStaticMarkup(<SettingsPage />);
+async function render() {
+  return renderToStaticMarkup(await SettingsPage());
 }
 
 describe("SettingsPage", () => {
@@ -41,7 +44,7 @@ describe("SettingsPage", () => {
     };
   });
 
-  it("shows the deployment of a Vercel build with links to GitHub", () => {
+  it("shows the deployment of a Vercel build with links to GitHub", async () => {
     mockConfig.config = {
       customer: "fieldstone-supply",
       environment: "production",
@@ -58,7 +61,7 @@ describe("SettingsPage", () => {
       },
     };
 
-    const html = render();
+    const html = await render();
 
     expect(html).toContain(">production</span>");
     expect(html).toContain(
@@ -73,8 +76,8 @@ describe("SettingsPage", () => {
     expect(html).not.toContain("Not available");
   });
 
-  it("marks git and URL details as unavailable outside Vercel", () => {
-    const html = render();
+  it("marks git and URL details as unavailable outside Vercel", async () => {
+    const html = await render();
 
     expect(html).toContain(">development</span>");
     expect(html.match(/Not available/g)).toHaveLength(4);

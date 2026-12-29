@@ -6,12 +6,13 @@ import { createVendor, listVendors } from "@/lib/generated/vendor";
 import { PostRequestSchema } from "./types";
 
 /**
- * /api/admin/vendors, open until sign-in exists: GET lists
- * the 100 newest vendors as `{ vendors }`; POST adds one from a JSON body its
- * schema takes, answering 201 with `{ vendor }`, or 400 with the issues and nothing
+ * /api/admin/vendors, for a signed-in caller (401 without a key, 403 below the role): GET lists
+ * the 100 newest vendors as `{ vendors }` to a viewer or above; POST adds one from a JSON body its
+ * schema takes, for an employee or above, answering 201 with `{ vendor }`, or 400 with the issues and nothing
  * stored. The contract is in ./types.ts; the handlers are `entityRoute` (src/lib/entities.ts).
  */
 export const { GET, POST } = entityRoute({
+  access: "employee",
   one: "vendor",
   many: "vendors",
   schema: PostRequestSchema,

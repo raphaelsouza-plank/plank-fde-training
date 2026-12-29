@@ -3,6 +3,7 @@
 "use server";
 
 import { addRecord, type EntityFormState } from "@/lib/entities";
+import { requireUser } from "@/lib/require-user";
 import {
   createVendor,
   NewVendorSchema,
@@ -14,6 +15,7 @@ export async function addVendor(
   _state: EntityFormState,
   formData: FormData,
 ): Promise<EntityFormState> {
+  await requireUser("employee");
   return addRecord(formData, {
     page: "/admin/vendors",
     noun: "vendor",

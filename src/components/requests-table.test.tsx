@@ -102,7 +102,7 @@ describe("RequestsTable", () => {
 });
 
 describe("RequestsEmpty", () => {
-  const html = renderToStaticMarkup(<RequestsEmpty />);
+  const html = renderToStaticMarkup(<RequestsEmpty canFile />);
 
   it("says there are no requests yet", () => {
     expect(html).toContain(">No requests yet</h2>");
@@ -112,5 +112,11 @@ describe("RequestsEmpty", () => {
     expect(html).toMatch(
       /<a[^>]*href="\/requests\/new"[^>]*>.*Create the first request<\/a>/,
     );
+  });
+
+  it("offers no form to a role that can't file", () => {
+    const viewer = renderToStaticMarkup(<RequestsEmpty canFile={false} />);
+    expect(viewer).toContain(">No requests yet</h2>");
+    expect(viewer).not.toContain("/requests/new");
   });
 });

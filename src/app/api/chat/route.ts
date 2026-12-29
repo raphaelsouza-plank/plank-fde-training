@@ -32,7 +32,7 @@ export const maxDuration = 60;
  * Chat with WorkBot: POST /api/chat
  *
  * Takes `{ id, messages }`, the chat's id and its UI messages, as `useChat` sends them,
- * from any caller until sign-in exists: at most 10 served requests an hour per client
+ * from any caller, signed in or not (the public chat): at most 10 served requests an hour per client
  * IP, and at most 20 in 5 minutes per browser, keyed by the visitor
  * cookie, else the IP, checked first (each a 429 with Retry-After; a request turned away
  * isn't counted).

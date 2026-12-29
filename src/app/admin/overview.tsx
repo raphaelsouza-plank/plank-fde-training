@@ -24,9 +24,12 @@ export const LATEST_COUNT = 5;
 export function Overview({
   counts,
   latest,
+  canFile,
 }: {
   counts: Record<Status, number>;
   latest: WorkRequest[];
+  /** Whether the empty state offers to file one (an employee or above). */
+  canFile: boolean;
 }) {
   return (
     <div className="flex flex-col gap-10">
@@ -65,7 +68,7 @@ export function Overview({
         {latest.length > 0 ? (
           <RequestsTable requests={latest.slice(0, LATEST_COUNT)} />
         ) : (
-          <RequestsEmpty />
+          <RequestsEmpty canFile={canFile} />
         )}
       </section>
     </div>

@@ -1,5 +1,6 @@
 import { NoObjectGeneratedError } from "ai";
 
+import { authorized } from "@/lib/auth";
 import { type ApiWorkRequest } from "@/app/api/intake/types";
 import { track } from "@/lib/analytics";
 import { ModelError, modelFor } from "@/lib/routing";
@@ -38,7 +39,7 @@ const headers = { "Cache-Control": "no-store" };
  * and `request_submitted` recorded with `channel: "voice"`. The browser ends the call
  * then, since another turn would file a second request.
  *
- * The same budget as intake: open to any caller until sign-in exists, and each served
+ * Like intake, for an employee or above (401, 403), checked first; each served
  * turn counts against the client IP's hourly budget, shared with the chat, views and
  * intake (429 with Retry-After once it is used up).
  *
@@ -47,6 +48,9 @@ const headers = { "Cache-Control": "no-store" };
  * the database can't be used.
  */
 export async function POST(request: Request) {
+  // Who is calling comes first, so an unknown caller takes no turn and reads nothing.
+  const caller = await authorized(request, "employee");
+  if (caller instanceof Response) return caller;
   return withTrace(
     { caller: await visitorCaller(), name: "voice", prompt: "voice-v1" },
     () => post(request),

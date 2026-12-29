@@ -5,8 +5,10 @@ import { Suspense } from "react";
 
 import { EntityForm } from "@/components/entity-form";
 import { EntityTable } from "@/components/entity-table";
+import { permits } from "@/lib/auth";
 import { listLocations, LOCATION_FIELDS } from "@/lib/generated/location";
 import { pageMetadata } from "@/lib/metadata";
+import { requireUser } from "@/lib/require-user";
 
 import { addLocation } from "./actions";
 
@@ -16,19 +18,22 @@ export const metadata = pageMetadata({
   path: "/admin/locations",
 });
 
-/** The locations: a form to add one, then the 100 newest. */
-export default function LocationsPage() {
+/** The locations, for a viewer or above: a form to add one for an employee or above, then the 100 newest. */
+export default async function LocationsPage() {
+  const user = await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Locations</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         The 100 newest locations.
       </p>
-      <EntityForm
-        fields={LOCATION_FIELDS}
-        action={addLocation}
-        noun="location"
-      />
+      {permits(user, "employee") ? (
+        <EntityForm
+          fields={LOCATION_FIELDS}
+          action={addLocation}
+          noun="location"
+        />
+      ) : null}
       <Suspense
         fallback={
           <p className="mt-6 text-sm text-muted-foreground">Loading…</p>

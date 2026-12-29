@@ -6,6 +6,8 @@ import { Suspense } from "react";
 import { RequestsEmpty, RequestsTable } from "@/components/requests-table";
 import { buttonVariants } from "@/components/ui/button";
 import { Track } from "@/lib/analytics";
+import { permits } from "@/lib/auth";
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { type RequestFilters as Filters } from "@/lib/request-model";
 import { listRequests, parseRequestFilters } from "@/lib/requests";
@@ -21,7 +23,10 @@ export const metadata = pageMetadata({
 
 // The heading and button are static; the filters and list depend on the query and
 // the stored requests, so they are read per request and stream in.
-export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
+export default async function RequestsPage({
+  searchParams,
+}: PageProps<"/requests">) {
+  const user = await requireUser("viewer");
   return (
     <main className="mx-auto w-full max-w-5xl px-6 py-16">
       <Track path="/requests" />
@@ -32,10 +37,12 @@ export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
             Work asked of each team, newest first.
           </p>
         </div>
-        <Link href="/requests/new" className={buttonVariants()}>
-          <Plus aria-hidden />
-          New request
-        </Link>
+        {permits(user, "employee") ? (
+          <Link href="/requests/new" className={buttonVariants()}>
+            <Plus aria-hidden />
+            New request
+          </Link>
+        ) : null}
       </div>
 
       <div className="mt-10">
@@ -44,7 +51,10 @@ export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
             <p className="text-sm text-muted-foreground">Loading requests…</p>
           }
         >
-          <FilteredRequests searchParams={searchParams} />
+          <FilteredRequests
+            searchParams={searchParams}
+            canFile={permits(user, "employee")}
+          />
         </Suspense>
       </div>
     </main>
@@ -53,7 +63,8 @@ export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
 
 async function FilteredRequests({
   searchParams,
-}: Pick<PageProps<"/requests">, "searchParams">) {
+  canFile,
+}: Pick<PageProps<"/requests">, "searchParams"> & { canFile: boolean }) {
   // Requests live in the database and change at runtime: never prerender them.
   await connection();
   const filters = parseRequestFilters(await searchParams);
@@ -61,16 +72,23 @@ async function FilteredRequests({
   return (
     <div className="flex flex-col gap-6">
       <RequestFilters filters={filters} />
-      <RequestList filters={filters} />
+      <RequestList filters={filters} canFile={canFile} />
     </div>
   );
 }
 
-async function RequestList({ filters }: { filters: Filters }) {
+async function RequestList({
+  filters,
+  canFile,
+}: {
+  filters: Filters;
+  canFile: boolean;
+}) {
   const requests = await listRequests(filters);
 
   if (requests.length > 0) return <RequestsTable requests={requests} />;
-  if (!filters.team && !filters.status) return <RequestsEmpty />;
+  if (!filters.team && !filters.status)
+    return <RequestsEmpty canFile={canFile} />;
   return (
     <p className="rounded-lg border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
       No requests match these filters.{" "}

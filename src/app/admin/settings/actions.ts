@@ -1,5 +1,6 @@
 "use server";
 
+import { requireUser } from "@/lib/require-user";
 import { refresh } from "next/cache";
 import { z } from "zod";
 
@@ -19,6 +20,7 @@ const MemoryIdSchema = z.uuid();
  * request without a visitor id, or an id that isn't a UUID, changes nothing.
  */
 export async function forgetMemory(id: string): Promise<void> {
+  await requireUser("admin");
   return withTrace(TRACE, () => forgetOne(id));
 }
 
@@ -34,6 +36,7 @@ async function forgetOne(id: string): Promise<void> {
 
 /** Server Function behind Forget all: forgets every memory of this browser's visitor. */
 export async function forgetAllMemories(): Promise<void> {
+  await requireUser("admin");
   return withTrace(TRACE, () => forgetEverything());
 }
 

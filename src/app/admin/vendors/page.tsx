@@ -5,8 +5,10 @@ import { Suspense } from "react";
 
 import { EntityForm } from "@/components/entity-form";
 import { EntityTable } from "@/components/entity-table";
+import { permits } from "@/lib/auth";
 import { listVendors, VENDOR_FIELDS } from "@/lib/generated/vendor";
 import { pageMetadata } from "@/lib/metadata";
+import { requireUser } from "@/lib/require-user";
 
 import { addVendor } from "./actions";
 
@@ -16,15 +18,18 @@ export const metadata = pageMetadata({
   path: "/admin/vendors",
 });
 
-/** The vendors: a form to add one, then the 100 newest. */
-export default function VendorsPage() {
+/** The vendors, for a viewer or above: a form to add one for an employee or above, then the 100 newest. */
+export default async function VendorsPage() {
+  const user = await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Vendors</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         The 100 newest vendors.
       </p>
-      <EntityForm fields={VENDOR_FIELDS} action={addVendor} noun="vendor" />
+      {permits(user, "employee") ? (
+        <EntityForm fields={VENDOR_FIELDS} action={addVendor} noun="vendor" />
+      ) : null}
       <Suspense
         fallback={
           <p className="mt-6 text-sm text-muted-foreground">Loading…</p>

@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createUser, issueKey } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 import { GET, POST } from "./route";
@@ -26,18 +27,39 @@ const VALID = {
   city: "Example city",
 };
 
-function post(body: unknown) {
+/** A key for each role the route tells apart. */
+const KEYS = Object.fromEntries(
+  await Promise.all(
+    (["viewer", "employee"] as const).map(async (role) => {
+      const user = await createUser({
+        name: `Test ${role}`,
+        kind: "service",
+        role,
+      });
+      return [role, (await issueKey(user.id)).key];
+    }),
+  ),
+) as Record<"viewer" | "employee", string>;
+
+function post(body: unknown, key: string | null = KEYS.employee) {
   return POST(
     new Request(ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(key ? { Authorization: `Bearer ${key}` } : {}),
+      },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
 }
 
-function get() {
-  return GET();
+function get(key: string | null = KEYS.viewer) {
+  return GET(
+    new Request(ENDPOINT, {
+      headers: key ? { Authorization: `Bearer ${key}` } : {},
+    }),
+  );
 }
 
 /** How many locations are stored. */
@@ -102,6 +124,13 @@ describe("/api/admin/locations (generated from content/entities/location.json)",
       expect(await stored()).toBe(0);
     },
   );
+
+  it("answers 401 without a key, and 403 to a viewer's POST, storing nothing", async () => {
+    expect((await get(null)).status).toBe(401);
+    expect((await post(VALID, null)).status).toBe(401);
+    expect((await post(VALID, KEYS.viewer)).status).toBe(403);
+    expect(await stored()).toBe(0);
+  });
 
   it("refuses a field a location doesn't have, a body that isn't JSON, and an empty one", async () => {
     for (const body of [{ ...VALID, unknown_field: 1 }, "{", ""]) {

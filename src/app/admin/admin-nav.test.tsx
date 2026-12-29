@@ -43,6 +43,7 @@ describe("AdminNav", () => {
       // The generated entities' pages, in their descriptions' order.
       "/admin/locations",
       "/admin/vendors",
+      "/admin/users",
       "/admin/settings",
     ]);
   });
@@ -51,6 +52,7 @@ describe("AdminNav", () => {
     ["/admin", "Overview"],
     ["/requests", "Requests"],
     ["/requests/new", "Requests"],
+    ["/admin/users", "Users"],
     ["/admin/settings", "Settings"],
     ["/admin/assistant", "Assistant"],
     ["/admin/inbox", "Inbox"],

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 
 import { ConsoleAssistant } from "./console-assistant";
@@ -15,7 +16,8 @@ export const metadata = pageMetadata({
  * The console's assistant: WorkBot's chat in a fixed-height panel. Its conversation is
  * its own and starts fresh on each visit; the public chat's are on /chat.
  */
-export default function AssistantPage() {
+export default async function AssistantPage() {
+  await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Assistant</h1>

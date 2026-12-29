@@ -6,12 +6,13 @@ import { createLocation, listLocations } from "@/lib/generated/location";
 import { PostRequestSchema } from "./types";
 
 /**
- * /api/admin/locations, open until sign-in exists: GET lists
- * the 100 newest locations as `{ locations }`; POST adds one from a JSON body its
- * schema takes, answering 201 with `{ location }`, or 400 with the issues and nothing
+ * /api/admin/locations, for a signed-in caller (401 without a key, 403 below the role): GET lists
+ * the 100 newest locations as `{ locations }` to a viewer or above; POST adds one from a JSON body its
+ * schema takes, for an employee or above, answering 201 with `{ location }`, or 400 with the issues and nothing
  * stored. The contract is in ./types.ts; the handlers are `entityRoute` (src/lib/entities.ts).
  */
 export const { GET, POST } = entityRoute({
+  access: "employee",
   one: "location",
   many: "locations",
   schema: PostRequestSchema,

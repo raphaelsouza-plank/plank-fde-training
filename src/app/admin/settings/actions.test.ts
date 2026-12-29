@@ -5,6 +5,9 @@ import { listMemories, remember } from "@/lib/memory";
 
 import { forgetAllMemories, forgetMemory } from "./actions";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/require-user", () => import("@/lib/fixtures/signed-in"));
+
 // The request's visitor cookie, set per test.
 const visitor = vi.hoisted(() => ({ id: undefined as string | undefined }));
 vi.mock("next/headers", () => ({

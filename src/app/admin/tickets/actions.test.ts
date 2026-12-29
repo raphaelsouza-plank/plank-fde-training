@@ -4,6 +4,9 @@ import { query } from "@/lib/db";
 
 import { reconcileNow, syncNow } from "./actions";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/require-user", () => import("@/lib/fixtures/signed-in"));
+
 const github = vi.hoisted(() => ({
   result: { pulled: 3 } as { pulled: number } | { skipped: true },
   reconciled: { pulled: 4, missed: 1, gone: 2 },

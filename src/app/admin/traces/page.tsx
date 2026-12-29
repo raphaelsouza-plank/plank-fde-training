@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { traceSummary } from "@/lib/tracing";
 
@@ -17,7 +18,8 @@ export const metadata = pageMetadata({
 const WINDOW_HOURS = 24;
 
 /** The model calls of the last 24 hours, from the traces table. */
-export default function TracesPage() {
+export default async function TracesPage() {
+  await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Traces</h1>

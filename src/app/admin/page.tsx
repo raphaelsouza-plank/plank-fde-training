@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { permits } from "@/lib/auth";
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { countRequestsByStatus, listRequests } from "@/lib/requests";
 
@@ -14,7 +16,8 @@ export const metadata = pageMetadata({
 });
 
 // The heading is static; the counts and latest requests are read per request.
-export default function AdminPage() {
+export default async function AdminPage() {
+  const user = await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
@@ -28,14 +31,14 @@ export default function AdminPage() {
             <p className="text-sm text-muted-foreground">Loading overview…</p>
           }
         >
-          <LiveOverview />
+          <LiveOverview canFile={permits(user, "employee")} />
         </Suspense>
       </div>
     </main>
   );
 }
 
-async function LiveOverview() {
+async function LiveOverview({ canFile }: { canFile: boolean }) {
   // Requests live in the database and change at runtime: never prerender them.
   await connection();
 
@@ -44,5 +47,11 @@ async function LiveOverview() {
     listRequests(),
   ]);
 
-  return <Overview counts={counts} latest={requests.slice(0, LATEST_COUNT)} />;
+  return (
+    <Overview
+      counts={counts}
+      latest={requests.slice(0, LATEST_COUNT)}
+      canFile={canFile}
+    />
+  );
 }

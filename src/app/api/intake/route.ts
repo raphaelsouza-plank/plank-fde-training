@@ -1,5 +1,6 @@
 import { NoObjectGeneratedError } from "ai";
 
+import { authorized } from "@/lib/auth";
 import { track } from "@/lib/analytics";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
@@ -33,7 +34,8 @@ const headers = { "Cache-Control": "no-store" };
  * stored. Responds 201 with `{ request }`, and records `request_submitted` with
  * `channel: "api"`, so the intake funnel counts it alongside the form.
  *
- * Open to any caller until sign-in exists, within the client IP's hourly budget, shared
+ * For an employee or above (401 without a key or session, 403 below), checked first,
+ * then within the client IP's hourly budget, shared
  * with the chat and views: it is checked before the body is read, and each served
  * message counts (429 with Retry-After once it is used up).
  *
@@ -42,6 +44,9 @@ const headers = { "Cache-Control": "no-store" };
  * when the model or the database can't be used, or the triage takes over 30 seconds.
  */
 export async function POST(request: Request) {
+  // Who is calling comes first, so an unknown caller takes no turn and reads nothing.
+  const caller = await authorized(request, "employee");
+  if (caller instanceof Response) return caller;
   return withTrace(
     { caller: API_CALLER, name: "intake", prompt: "intake-v1" },
     () => post(request),

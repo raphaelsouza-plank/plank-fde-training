@@ -15,6 +15,9 @@ import {
 import { review, runReminders, uploadDocuments } from "./actions";
 import { asOwner } from "@/lib/fixtures/owner";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/require-user", () => import("@/lib/fixtures/signed-in"));
+
 // The engine: what the actions send, and whether sending fails.
 const engine = vi.hoisted(() => ({
   sent: [] as unknown[],
