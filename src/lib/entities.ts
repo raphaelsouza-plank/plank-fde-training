@@ -5,13 +5,14 @@ import { headers } from "next/headers";
 import { connection } from "next/server";
 import { type z } from "zod";
 
-import { invalid, NO_STORE, readJson, refuseCall } from "@/lib/api-lock";
 import {
-  checkChatAccess,
-  clientIp,
-  peekChatRequest,
-  takeChatRequest,
-} from "@/lib/chat-access";
+  gateKey,
+  invalid,
+  NO_STORE,
+  readJson,
+  refuseCall,
+} from "@/lib/api-lock";
+import { clientIp } from "@/lib/chat-access";
 import { type FormField } from "@/lib/entity-model";
 
 /**
@@ -91,34 +92,23 @@ export async function addRecord<T>(
   });
 
   const key = formData.get("key");
-  const access = checkChatAccess(
+  const gate = await gateKey(
     typeof key === "string" && key ? `Bearer ${key}` : null,
+    clientIp(await headers()),
+    page,
   );
-  if (access === "unconfigured") {
-    console.error(
-      `${page}: CHAT_API_SECRET is not set; refusing outside development.`,
-    );
-    return refused({ error: `Adding a ${noun} isn't available here.` });
-  }
-  // The hour's budget comes first, as on the API route: once it is used up, no key is
-  // tried, right or wrong, so the key can't be guessed through the form. A wrong key
-  // takes a turn; when the budget can't be checked, nothing is added.
-  const ip = clientIp(await headers());
-  const tooMany = refused({
-    error: "Too many tries this hour; try again later.",
-  });
-  try {
-    if (!(await peekChatRequest(ip)).allowed) return tooMany;
-    if (access === "unauthorized") {
-      if (!(await takeChatRequest(ip)).allowed) return tooMany;
+  switch (gate.outcome) {
+    case "unconfigured":
+      return refused({ error: `Adding a ${noun} isn't available here.` });
+    case "unavailable":
+      return refused({ error: `Adding a ${noun} isn't available right now.` });
+    case "tooMany":
+      return refused({ error: "Too many tries this hour; try again later." });
+    case "wrong":
       return refused({
         error: `Enter the chat's access key below, then add the ${noun} again.`,
         needsKey: true,
       });
-    }
-  } catch (error) {
-    console.error(`${page}: the request limit can't be checked: ${error}`);
-    return refused({ error: `Adding a ${noun} isn't available right now.` });
   }
 
   const input = schema.safeParse(readForm(formData, fields));

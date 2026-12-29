@@ -12,8 +12,12 @@ import path from "node:path";
 
 import { format, resolveConfig } from "prettier";
 
-import { generate, isGenerated } from "./entity-generator.ts";
-import { EntityError, readEntities } from "./entity-model.ts";
+import { filesOf, generate, isGenerated } from "./entity-generator.ts";
+import {
+  EntityError,
+  isDescriptionFile,
+  readEntities,
+} from "./entity-model.ts";
 import { BASE_SCHEMA } from "./schema.ts";
 
 /** Where the descriptions are. */
@@ -68,7 +72,7 @@ export async function generateFiles(
     (file) => !path.basename(file).startsWith("."),
   );
   const stray = inDescriptions.find(
-    (file) => !/^[a-z0-9_]+\.json$/.test(path.basename(file)),
+    (file) => !isDescriptionFile(path.basename(file)),
   );
   if (stray) {
     throw new EntityError(
@@ -91,11 +95,11 @@ export async function generateFiles(
     return text !== null && !isGenerated(text);
   });
   if (handWritten.length) {
-    // Each generated file's header names the description it came from.
-    const source =
-      /from (content\/entities\/\S+\.json)\./.exec(
-        expected.get(handWritten[0]!)!,
-      )?.[1] ?? DESCRIPTIONS;
+    // The entity whose files they are; an index file belongs to every description.
+    const owner = entities.find((entity) =>
+      filesOf(entity).some(([file]) => file === handWritten[0]),
+    );
+    const source = owner ? `${DESCRIPTIONS}/${owner.name}.json` : DESCRIPTIONS;
     throw new EntityError(
       `${source}: it would write over ${handWritten.join(", ")}, which pnpm generate didn't write: choose another name or plural.`,
     );

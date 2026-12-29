@@ -29,18 +29,27 @@ const header = (source: string) =>
 /** Where the index files go; an entity's module goes beside them. */
 const GENERATED_DIR = "src/lib/generated";
 
+/** An entity's own files, by their path from the repository's root, with what writes each. */
+export function filesOf(
+  entity: Entity,
+): [string, (entity: Entity) => string][] {
+  const api = `src/app${apiPathOf(entity)}`;
+  const page = `src/app/admin/${entity.plural}`;
+  return [
+    [`${GENERATED_DIR}/${entity.name}.ts`, moduleOf],
+    [`${api}/types.ts`, typesOf],
+    [`${api}/route.ts`, routeOf],
+    [`${api}/route.test.ts`, testOf],
+    [`${page}/page.tsx`, pageOf],
+    [`${page}/actions.ts`, actionsOf],
+  ];
+}
+
 /** Every file the descriptions give, by its path from the repository's root. */
 export function generate(entities: readonly Entity[]): Map<string, string> {
   const files = new Map<string, string>();
   for (const entity of entities) {
-    const api = `src/app${apiPathOf(entity)}`;
-    const page = `src/app/admin/${entity.plural}`;
-    files.set(`${GENERATED_DIR}/${entity.name}.ts`, moduleOf(entity));
-    files.set(`${api}/types.ts`, typesOf(entity));
-    files.set(`${api}/route.ts`, routeOf(entity));
-    files.set(`${api}/route.test.ts`, testOf(entity));
-    files.set(`${page}/page.tsx`, pageOf(entity));
-    files.set(`${page}/actions.ts`, actionsOf(entity));
+    for (const [file, write] of filesOf(entity)) files.set(file, write(entity));
   }
   files.set(`${GENERATED_DIR}/tables.ts`, tablesOf(entities));
   files.set(`${GENERATED_DIR}/pages.ts`, pagesOf(entities));

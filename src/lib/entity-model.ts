@@ -32,6 +32,10 @@ const SQL_RESERVED = new Set(
   ).split(" "),
 );
 
+/** Whether a file's name could be a description's, `<name>.json` with a name as above. */
+export const isDescriptionFile = (file: string) =>
+  file.endsWith(".json") && NAME.test(file.slice(0, -".json".length));
+
 const name = (what: string) =>
   z
     .string()
@@ -39,20 +43,15 @@ const name = (what: string) =>
       NAME,
       `${what} must be lowercase: a letter, then letters or digits, words joined by one _ (at most 40).`,
     )
-    .superRefine((value, context) => {
-      if (SQL_RESERVED.has(value)) {
-        context.addIssue({
-          code: "custom",
-          message: `${what} can't be "${value}", a word the database keeps for itself.`,
-        });
-      }
+    .refine((value) => !SQL_RESERVED.has(value), {
+      error: (issue) =>
+        `${what} can't be "${issue.input}", a word the database keeps for itself.`,
     });
 
-/**
- * Names no field may take: the columns every entity's table has, and `key`, the form
- * field that carries the access key.
- */
+/** Columns every entity's table has: no field may take their names. */
 const COLUMNS_OF_EVERY_TABLE = ["id", "created_at", "seq"];
+
+/** The form field that carries the access key (`useKeyedAction`): no field may take it. */
 const KEY_FIELD = "key";
 
 /** Names the generated index files take in `src/lib/generated/`: no entity may take them. */

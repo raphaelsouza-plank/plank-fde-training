@@ -193,7 +193,9 @@ page, noun, fields, schema, create })` is a generated page's Server Action: with
   null to go on, 429 when the IP used up its hour's budget, 401 for a missing or wrong
   key (counted against that budget), or 503 without a secret outside development or
   when the budget can't be checked. `readJson(request, maxBytes)` reads a JSON body or answers the 400 (too big, not
-  JSON), `invalid(issues)` is the 400, `apiError` any error
+  JSON), `gateKey(authorization, ip, caller)` is the
+  key and budget check `refuseCall` and `addRecord` share: over the hour, no key is
+  tried; a wrong key takes a turn; the right key takes none. `invalid(issues)` is the 400, `apiError` any error
   body, and `NO_STORE` the header every answer carries
 - `src/lib/schema.ts`: `BASE_SCHEMA`, the statements written by hand, and `SCHEMA`, those
   then `ENTITY_TABLES`, which `src/lib/db.ts` runs at every open

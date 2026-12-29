@@ -61,52 +61,86 @@ export async function readJson(
   }
 }
 
+/** What `gateKey` found, for its caller to answer in its own form. */
+export type KeyGate =
+  | { outcome: "allowed" }
+  | { outcome: "wrong" }
+  | { outcome: "tooMany"; retryAfterSeconds: number }
+  | { outcome: "unconfigured" }
+  | { outcome: "unavailable" };
+
+/**
+ * The chat's access key and the hour's budget, checked as every keyed caller does: an
+ * API route (`refuseCall`) and a generated page's Server Action (`addRecord`). A client
+ * IP that used up its hour (shared with the chat and views) is refused before its key is
+ * tried, right or wrong, so keys can't be guessed without limit; a wrong key takes a turn
+ * (one statement: it is refused once the hour is used); the right key takes none. When
+ * the budget can't be checked, or no secret is set outside a local dev server, the
+ * caller refuses. `caller` names it in the log.
+ */
+export async function gateKey(
+  authorization: string | null,
+  ip: string,
+  caller: string,
+): Promise<KeyGate> {
+  const access = checkChatAccess(authorization);
+  if (access === "unconfigured") {
+    console.error(
+      `${caller}: CHAT_API_SECRET is not set; refusing outside development.`,
+    );
+    return { outcome: "unconfigured" };
+  }
+  try {
+    const quota =
+      access === "allowed"
+        ? await peekChatRequest(ip)
+        : await takeChatRequest(ip);
+    if (!quota.allowed) {
+      return { outcome: "tooMany", retryAfterSeconds: quota.retryAfterSeconds };
+    }
+    return { outcome: access === "allowed" ? "allowed" : "wrong" };
+  } catch (error) {
+    console.error(`${caller}: the request limit can't be checked: ${error}`);
+    return { outcome: "unavailable" };
+  }
+}
+
 /**
  * The lock on an API route that needs the chat's access key, `Authorization: Bearer
- * <CHAT_API_SECRET>`, or null to go on. A client IP that used up its hour's budget
- * (shared with the chat and views) gets a 429 before its key is checked, and each wrong
- * key counts against that budget, so keys can't be guessed without limit (401). Calls
- * with the right key are not counted. Without a secret: open on a local dev server,
- * 503 elsewhere. `route` names the route in the log, `what` in the 503 ("The requests
- * API").
+ * <CHAT_API_SECRET>`, or null to go on (`gateKey`): 429 once the IP used up its hour,
+ * 401 for a missing or wrong key, and 503 without a secret outside development or when
+ * the budget can't be checked. `route` names the route in the log, `what` in the 503
+ * ("The requests API").
  */
 export async function refuseCall(
   request: Request,
   route: string,
   what: string,
 ): Promise<Response | null> {
-  const unavailable = () =>
-    apiError(503, `${what} is not available right now.`);
-  const access = checkChatAccess(request.headers.get("Authorization"));
-  if (access === "unconfigured") {
-    console.error(
-      `${route}: CHAT_API_SECRET is not set; refusing outside development.`,
-    );
-    return unavailable();
-  }
-
-  const ip = clientIp(request.headers);
-  try {
-    const peek = await peekChatRequest(ip);
-    if (!peek.allowed) {
+  const gate = await gateKey(
+    request.headers.get("Authorization"),
+    clientIp(request.headers),
+    route,
+  );
+  switch (gate.outcome) {
+    case "allowed":
+      return null;
+    case "tooMany":
       return apiError(
         429,
         `Too many tries: at most ${CHAT_REQUESTS_PER_HOUR} an hour, shared with the chat and views. Try again later.`,
         [],
-        { "Retry-After": String(peek.retryAfterSeconds) },
+        { "Retry-After": String(gate.retryAfterSeconds) },
       );
-    }
-    if (access === "allowed") return null;
-    await takeChatRequest(ip);
-  } catch (error) {
-    console.error(`${route}: the request limit can't be checked: ${error}`);
-    return unavailable();
+    case "wrong":
+      return apiError(
+        401,
+        `Send ${customer.assistant}'s access key as Authorization: Bearer <key>.`,
+        [],
+        { "WWW-Authenticate": 'Bearer realm="chat"' },
+      );
+    case "unconfigured":
+    case "unavailable":
+      return apiError(503, `${what} is not available right now.`);
   }
-
-  return apiError(
-    401,
-    `Send ${customer.assistant}'s access key as Authorization: Bearer <key>.`,
-    [],
-    { "WWW-Authenticate": 'Bearer realm="chat"' },
-  );
 }
