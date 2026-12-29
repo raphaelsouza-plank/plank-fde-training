@@ -116,8 +116,8 @@ why, in the PR or in a decision.
 
 ### What happens when a provider is down?
 
-- **Today:** each task's routes in [src/lib/routing.ts](../../src/lib/routing.ts) form a
-  chain, so a model that fails hands the call to the next. Every route is Anthropic's, so
+- **Today:** each task's routes, from the settings
+  ([content/defaults.json](../../content/defaults.json), D22), form a chain, so a model that fails hands the call to the next. Every route is Anthropic's, so
   when Anthropic is down every model feature is down (D2) and the chat offers a retry.
   Every other service's case is under Reliability in
   [docs/architecture.md](../../docs/architecture.md#reliability).

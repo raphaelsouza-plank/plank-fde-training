@@ -1,7 +1,8 @@
 # Routing
 
 Every model call in WorkBot names its task, and each task has its own routing table: an
-ordered list of routes, a provider and a size, that the call tries in turn (per D17).
+ordered list of routes, a provider and a size, that the call tries in turn (per D17),
+read from the settings, not written in code (per D22, [config](config.md)).
 Measured on 2026-12-22, the small model, `claude-haiku-5-5`, scores as well as the large
 one, `claude-sonnet-5-5`, on the chat, extraction and triage, for a fourteenth to a
 twentieth of the cost and a faster p95. So those tasks run small first, with large behind
@@ -25,11 +26,12 @@ run below.
 | Extraction, cost a document | 0.0006 dollars     | 0.0119 dollars      | no key                         |
 | Triage, cost a case         | 0.0002 dollars     | 0.0031 dollars      | no key                         |
 | Scores on the three tasks   | 0.94 to 0.98       | 0.92 to 0.93        | no key                         |
-| Tasks that run it first     | 5 of 8             | 3 of 8              | none                           |
+| Tasks that run it first     | 6 of 9             | 3 of 9              | none                           |
 
 ## The layer
 
-`src/lib/routing.ts` is the only place that maps a task to a model.
+`src/lib/routing.ts` is the only code that maps a task to a model, and it holds no
+routes: it reads them from the settings.
 
 1. **The task.** A call site asks for `modelFor(task)`, one of chat, generate, research,
    investigate, summarize, extract, triage, read and judge. It never names a model id.

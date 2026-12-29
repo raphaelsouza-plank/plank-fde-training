@@ -89,7 +89,8 @@ flowchart LR
 ## Agents
 
 Each row is one kind of model use. Every call in the app and the CLIs names its task, and
-the route table in `src/lib/routing.ts` picks its model: "small" is `anthropic/small`,
+its chain of routes, from the settings (`content/defaults.json`, the customer's
+`settings` and `ROUTES`, per D22), picks its model in `src/lib/routing.ts`: "small" is `anthropic/small`,
 Haiku 5.5, and "large" is `anthropic/large`, Sonnet 5.5. The chat, summaries, extraction,
 triage, reading and the investigation run small first; generation, research and the eval
 judge run large first. `ROUTES` (`task=provider/size` pairs) puts another route first for a task. Not
@@ -286,7 +287,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
   - Web text wrapped as untrusted.
   - The investigation's web tools close at its first document read, so they never carry what the documents say.
 - Watching: an hourly watch alerts ops when over 10% of at least 10 calls in an hour fail, or when a day's spend passes the limit.
-- Fallback chain: each task's routes in `src/lib/routing.ts`, one table per task (per D17, measured in [docs/routing.md](routing.md)), form a chain. A call that fails with a transient error (a 5xx, a 429, a 408 or a 409, never a 400) goes at once to the next model, with the same params, and a stream falls back only before it starts. Each model writes its own trace row, a failed one with its reason. When every model is down, the SDK retries the whole chain twice with backoff, and the chat then tells the browser "WorkBot cannot reach its model right now. Try again in a minute." with a Retry button. The provider's error stays in the trace and the server log. `OUTAGE` (a provider or a model id, development and test only) rehearses an outage: the named model fails with a 503 before the network.
+- Fallback chain: each task's routes, one chain per task from the settings (per D17 and D22, measured in [docs/routing.md](routing.md)), form a chain. A call that fails with a transient error (a 5xx, a 429, a 408 or a 409, never a 400) goes at once to the next model, with the same params, and a stream falls back only before it starts. Each model writes its own trace row, a failed one with its reason. When every model is down, the SDK retries the whole chain twice with backoff, and the chat then tells the browser "WorkBot cannot reach its model right now. Try again in a minute." with a Retry button. The provider's error stays in the trace and the server log. `OUTAGE` (a provider or a model id, development and test only) rehearses an outage: the named model fails with a 503 before the network.
 
 ### As missing
 
