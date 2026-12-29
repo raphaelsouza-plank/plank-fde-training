@@ -1122,5 +1122,10 @@ database WorkBot already has and can be tested without paying for a model.
 
 ## Not built yet
 
+**Separate Tenants in the Database (a locked drawer per customer).** Each customer will
+get its own drawer in the one filing cabinet: the database will only hand a deployment the
+rows its own customer wrote, so two customers can share a database and each keep its own
+copy of issue 42. A connection that doesn't say which customer it is will see nothing.
+
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
