@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  "ui": "stream",
+  "noUpdateNotifier": true,
+  "remoteCache": {
+    "enabled": false
+  },
+  "tasks": {
+    "//#generate:check": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+    },
+    "//#lint": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+    },
+    "//#format:check": {},
+    "//#typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+    },
+    "//#test": {
+      "env": ["CUSTOMER", "DATABASE_URL"]
+    },
+    "//#build": {
+      "env": ["CUSTOMER", "DATABASE_URL"],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+    },
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
+    },
+    "build": {
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+    }
+  }
+}
