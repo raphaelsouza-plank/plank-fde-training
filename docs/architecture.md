@@ -24,8 +24,8 @@ counts). Read these four files beside the page:
 flowchart LR
   subgraph entry["Entry points"]
     web["Web app<br/>pages, chat, voice, inbox, admin"]
-    term["Terminal<br/>pnpm chat, explain, eval, eval:calibrate, eval:generate,<br/>scrape, browse, extract, extract:eval, video,<br/>compare:retrieval, frameworks, routes,<br/>rule, generate, knowledge:index"]
-    api["API clients<br/>/api/chat, generate, requests, intake, documents, voice<br/>open until sign-in"]
+    term["Terminal<br/>pnpm chat, explain, eval, eval:calibrate, eval:generate,<br/>scrape, browse, extract, extract:eval, video,<br/>compare:retrieval, frameworks, routes,<br/>rule, users, generate, knowledge:index"]
+    api["API clients<br/>/api/chat (open), generate, requests, intake,<br/>documents, voice (a key and a role)"]
     visitor["Public visitors"]
     clis["Coding CLIs<br/>Claude Code, Codex, OpenCode"]
   end
@@ -129,7 +129,7 @@ everything else finishes inside its request.
 
 ## Data
 
-1. **Postgres holds every row**, 21 tables in `src/lib/schema.ts`: `requests`, `notes`, `recordings`, `documents`, `inbox`, `notifications` and `prompts` are the work; `tickets` holds every source's tickets in one shape (the copy of the customer's GitHub issues and WorkBot's own requests), `syncs` the last pull, `sync_log` each change's lag in seconds and each nightly reconciliation, and `filings` the writes to GitHub, one per key; `contacts` holds the people from GitHub logins and the documents WorkBot read; `memories`, `chat_notes` and `chat_prompts` are per-chat state; `chat_requests` and `traces` are limits and cost; `cache` holds fetched values per tenant, and `cache_reads` logs each read of it; `vendors` and `locations` are generated from their descriptions in `content/entities/` (`pnpm generate`).
+1. **Postgres holds every row**, 24 tables in `src/lib/schema.ts`: `requests`, `notes`, `recordings`, `documents`, `inbox`, `notifications` and `prompts` are the work; `tickets` holds every source's tickets in one shape (the copy of the customer's GitHub issues and WorkBot's own requests), `syncs` the last pull, `sync_log` each change's lag in seconds and each nightly reconciliation, and `filings` the writes to GitHub, one per key; `contacts` holds the people from GitHub logins and the documents WorkBot read; `memories`, `chat_notes` and `chat_prompts` are per-chat state; `chat_requests` and `traces` are limits and cost; `cache` holds fetched values per tenant, and `cache_reads` logs each read of it; `users`, `keys` and `sessions` say who may sign in, keeping keys and session tokens only as their sha256 hashes; `vendors` and `locations` are generated from their descriptions in `content/entities/` (`pnpm generate`).
 2. **One copy in one shape** (D21): every source's tickets and contacts go through the mappers in `src/lib/unified.ts` and the rules in `content/rules.rules` and the customer's own before they are stored, and the copy is kept fresh by a pull every 15 minutes, GitHub's signed webhook and a nightly reconciliation. [docs/data-layer.md](data-layer.md) has the shape, the paths, the rule table, the cache, and the measured figures of the reference run (R1, 2026-12-28).
 3. **The knowledge base lives in Git** as 52 Markdown files; the `chunks` table (`CHUNKS_SCHEMA`, applied after the schema and skipped when the server has no pgvector, so the rest of the app runs there) is an index of them that can be rebuilt.
 4. **No chat transcript is stored.** The browser keeps the conversation and sends it with each message; the server keeps only facts about the visitor (`memories`, erasable at /admin/settings) and each chat's memory note and prompt version.
@@ -139,7 +139,7 @@ everything else finishes inside its request.
 
 ## Flow 1: a chat message
 
-1. **Arrives.** The browser posts the conversation to `/api/chat`. The proxy has given the browser a `workbot_visitor` cookie; no key is needed until sign-in exists.
+1. **Arrives.** The browser posts the conversation to `/api/chat`. The proxy has given the browser a `workbot_visitor` cookie; the public chat needs no key.
 2. **Checked.** The route checks the messages (Zod and the AI SDK) and rejects unknown tools. It allows at most 20 messages in 5 minutes per browser (in memory) and 10 requests an hour per IP (`chat_requests`). A refusal is a 429 with Retry-After, before any model call.
 3. **Prepared.** In parallel, it reads the prompt version for this visitor (an A/B split in `prompts`, pinned per chat in `chat_prompts`) and the chat's memory note.
    - **Memory comes from the `memories` table:** facts about this visitor, kept from earlier chats. On a chat's first message, the newest 50 are rendered into a note and saved in `chat_notes`. Every later turn sends the same note, so a chat keeps one set of instructions and its prompt cache. Earlier turns go to the model without their thinking (`streamChat`), so a note that did change, after it expired unused for 30 days, can't fail the chat.

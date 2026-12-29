@@ -73,6 +73,13 @@ holds the system as a whole; this note is the why.
   that calls a model, and the chat keeps its burst limit per browser. Until sign-in
   exists the routes are open to anyone, and the writes that call no model (requests,
   prompts, ticket sync, the generated entities) have no limit at all.
+- **Fully reversed** by Sign-In, Roles And Keys: a person or a service signs in with a
+  key of its own, kept only as its sha256 hash, as a bearer or traded at `/sign-in` for a
+  7-day session ([src/lib/auth.ts](../../src/lib/auth.ts)). Each holds one role, viewer,
+  employee, agent or admin; every staff page, Server Action and route checks it on the
+  server before it reads or changes anything (`src/lib/protected.test.ts` lists them).
+  The public chat stays open behind the same per-IP and per-browser limits; the other
+  paid routes keep the hourly budget per IP besides the role.
 
 ## D6. Conversations stay in the browser
 
