@@ -1,0 +1,10 @@
+{
+  "name": "location",
+  "plural": "locations",
+  "access": "employee",
+  "fields": [
+    { "name": "name", "type": "text", "required": true },
+    { "name": "address", "type": "text", "required": true },
+    { "name": "city", "type": "text" }
+  ]
+}

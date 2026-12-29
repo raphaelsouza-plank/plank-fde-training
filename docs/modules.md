@@ -136,6 +136,80 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `--approve`, throwing one error with every mistake; `isYes` reads the CLI's "Append
   this rule?" answer; `formatDryRun` prints a dry run. Calls are traced under
   `PROPOSAL_TENANT` (`rules`)
+- `src/lib/entity-model.ts`: an entity's description, `content/entities/<name>.json`.
+  `EntitySchema` takes a lowercase `name` and `plural` (a letter, then letters or digits,
+  words joined by one `_`, at most 40; not one of Postgres's reserved words, such as
+  `order` or `user`, since the generated SQL doesn't quote names; the name not `tables`
+  or `pages`, the index files), an `access` of `employee` or `customer`, and 1 to 30
+  `fields`, each a name under the same rules (not `id`, `created_at` or `seq`, which
+  every table has, nor `key`, the form field that carries the access key) and a type: `text` (`required`, `max` 1 to 10,000,
+  `TEXT_MAX` 200 by default), `number` or `email` (`required`), or `boolean` (never
+  required). Every key it doesn't name is refused. `readEntities(files, takenTables)`
+  reads all the descriptions or none, throwing an `EntityError` that names the file and
+  the reason: not JSON, the schema's refusal, a file not named `<name>.json`, a name or
+  plural two entities share, or a plural that is a table written by hand.
+  `formFieldsOf` gives the fields as the form and table show them (`FormField`, safe for
+  the browser); `labelOf`, `pascalOf` and `apiPathOf` the names and the route's path
+- `src/lib/entity-generator.ts`: the files of the entities, as template strings
+  (`generate(entities)`, by path, unformatted): per entity its module, its route's
+  `types.ts`, `route.ts` and `route.test.ts`, and its admin `page.tsx` and `actions.ts`,
+  plus `src/lib/generated/tables.ts` (`ENTITY_TABLES`: a `CREATE TABLE IF NOT EXISTS` with
+  `id`, `created_at` and `seq`, then one `ALTER TABLE` adding each field's column if it is
+  missing, and an index on `created_at`) and `pages.ts` (`ENTITY_PAGES`), which import nothing. Each file starts
+  with `GENERATED`, and `isGenerated` tells one from a file written by hand. The module's
+  new-record schema is a `z.strictObject` with a message a person reads per field ("Name is
+  required."); an optional text that is empty is stored as null; a required field is
+  required by the schema, not the column, so a field can be added to a table that has
+  rows. A stored record is read back through its own schema, which the route's
+  `types.ts` extends for JSON, and `create` checks its input again where it reaches the
+  database. The generated route is one call to `entityRoute`, the page's action one to
+  `addRecord`. The generated test creates a record from a valid body, refuses each required
+  field missing, each field's wrong values, an unknown field, a body that isn't JSON and
+  a call without the key, and checks nothing was stored
+- `src/lib/entity-files.ts`: `pnpm generate`'s work (`cli/generate.ts`).
+  `generateFiles(root, check)` reads the descriptions, generates and formats the files
+  with the repo's Prettier, and writes those that changed, removing the generated files
+  no description gives (with their folders, once empty); with `check` it writes nothing
+  and lists each generated file that differs, is missing or is left over (`problems`).
+  It throws before writing, naming the description, when a description is refused,
+  a file it would write wasn't generated, or a file in `content/entities/` isn't a
+  lowercase `<name>.json` (hidden files left out). The tables written by hand, which no plural may take, are every table a source
+  file under `src/` creates (`BASE_SCHEMA`, and `chunks` in `knowledge.ts`), the
+  generated ones aside
+- `src/lib/entities.ts`: what generated code calls at run time. `entityRoute({ path,
+nouns, one, many, schema, create, list })` is a generated route's `GET` and `POST`,
+  behind `refuseCall`: GET lists, POST reads the JSON body (`readJson`, at most
+  `MAX_BODY_BYTES`, 16 KB), checks it with the schema (400 with the issues, nothing
+  stored) and answers 201 with the record, dates as ISO strings. `readForm(formData,
+fields)` reads a form for the schema (text trimmed and left out when empty, a number
+  as a number or NaN, a checkbox as a boolean, nothing else). `addRecord(formData, {
+page, noun, fields, schema, create })` is a generated page's Server Action: with the
+  chat's access key under `key` (once the IP's hour's budget is used, no key is
+  tried, right or wrong, as on the route; a wrong one counts a turn; when the budget
+  can't be checked, or without a secret outside development, nothing is added), it stores what the schema takes and
+  refreshes the page, or answers every message with the form's values (the key left
+  out) and stores nothing
+- `src/lib/api-lock.ts`: the lock on the API routes that need the chat's access key, used
+  by `/api/requests` and the generated routes. `refuseCall(request, route, what)` answers
+  null to go on, 429 when the IP used up its hour's budget, 401 for a missing or wrong
+  key (counted against that budget), or 503 without a secret outside development or
+  when the budget can't be checked. `readJson(request, maxBytes)` reads a JSON body or answers the 400 (too big, not
+  JSON), `gateKey(authorization, ip, caller)` is the
+  key and budget check `refuseCall` and `addRecord` share: over the hour, no key is
+  tried; a wrong key takes a turn; the right key takes none. `invalid(issues)` is the 400, `apiError` any error
+  body, and `NO_STORE` the header every answer carries
+- `src/lib/schema.ts`: `BASE_SCHEMA`, the statements written by hand, and `SCHEMA`, those
+  then `ENTITY_TABLES`, which `src/lib/db.ts` runs at every open
+- `src/components/use-keyed-action.tsx`: `useKeyedAction(action, needs)`, a form's action
+  that sends the chat's access key kept for the tab under `key` and, when the action
+  answers `needsKey`, a field labelled `needs` that asks for it; it gives the form's
+  message and a refused form's values. The prompt forms and `EntityForm` use it
+- `src/components/entity-form.tsx`: `EntityForm`, a generated page's "Add" form: an input
+  per field (email and number typed, a checkbox for a boolean, the optional ones marked),
+  sent through `useKeyedAction`, starting again from what was typed after a refusal
+- `src/components/entity-table.tsx`: `EntityTable`, the records a generated page lists, a
+  column per field and the day each was added (a dash for an empty value, Yes or No for
+  a boolean), or "No <plural> yet."
 - `src/lib/routing.ts`: which model each task runs on, from the resolved settings and
   nothing else (`src/lib/settings.ts`): a route is `${ProviderName}/${Size}`,
   `anthropic/small` (Haiku 5.5) or `anthropic/large` (Sonnet 5.5). `modelFor(task)`

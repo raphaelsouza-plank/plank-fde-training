@@ -24,7 +24,7 @@ counts). Read these four files beside the page:
 flowchart LR
   subgraph entry["Entry points"]
     web["Web app<br/>pages, chat, voice, inbox, admin"]
-    term["Terminal<br/>pnpm chat, explain, eval, eval:calibrate, eval:generate,<br/>scrape, browse, extract, extract:eval, video,<br/>compare:retrieval, frameworks, routes,<br/>rule, knowledge:index"]
+    term["Terminal<br/>pnpm chat, explain, eval, eval:calibrate, eval:generate,<br/>scrape, browse, extract, extract:eval, video,<br/>compare:retrieval, frameworks, routes,<br/>rule, generate, knowledge:index"]
     api["API clients<br/>/api/chat, generate, requests, intake, documents, voice<br/>Bearer CHAT_API_SECRET"]
     visitor["Public visitors"]
     clis["Coding CLIs<br/>Claude Code, Codex, OpenCode"]
@@ -128,7 +128,7 @@ everything else finishes inside its request.
 
 ## Data
 
-1. **Postgres holds every row**, 19 tables in `src/lib/schema.ts`: `requests`, `notes`, `recordings`, `documents`, `inbox`, `notifications` and `prompts` are the work; `tickets` holds every source's tickets in one shape (the copy of the customer's GitHub issues and WorkBot's own requests), `syncs` the last pull, `sync_log` each change's lag in seconds and each nightly reconciliation, and `filings` the writes to GitHub, one per key; `contacts` holds the people from GitHub logins and the documents WorkBot read; `memories`, `chat_notes` and `chat_prompts` are per-chat state; `chat_requests` and `traces` are limits and cost; `cache` holds fetched values per tenant, and `cache_reads` logs each read of it.
+1. **Postgres holds every row**, 21 tables in `src/lib/schema.ts`: `requests`, `notes`, `recordings`, `documents`, `inbox`, `notifications` and `prompts` are the work; `tickets` holds every source's tickets in one shape (the copy of the customer's GitHub issues and WorkBot's own requests), `syncs` the last pull, `sync_log` each change's lag in seconds and each nightly reconciliation, and `filings` the writes to GitHub, one per key; `contacts` holds the people from GitHub logins and the documents WorkBot read; `memories`, `chat_notes` and `chat_prompts` are per-chat state; `chat_requests` and `traces` are limits and cost; `cache` holds fetched values per tenant, and `cache_reads` logs each read of it; `vendors` and `locations` are generated from their descriptions in `content/entities/` (`pnpm generate`).
 2. **One copy in one shape** (D21): every source's tickets and contacts go through the mappers in `src/lib/unified.ts` and the rules in `content/rules.rules` and the customer's own before they are stored, and the copy is kept fresh by a pull every 15 minutes, GitHub's signed webhook and a nightly reconciliation. [docs/data-layer.md](data-layer.md) has the shape, the paths, the rule table, the cache, and the measured figures of the reference run (R1, 2026-12-28).
 3. **The knowledge base lives in Git** as 52 Markdown files; the `chunks` table (made by `src/lib/knowledge.ts`, not the schema, so the app runs without pgvector) is an index of them that can be rebuilt.
 4. **No chat transcript is stored.** The browser keeps the conversation and sends it with each message; the server keeps only facts about the visitor (`memories`, erasable at /admin/settings) and each chat's memory note and prompt version.

@@ -1027,6 +1027,17 @@ to fix it; a second miss stops with the reason, after at most 2 calls. Add `--ap
 and WorkBot asks "Append this rule?"; on a yes, the rule you just read is added to the
 end of the customer's rules file, which WorkBot reads the next time it starts.
 
+**Entities from Descriptions (a cookie cutter for record kinds).** You describe a kind
+of record in one short file: its name, its fields (text, number, yes-or-no or email),
+which ones must be filled in, and whether employees or customers reach it. Then one
+command, `pnpm generate`, makes everything else: its table, its admin page with a list
+of the 100 newest and a form to add one, its locked web address (it needs the chat's
+access key), and a test. Vendors and locations are the first two, at /admin/vendors and
+/admin/locations, each in the admin sidebar. Leave a required field empty, or type an
+email without an @, and the form says what's wrong and stores nothing. If someone edits
+a made file by hand, `pnpm check` fails and names the file; delete a description and
+the next `pnpm generate` removes its files, though its table stays in the database.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares

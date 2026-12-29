@@ -1,13 +1,11 @@
 import { connection } from "next/server";
 
 import {
-  CHAT_REQUESTS_PER_HOUR,
-  checkChatAccess,
-  clientIp,
-  peekChatRequest,
-  takeChatRequest,
-} from "@/lib/chat-access";
-import { readBody } from "@/lib/http";
+  invalid,
+  NO_STORE as headers,
+  readJson,
+  refuseCall,
+} from "@/lib/api-lock";
 import { type WorkRequest } from "@/lib/request-model";
 import { createRequest, listRequests } from "@/lib/requests";
 
@@ -16,13 +14,9 @@ import {
   MAX_BODY_BYTES,
   PostRequestSchema,
   type ApiWorkRequest,
-  type ErrorResponse,
   type GetResponse,
   type PostResponse,
 } from "./types";
-import { customer } from "@/lib/customer";
-
-const headers = { "Cache-Control": "no-store" };
 
 /**
  * List requests: GET /api/requests
@@ -33,7 +27,11 @@ const headers = { "Cache-Control": "no-store" };
 export async function GET(request: Request) {
   await connection();
 
-  const refused = await refuse(request);
+  const refused = await refuseCall(
+    request,
+    "/api/requests",
+    "The requests API",
+  );
   if (refused) return refused;
 
   const query = GetRequestSchema.safeParse(
@@ -62,29 +60,17 @@ export async function GET(request: Request) {
  * form files through its Server Action, not this route.
  */
 export async function POST(request: Request) {
-  const refused = await refuse(request);
+  const refused = await refuseCall(
+    request,
+    "/api/requests",
+    "The requests API",
+  );
   if (refused) return refused;
 
-  const text = await readBody(request, MAX_BODY_BYTES);
-  if (text === null) {
-    return invalid([
-      {
-        code: "too_big",
-        message: `The body can be at most ${MAX_BODY_BYTES / 1_000} KB.`,
-        path: [],
-      },
-    ]);
-  }
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return invalid([
-      { code: "invalid_json", message: "Body must be valid JSON.", path: [] },
-    ]);
-  }
+  const read = await readJson(request, MAX_BODY_BYTES);
+  if (read instanceof Response) return read;
 
-  const input = PostRequestSchema.safeParse(body);
+  const input = PostRequestSchema.safeParse(read.body);
   if (!input.success) return invalid(input.error.issues);
 
   return Response.json(
@@ -93,84 +79,7 @@ export async function POST(request: Request) {
   );
 }
 
-/**
- * The lock on both methods, or null to go on. A client IP that used up its hour's budget
- * (shared with the chat and views) gets a 429 before its key is checked, and each wrong
- * key counts against that budget, so keys can't be guessed without limit. Calls with the
- * right key are not counted. Without a secret: open on a local dev server, 503 elsewhere.
- */
-async function refuse(request: Request): Promise<Response | null> {
-  const access = checkChatAccess(request.headers.get("Authorization"));
-  if (access === "unconfigured") {
-    console.error(
-      "/api/requests: CHAT_API_SECRET is not set; refusing outside development.",
-    );
-    return unavailable();
-  }
-
-  const ip = clientIp(request.headers);
-  try {
-    const peek = await peekChatRequest(ip);
-    if (!peek.allowed) return limited(peek.retryAfterSeconds);
-    if (access === "allowed") return null;
-    await takeChatRequest(ip);
-  } catch (error) {
-    console.error(
-      `/api/requests: the request limit can't be checked: ${error}`,
-    );
-    return unavailable();
-  }
-
-  return Response.json(
-    {
-      error: `Send ${customer.assistant}'s access key as Authorization: Bearer <key>.`,
-      issues: [],
-    } satisfies ErrorResponse,
-    {
-      status: 401,
-      headers: { ...headers, "WWW-Authenticate": 'Bearer realm="chat"' },
-    },
-  );
-}
-
-/** 429: this IP used its hour's budget. */
-function limited(retryAfterSeconds: number) {
-  return Response.json(
-    {
-      error: `Too many tries: at most ${CHAT_REQUESTS_PER_HOUR} an hour, shared with the chat and views. Try again later.`,
-      issues: [],
-    } satisfies ErrorResponse,
-    {
-      status: 429,
-      headers: { ...headers, "Retry-After": String(retryAfterSeconds) },
-    },
-  );
-}
-
-/** 503: the API can't be used here; the detail is in the log. */
-function unavailable() {
-  return Response.json(
-    {
-      error: "The requests API is not available right now.",
-      issues: [],
-    } satisfies ErrorResponse,
-    { status: 503, headers },
-  );
-}
-
 /** Dates are not JSON: send createdAt as an ISO 8601 string. */
 function toJson(request: WorkRequest): ApiWorkRequest {
   return { ...request, createdAt: request.createdAt.toISOString() };
-}
-
-function invalid(
-  issues: { code: string; message: string; path: PropertyKey[] }[],
-) {
-  return Response.json(
-    {
-      error: "Invalid request",
-      issues: issues as ErrorResponse["issues"],
-    } satisfies ErrorResponse,
-    { status: 400, headers },
-  );
 }

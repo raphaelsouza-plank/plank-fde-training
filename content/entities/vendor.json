@@ -1,0 +1,11 @@
+{
+  "name": "vendor",
+  "plural": "vendors",
+  "access": "employee",
+  "fields": [
+    { "name": "name", "type": "text", "required": true },
+    { "name": "email", "type": "email" },
+    { "name": "phone", "type": "text", "max": 40 },
+    { "name": "website", "type": "text", "max": 500 }
+  ]
+}

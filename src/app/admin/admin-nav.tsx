@@ -3,6 +3,7 @@
 import {
   Bot,
   ChartLine,
+  Database,
   FileStack,
   Inbox,
   LayoutDashboard,
@@ -15,6 +16,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { ENTITY_PAGES } from "@/lib/generated/pages";
 import { cn } from "@/lib/utils";
 
 type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -29,6 +31,8 @@ export const ADMIN_LINKS: NavLink[] = [
   { href: "/admin/prompts", label: "Prompts", icon: MessageSquareText },
   { href: "/admin/traces", label: "Traces", icon: ReceiptText },
   { href: "/admin/evals", label: "Evals", icon: ChartLine },
+  // The generated entities' pages (pnpm generate), each with the same icon.
+  ...ENTITY_PAGES.map((page) => ({ ...page, icon: Database })),
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 

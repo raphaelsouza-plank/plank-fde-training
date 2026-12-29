@@ -273,8 +273,23 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   script, allowed under `allowBuilds` in `pnpm-workspace.yaml`), pointed at
   `http://localhost:3000/api/inngest`: run it beside `pnpm dev`, and its dashboard at
   localhost:8288 lists the functions (`/functions`) and their runs
+- `pnpm generate [--check]`: the files of every entity described in
+  `content/entities/<name>.json` (`cli/generate.ts`, `src/lib/entity-files.ts`), run
+  through the repo's Prettier: per entity its module (`src/lib/generated/<name>.ts`),
+  its API route with schemas and a test (`/api/admin/<plural>` for employee access,
+  `/api/<plural>` for customer access, both behind the access key), and its admin page
+  and Server Action (`/admin/<plural>`), plus `src/lib/generated/tables.ts` and
+  `pages.ts`, which import nothing and are spread into `SCHEMA` and the admin sidebar.
+  It writes only the files that changed, and removes the generated files (and their
+  folders, once empty) of a description taken out; their table stays in the database.
+  It refuses, writing nothing, a description the schema doesn't take (the file and the
+  reason) or a file it would write over that it didn't write. `--check` writes nothing
+  and fails, naming each file, when a generated file differs from its description, is
+  missing or is left over: `pnpm check` runs it first. A field added to a description
+  gets its column at the next start; a field taken out keeps its column, and a type
+  changed in place isn't changed in the database. Free, local only, under a second
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
-- `pnpm check`: the fast gate: lint, format check and typecheck.
+- `pnpm check`: the fast gate: `pnpm generate --check`, then lint, format check and typecheck.
 - `pnpm sync:commands`: rewrites `.opencode/commands/` from the skills in `.claude/skills/`
   (`scripts/sync-commands.mjs`): one command per skill, its description as the only front
   matter OpenCode documents, then the skill's body. Run it whenever a skill changes

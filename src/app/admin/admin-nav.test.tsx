@@ -40,6 +40,9 @@ describe("AdminNav", () => {
       "/admin/prompts",
       "/admin/traces",
       "/admin/evals",
+      // The generated entities' pages, in their descriptions' order.
+      "/admin/locations",
+      "/admin/vendors",
       "/admin/settings",
     ]);
   });
