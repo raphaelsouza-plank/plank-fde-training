@@ -13,7 +13,7 @@ import path from "node:path";
 import { format, resolveConfig } from "prettier";
 
 import { generate, isGenerated } from "./entity-generator.ts";
-import { readEntities } from "./entity-model.ts";
+import { EntityError, readEntities } from "./entity-model.ts";
 import { BASE_SCHEMA } from "./schema.ts";
 
 /** Where the descriptions are. */
@@ -62,8 +62,20 @@ export async function generateFiles(
           )
       : [];
 
-  const descriptions = filesUnder(DESCRIPTIONS)
-    .filter((file) => file.endsWith(".json"))
+  // Every file there is a description: a mistyped one is refused, not passed over (which
+  // would remove its entity's files). Hidden files, such as .DS_Store, are left out.
+  const inDescriptions = filesUnder(DESCRIPTIONS).filter(
+    (file) => !path.basename(file).startsWith("."),
+  );
+  const stray = inDescriptions.find(
+    (file) => !/^[a-z0-9_]+\.json$/.test(path.basename(file)),
+  );
+  if (stray) {
+    throw new EntityError(
+      `${stray}: only descriptions go in ${DESCRIPTIONS}/, each named <name>.json in lowercase.`,
+    );
+  }
+  const descriptions = inDescriptions
     .sort()
     .map((file) => ({ file, text: textOf(file)! }));
   const entities = readEntities(descriptions, TABLES_BY_HAND);
@@ -79,8 +91,13 @@ export async function generateFiles(
     return text !== null && !isGenerated(text);
   });
   if (handWritten.length) {
-    throw new Error(
-      `it would write over ${handWritten.join(", ")}, which pnpm generate didn't write: choose another name or plural.`,
+    // Each generated file's header names the description it came from.
+    const source =
+      /from (content\/entities\/\S+\.json)\./.exec(
+        expected.get(handWritten[0]!)!,
+      )?.[1] ?? DESCRIPTIONS;
+    throw new EntityError(
+      `${source}: it would write over ${handWritten.join(", ")}, which pnpm generate didn't write: choose another name or plural.`,
     );
   }
 

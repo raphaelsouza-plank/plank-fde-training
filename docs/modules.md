@@ -137,10 +137,12 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   this rule?" answer; `formatDryRun` prints a dry run. Calls are traced under
   `PROPOSAL_TENANT` (`rules`)
 - `src/lib/entity-model.ts`: an entity's description, `content/entities/<name>.json`.
-  `EntitySchema` takes a lowercase `name` and `plural` (a letter, then letters, digits or
-  `_`, at most 40; not `tables` or `pages`, the index files), an `access` of `employee`
-  or `customer`, and 1 to 30 `fields`, each a lowercase name (not `id`, `created_at` or
-  `seq`, which every table has) and a type: `text` (`required`, `max` 1 to 10,000,
+  `EntitySchema` takes a lowercase `name` and `plural` (a letter, then letters or digits,
+  words joined by one `_`, at most 40; not one of Postgres's reserved words, such as
+  `order` or `user`, since the generated SQL doesn't quote names; the name not `tables`
+  or `pages`, the index files), an `access` of `employee` or `customer`, and 1 to 30
+  `fields`, each a name under the same rules (not `id`, `created_at` or `seq`, which
+  every table has, nor `key`, the form field that carries the access key) and a type: `text` (`required`, `max` 1 to 10,000,
   `TEXT_MAX` 200 by default), `number` or `email` (`required`), or `boolean` (never
   required). Every key it doesn't name is refused. `readEntities(files, takenTables)`
   reads all the descriptions or none, throwing an `EntityError` that names the file and
@@ -169,8 +171,9 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   with the repo's Prettier, and writes those that changed, removing the generated files
   no description gives (with their folders, once empty); with `check` it writes nothing
   and lists each generated file that differs, is missing or is left over (`problems`).
-  It throws before writing when a description is refused or a file it would write
-  wasn't generated. The tables written by hand, which no plural may take, are those
+  It throws before writing, naming the description, when a description is refused,
+  a file it would write wasn't generated, or a file in `content/entities/` isn't a
+  lowercase `<name>.json` (hidden files left out). The tables written by hand, which no plural may take, are those
   `BASE_SCHEMA` creates
 - `src/lib/entities.ts`: what generated code calls at run time. `entityRoute({ path,
 nouns, one, many, schema, create, list })` is a generated route's `GET` and `POST`,
@@ -180,8 +183,9 @@ nouns, one, many, schema, create, list })` is a generated route's `GET` and `POS
 fields)` reads a form for the schema (text trimmed and left out when empty, a number
   as a number or NaN, a checkbox as a boolean, nothing else). `addRecord(formData, {
 page, noun, fields, schema, create })` is a generated page's Server Action: with the
-  chat's access key under `key` (a wrong one counts a turn of the hour's budget, and
-  without a secret it refuses outside development), it stores what the schema takes and
+  chat's access key under `key` (once the IP's hour's budget is used, no key is
+  tried, right or wrong, as on the route; a wrong one counts a turn; when the budget
+  can't be checked, or without a secret outside development, nothing is added), it stores what the schema takes and
   refreshes the page, or answers every message with the form's values (the key left
   out) and stores nothing
 - `src/lib/api-lock.ts`: the lock on the API routes that need the chat's access key, used

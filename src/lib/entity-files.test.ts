@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -116,9 +117,23 @@ describe("generateFiles", () => {
       "export default function Page() {}\n",
     );
     await expect(generateFiles(root, false)).rejects.toThrow(
-      /would write over src\/app\/admin\/shops\/page\.tsx, which pnpm generate didn't write/,
+      /^content\/entities\/shop\.json: it would write over src\/app\/admin\/shops\/page\.tsx, which pnpm generate didn't write/,
     );
     expect(existsSync(at(ROUTE))).toBe(false);
+  });
+
+  it("refuses a file in the descriptions' folder that isn't a description, keeping the entity's files", async () => {
+    describeShop();
+    await generateFiles(root, false);
+    renameSync(
+      at("content/entities/shop.json"),
+      at("content/entities/shop.jsn"),
+    );
+    write("content/entities/.DS_Store", "");
+    await expect(generateFiles(root, false)).rejects.toThrow(
+      /^content\/entities\/shop\.jsn: only descriptions go in content\/entities\/, each named <name>\.json in lowercase\./,
+    );
+    expect(existsSync(at(ROUTE))).toBe(true);
   });
 
   it("leaves files written by hand where generated ones go", async () => {
