@@ -6,7 +6,12 @@ import { connection } from "next/server";
 import { type z } from "zod";
 
 import { invalid, NO_STORE, readJson, refuseCall } from "@/lib/api-lock";
-import { checkChatAccess, clientIp, takeChatRequest } from "@/lib/chat-access";
+import {
+  checkChatAccess,
+  clientIp,
+  peekChatRequest,
+  takeChatRequest,
+} from "@/lib/chat-access";
 import { type FormField } from "@/lib/entity-model";
 
 /**
@@ -95,19 +100,25 @@ export async function addRecord<T>(
     );
     return refused({ error: `Adding a ${noun} isn't available here.` });
   }
-  if (access === "unauthorized") {
-    try {
-      const quota = await takeChatRequest(clientIp(await headers()));
-      if (!quota.allowed) {
-        return refused({ error: "Too many tries this hour; try again later." });
-      }
-    } catch (error) {
-      console.error(`${page}: the request limit can't be checked: ${error}`);
+  // The hour's budget comes first, as on the API route: once it is used up, no key is
+  // tried, right or wrong, so the key can't be guessed through the form. A wrong key
+  // takes a turn; when the budget can't be checked, nothing is added.
+  const ip = clientIp(await headers());
+  const tooMany = refused({
+    error: "Too many tries this hour; try again later.",
+  });
+  try {
+    if (!(await peekChatRequest(ip)).allowed) return tooMany;
+    if (access === "unauthorized") {
+      if (!(await takeChatRequest(ip)).allowed) return tooMany;
+      return refused({
+        error: `Enter the chat's access key below, then add the ${noun} again.`,
+        needsKey: true,
+      });
     }
-    return refused({
-      error: `Enter the chat's access key below, then add the ${noun} again.`,
-      needsKey: true,
-    });
+  } catch (error) {
+    console.error(`${page}: the request limit can't be checked: ${error}`);
+    return refused({ error: `Adding a ${noun} isn't available right now.` });
   }
 
   const input = schema.safeParse(readForm(formData, fields));

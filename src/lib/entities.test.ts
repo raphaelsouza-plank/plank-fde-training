@@ -2,6 +2,7 @@ import { refresh } from "next/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addVendor } from "@/app/admin/vendors/actions";
+import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
 import { listVendors } from "@/lib/generated/vendor";
 
@@ -107,6 +108,34 @@ describe("a generated page's add action (vendors)", () => {
       "SELECT count(*)::int AS count FROM chat_requests",
     );
     expect(count).toBe(1);
+    expect(await listVendors()).toEqual([]);
+  });
+
+  it("refuses even the right key once the hour's tries are used, storing nothing", async () => {
+    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR; i++) {
+      const state = await addVendor(
+        { error: null },
+        form({ name: "Lumen" }, "guess"),
+      );
+      expect(state.needsKey).toBe(true);
+    }
+    const state = await addVendor({ error: null }, form({ name: "Lumen" }));
+    expect(state).toMatchObject({
+      error: "Too many tries this hour; try again later.",
+      values: { name: "Lumen" },
+    });
+    expect(await listVendors()).toEqual([]);
+  });
+
+  it("adds nothing when the hour's tries can't be counted", async () => {
+    await query("ALTER TABLE chat_requests RENAME TO chat_requests_away");
+    try {
+      const state = await addVendor({ error: null }, form({ name: "Lumen" }));
+      expect(state.error).toBe("Adding a vendor isn't available right now.");
+      expect(state.needsKey).toBeUndefined();
+    } finally {
+      await query("ALTER TABLE chat_requests_away RENAME TO chat_requests");
+    }
     expect(await listVendors()).toEqual([]);
   });
 
