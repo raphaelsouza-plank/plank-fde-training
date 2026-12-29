@@ -283,8 +283,8 @@ export const BASE_SCHEMA: readonly string[] = [
 
 /**
  * The knowledge chunks (src/lib/knowledge.ts). The owner runs these after SCHEMA and
- * before TENANCY, and goes on without them when the server has no pgvector, so the rest
- * of the app works there; search then fails until the extension is installed.
+ * before TENANCY, and skips them when the server offers no pgvector, so the rest of the
+ * app works there; search then fails until the extension is installed.
  * `embedding` is `vector(1024)`, voyage-3.5's size: a model of another size needs a
  * column of that size (EMBEDDING_DIMENSIONS).
  */
@@ -311,6 +311,9 @@ export const CHUNKS_SCHEMA: readonly string[] = [
 
 /** The connection's tenant, or null when app.tenant is unset or empty: never "". */
 const CURRENT_TENANT = `nullif(current_setting('app.tenant', true), '')`;
+
+/** CURRENT_TENANT quoted for a string inside a DO block's `format`. */
+const TENANT_SQL = CURRENT_TENANT.replaceAll("'", "''");
 
 /**
  * The tables keyed by something other than a random id, and their key without the
@@ -364,23 +367,36 @@ export const TENANCY: readonly string[] = [
     END IF;
   END $$`,
   `GRANT workbot_app TO current_user`,
-  `DO $$ DECLARE t text; BEGIN
-    FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
-      EXECUTE format(
-        'ALTER TABLE %I ADD COLUMN IF NOT EXISTS tenant text NOT NULL DEFAULT ${CURRENT_TENANT.replaceAll("'", "''")}',
-        t
-      );
-      EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
-      EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+  // Only the work a table still needs, so a start on a set-up database takes no lock.
+  `DO $$ DECLARE t record; BEGIN
+    FOR t IN SELECT c.relname AS name, c.relrowsecurity AS enabled,
+                    c.relforcerowsecurity AS forced
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relkind = 'r' LOOP
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                     WHERE attrelid = format('%I', t.name)::regclass
+                       AND attname = 'tenant' AND NOT attisdropped) THEN
+        EXECUTE format('ALTER TABLE %I ADD COLUMN tenant text NOT NULL DEFAULT ${TENANT_SQL}', t.name);
+      END IF;
+      IF NOT t.enabled THEN
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t.name);
+      END IF;
+      IF NOT t.forced THEN
+        EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t.name);
+      END IF;
       IF NOT EXISTS (SELECT 1 FROM pg_policies
-                     WHERE schemaname = 'public' AND tablename = t
+                     WHERE schemaname = 'public' AND tablename = t.name
                        AND policyname = 'tenant') THEN
         EXECUTE format(
-          'CREATE POLICY tenant ON %I USING (tenant = ${CURRENT_TENANT.replaceAll("'", "''")}) WITH CHECK (tenant = ${CURRENT_TENANT.replaceAll("'", "''")})',
-          t
+          'CREATE POLICY tenant ON %I USING (tenant = ${TENANT_SQL}) WITH CHECK (tenant = ${TENANT_SQL})',
+          t.name
         );
       END IF;
-      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO workbot_app', t);
+      -- A list of privileges is true when any is held, so each is checked.
+      IF NOT (SELECT bool_and(has_table_privilege('workbot_app', format('%I', t.name), p))
+              FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS p) THEN
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO workbot_app', t.name);
+      END IF;
     END LOOP;
   END $$`,
   `GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO workbot_app`,

@@ -7,6 +7,9 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
 - `src/components/ui/`: shadcn/ui primitives; add them with the shadcn CLI, don't hand-write them
 - `src/components/`: shared app components
 - `src/lib/`: shared logic and utilities that render nothing
+- `src/lib/customer-id.ts`: `DEFAULT_CUSTOMER` (`fieldstone-supply`) and `CUSTOMER_ID`, the
+  shape of a customer's id, shared by `config.customer` and the MCP database server,
+  which can't load config in plain Node
 - `src/lib/config.ts`: the only module that reads `process.env`
 - `src/lib/github-webhook.ts`: GitHub's webhook for the copy, behind
   `/api/webhooks/github`. `signatureMatches(secret, body, header)` is true only when the

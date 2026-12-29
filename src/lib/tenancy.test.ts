@@ -3,7 +3,7 @@ import { vector } from "@electric-sql/pglite-pgvector";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { config } from "./config";
-import { APP_ROLE, applySchema, query, type Run } from "./db";
+import { APP_ROLE, applySchema, pgliteRun, query, type Run } from "./db";
 import { find } from "./knowledge";
 import { BASE_SCHEMA } from "./schema";
 import { upsertTicket, type NewTicket } from "./unified";
@@ -14,18 +14,19 @@ import { upsertTicket, type NewTicket } from "./unified";
 const HOME = config.customer;
 const OTHER = "harbor-dental";
 
+const setTenant = (tenant: string, run: Run = query) =>
+  run(`SELECT set_config('app.tenant', $1, false)`, [tenant]);
+
 async function asTenant<T>(tenant: string, work: () => Promise<T>): Promise<T> {
-  await query(`SELECT set_config('app.tenant', $1, false)`, [tenant]);
+  await setTenant(tenant);
   try {
     return await work();
   } finally {
-    await query(`SELECT set_config('app.tenant', $1, false)`, [HOME]);
+    await setTenant(HOME);
   }
 }
 
-afterEach(async () => {
-  await query(`SELECT set_config('app.tenant', $1, false)`, [HOME]);
-});
+afterEach(() => setTenant(HOME));
 
 const issue = (title: string): NewTicket => ({
   id: "github#42",
@@ -196,9 +197,8 @@ describe("workbot_app and the policies", () => {
 describe("the whole schema, on a database of its own", () => {
   async function fresh(): Promise<{ db: PGlite; run: Run }> {
     const db = new PGlite("memory://", { extensions: { vector } });
-    const run: Run = async (text, params) =>
-      (await db.query<Record<string, unknown>>(text, params)).rows;
-    await run(`SELECT set_config('app.tenant', $1, false)`, [HOME]);
+    const run = pgliteRun(db);
+    await setTenant(HOME, run);
     return { db, run };
   }
 

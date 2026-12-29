@@ -12,6 +12,7 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import postgres from "postgres";
 
+import { CUSTOMER_ID, DEFAULT_CUSTOMER } from "../src/lib/customer-id.ts";
 import { databaseServer, type Query } from "../src/mcp/database.ts";
 
 const url = process.env.DATABASE_URL?.trim();
@@ -24,8 +25,8 @@ if (!url || !/^postgres(ql)?:\/\//.test(url)) {
 
 // The deployment's customer, as src/lib/config.ts reads it: row-level security shows
 // only that tenant's rows, and only to a connection that names it (src/lib/schema.ts).
-const tenant = process.env.CUSTOMER?.trim() || "fieldstone-supply";
-if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(tenant)) {
+const tenant = process.env.CUSTOMER?.trim() || DEFAULT_CUSTOMER;
+if (!CUSTOMER_ID.test(tenant)) {
   console.error(
     `workbot-database: CUSTOMER is "${tenant}"; expected lowercase letters, digits and dashes.`,
   );

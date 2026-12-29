@@ -1,5 +1,7 @@
 import "server-only";
 
+import { CUSTOMER_ID, DEFAULT_CUSTOMER } from "./customer-id.ts";
+
 /**
  * The only module that reads `process.env`. It exports typed, validated configuration
  * for the rest of the app. Each value is read from `process.env` when it is accessed,
@@ -303,8 +305,8 @@ export const config = {
    * the file exists is checked when the customer is read (`src/lib/customer.ts`).
    */
   get customer(): string {
-    const value = optional(process.env.CUSTOMER) ?? "fieldstone-supply";
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)) {
+    const value = optional(process.env.CUSTOMER) ?? DEFAULT_CUSTOMER;
+    if (!CUSTOMER_ID.test(value)) {
       throw new Error(
         `CUSTOMER is "${value}". Expected the id of a customer, such as fieldstone-supply: lowercase letters, digits and dashes.`,
       );

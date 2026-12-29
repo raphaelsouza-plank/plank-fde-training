@@ -48,19 +48,19 @@ const cache = globalThis as typeof globalThis & {
 
 /**
  * Applies the whole schema as the owner: SCHEMA, then the knowledge chunks (skipped on
- * a server without pgvector, so the rest of the app works there), then TENANCY, which
+ * a server that offers no pgvector, so the rest of the app works there; any other
+ * failure throws), then TENANCY, which
  * covers every table there is. The owner's app.tenant must already be set: rows written
  * before the tenant column existed take it.
  */
 export async function applySchema(run: Run): Promise<void> {
   for (const statement of SCHEMA) await run(statement, []);
-  try {
-    for (const statement of CHUNKS_SCHEMA) await run(statement, []);
-  } catch (error) {
-    console.warn(
-      `The knowledge chunks aren't set up, so search fails: ${error}`,
-    );
-  }
+  const [vector] = await run(
+    "SELECT 1 FROM pg_available_extensions WHERE name = 'vector'",
+    [],
+  );
+  if (vector) for (const statement of CHUNKS_SCHEMA) await run(statement, []);
+  else console.warn("The server has no pgvector, so knowledge search fails.");
   for (const statement of TENANCY) await run(statement, []);
 }
 
@@ -79,6 +79,11 @@ function postgresRun(url: string, options: string, max?: number) {
     })),
   ];
   return { run, end: () => sql.end() };
+}
+
+/** A PGlite database as a Run. */
+export function pgliteRun(db: PGlite): Run {
+  return async (text, params) => (await db.query<Row>(text, params)).rows;
 }
 
 function embedded(url: string | null): PGlite {
@@ -102,9 +107,7 @@ async function open(url: string | null): Promise<Run> {
     return postgresRun(url, `-c role=${APP_ROLE} -c app.tenant=${tenant}`).run;
   }
 
-  const db = embedded(url);
-  const run: Run = async (text, params) =>
-    (await db.query<Row>(text, params)).rows;
+  const run = pgliteRun(embedded(url));
   await run(`SELECT set_config('app.tenant', $1, false)`, [tenant]);
   await applySchema(run);
   await run(`SET ROLE ${APP_ROLE}`, []);
