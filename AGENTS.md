@@ -40,7 +40,7 @@ the entry up to date when you change the command.
 - `pnpm browse --start <url> "<task>" [--steps n]`: a browser agent (15 steps by default, 50 at most); spends credit: ask first, sandbox only
 - `pnpm video <file> [--every n] [--ask "<question>"]`: notes on a recording, a frame every n seconds (2 by default, 90 at most); spends credit: ask first
 - `pnpm compare:retrieval`: retrieval two ways on Haiku; spends credit: ask first
-- `pnpm routes [--task chat|extract|triage] [--provider anthropic|openai] [--runs n]`: each measured task on each provider's model of each size, one Markdown table of score, cost a case and p95, billed under the `routes` tenant; needs DATABASE_URL; spends credit: ask first
+- `pnpm routes [--task chat|extract|triage] [--provider anthropic|openai] [--runs n]`: each measured task on each provider's model of each size, one Markdown table of score, cost a case and p95, billed under the `routes` caller; needs DATABASE_URL; spends credit: ask first
 - `pnpm frameworks [--topic <id>] [--only langgraph|claude|openai] [--thread <id>]`: the researcher on the agent frameworks (LangGraph, the Claude Agent SDK, the OpenAI Agents SDK), on Haiku: without `--topic`, the comparison of every framework on every topic (18 runs, saved under `.data/frameworks/`); with it, one run; spends credit: ask first
 - `pnpm knowledge:index`: rebuild the knowledge search index (embeddings spend Voyage AI credit)
 - `pnpm inngest`: Inngest's dev server, beside `pnpm dev`
@@ -123,7 +123,7 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   `content/rules.rules` when it names no team, or in the customer's
   `content/customers/<id>.rules` when it does, written in the rule language
   (`docs/config.md`), not in code. A cached value goes through `cached()`
-  (`src/lib/cache.ts`), under the caller's tenant, and states its age. A number in
+  (`src/lib/cache.ts`), under the caller, and states its age. A number in
   `docs/data-layer.md` names the run it was measured in (D21).
 - **Live API calls: as few as possible, ideally one.** A call that uses a real API key
   (`pnpm try:anthropic`, or any request that reaches Anthropic or another paid API) spends

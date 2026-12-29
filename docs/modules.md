@@ -47,8 +47,9 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   (`<section>/<slug>`), `chunksOf(document)` (the opening paragraph and one chunk per
   `##` heading), `indexKnowledge(embedder?)`, `find(query, embedder, sections?)` and
   `grep(pattern, path?)` over the raw text. `indexKnowledge` writes the `chunks` table
-  (created on first use with `CREATE EXTENSION vector`, not with the app's schema, so the
-  rest of the app runs without pgvector): a tsvector for words and, given an embedder, a
+  (`CHUNKS_SCHEMA` in `src/lib/schema.ts`, which the owner applies and skips on a server
+  without pgvector, so the rest of the app runs there; row-level security keeps each
+  tenant's chunks, so a search ranks only its own): a tsvector for words and, given an embedder, a
   `vector(1024)` embedding, voyage-3.5's size; a model of another size needs a column of
   that size. It is idempotent per document path: a changed document's chunks are
   replaced, the rest left alone. The first `find` on an empty table builds the index.
@@ -192,8 +193,27 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   JSON), `invalid(issues)` is the 400, and `NO_STORE` the
   header every answer carries. It holds no lock any more: the shared key is gone (D5,
   partly reversed), and sign-in will put the session's check here
+- `src/lib/db.ts`: `query(text, params)`, one statement with its parameters, on the
+  database `DATABASE_URL` picks (a `postgres://` server, `memory://` in tests, else the
+  embedded `.data/pg`). Opening it, the owner (the URL's user) runs `applySchema`, with
+  `app.tenant` set to `config.customer` so rows already there take it; the app then
+  queries as `workbot_app` (`APP_ROLE`) for that tenant: a second postgres.js
+  connection started with `-c role=workbot_app -c app.tenant=<customer>`, or, on the
+  embedded database's one connection, `SET ROLE workbot_app`. The MCP database server
+  connects the same way, read-only
 - `src/lib/schema.ts`: `BASE_SCHEMA`, the statements written by hand, and `SCHEMA`, those
-  then `ENTITY_TABLES`, which `src/lib/db.ts` runs at every open
+  then `ENTITY_TABLES`; then `CHUNKS_SCHEMA`, the knowledge chunks (pgvector), and
+  `TENANCY`, the last statements, which cover every table there is, a later one
+  included: the old caller column (`tenant` in `traces`, `chat_prompts`, `cache`,
+  `cache_reads`) renamed `caller` only where `caller` is missing; the role
+  `workbot_app` (no login, no table of its own, no bypass); on every table a `tenant`
+  column defaulting to `nullif(current_setting('app.tenant', true), '')`, row-level
+  security enabled and forced, and one policy, `tenant`, that shows and accepts only
+  the connection's tenant's rows (none when app.tenant is unset or empty); and the
+  tenant in front of every natural key (`NATURAL_KEYS`, and memories' (visitor, text)).
+  Every statement is idempotent; `src/lib/db.ts` runs them all, as the owner, at every
+  open. The separation holds against the app's queries, not against the owner's
+  credentials
 - `src/components/use-form-action.tsx`: `useFormAction(action)`, a form's action through
   `useActionState`, with the form's message (the error, or what was saved) and a refused
   form's values (`FormActionState`). The prompt forms and `EntityForm` use it
@@ -305,18 +325,18 @@ web, braveSearchApiKey, knowledge })`, an investigation by one agent, a `runAgen
   `read_url` keeps each page an hour through `cached` (`page:<url>`, `PAGE_MAX_AGE_MS`),
   checks the kept copy with a Zod schema, and answers `As of HH:MM: ` (UTC, when the copy
   was fetched) before the page wrapped by `untrusted`
-- `src/lib/cache.ts`: `cached(key, maxAgeMs, fetch)` keeps a value per tenant and key in
+- `src/lib/cache.ts`: `cached(key, maxAgeMs, fetch)` keeps a value per caller and key in
   the `cache` table (JSON text and `fetched_at`; the key at most 2,100 characters, the max
-  age a positive whole number of ms, else it throws before reading). The tenant is
-  `currentTenant()`'s, the current `withTrace`'s; under `unknown` (outside any) or `api`
+  age a positive whole number of ms, else it throws before reading). The caller is
+  `currentCaller()`'s, the current `withTrace`'s; under `unknown` (outside any) or `api`
   (every request without a visitor cookie shares it) nothing is kept and every read is
   a miss, so no caller can see or plant another's copy. A value at most `maxAgeMs` old is a hit; an older one is
   stale: returned at once while `fetch` replaces it in the background, one replacement
-  per tenant and key in a process, a failure logged and the old value kept . A miss fetches and
+  per caller and key in a process, a failure logged and the old value kept . A miss fetches and
   keeps; a miss whose fetch throws, or fetches undefined, keeps nothing and throws, and
   one whose write fails logs it and still returns the value. It returns
   `{ value, fetchedAt, outcome }`, the value `unknown` for the caller to parse (read_url
-  with `PageSchema` from `web.ts`). Every read is a row in `cache_reads` (tenant, outcome,
+  with `PageSchema` from `web.ts`). Every read is a row in `cache_reads` (caller, outcome,
   the age in ms of what it served, 0 for a miss). About one read in 100 deletes reads and
   values older than `KEEP_HOURS` (24). `cacheSummary()` gives, over the last 24 hours, reads, hits,
   stale reads, misses, the hit rate (fresh hits over reads) and the median age
@@ -647,33 +667,33 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   ones and a link to the request on the filed ones; under it, the outbox and "Run the
   reminders now" (`runReminders()`, `reminders/requested`, open: it calls no model). The inbox takes files only: a
   page by its address goes through `POST /api/documents`
-- `src/lib/tracing.ts`: a row per model call in the `traces` table (time, tenant,
+- `src/lib/tracing.ts`: a row per model call in the `traces` table (time, caller,
   name, prompt version, model, input, output and cached tokens, dollars, ms, ok and
-  error). `withTrace({ tenant, name, prompt }, fn)` sets the context on
+  error). `withTrace({ caller, name, prompt }, fn)` sets the context on
   AsyncLocalStorage (checked with Zod); `traced(model)` wraps a model with a middleware
   that takes the context when a call starts (a stream can finish after the request's
   store is gone) and records the call once: at its end, as it throws, at a stream's
   flush (failed when the stream carried an error part or never reported its usage),
   when the source stream breaks, or when the reader cancels. A call outside `withTrace`
-  goes under the tenant `unknown`. `currentTenant()` is the current context's tenant,
+  goes under the caller `unknown`. `currentCaller()` is the current context's caller,
   `unknown` outside any (`src/lib/cache.ts` keys by it). Dollars come from `costOf` (a cache read at the
   model's `cacheReadRate` in `ANTHROPIC_MODELS`: a tenth of input on Haiku 5.5, a
   twentieth on Sonnet 5.5 and Opus 5.5; a write at 1.25 times). `recordTrace` never
   throws: it logs a failure and the call goes on. `aiModel` in `src/lib/routing.ts` returns traced models.
   `failovers(hours)` reads the routing chain's fallbacks back from the calls each model
   recorded (the chain writes no row of its own): a failed call whose next call under the
-  same tenant, name and prompt ran on another model within a minute, newest first, at
+  same caller, name and prompt ran on another model within a minute, newest first, at
   most 50.
-  Routes trace as `requestTenant(request)` (the visitor cookie, else `api`; the chat,
+  Routes trace as `requestCaller(request)` (the visitor cookie, else `api`; the chat,
   voice and generate routes) or `api` (intake, documents), request-page actions as
-  `visitorTenant()`, admin actions as `admin` and the document workflow's model steps
-  as `workflow`; `pnpm chat`'s `Session.send` and `ChatCommands.run` run under `withTrace(TERMINAL)`, the tenant `terminal`, so their tools (read_url's cache) and traced calls are the terminal's own, and `Session.record` stores each turn under it
+  `visitorCaller()`, admin actions as `admin` and the document workflow's model steps
+  as `workflow`; `pnpm chat`'s `Session.send` and `ChatCommands.run` run under `withTrace(TERMINAL)`, the caller `terminal`, so their tools (read_url's cache) and traced calls are the terminal's own, and `Session.record` stores each turn under it
   (untimed calls from outside `send`, such as an investigation's, with a null ms).
   `traceSummary(hours)` returns calls, errors, dollars, cached tokens, p50 and p95
-  latency (`percentile_cont`), spend by tenant, spend and latency by prompt version and
-  the latest 20 calls; `/admin/traces` shows the last 24 hours, each tenant cut to its
+  latency (`percentile_cont`), spend by caller, spend and latency by prompt version and
+  the latest 20 calls; `/admin/traces` shows the last 24 hours, each caller cut to its
   first 8 characters, since a visitor's id also unlocks their chat memories.
-  `spend({ tenant, name, prompt }, since)` is one context's bill since a moment: its
+  `spend({ caller, name, prompt }, since)` is one context's bill since a moment: its
   calls, dollars and p95 (`percentile_cont(0.95) WITHIN GROUP (ORDER BY ms)`, null with
   no calls), a null prompt matching only a null prompt (`IS NOT DISTINCT FROM`)
 - `src/lib/patterns.ts`: `backtracks(pattern)`, whether a regular expression could take
@@ -689,15 +709,15 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `addVersion(name, text, note)` (the next version at share 0, returning its number; empty text throws a
   `PromptError`) and `setShares(name, { version: share })` (whole percents adding up to
   100, only versions that exist, a version left out at 0, in one UPDATE; any other split
-  throws a `PromptError` and changes nothing). `promptOf(name, tenant, seed, chat?)`
-  seeds version 1 from the code on first use and picks the version by the tenant's
-  bucket, the FNV-1a hash of the tenant modulo 100, the shares laid end to end in
+  throws a `PromptError` and changes nothing). `promptOf(name, caller, seed, chat?)`
+  seeds version 1 from the code on first use and picks the version by the caller's
+  bucket, the FNV-1a hash of the caller modulo 100, the shares laid end to end in
   version order; with a chat id it pins the version in `chat_prompts` (the chat hashed, kept
   30 days after its last use), so a chat keeps the version it started with and a new split reaches
   only new chats. It returns `{ version, text, label }`, the label being
   `workbot/system@2`; one indexed query per request (at scale, cache it for a minute;
   Langfuse's prompt API would plug in here). `/api/chat` calls
-  `promptOf("workbot/system", tenant, SYSTEM_PROMPT, chat id)`, answers 503 when it
+  `promptOf("workbot/system", caller, SYSTEM_PROMPT, chat id)`, answers 503 when it
   can't be read (it reads the prompt and the memory note together), and traces every
   model call of the request under the label, the summary and the memory extraction
   included. `systemMessages` in
@@ -816,7 +836,7 @@ n)` takes the kinds in turn, skipping one that has run out (20 gives 5 answers, 
   task's model), extract (a classification and an extraction each) and triage. `routesOptions` checks `--task`, `--provider` (anthropic or openai) and
   `--runs` (1 to 5, with `runsSchema` from `eval.ts`). `PROVIDERS` is the routed
   providers, then the placeholders (OpenAI). `measureRoutes` runs every task on each provider's model of each
-  size, one route at a time through `modelOf`, under `rowContext` (tenant `routes`,
+  size, one route at a time through `modelOf`, under `rowContext` (caller `routes`,
   name `routes/<task>`, the route as the prompt), and reads each row's bill back with
   `spend`. A provider without its key, and OpenAI, which has no provider here yet,
   gets "no key" rows and no call; any other failure throws, so no partial table is

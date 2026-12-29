@@ -161,7 +161,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   traces, then the judge's bill and the run's. The chat runs the 12 golden cases, graded
   by the judge task's model; extract the 19 documents of the extraction eval, 2 calls
   each; triage the 12 cases of `content/eval/intake.json`. Every call is traced under
-  the tenant `routes` (`routes/<task>`, the judge under `routes/judge`), so
+  the caller `routes` (`routes/<task>`, the judge under `routes/judge`), so
   `/admin/traces` shows the run's bill beside the visitors'. It needs ANTHROPIC_API_KEY
   and DATABASE_URL. OpenAI has no provider yet, so its rows read "no key", and so do a
   provider's whose key is missing; any other failure exits 1 with no table. A run, both
@@ -214,7 +214,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   tool, a model, a knowledge document or an eval, with the report as one comment it edits
   each run (about $0.06 a run). Run by hand on main (Actions, Eval, Run workflow), it
   records the full suite (about $0.21) and pushes the scoreboard to a branch,
-  `eval/full-<run id>`, whose pull request you open and merge. Every call is traced under the tenant `eval`. `read-example-page` reaches
+  `eval/full-<run id>`, whose pull request you open and merge. Every call is traced under the caller `eval`. `read-example-page` reaches
   https://example.com, on purpose. It spends ANTHROPIC_API_KEY credit: about $0.21 for
   `--task all --runs 1` (about $0.18 of it the chat: $0.09 of Haiku answers and $0.09 of
   Sonnet judging), about $0.36 for `--task chat --runs 2`, about $0.06 with `--smoke`, at
@@ -231,7 +231,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   under 1) before any call, has the judge task's model score the same replies blind,
   prints a row per reply with both scores and the judge's reason, and ends "Agreement k
   of n within 0.25; the judge scored x above (or below) the person on average." The
-  judge never sees the person's score or note. Every call is traced under the tenant
+  judge never sees the person's score or note. Every call is traced under the caller
   `eval`. `--collect 20` costs about $0.05 on Haiku, at most about $0.30 at every call's
   max tokens; calibrating 20 about $0.05 on Sonnet, at most about $0.14: ask before
   running either
@@ -266,7 +266,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `--approve` then asks "Append this rule to content/customers/<id>.rules? [y/N]" and, on
   y or yes, appends the rule it showed, after checking the whole file as it will be, so
   it still loads; the app reads it the next time it starts (a tenant is a build: rebuild
-  to ship it). The sentence is 1 to 500 characters. Traced under the tenant `rules`.
+  to ship it). The sentence is 1 to 500 characters. Traced under the caller `rules`.
   About $0.005 a run on Sonnet, at most 2 calls of 1,000 output tokens, about $0.03: ask
   before running it
 - `pnpm inngest`: Inngest's dev server (`inngest-cli`, its binary fetched by its install

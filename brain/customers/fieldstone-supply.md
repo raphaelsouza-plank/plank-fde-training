@@ -48,7 +48,7 @@ comes from those documents, the code and the tickets, each linked.
   Document Intake, Request Recordings).
 - **Doubtful documents checked by a person** before they become requests, with nothing
   lost while waiting (Document Approval, Document Inbox).
-- **Spend it can see and cap:** cost per call and per tenant, and an alert when a day
+- **Spend it can see and cap:** cost per call and per caller, and an alert when a day
   passes 5 dollars (Model Call Tracing, Production Watch and Deploy;
   [src/inngest/watch.ts](../../src/inngest/watch.ts)).
 - **Its support tickets answered in its help desk,** 10,000 a day, with refunds above 200

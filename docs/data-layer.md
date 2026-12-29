@@ -28,7 +28,7 @@ Thresholds and limits are settings, read from the code R1 ran.
      more with a wrong signature.
   3. **Reconcile now.** `reconcileTickets()`, the function behind Reconcile now.
   4. **read_url twice.** `https://example.com` was read through the `read_url` tool,
-     twice, under a tenant of the run's own (`reference-run`), with no model and no
+     twice, under a caller of the run's own (`reference-run`), with no model and no
      Anthropic call.
 - **Where the figures come from:** `sync_log`, `syncs`, `tickets`, `contacts` and
   `cache_reads` were queried after the run, and `/admin/tickets` was read in the same
@@ -105,20 +105,20 @@ when it loads.
 
 ## The cache
 
-`cached(key, maxAgeMs, fetch)` in `src/lib/cache.ts`. Values are kept per (tenant, key)
+`cached(key, maxAgeMs, fetch)` in `src/lib/cache.ts`. Values are kept per (caller, key)
 in `cache`, and every read is logged in `cache_reads` with its outcome and the age it
 served. `read_url` keeps a page for an hour.
 
 A stale copy is served at once while a fresh one is fetched for the next read; the `api`
-and `unknown` tenants keep nothing; the page text always starts with "As of HH:MM:"
+and `unknown` callers keep nothing; the page text always starts with "As of HH:MM:"
 (UTC) and is wrapped as untrusted. The rest of the rules are in [modules](modules.md).
 
-| Read (R1, tenant `reference-run`) | Outcome | Age served | Time   | Text                             |
+| Read (R1, caller `reference-run`) | Outcome | Age served | Time   | Text                             |
 | --------------------------------- | ------- | ---------- | ------ | -------------------------------- |
 | 1st, `https://example.com`        | miss    | 0 ms       | 130 ms | 425 characters, "As of 15:56: …" |
 | 2nd, the same page                | hit     | 2 ms       | 3 ms   | 425 characters, "As of 15:56: …" |
 
-`cacheSummary()` and the Cache card on /admin/tickets, which cover every tenant's reads
+`cacheSummary()` and the Cache card on /admin/tickets, which cover every caller's reads
 in the last 24 hours, showed **2 reads, a hit rate of 50%, a median age of 1 ms** (the
 card rounds that to "0 s"), with 1 fresh read, 0 stale and 1 miss.
 
