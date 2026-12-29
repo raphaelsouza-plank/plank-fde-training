@@ -1,0 +1,125 @@
+// Relative `.ts` imports, not `@/`: `pnpm generate` loads this module in plain Node.
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+
+import { format, resolveConfig } from "prettier";
+
+import { generate, isGenerated } from "./entity-generator.ts";
+import { readEntities } from "./entity-model.ts";
+import { BASE_SCHEMA } from "./schema.ts";
+
+/** Where the descriptions are. */
+export const DESCRIPTIONS = "content/entities";
+
+/** The folders generated files go in, searched for ones left over. */
+const SCANNED = ["src/lib/generated", "src/app/api", "src/app/admin"];
+
+/** The tables written by hand: no entity's plural may take one. */
+const TABLES_BY_HAND = BASE_SCHEMA.flatMap(
+  (statement) =>
+    /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(statement)?.slice(1) ?? [],
+);
+
+/** What `pnpm generate` did, or with `check`, what it found wrong. */
+export type GenerateResult = {
+  written: string[];
+  removed: string[];
+  unchanged: number;
+  /** With `check`: each generated file that differs, is missing or is left over. */
+  problems: string[];
+};
+
+/**
+ * `pnpm generate` in the repository at `root`: the files of every description in
+ * `content/entities/*.json` (`entity-generator.ts`), run through the repo's Prettier,
+ * written where they changed, and the generated files no description gives any more
+ * removed, with their folders once empty. With `check` it writes nothing and lists each
+ * generated file that differs from what the descriptions give, is missing or is left
+ * over. It throws, before writing anything, when a description is refused
+ * (`readEntities`) or a file it would write wasn't generated.
+ */
+export async function generateFiles(
+  root: string,
+  check: boolean,
+): Promise<GenerateResult> {
+  const at = (file: string) => path.join(root, file);
+  const textOf = (file: string) =>
+    existsSync(at(file)) ? readFileSync(at(file), "utf8") : null;
+  const filesUnder = (dir: string) =>
+    existsSync(at(dir))
+      ? readdirSync(at(dir), { withFileTypes: true, recursive: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) =>
+            path.relative(root, path.join(entry.parentPath, entry.name)),
+          )
+      : [];
+
+  const descriptions = filesUnder(DESCRIPTIONS)
+    .filter((file) => file.endsWith(".json"))
+    .sort()
+    .map((file) => ({ file, text: textOf(file)! }));
+  const entities = readEntities(descriptions, TABLES_BY_HAND);
+
+  const expected = new Map<string, string>();
+  for (const [file, text] of generate(entities)) {
+    const options = (await resolveConfig(at(file))) ?? {};
+    expected.set(file, await format(text, { ...options, filepath: at(file) }));
+  }
+
+  const handWritten = [...expected.keys()].filter((file) => {
+    const text = textOf(file);
+    return text !== null && !isGenerated(text);
+  });
+  if (handWritten.length) {
+    throw new Error(
+      `it would write over ${handWritten.join(", ")}, which pnpm generate didn't write: choose another name or plural.`,
+    );
+  }
+
+  const changed = [...expected].filter(([file, text]) => textOf(file) !== text);
+  const leftOver = SCANNED.flatMap(filesUnder).filter(
+    (file) => !expected.has(file) && isGenerated(textOf(file)!),
+  );
+  const unchanged = expected.size - changed.length;
+
+  if (check) {
+    const problems = [
+      ...changed.map(([file]) =>
+        textOf(file) === null
+          ? `${file} is missing`
+          : `${file} differs from what its description gives`,
+      ),
+      ...leftOver.map((file) => `${file} has no description any more`),
+    ];
+    return { written: [], removed: [], unchanged, problems };
+  }
+
+  for (const [file, text] of changed) {
+    mkdirSync(path.dirname(at(file)), { recursive: true });
+    writeFileSync(at(file), text);
+  }
+  for (const file of leftOver) {
+    rmSync(at(file));
+    for (
+      let dir = path.dirname(file);
+      !SCANNED.includes(dir) && readdirSync(at(dir)).length === 0;
+      dir = path.dirname(dir)
+    ) {
+      rmdirSync(at(dir));
+    }
+  }
+  return {
+    written: changed.map(([file]) => file),
+    removed: leftOver,
+    unchanged,
+    problems: [],
+  };
+}
