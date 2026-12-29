@@ -1503,8 +1503,6 @@ Invariants:
 - One person's token is used only for that person's own requests, never for someone else, a visitor or the background sync.
 - Every trace error is redacted before it is stored.
 
-## Todo
-
 ### Data Retention
 
 High · M · Feature
@@ -1520,6 +1518,8 @@ Invariants:
 - A document whose run hasn't ended (received, extracted or awaiting review) keeps its original, however old it is.
 - No window is ever longer than the product's default.
 - Running the job again straight after it deletes nothing.
+
+## Todo
 
 ## Backlog
 
