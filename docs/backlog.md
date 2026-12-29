@@ -1453,8 +1453,6 @@ Invariants:
 - workbot_app owns no table and bypasses no policy, and every table, including one added after this ticket, has row-level security enabled and forced with its one policy.
 - Applying the whole schema twice to the same database succeeds: the rename to caller runs only where caller is missing, never because a tenant column exists.
 
-## Todo
-
 ### Sign-In, Roles And Keys
 
 High · M · Feature
@@ -1470,6 +1468,8 @@ Invariants:
 - A key or session token is never stored or logged in clear: only its sha256 hash is kept, and an expired session or a revoked key finds no user.
 - The roles are ordered viewer, employee, agent, admin: a check for a role admits that role and those above it, never one below.
 - After sign-in, the redirect goes only to a path on this site; any other target, however written, goes to the home page.
+
+## Todo
 
 ## Backlog
 

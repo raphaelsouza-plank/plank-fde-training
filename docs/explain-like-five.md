@@ -1134,9 +1134,9 @@ mean "who made this call" (a visitor, the terminal) is now called the caller, so
 always means the customer. The lock holds against the app's own questions, not against
 someone holding the owner's password.
 
-## Not built yet
+**Sign-In, Roles And Keys (a staff badge at the door).** The staff pages, `/requests`, `/dashboards`, `/voice` and everything under `/admin`, now ask who you are: open one without signing in and you land on `/sign-in`, paste your key, and you are back on the page you asked for, with your name in the top corner, for 7 days. Each person or service has one role, viewer, employee, agent or admin, each able to do what the ones before it can: a viewer only reads, an employee files requests, uploads documents and adds vendors, and an admin changes prompts, settings and people. A page shows only the buttons your role may use, and the server refuses the rest even if someone sends it anyway. An admin adds people and services, hands out a second key or takes one back at `/admin/users` or with `pnpm users`, which is also how the very first admin is made; taking a key back signs out everyone who used it at once. The public chat stays open to anyone, held by its hourly limit. This is built on its own branch, stacked on the tenants work, and not merged yet.
 
-**Sign-In, Roles And Keys (a staff badge at the door).** Staff pages such as `/requests` and everything under `/admin` will ask for a key at `/sign-in` and then remember you for 7 days, bringing you back to the page you wanted. Each person gets a role, from viewer up to admin, and sees only the buttons their role may use; an admin hands out and takes back keys.
+## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
