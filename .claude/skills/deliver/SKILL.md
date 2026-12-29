@@ -137,7 +137,7 @@ in `docs/backlog.md`, and commit that with the fix.
    the server won't start that way, report it and ask). Then, in one message, launch two
    `general-purpose` subagents with `model: sonnet`. Brief each with the PR title, the
    diff command (`git diff origin/<base>...HEAD`), the criteria and invariants, the server's
-   address and key, and these rules: change no file in the repo; write scripts and
+   address, and these rules: change no file in the repo; write scripts and
    output only in the session's scratchpad; commit nothing; make no paid API call and
    reach no host outside 127.0.0.1 and localhost; set every key a script could spend
    (`ANTHROPIC_API_KEY` and the rest) on its own command line, empty or fake, never
