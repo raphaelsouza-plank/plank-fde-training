@@ -289,7 +289,23 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   gets its column at the next start; a field taken out keeps its column, and a type
   changed in place isn't changed in the database. Free, local only, under a second
 - `pnpm icons`: regenerate `src/app/favicon.ico` from `src/app/icon.svg` after changing the SVG
-- `pnpm check`: the fast gate: `pnpm generate --check`, then lint, format check and typecheck.
+- `pnpm check`: the fast gate, as a task graph (`turbo.json`, through `pnpm turbo`):
+  `generate:check` (`pnpm generate --check`), lint, the format check and the typecheck
+  of the app, and the site's lint and typecheck, side by side. Each task is replayed from
+  the cache in `.turbo/` while none of its inputs changed: every file it reads that git
+  doesn't ignore, a new uncommitted one too, plus `package.json`, `turbo.json` and the
+  lockfile. A Markdown file is an input of the format check only. A failure is never
+  cached: a failing task runs again every time. Measured on an M-series Mac, 2026-12-29:
+  the old sequential chain took 9.7 to 10.1 s; the graph takes 4.2 to 4.4 s cold (6
+  tasks run) and 0.17 to 0.18 s warm with nothing changed (6 replayed, "FULL TURBO").
+  CI restores the cache from the newest earlier run (`actions/cache`, keyed by commit),
+  and its log says which tasks were a `cache hit`. Free, local only
+- `pnpm turbo <args>`: turbo with its telemetry off (`TURBO_TELEMETRY_DISABLED=1`);
+  `turbo.json` turns its remote cache and update check off, so nothing leaves the
+  machine. `pnpm turbo run test build` runs the declared tests and builds (each hashes
+  `CUSTOMER` and `DATABASE_URL`; a build caches `.next/` without `.next/cache/` and
+  `.next/dev/`), but `pnpm test`, `pnpm build` and CI run them directly, never from a
+  cache. Free, local only
 - `pnpm sync:commands`: rewrites `.opencode/commands/` from the skills in `.claude/skills/`
   (`scripts/sync-commands.mjs`): one command per skill, its description as the only front
   matter OpenCode documents, then the skill's body. Run it whenever a skill changes

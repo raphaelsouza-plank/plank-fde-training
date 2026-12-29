@@ -17,7 +17,8 @@ the entry up to date when you change the command.
 - `pnpm lint`: ESLint
 - `pnpm format`: format all files with Prettier (`format:check` only checks)
 - `pnpm typecheck`: generate Next.js route types, then `tsc --noEmit`
-- `pnpm check`: the fast gate: `pnpm generate --check`, lint, format check and typecheck
+- `pnpm check`: the fast gate, a turbo task graph: `pnpm generate --check`, lint, format check and typecheck of the app and the site, each replayed from `.turbo/` while its inputs are unchanged (about 0.2 s warm, 4 s cold)
+- `pnpm turbo <args>`: turbo with telemetry off; `turbo.json` declares the tasks and turns the remote cache off
 - `pnpm test`: every test (`vitest run`): unit and e2e. Run `pnpm build` first, since e2e tests use the production build
 - `pnpm test:unit`: unit tests only (Vitest), colocated as `*.test.ts` next to the code; fast, no build needed
 - `pnpm test:e2e`: end-to-end tests in `e2e/` against the production build (run `pnpm build` first)
@@ -81,7 +82,7 @@ ffmpeg (`brew install ffmpeg`).
   on that path imports the others with relative `./x.ts` paths, not `@/`, which plain
   Node can't resolve
 - `site/`: `workbot-site`, a separate Next.js app on port 3001 and a pnpm workspace
-  package with its own configs. `pnpm check` checks it last; run its other scripts with
+  package with its own configs. `pnpm check` lints and typechecks it beside the app; run its other scripts with
   `pnpm --filter workbot-site <script>` (e.g. `dev`, `build`)
 
 Each module in `src/lib/`, `src/inngest/` and the components with logic of their own is
