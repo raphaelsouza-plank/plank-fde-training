@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { z } from "zod";
 
 const ROOT = path.join(import.meta.dirname, "..");
@@ -22,9 +23,9 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 const ENV = { ...process.env, TURBO_TELEMETRY_DISABLED: "1" };
 
 const turboJson = JSON.parse(read("turbo.json"));
-const scripts: Record<string, string> = JSON.parse(
-  read("package.json"),
-).scripts;
+const pkg: { scripts: Record<string, string>; packageManager: string } =
+  JSON.parse(read("package.json"));
+const { scripts } = pkg;
 
 /** The check's tasks, as `pnpm check` runs them. */
 const CHECKS = ["generate:check", "lint", "format:check", "typecheck"];
@@ -95,19 +96,30 @@ describe("pnpm check as a task graph", () => {
   });
 
   it("caches the task cache in CI by commit, restoring the newest earlier one, with telemetry off", () => {
-    const workflow = read(".github/workflows/check.yml");
-    expect(workflow).toMatch(/TURBO_TELEMETRY_DISABLED: "1"/);
-    expect(workflow).toMatch(
-      /uses: actions\/cache@v\d+\n\s+with:\n\s+path: \.turbo\/cache\n\s+key: turbo-\$\{\{ runner\.os \}\}-\$\{\{ github\.sha \}\}\n\s+restore-keys: turbo-\$\{\{ runner\.os \}\}-/,
+    type Step = { uses?: string; run?: string; with?: Record<string, string> };
+    const workflow = parse(read(".github/workflows/check.yml")) as {
+      env: Record<string, string>;
+      jobs: { check: { steps: Step[] } };
+    };
+    expect(workflow.env.TURBO_TELEMETRY_DISABLED).toBe("1");
+    const { steps } = workflow.jobs.check;
+    const cache = steps.findIndex((step) =>
+      step.uses?.startsWith("actions/cache@"),
     );
+    expect(steps[cache]?.with).toEqual({
+      path: ".turbo/cache",
+      key: "turbo-${{ runner.os }}-${{ github.sha }}",
+      "restore-keys": "turbo-${{ runner.os }}-",
+    });
     // The cache is restored before the check that reads it.
-    expect(workflow.indexOf("actions/cache")).toBeLessThan(
-      workflow.indexOf("run: pnpm check"),
+    expect(cache).toBeLessThan(
+      steps.findIndex((step) => step.run === "pnpm check"),
     );
   });
 
   it("hashes every file each check reads, a new uncommitted one too, and a Markdown file only for the format check", () => {
-    const probe = "src/lib/zz-check-graph-probe.ts";
+    // At the root, away from the folders other tests list while this one runs.
+    const probe = "zz-check-graph-probe.ts";
     writeFileSync(path.join(ROOT, probe), "export const probe = 1;\n");
     let inputs: Map<string, string[]>;
     try {
@@ -148,7 +160,7 @@ describe("pnpm check as a task graph", () => {
         JSON.stringify({
           name: "probe",
           private: true,
-          packageManager: JSON.parse(read("package.json")).packageManager,
+          packageManager: pkg.packageManager,
           scripts: { fail: "echo broken && exit 1", pass: "echo fine" },
         }),
       );
