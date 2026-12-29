@@ -9,7 +9,7 @@ import {
 import { type FormField } from "@/lib/entity-model";
 
 /** A stored record as a generated page lists it. */
-export type EntityRow = {
+type EntityRow = {
   id: string;
   createdAt: Date;
   [field: string]: unknown;

@@ -32,17 +32,18 @@ export const NewVendorSchema = z.strictObject({
     .nullish(),
 });
 
-export type NewVendor = z.input<typeof NewVendorSchema>;
+/** A stored vendor, as a row is read back. */
+export const VendorSchema = z.object({
+  id: z.string(),
+  createdAt: z.date(),
+  name: z.string(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  website: z.string().nullable(),
+});
 
-/** A stored vendor. */
-export type Vendor = {
-  id: string;
-  createdAt: Date;
-  name: string;
-  email: string | null;
-  phone: string | null;
-  website: string | null;
-};
+export type NewVendor = z.input<typeof NewVendorSchema>;
+export type Vendor = z.infer<typeof VendorSchema>;
 
 /** The fields as the admin page's form and table show them. */
 export const VENDOR_FIELDS: readonly FormField[] = [
@@ -77,7 +78,10 @@ export const VENDOR_FIELDS: readonly FormField[] = [
 
 const COLUMNS = "id, created_at, name, email, phone, website";
 
-/** Stores a new vendor, after its schema checks it (it throws on invalid input), and returns it. */
+/**
+ * Stores a new vendor and returns it. Its schema checks the input here too, where it
+ * reaches the database, whoever calls (it throws on invalid input).
+ */
 export async function createVendor(input: NewVendor): Promise<Vendor> {
   const data = NewVendorSchema.parse(input);
   const rows = await query(
@@ -101,13 +105,10 @@ export async function listVendors(): Promise<Vendor[]> {
   return rows.map(toVendor);
 }
 
-function toVendor(row: Row): Vendor {
-  return {
-    id: String(row.id),
-    createdAt: new Date(row.created_at as string),
-    name: row.name as string,
-    email: row.email as string | null,
-    phone: row.phone as string | null,
-    website: row.website as string | null,
-  };
+function toVendor({ id, created_at, ...fields }: Row): Vendor {
+  return VendorSchema.parse({
+    ...fields,
+    id: String(id),
+    createdAt: new Date(created_at as string),
+  });
 }

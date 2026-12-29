@@ -2,19 +2,15 @@
 
 import { z } from "zod";
 
-import { NewLocationSchema } from "@/lib/generated/location";
+import { NewLocationSchema, LocationSchema } from "@/lib/generated/location";
 
 /** A location as JSON, createdAt as an ISO 8601 string. */
-export const ApiLocationSchema = z.object({
-  id: z.string(),
+export const ApiLocationSchema = LocationSchema.extend({
   createdAt: z.iso.datetime(),
-  name: z.string(),
-  address: z.string(),
-  city: z.string().nullable(),
 });
 
 /** The largest POST body read, in bytes; a bigger one is refused before it is buffered. */
-export const MAX_BODY_BYTES = 16_000;
+export { MAX_BODY_BYTES } from "@/lib/entities";
 
 export const GetResponseSchema = z.object({
   locations: z.array(ApiLocationSchema),

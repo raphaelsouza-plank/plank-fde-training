@@ -60,7 +60,7 @@ describe("readEntities", () => {
   });
 
   it.each([
-    ["text that isn't JSON", "{ name:", /vendor\.json: it isn't JSON/],
+    ["text that isn't JSON", "{ name:", /it isn't JSON/],
     [
       "an unknown field type",
       withField({ name: "born", type: "date" }),
@@ -116,9 +116,8 @@ describe("readEntities", () => {
   ])("refuses %s, naming the file", (_name, description, reason) => {
     expect(() => read(description)).toThrow(EntityError);
     expect(() => read(description)).toThrow(
-      /^content\/entities\/vendor\.json: /,
+      new RegExp(`^content/entities/vendor\\.json: [\\s\\S]*${reason.source}`),
     );
-    expect(() => read(description)).toThrow(reason);
   });
 
   it("refuses a file not named after its entity", () => {

@@ -8,6 +8,7 @@ import {
   takeChatRequest,
 } from "./chat-access.ts";
 import { customer } from "./customer.ts";
+import { readBody } from "./http.ts";
 
 /** Every API response, errors included, is sent with this. */
 export const NO_STORE = { "Cache-Control": "no-store" };
@@ -31,6 +32,33 @@ export function apiError(
 /** 400: the body or query `issues` say what is wrong. */
 export function invalid(issues: readonly Issue[]): Response {
   return apiError(400, "Invalid request", issues);
+}
+
+/**
+ * A request's JSON body, or the 400 to answer: over `maxBytes` (refused before it is
+ * buffered) or not JSON.
+ */
+export async function readJson(
+  request: Request,
+  maxBytes: number,
+): Promise<{ body: unknown } | Response> {
+  const text = await readBody(request, maxBytes);
+  if (text === null) {
+    return invalid([
+      {
+        code: "too_big",
+        message: `The body can be at most ${maxBytes / 1_000} KB.`,
+        path: [],
+      },
+    ]);
+  }
+  try {
+    return { body: JSON.parse(text) };
+  } catch {
+    return invalid([
+      { code: "invalid_json", message: "Body must be valid JSON.", path: [] },
+    ]);
+  }
 }
 
 /**

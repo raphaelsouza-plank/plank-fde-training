@@ -9,14 +9,9 @@
  */
 export const ENTITY_TABLES: readonly string[] = [
   "CREATE TABLE IF NOT EXISTS locations (id uuid PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), seq bigint GENERATED ALWAYS AS IDENTITY)",
-  "ALTER TABLE locations ADD COLUMN IF NOT EXISTS name text",
-  "ALTER TABLE locations ADD COLUMN IF NOT EXISTS address text",
-  "ALTER TABLE locations ADD COLUMN IF NOT EXISTS city text",
+  "ALTER TABLE locations ADD COLUMN IF NOT EXISTS name text, ADD COLUMN IF NOT EXISTS address text, ADD COLUMN IF NOT EXISTS city text",
   "CREATE INDEX IF NOT EXISTS locations_created_at_idx ON locations (created_at DESC)",
   "CREATE TABLE IF NOT EXISTS vendors (id uuid PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), seq bigint GENERATED ALWAYS AS IDENTITY)",
-  "ALTER TABLE vendors ADD COLUMN IF NOT EXISTS name text",
-  "ALTER TABLE vendors ADD COLUMN IF NOT EXISTS email text",
-  "ALTER TABLE vendors ADD COLUMN IF NOT EXISTS phone text",
-  "ALTER TABLE vendors ADD COLUMN IF NOT EXISTS website text",
+  "ALTER TABLE vendors ADD COLUMN IF NOT EXISTS name text, ADD COLUMN IF NOT EXISTS email text, ADD COLUMN IF NOT EXISTS phone text, ADD COLUMN IF NOT EXISTS website text",
   "CREATE INDEX IF NOT EXISTS vendors_created_at_idx ON vendors (created_at DESC)",
 ];

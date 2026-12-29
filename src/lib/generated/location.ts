@@ -27,16 +27,17 @@ export const NewLocationSchema = z.strictObject({
     .nullish(),
 });
 
-export type NewLocation = z.input<typeof NewLocationSchema>;
+/** A stored location, as a row is read back. */
+export const LocationSchema = z.object({
+  id: z.string(),
+  createdAt: z.date(),
+  name: z.string(),
+  address: z.string(),
+  city: z.string().nullable(),
+});
 
-/** A stored location. */
-export type Location = {
-  id: string;
-  createdAt: Date;
-  name: string;
-  address: string;
-  city: string | null;
-};
+export type NewLocation = z.input<typeof NewLocationSchema>;
+export type Location = z.infer<typeof LocationSchema>;
 
 /** The fields as the admin page's form and table show them. */
 export const LOCATION_FIELDS: readonly FormField[] = [
@@ -65,7 +66,10 @@ export const LOCATION_FIELDS: readonly FormField[] = [
 
 const COLUMNS = "id, created_at, name, address, city";
 
-/** Stores a new location, after its schema checks it (it throws on invalid input), and returns it. */
+/**
+ * Stores a new location and returns it. Its schema checks the input here too, where it
+ * reaches the database, whoever calls (it throws on invalid input).
+ */
 export async function createLocation(input: NewLocation): Promise<Location> {
   const data = NewLocationSchema.parse(input);
   const rows = await query(
@@ -88,12 +92,10 @@ export async function listLocations(): Promise<Location[]> {
   return rows.map(toLocation);
 }
 
-function toLocation(row: Row): Location {
-  return {
-    id: String(row.id),
-    createdAt: new Date(row.created_at as string),
-    name: row.name as string,
-    address: row.address as string,
-    city: row.city as string | null,
-  };
+function toLocation({ id, created_at, ...fields }: Row): Location {
+  return LocationSchema.parse({
+    ...fields,
+    id: String(id),
+    createdAt: new Date(created_at as string),
+  });
 }

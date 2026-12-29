@@ -2,20 +2,15 @@
 
 import { z } from "zod";
 
-import { NewVendorSchema } from "@/lib/generated/vendor";
+import { NewVendorSchema, VendorSchema } from "@/lib/generated/vendor";
 
 /** A vendor as JSON, createdAt as an ISO 8601 string. */
-export const ApiVendorSchema = z.object({
-  id: z.string(),
+export const ApiVendorSchema = VendorSchema.extend({
   createdAt: z.iso.datetime(),
-  name: z.string(),
-  email: z.string().nullable(),
-  phone: z.string().nullable(),
-  website: z.string().nullable(),
 });
 
 /** The largest POST body read, in bytes; a bigger one is refused before it is buffered. */
-export const MAX_BODY_BYTES = 16_000;
+export { MAX_BODY_BYTES } from "@/lib/entities";
 
 export const GetResponseSchema = z.object({
   vendors: z.array(ApiVendorSchema),

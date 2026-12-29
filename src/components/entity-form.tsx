@@ -1,15 +1,12 @@
 "use client";
 
-import { useActionState, useId, useState, type FormEvent } from "react";
+import { useId } from "react";
 
 import { PendingButton } from "@/components/pending-button";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { readAccessKey, saveAccessKey } from "@/lib/access-key";
+import { useKeyedAction } from "@/components/use-keyed-action";
 import { type FormField } from "@/lib/entity-model";
 import { type EntityFormState } from "@/lib/entities";
-
-const INITIAL: EntityFormState = { error: null };
 
 const INPUT_TYPE = { text: "text", email: "email", number: "number" } as const;
 
@@ -32,28 +29,12 @@ export function EntityForm({
   /** The record, in lower case ("vendor"). */
   noun: string;
 }) {
-  const [state, run] = useActionState(
-    (previous: EntityFormState, formData: FormData) => {
-      formData.set("key", readAccessKey());
-      return action(previous, formData);
-    },
-    INITIAL,
+  const { run, message, keyField, values } = useKeyedAction(
+    action,
+    `Adding a ${noun} needs the chat's access key.`,
   );
-  const [draft, setDraft] = useState("");
-  // The answer the key was saved after: its prompt is answered; a later refusal asks again.
-  const [savedAfter, setSavedAfter] = useState<EntityFormState | null>(null);
   const id = useId();
 
-  function onSaveKey(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const key = draft.trim();
-    if (!key) return;
-    saveAccessKey(key);
-    setDraft("");
-    setSavedAfter(state);
-  }
-
-  const answered = state.needsKey && savedAfter === state;
   return (
     <div className="mt-6 flex flex-col gap-3">
       <form action={run} className="flex max-w-md flex-col gap-3">
@@ -66,7 +47,7 @@ export function EntityForm({
               <input
                 type="checkbox"
                 name={field.name}
-                defaultChecked={state.values?.[field.name] === "on"}
+                defaultChecked={values?.[field.name] === "on"}
               />
               {field.label}
             </label>
@@ -86,7 +67,7 @@ export function EntityForm({
                 step={field.type === "number" ? "any" : undefined}
                 maxLength={field.max}
                 required={field.required}
-                defaultValue={state.values?.[field.name] ?? ""}
+                defaultValue={values?.[field.name] ?? ""}
               />
             </div>
           ),
@@ -94,33 +75,9 @@ export function EntityForm({
         <PendingButton className="w-fit" busyLabel="Adding…">
           Add the {noun}
         </PendingButton>
-        {state.error && !answered ? (
-          <p role="alert" className="text-sm text-destructive">
-            {state.error}
-          </p>
-        ) : state.saved ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            {state.saved}
-          </p>
-        ) : null}
+        {message}
       </form>
-      {state.needsKey && !answered ? (
-        <form onSubmit={onSaveKey} className="flex max-w-md flex-col gap-2">
-          <label htmlFor={`${id}-key`} className="text-sm font-medium">
-            Adding a {noun} needs the chat&apos;s access key.
-          </label>
-          <div className="flex gap-2">
-            <Input
-              id={`${id}-key`}
-              type="password"
-              autoComplete="off"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <Button type="submit">Save key</Button>
-          </div>
-        </form>
-      ) : null}
+      {keyField}
     </div>
   );
 }

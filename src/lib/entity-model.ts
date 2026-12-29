@@ -47,7 +47,7 @@ const FieldSchema = z.discriminatedUnion("type", [
   z.strictObject({ name: fieldName, type: z.literal("boolean") }),
 ]);
 
-export const EntitySchema = z
+const EntitySchema = z
   .strictObject({
     name: name("The name").refine(
       (value) => !INDEX_NAMES.includes(value),

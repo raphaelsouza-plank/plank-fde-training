@@ -29,7 +29,7 @@ const TABLES_BY_HAND = BASE_SCHEMA.flatMap(
 );
 
 /** What `pnpm generate` did, or with `check`, what it found wrong. */
-export type GenerateResult = {
+type GenerateResult = {
   written: string[];
   removed: string[];
   unchanged: number;

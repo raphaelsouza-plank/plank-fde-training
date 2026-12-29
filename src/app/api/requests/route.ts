@@ -1,7 +1,11 @@
 import { connection } from "next/server";
 
-import { invalid, NO_STORE as headers, refuseCall } from "@/lib/api-lock";
-import { readBody } from "@/lib/http";
+import {
+  invalid,
+  NO_STORE as headers,
+  readJson,
+  refuseCall,
+} from "@/lib/api-lock";
 import { type WorkRequest } from "@/lib/request-model";
 import { createRequest, listRequests } from "@/lib/requests";
 
@@ -63,26 +67,10 @@ export async function POST(request: Request) {
   );
   if (refused) return refused;
 
-  const text = await readBody(request, MAX_BODY_BYTES);
-  if (text === null) {
-    return invalid([
-      {
-        code: "too_big",
-        message: `The body can be at most ${MAX_BODY_BYTES / 1_000} KB.`,
-        path: [],
-      },
-    ]);
-  }
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return invalid([
-      { code: "invalid_json", message: "Body must be valid JSON.", path: [] },
-    ]);
-  }
+  const read = await readJson(request, MAX_BODY_BYTES);
+  if (read instanceof Response) return read;
 
-  const input = PostRequestSchema.safeParse(body);
+  const input = PostRequestSchema.safeParse(read.body);
   if (!input.success) return invalid(input.error.issues);
 
   return Response.json(
