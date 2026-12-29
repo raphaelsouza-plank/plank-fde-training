@@ -326,6 +326,15 @@ holds the system as a whole; this note is the why.
 - **Revisit:** when a second ticketing system arrives (a customer on Jira or Linear), when
   WorkBot gets a sign-in and a filing should carry who asked, or when more systems need
   syncs than one in-house job can keep.
+- **Sealed Tokens And Redacted Traces** answers the sign-in half of that revisit: a
+  person can connect their own GitHub token (`/admin/settings`, `pnpm users connect`),
+  kept sealed with AES-256-GCM under `SECRETS_KEY` (`src/lib/secrets.ts`), and a ticket
+  written from `pnpm chat --as <user id>` goes to GitHub with it, so the filing carries
+  who asked; without one, `GITHUB_TOKEN`. The web chat never opens a person's token, since
+  it only reads the copy, and the sync stays on `GITHUB_TOKEN`. The ticket tools are
+  offered wherever `GITHUB_REPO` is set. Price: the terminal has no sign-in, so whoever
+  runs `pnpm chat` holds the deployment's database and keys and can act as anyone;
+  `--as` says whose token to use, it doesn't prove who is typing.
 - **To reverse:** unset `GITHUB_TOKEN` and `GITHUB_REPO`: no ticket tool is offered and
   the sync does nothing. To go further, `git revert` the squash commit 5cbd669 (GitHub
   Tickets), which removes the tools, the sync, /admin/tickets and the 3 tables from the

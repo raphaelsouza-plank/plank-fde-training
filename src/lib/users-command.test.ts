@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { userOf } from "./auth";
+import { openCredential } from "./credentials";
 import { query } from "./db";
 import { runUsers } from "./users-command";
 
@@ -63,5 +64,65 @@ describe("pnpm users", () => {
       await expect(runUsers(args), args.join(" ")).rejects.toThrow(/Usage:/);
     }
     expect(await query("SELECT * FROM users")).toEqual([]);
+  });
+});
+
+describe("pnpm users and GitHub tokens", () => {
+  const KEY_A = Buffer.alloc(32, 11).toString("base64");
+  const KEY_B = Buffer.alloc(32, 12).toString("base64");
+  const TOKEN = "github_pat_11ANAANAANA0123456789abcdefghij";
+  const stdin = (text: string) => async () => text;
+  const idOf = (added: string) => /\) (\S+)$/m.exec(added)![1]!;
+
+  beforeEach(() => vi.stubEnv("SECRETS_KEY", KEY_A));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("connects a person's token from standard input, sealed, lists it without it, and disconnects it", async () => {
+    const id = idOf(await runUsers(["add", "Ana", "--role", "employee"]));
+    const output = await runUsers(["connect", id], stdin(`${TOKEN}\n`));
+    expect(output).toContain("sealed: only its ciphertext is kept");
+    expect(output).not.toContain(TOKEN);
+    expect(await openCredential(id, "github")).toBe(TOKEN);
+
+    const listed = await runUsers(["list"]);
+    expect(listed).toMatch(/GitHub token connected \d{4}-/);
+    expect(listed).not.toContain(TOKEN);
+
+    expect(await runUsers(["disconnect", id])).toContain("never used again");
+    expect(await openCredential(id, "github")).toBeNull();
+    expect(await runUsers(["disconnect", id])).toContain("no GitHub token");
+  });
+
+  it("refuses a token on the command line, an empty one and an unknown user, storing nothing", async () => {
+    const id = idOf(await runUsers(["add", "Ana", "--role", "employee"]));
+    await expect(runUsers(["connect", id, TOKEN], stdin(""))).rejects.toThrow(
+      /Unexpected/,
+    );
+    await expect(runUsers(["connect", id], stdin(""))).rejects.toThrow(
+      /standard input/,
+    );
+    await expect(
+      runUsers(["connect", crypto.randomUUID()], stdin(TOKEN)),
+    ).rejects.toThrow(/No user has the id/);
+    await expect(runUsers(["connect", "ana"], stdin(TOKEN))).rejects.toThrow(
+      /Usage:/,
+    );
+    vi.stubEnv("SECRETS_KEY", "");
+    await expect(runUsers(["connect", id], stdin(TOKEN))).rejects.toThrow(
+      /SECRETS_KEY isn't set/,
+    );
+    expect(await query("SELECT id FROM credentials")).toEqual([]);
+  });
+
+  it("reseals every token under the new key in one command, after which the old key can go", async () => {
+    const id = idOf(await runUsers(["add", "Ana", "--role", "employee"]));
+    await runUsers(["connect", id], stdin(TOKEN));
+
+    vi.stubEnv("SECRETS_KEY", KEY_B);
+    vi.stubEnv("SECRETS_KEY_PREVIOUS", KEY_A);
+    expect(await runUsers(["reseal"])).toMatch(/^Resealed 1 token/);
+    vi.stubEnv("SECRETS_KEY_PREVIOUS", "");
+    expect(await openCredential(id, "github")).toBe(TOKEN);
+    await expect(runUsers(["reseal", "extra"])).rejects.toThrow(/Unexpected/);
   });
 });

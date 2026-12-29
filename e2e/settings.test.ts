@@ -53,6 +53,21 @@ describe("What WorkBot remembers, on /admin/settings (production build)", () => 
   });
 });
 
+describe("Your GitHub token, on /admin/settings (production build)", () => {
+  it("offers a signed-in person a password field to connect their own token, with none connected yet", async () => {
+    const html = await (
+      await fetch(`${BASE_URL}/admin/settings`, {
+        headers: { authorization: `Bearer ${inject("adminKey")}` },
+      })
+    ).text();
+
+    expect(html).toContain(">Your GitHub token</h2>");
+    expect(html).toContain("No token connected.");
+    expect(html).toMatch(/<input(?=[^>]*name="token")(?=[^>]*type="password")[^>]*>/);
+    expect(html).toContain("pnpm chat --as");
+  });
+});
+
 describe("GET /settings (production build)", () => {
   it("redirects permanently to /admin/settings", async () => {
     const response = await fetch(`${BASE_URL}/settings`, {

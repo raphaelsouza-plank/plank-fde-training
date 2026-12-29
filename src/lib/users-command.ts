@@ -9,6 +9,13 @@ import {
   NewUserSchema,
   revokeKey,
 } from "./auth.ts";
+import {
+  listConnected,
+  resealAll,
+  revokeCredential,
+  saveCredential,
+  TokenSchema,
+} from "./credentials.ts";
 import { ROLES } from "./sign-in.ts";
 
 /**
@@ -20,9 +27,19 @@ export const USERS_USAGE = `Usage:
   pnpm users list
   pnpm users add "<name>" --role ${ROLES.join("|")} [--service]
   pnpm users key <user id>
-  pnpm users revoke <key id>`;
+  pnpm users revoke <key id>
+  pnpm users connect <user id>     (reads the GitHub token from standard input)
+  pnpm users disconnect <user id>
+  pnpm users reseal`;
 
-export async function runUsers(args: readonly string[]): Promise<string> {
+/**
+ * `token` is what `connect` reads from standard input, so a token never sits in the
+ * shell's history or the process list.
+ */
+export async function runUsers(
+  args: readonly string[],
+  token?: () => Promise<string>,
+): Promise<string> {
   const { values, positionals } = parseArgs({
     args: [...args],
     allowPositionals: true,
@@ -33,14 +50,19 @@ export async function runUsers(args: readonly string[]): Promise<string> {
   });
   const [command, target, ...rest] = positionals;
   const usage = (problem: string) => new Error(`${problem}\n\n${USERS_USAGE}`);
-  const extra = command === "list" ? [target, ...rest] : rest;
+  const extra =
+    command === "list" || command === "reseal" ? [target, ...rest] : rest;
   if (extra.some((arg) => arg !== undefined)) {
     throw usage(`Unexpected: ${extra.join(" ")}`);
   }
 
   switch (command) {
     case "list": {
-      const users = await listUsers();
+      const [users, tokens] = await Promise.all([
+        listUsers(),
+        listConnected("github"),
+      ]);
+      const tokenOf = new Map(tokens.map((token) => [token.user_id, token]));
       if (users.length === 0) {
         return 'No users yet. Make the first admin with pnpm users add "<name>" --role admin.';
       }
@@ -56,6 +78,11 @@ export async function runUsers(args: readonly string[]): Promise<string> {
                     : ""
                 }`,
             ),
+            ...(tokenOf.has(user.id)
+              ? [
+                  `  GitHub token connected ${tokenOf.get(user.id)!.created_at.toISOString()}`,
+                ]
+              : []),
           ].join("\n"),
         )
         .join("\n");
@@ -93,6 +120,40 @@ export async function runUsers(args: readonly string[]): Promise<string> {
       return (await revokeKey(keyId.data))
         ? `Revoked key ${keyId.data}: its sessions end now.`
         : `No live key has the id ${keyId.data}.`;
+    }
+    case "connect": {
+      const userId = z.uuid().safeParse(target);
+      if (!userId.success)
+        throw usage("connect needs a user id (pnpm users list).");
+      const pasted = TokenSchema.safeParse(token ? await token() : "");
+      if (!pasted.success) {
+        throw usage(
+          "connect reads the GitHub token from standard input: pnpm users connect <user id> < token.txt",
+        );
+      }
+      // The token's user must exist (a foreign key), so an unknown id stores nothing.
+      const saved = await saveCredential(
+        userId.data,
+        "github",
+        pasted.data,
+      ).catch((error: Error) => {
+        if (/SECRETS_KEY/.test(error.message)) throw error;
+        return null;
+      });
+      if (!saved) throw usage(`No user has the id ${userId.data}.`);
+      return `Connected a GitHub token for ${userId.data}, sealed: only its ciphertext is kept.`;
+    }
+    case "disconnect": {
+      const userId = z.uuid().safeParse(target);
+      if (!userId.success)
+        throw usage("disconnect needs a user id (pnpm users list).");
+      return (await revokeCredential(userId.data, "github"))
+        ? `Revoked the GitHub token of ${userId.data}: it is never used again.`
+        : `${userId.data} has no GitHub token connected.`;
+    }
+    case "reseal": {
+      const moved = await resealAll();
+      return `Resealed ${moved} token(s) under SECRETS_KEY; SECRETS_KEY_PREVIOUS can go once every deployment has the new key.`;
     }
     default:
       throw usage(command ? `Unknown command: ${command}` : "Name a command.");

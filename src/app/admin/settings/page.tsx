@@ -6,12 +6,17 @@ import { permits } from "@/lib/auth";
 import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 
+import { Button } from "@/components/ui/button";
+import { connected } from "@/lib/credentials";
+
+import { disconnectGithub } from "./actions";
+import { GithubTokenForm } from "./github-token";
 import { MemorySettings } from "./memories";
 import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   title: "Settings",
-  description: `What the chat remembers about you, and the build of ${customer.assistant} serving this site.`,
+  description: `What the chat remembers about you, your GitHub token, and the build of ${customer.assistant} serving this site.`,
   path: "/admin/settings",
 });
 
@@ -22,6 +27,7 @@ export const metadata = pageMetadata({
 export default async function SettingsPage() {
   const user = await requireUser("viewer");
   const deployment = describeDeployment(config.environment, config.deployment);
+  const github = await connected(user.id, "github");
 
   return (
     <main className="max-w-2xl">
@@ -42,6 +48,38 @@ export default async function SettingsPage() {
         >
           <MemorySettings canForget={permits(user, "admin")} />
         </Suspense>
+      </section>
+
+      <section aria-labelledby="github-heading" className="mt-10">
+        <h2 id="github-heading" className="text-lg font-medium">
+          Your GitHub token
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          A ticket filed or commented on as you from the terminal (
+          <code>pnpm chat --as</code> with your user id) goes to GitHub with
+          your own token, so GitHub shows who asked; without one it uses the
+          deployment&apos;s. It is kept sealed and never shown again. Your user
+          id is <code>{user.id}</code>.
+        </p>
+        {github ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+            <span>
+              Connected since{" "}
+              {github.created_at.toISOString().slice(0, 16).replace("T", " ")}{" "}
+              UTC
+            </span>
+            <form action={disconnectGithub}>
+              <Button type="submit" variant="outline" size="sm">
+                Disconnect
+              </Button>
+            </form>
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-muted-foreground">
+            No token connected.
+          </p>
+        )}
+        <GithubTokenForm connected={github !== null} />
       </section>
 
       <section aria-labelledby="deployment-heading" className="mt-10">

@@ -53,9 +53,19 @@ const ACTIONS: Record<string, Record<string, Role>> = {
   },
   "admin/locations": { addLocation: "employee" },
   "admin/prompts": { addPromptVersion: "admin", saveSplit: "admin" },
-  "admin/settings": { forgetMemory: "admin", forgetAllMemories: "admin" },
+  "admin/settings": {
+    forgetMemory: "admin",
+    forgetAllMemories: "admin",
+    connectGithub: "viewer",
+    disconnectGithub: "viewer",
+  },
   "admin/tickets": { syncNow: "employee", reconcileNow: "employee" },
-  "admin/users": { addUser: "admin", addKey: "admin", revoke: "admin" },
+  "admin/users": {
+    addUser: "admin",
+    addKey: "admin",
+    revoke: "admin",
+    revokeGithub: "admin",
+  },
   "admin/vendors": { addVendor: "employee" },
   "requests/[id]": {
     changeStatus: "employee",

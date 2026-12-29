@@ -1,9 +1,12 @@
 /**
  * WorkBot in the terminal: `pnpm chat [--provider anthropic|ollama] [--model <id>]
- * [--effort low|medium|high|xhigh|max] [--temperature <0-2>] [--max-tokens <n>]`.
+ * [--effort low|medium|high|xhigh|max] [--temperature <0-2>] [--max-tokens <n>]
+ * [--as <user id>]`.
  *
  * Each line you type is sent with the whole conversation and WorkBot's system prompt, and
- * the reply streams back. Lines that start with `/` are commands; `/help` lists them.
+ * the reply streams back. With `--as <user id>`, a ticket written from here uses that
+ * person's own GitHub token when they connected one (`pnpm users connect`), so GitHub
+ * shows who asked; otherwise GITHUB_TOKEN. Lines that start with `/` are commands; `/help` lists them.
  * The `chat` script starts Node with `--env-file-if-exists=.env.local`, so the keys come
  * from that file, and with `--conditions=react-server`, so the server-only modules the
  * tools use (config, the database) load. The model gets every tool; each call shows,
@@ -28,6 +31,7 @@ import { toolsFor } from "../src/lib/tools.ts";
 import { aiModel } from "../src/lib/routing.ts";
 
 import { asOperator } from "../src/lib/tool.ts";
+import { getUser } from "../src/lib/auth.ts";
 
 // The person at the keyboard holds the deployment's keys: every tool runs as an admin.
 asOperator();
@@ -58,6 +62,11 @@ try {
       `Unknown provider "${flags.provider}". Expected one of: ${Object.keys(PROVIDERS).join(", ")}.`,
     );
   }
+  const actingFor = flags.as ? await getUser(flags.as) : null;
+  if (flags.as && !actingFor) {
+    throw new Error(`No user has the id ${flags.as} (pnpm users list).`);
+  }
+  if (actingFor) console.log(`Writing tickets as ${actingFor.name}.`);
   session = new Session({
     provider: await load(),
     model: flags.model,
@@ -68,7 +77,11 @@ try {
       maxTokens: flags.maxTokens,
     },
     tools: toolsFor(
-      { role: "admin", noteOwner: userInfo().username },
+      {
+        role: "admin",
+        noteOwner: userInfo().username,
+        githubAs: actingFor?.id,
+      },
       confirmWrite,
     ),
   });

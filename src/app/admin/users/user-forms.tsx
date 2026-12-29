@@ -9,7 +9,7 @@ import {
 import { useFormAction } from "@/components/use-form-action";
 import { ROLES } from "@/lib/sign-in";
 
-import { addKey, addUser, revoke } from "./actions";
+import { addKey, addUser, revoke, revokeGithub } from "./actions";
 
 /** Adds a person or a service with a role, and shows its first key once. */
 export function AddUserForm() {
@@ -77,6 +77,20 @@ export function RevokeButton({ keyId }: { keyId: string }) {
       <input type="hidden" name="key" value={keyId} />
       <PendingButton variant="outline" size="sm" busyLabel="Revoking…">
         Revoke
+      </PendingButton>
+      {message}
+    </form>
+  );
+}
+
+/** Revokes a person's connected GitHub token. */
+export function RevokeGithubButton({ user }: { user: string }) {
+  const { run, message } = useFormAction(revokeGithub);
+  return (
+    <form action={run} className="inline-flex flex-col gap-1">
+      <input type="hidden" name="user" value={user} />
+      <PendingButton variant="outline" size="sm" busyLabel="Revoking…">
+        Revoke token
       </PendingButton>
       {message}
     </form>

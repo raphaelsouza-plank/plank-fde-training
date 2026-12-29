@@ -237,9 +237,36 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   `/sign-in?next=<the page>`; it only looks for one, and the page checks it.
   `/sign-in` (`src/app/sign-in/`) sets the session in an httpOnly, SameSite=Lax cookie,
   Secure over https, and signs out from the header (`src/components/header-user.tsx`)
-- `src/lib/users-command.ts`: `pnpm users` without the terminal: `runUsers(args)` parses
-  `list`, `add`, `key` and `revoke` and returns what to print, or throws with the usage
-  on a bad command, storing nothing
+- `src/lib/users-command.ts`: `pnpm users` without the terminal: `runUsers(args, token)`
+  parses `list`, `add`, `key`, `revoke`, `connect`, `disconnect` and `reseal` and returns
+  what to print, or throws with the usage on a bad command, storing nothing. `connect
+<user id>` seals the GitHub token `token()` reads from standard input (never an
+  argument, so it sits in no shell history); `list` shows since when each person has
+  one, never the token; `reseal` is `resealAll`
+- `src/lib/secrets.ts`: `seal(secret, owner)` and `open(sealed, owner)`: AES-256-GCM
+  under `config.secretsKey` (SECRETS_KEY, 32 bytes in base64), a fresh 12-byte nonce
+  each time and the owner as additional data, so a sealed value copied onto another
+  owner's row doesn't open. A sealed value carries `fingerprintOf(key)`, the first 16
+  hex characters of the key's sha256; `open` uses SECRETS_KEY or SECRETS_KEY_PREVIOUS,
+  whichever that names, and throws with a message on any other key, a damaged value
+  or the wrong owner, never trying another key. Without SECRETS_KEY both throw.
+  Plain Node loads it
+- `src/lib/credentials.ts`: a person's own token for a service (`github` only), sealed,
+  in the `credentials` table: one live token per person and service (a unique index), a
+  new one revoking the last. `saveCredential` checks the token (`TokenSchema`: one word
+  of 20 to 255 characters) and seals it; `connected` and `listConnected` give only its
+  id, user and date; `openCredential` opens it for the one call that needs it, or null;
+  `revokeCredential` revokes it, and a revoked token is never read again. `resealAll()`
+  moves every live token not under SECRETS_KEY onto it, so SECRETS_KEY_PREVIOUS can go;
+  one no key opens stops it with the message. People connect on /admin/settings or with
+  `pnpm users connect`; an admin revokes on /admin/users or with `pnpm users
+disconnect`
+- `src/lib/redact.ts`: `redact(text)` puts `[key]` (Anthropic, OpenAI, GitHub, WorkBot,
+  PostHog, Slack, Voyage AI and AWS key shapes, and any bearer credential), `[email]`,
+  `[ssn]` (US, 123-45-6789), `[card]` (13 to 19 digits that pass Luhn) and `[phone]` (with
+  a country code or separators) in place of each. A run of digits that fails Luhn, such
+  as an invoice number, and a bare run of 10 digits stay as written; a shape it doesn't
+  know, such as a name or an address, stays too
 - `src/lib/db.ts`: `query(text, params)`, one statement with its parameters, on the
   database `DATABASE_URL` picks (a `postgres://` server, `memory://` in tests, a
   `file://<folder>` for the e2e server, whose keys `pnpm users` makes first, else the
@@ -486,7 +513,10 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   give back its taker's
 - `src/lib/github.ts`: the tickets on GitHub issues through GitHub's remote MCP server
   (`GITHUB_MCP_URL`, `X-MCP-Toolsets: issues`), with `config.github` (GITHUB_TOKEN and
-  GITHUB_REPO as owner/repo; null unless both are set). `githubTools(repo, connect,
+  GITHUB_REPO as owner/repo; null unless both are set) for the sync, and, for a write,
+  `githubToken(userId)`: the person's own token when they connected one
+  (`src/lib/credentials.ts`), else GITHUB_TOKEN; one that can't be opened throws rather
+  than fall back. `githubTools(repo, connect,
 confirm)` are 3 tools, or only `find_ticket` without `confirm`, the question to the
   person before each real write (`pnpm chat` asks "Write this? (y/N)"; a no writes
   nothing): `find_ticket` (the copy, never GitHub, every source's tickets, each line its
@@ -500,10 +530,14 @@ confirm)` are 3 tools, or only `find_ticket` without `confirm`, the question to 
   whole text, not the signature alone, which anyone could copy: a lost filing by its
   title and body among the issues updated since an hour before the claim, newest first,
   a lost comment by its body among the issue's comments. No tool closes, reassigns or deletes a ticket.
-  `configuredTicketTools(confirm)` is those tools, or none without `config.github`;
+  `configuredTicketTools(confirm, userId)` is those tools wherever GITHUB_REPO is set,
+  or none, each write connecting with `githubToken(userId)` only when it is made;
+  `userId` is the caller's `githubAs`, which only `pnpm chat --as <user id>` sets, so the
+  web chat, a visitor and the sync never open a person's token;
   `toolsFor` offers find_ticket from a viewer up, and the writes (access `employee`)
   only from an employee up and only with `confirm`, which the web chat never passes. `syncTickets()` pulls the copy,
-  or skips; `reconcileTickets()` runs the full pull, or skips. Every write is attributed to the token's account. Tests run on
+  or skips; `reconcileTickets()` runs the full pull, or skips, both on GITHUB_TOKEN only.
+  Every write is attributed to the token's account. Tests run on
   `src/lib/fixtures/fake-github.ts`, an in-memory fake of the server that pages by 2 and
   can fail a write before or after making it, and a read back
 - `src/lib/scrape.ts`: `scrape(url, Item, model, { pages, limit })` turns pages into
@@ -749,7 +783,8 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `unknown` outside any (`src/lib/cache.ts` keys by it). Dollars come from `costOf` (a cache read at the
   model's `cacheReadRate` in `ANTHROPIC_MODELS`: a tenth of input on Haiku 5.5, a
   twentieth on Sonnet 5.5 and Opus 5.5; a write at 1.25 times). `recordTrace` never
-  throws: it logs a failure and the call goes on. `aiModel` in `src/lib/routing.ts` returns traced models.
+  throws: it logs a failure and the call goes on. A failed call's error is redacted
+  (`src/lib/redact.ts`) before it is cut to 1,000 characters and stored. `aiModel` in `src/lib/routing.ts` returns traced models.
   `failovers(hours)` reads the routing chain's fallbacks back from the calls each model
   recorded (the chain writes no row of its own): a failed call whose next call under the
   same caller, name and prompt ran on another model within a minute, newest first, at
@@ -1009,7 +1044,8 @@ text)` writes into `dir` and refuses a name that would land outside it.
   section, `save_note`, `find_contact` (over the contacts of `src/lib/unified.ts` by a
   phone typed any way or a name, email or company, its lines wrapped by `untrusted`;
   contacts hold personal data, so never the public) and `find_ticket`; an employee and
-  above `web_search` and, with `confirm`, the ticket writes. Each tool in the set is
+  above `web_search` and, with `confirm`, the ticket writes, which use the own GitHub
+  token of the caller's `githubAs` when set (`pnpm chat --as`). Each tool in the set is
   bound to the caller's role (`actingAs`). The older
   pair over the policies, which nothing uses now: `searchKnowledgeBase()` (`search_knowledge_base`,
   through `searchPolicies` in `src/lib/policies.ts`: whole-word matching, each matching

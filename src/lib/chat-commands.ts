@@ -51,11 +51,15 @@ const FlagsSchema = z.object({
     .min(1)
     .pipe(z.coerce.number<string>().int().positive())
     .optional(),
+  // The person whose own GitHub token the ticket writes use (`pnpm users list`).
+  as: z.uuid("--as needs a user id (pnpm users list).").optional(),
 });
 
 export type ChatFlags = z.infer<typeof FlagsSchema>;
 
-/** Parses `--provider`, `--model`, `--effort`, `--temperature` and `--max-tokens`. */
+/**
+ * Parses `--provider`, `--model`, `--effort`, `--temperature`, `--max-tokens` and `--as`.
+ */
 export function parseChatArgs(args: string[]): ChatFlags {
   const { values } = parseArgs({
     args,
@@ -65,6 +69,7 @@ export function parseChatArgs(args: string[]): ChatFlags {
       effort: { type: "string" },
       temperature: { type: "string" },
       "max-tokens": { type: "string" },
+      as: { type: "string" },
     },
     strict: true,
     allowPositionals: false,
@@ -75,6 +80,7 @@ export function parseChatArgs(args: string[]): ChatFlags {
     effort: values.effort,
     temperature: values.temperature,
     maxTokens: values["max-tokens"],
+    as: values.as,
   });
   if (!result.success) throw new Error(z.prettifyError(result.error));
   return result.data;

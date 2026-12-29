@@ -192,7 +192,11 @@ export const findContact = tool({
 });
 
 /** Who the tools run for: a signed-in person's role, and whom their notes belong to. */
-export type Caller = { role: Role; noteOwner: string };
+/**
+ * Who the tools run for: their role, whose notes save_note keeps, and, in the terminal
+ * with `pnpm chat --as`, the person whose own GitHub token the ticket writes use.
+ */
+export type Caller = { role: Role; noteOwner: string; githubAs?: string };
 
 /**
  * The tools `caller` reaches (null: someone who isn't signed in), each bound to its role
@@ -201,11 +205,12 @@ export type Caller = { role: Role; noteOwner: string };
  * - Anyone: the knowledge tools over the public sections (faq and policies), the
  *   calculator and read_url.
  * - A viewer and above: the knowledge tools over every section instead, save_note for
- *   `noteOwner`, find_contact and, when GITHUB_TOKEN and GITHUB_REPO are set
- *   (src/lib/github.ts), find_ticket.
+ *   `noteOwner`, find_contact and, when GITHUB_REPO is set (src/lib/github.ts),
+ *   find_ticket.
  * - An employee and above: web_search when BRAVE_SEARCH_API_KEY is set, and file_ticket
  *   and comment_on_ticket when `confirm` can ask the person before each write, which
- *   only the terminal can; the web chat passes none.
+ *   only the terminal can; the web chat passes none. A write uses `githubAs`'s own
+ *   token when they connected one, else GITHUB_TOKEN.
  */
 export function toolsFor(caller: Caller | null, confirm?: Confirm): Tool[] {
   const role = caller?.role ?? null;
@@ -216,7 +221,7 @@ export function toolsFor(caller: Caller | null, confirm?: Confirm): Tool[] {
     ...(caller ? [saveNoteTool(caller.noteOwner)] : []),
     findContact,
     ...(config.braveSearchApiKey ? [webSearch(config.braveSearchApiKey)] : []),
-    ...configuredTicketTools(confirm),
+    ...configuredTicketTools(confirm, caller?.githubAs),
   ];
   return actingAs(
     role,
