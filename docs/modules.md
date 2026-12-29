@@ -311,7 +311,8 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   `chatTools()` wraps `webTools(caller)`, which is `toolsFor(caller)` from the same
   registry without a confirmation step, so the web chat never offers a ticket write.
   The route reads the caller with `userOf` from their key or session cookie, never the
-  body: someone who isn't signed in gets the knowledge tools scoped to `customerSections`
+  body, and answers 401 to a WorkBot key (`Bearer wbk_…`) that signs no one in; any other
+  `Authorization` header is ignored (D5): someone who isn't signed in gets the knowledge tools scoped to `customerSections`
   (faq and policies), the calculator and `read_url`; a signed-in person gets what their
   role reaches, with save_note and their memory kept under `user:<id>`
   (`memoryOwner`), the same on every browser. `src/lib/chat-access.ts` limits the route, open to anyone, signed

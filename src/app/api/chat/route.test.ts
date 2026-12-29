@@ -20,7 +20,7 @@ import { traced } from "@/lib/tracing";
 import { POST } from "./route";
 import { ErrorResponseSchema, MAX_BODY_BYTES, MAX_MESSAGES } from "./types";
 import { asOwner } from "@/lib/fixtures/owner";
-import { createUser, issueKey } from "@/lib/auth";
+import { createUser, issueKey, revokeKey } from "@/lib/auth";
 import { fakeGitHub } from "@/lib/fixtures/fake-github";
 import { createRequest } from "@/lib/requests";
 import type { Role } from "@/lib/sign-in";
@@ -481,11 +481,14 @@ describe("POST /api/chat access", () => {
     );
   });
 
-  it("ignores an Authorization header: a stale key is no reason to refuse", async () => {
-    const response = await post(body, {
-      headers: { Authorization: "Bearer stale-key" },
-    });
-    expect(response.status).toBe(200);
+  it("ignores an Authorization header that isn't a WorkBot key: a stale shared secret is no reason to refuse", async () => {
+    for (const authorization of ["Bearer stale-key", "Basic abc"]) {
+      const response = await post(body, {
+        headers: { Authorization: authorization },
+      });
+      expect(response.status, authorization).toBe(200);
+      await response.text();
+    }
   });
 
   it(`answers 429 with Retry-After after ${CHAT_REQUESTS_PER_HOUR} requests an hour from one IP`, async () => {
@@ -1274,26 +1277,49 @@ describe("roles inside the chat's tools", () => {
     }
   });
 
-  it("takes the role from the key or session only: a role in the body, or a wrong key, gets the public tools", async () => {
+  it("takes the role from the key or session only: a role in the body gets the public tools", async () => {
     const fake = fakeModel("text");
     model.current = fake;
-    const response = await post(
-      { id: "chat-claim", messages: [userMessage], role: "admin" },
-      { headers: { Authorization: "Bearer wbk_not-a-real-key" } },
+    const response = await post({
+      id: "chat-claim",
+      messages: [userMessage],
+      role: "admin",
+    });
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(fake.doStreamCalls[0]!.tools!.map((tool) => tool.name)).toEqual([
+      "find",
+      "ls",
+      "cat",
+      "grep",
+      "calculator",
+      "read_url",
+    ]);
+  });
+
+  it("answers 401, before any model call, to a WorkBot key that signs no one in: malformed, unknown or revoked", async () => {
+    const fake = fakeModel("text");
+    model.current = fake;
+    const { user, headers } = await signedIn("viewer");
+    const [revoked] = await query<{ id: string }>(
+      "SELECT id FROM keys WHERE user_id = $1",
+      [user.id],
     );
-    if (response.status === 200) {
-      await response.text();
-      expect(fake.doStreamCalls[0]!.tools!.map((tool) => tool.name)).toEqual([
-        "find",
-        "ls",
-        "cat",
-        "grep",
-        "calculator",
-        "read_url",
-      ]);
-    } else {
-      expect(response.status).toBe(400);
+    await revokeKey(revoked!.id);
+    for (const authorization of [
+      "Bearer wbk_not-a-real-key",
+      "Bearer wbk_",
+      headers.Authorization,
+    ]) {
+      const response = await post(
+        { id: "chat-key", messages: [userMessage] },
+        { headers: { Authorization: authorization } },
+      );
+      expect(response.status, authorization).toBe(401);
+      expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
+      ErrorResponseSchema.parse(await response.json());
     }
+    expect(fake.doStreamCalls).toHaveLength(0);
   });
 
   it("answers a viewer who asks it to file a ticket, and files none, even when the model tries", async () => {

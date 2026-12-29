@@ -26,6 +26,9 @@ import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
 
 const headers = { "Cache-Control": "no-store" };
 
+/** A bearer that claims to be a WorkBot key (`wbk_…`). */
+const WORKBOT_BEARER = /^Bearer wbk_/;
+
 /** Seconds a chat may stream at most, 8 steps included. */
 export const maxDuration = 60;
 
@@ -83,14 +86,28 @@ export async function POST(request: Request) {
   const input = PostRequestSchema.safeParse(body);
   if (!input.success) return invalid(input.error.issues);
 
-  let user;
+  let user, visitor;
   try {
-    user = await userOf(request.headers);
+    [user, visitor] = await Promise.all([userOf(request.headers), visitorId()]);
   } catch (error) {
     console.error(`/api/chat: the caller can't be looked up: ${error}`);
     return unavailable();
   }
-  const visitor = await visitorId();
+  // A WorkBot key that signs no one in (mistyped, unknown or revoked) is refused, not
+  // served as the public, so its owner finds out. Any other Authorization header, such as
+  // the retired shared secret, is still ignored (D5).
+  if (
+    !user &&
+    WORKBOT_BEARER.test(request.headers.get("authorization") ?? "")
+  ) {
+    return Response.json(
+      {
+        error: "That key doesn't sign anyone in: send a valid key, or none.",
+        issues: [],
+      } satisfies ErrorResponse,
+      { status: 401, headers: { ...headers, "WWW-Authenticate": "Bearer" } },
+    );
+  }
   // Whose memory, summaries and notes this chat reads and keeps, if anyone's.
   const owner = memoryOwner(user, visitor);
   const tools = chatTools(
