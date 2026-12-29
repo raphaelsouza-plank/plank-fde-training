@@ -3,13 +3,7 @@
 // cached, and no data leaving the machine or CI (telemetry off, no remote cache).
 
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -82,6 +76,15 @@ describe("pnpm check as a task graph", () => {
     const outputs = [".next/**", "!.next/cache/**", "!.next/dev/**"];
     expect(turboJson.tasks["//#build"].outputs).toEqual(outputs);
     expect(turboJson.tasks.build.outputs).toEqual(outputs);
+    // A check writes no files: only its log is cached.
+    for (const task of [
+      "//#test",
+      "lint",
+      "typecheck",
+      ...CHECKS.map((c) => `//#${c}`),
+    ]) {
+      expect(turboJson.tasks[task].outputs, task).toEqual([]);
+    }
     for (const task of ["//#build", "//#test"]) {
       expect(turboJson.tasks[task].env, task).toEqual([
         "CUSTOMER",
@@ -111,21 +114,27 @@ describe("pnpm check as a task graph", () => {
       key: "turbo-${{ runner.os }}-${{ github.sha }}",
       "restore-keys": "turbo-${{ runner.os }}-",
     });
-    // The cache is restored before the check that reads it.
-    expect(cache).toBeLessThan(
-      steps.findIndex((step) => step.run === "pnpm check"),
+    // The cache is restored before the check that reads it, and pruned after it, so it
+    // doesn't grow with every commit.
+    const check = steps.findIndex((step) => step.run === "pnpm check");
+    const prune = steps.findIndex((step) =>
+      step.run?.startsWith("find .turbo/cache "),
     );
+    expect(cache).toBeLessThan(check);
+    expect(prune).toBeGreaterThan(check);
   });
 
   it("hashes every file each check reads, a new uncommitted one too, and a Markdown file only for the format check", () => {
     // At the root, away from the folders other tests list while this one runs.
     const probe = "zz-check-graph-probe.ts";
+    // A run that crashed before its cleanup may have left one behind.
+    rmSync(path.join(ROOT, probe), { force: true });
     writeFileSync(path.join(ROOT, probe), "export const probe = 1;\n");
     let inputs: Map<string, string[]>;
     try {
       inputs = inputsByTask();
     } finally {
-      unlinkSync(path.join(ROOT, probe));
+      rmSync(path.join(ROOT, probe), { force: true });
     }
     const of = (task: string) => inputs.get(task) ?? [];
     for (const task of [
