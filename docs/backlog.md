@@ -1455,6 +1455,22 @@ Invariants:
 
 ## Todo
 
+### Sign-In, Roles And Keys
+
+High · M · Feature
+
+1. As an employee, when I open an employee page without a session, I land on /sign-in, and after I sign in with my key I am back on the page I asked for, with my name in the header; the session lasts 7 days, and a sign-in link that points to another site still brings me back to a page on WorkBot.
+2. As a viewer, my pages show no button or form for an action above viewer, and if I send such an action anyway the server refuses it.
+3. As an admin, I can add people and services, issue a second key beside the first and revoke a key, at /admin/users or with pnpm users, and the first admin is made in the terminal; revoking a key ends the sessions it started at once.
+4. pnpm test shows keys and session tokens stored only as sha256 hashes, a second key working beside the first, a revoked key's session and a 7-day-old session refused, routes answering 401 without a caller and 403 below their role, the proxy sending an employee page without a session to /sign-in?next=… and passing other requests through, and the redirect cases (/\attacker.example, //attacker.example, https://attacker.example) kept on this site.
+
+Invariants:
+
+- Every protected page, server action and API route, including the generated employee entities' pages and routes, checks the session or key on the server before it reads or changes anything, whatever the page renders; the per-IP hourly budget still applies to the public paid routes.
+- A key or session token is never stored or logged in clear: only its sha256 hash is kept, and an expired session or a revoked key finds no user.
+- The roles are ordered viewer, employee, agent, admin: a check for a role admits that role and those above it, never one below.
+- After sign-in, the redirect goes only to a path on this site; any other target, however written, goes to the home page.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

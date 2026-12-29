@@ -1136,5 +1136,7 @@ someone holding the owner's password.
 
 ## Not built yet
 
+**Sign-In, Roles And Keys (a staff badge at the door).** Staff pages such as `/requests` and everything under `/admin` will ask for a key at `/sign-in` and then remember you for 7 days, bringing you back to the page you wanted. Each person gets a role, from viewer up to admin, and sees only the buttons their role may use; an admin hands out and takes back keys.
+
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
