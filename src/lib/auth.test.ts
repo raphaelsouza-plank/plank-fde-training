@@ -176,6 +176,23 @@ describe("sessions", () => {
     await query("UPDATE sessions SET expires_at = now() - interval '1 second'");
     expect(await userOf(cookie(session!.token))).toBeNull();
   });
+
+  it("are deleted once expired, at the next sign-in", async () => {
+    const ana = await createUser({
+      name: "Ana",
+      kind: "person",
+      role: "viewer",
+    });
+    const { key } = await issueKey(ana.id);
+    await startSession(key);
+    await query("UPDATE sessions SET expires_at = now() - interval '1 second'");
+
+    await startSession(key);
+    const rows = await query<{ live: boolean }>(
+      "SELECT expires_at > now() AS live FROM sessions",
+    );
+    expect(rows).toEqual([{ live: true }]);
+  });
 });
 
 describe("roles", () => {

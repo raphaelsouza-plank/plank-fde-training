@@ -85,11 +85,16 @@ export async function revokeKey(id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Trades a live key for a session token that lasts 7 days, or null for any other key. */
+/**
+ * Trades a live key for a session token that lasts 7 days, or null for any other key.
+ * Each sign-in first deletes the sessions already expired, so the table keeps only live
+ * ones and those revoked keys still hold until they expire.
+ */
 export async function startSession(
   key: string,
 ): Promise<{ token: string; expiresAt: Date } | null> {
   if (!KEY.test(key)) return null;
+  await query(`DELETE FROM sessions WHERE expires_at <= now()`, []);
   const session = token("wbs");
   const [row] = await query<{ expires_at: Date }>(
     `INSERT INTO sessions (id, key_id, hash, expires_at)
