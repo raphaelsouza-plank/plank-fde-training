@@ -1144,3 +1144,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Data Retention (a nightly clean-out).** Every night WorkBot will throw away what it no longer needs: records of model calls after 90 days, cache and sync logs after 30 days, and expired sign-ins. A document's original file will go 30 days after it was handled, while what WorkBot read from it stays.
