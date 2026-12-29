@@ -1038,6 +1038,14 @@ email without an @, and the form says what's wrong and stores nothing. If someon
 a made file by hand, `pnpm check` fails and names the file; delete a description and
 the next `pnpm generate` removes its files, though its table stays in the database.
 
+**Check as a Task Graph (a checklist that remembers what it already ticked).** `pnpm
+check`, the quick test that runs before every commit, now runs its 6 checks side by side
+and remembers each one that passed on exactly the same files. With nothing changed, the
+second run answers in about 0.2 seconds instead of 10; even from scratch it takes about 4. Edit a Markdown page and only the formatting check runs again; edit a code file and
+the app's checks run again while the site's stay ticked. A check that fails is never
+remembered, so it runs again every time until it passes. The automatic checks on each
+push keep the same memory between runs, and nothing about it leaves the computer.
+
 ## Comparing agent frameworks
 
 **Research Framework Tools (the same toolbox for every builder).** Before WorkBot compares

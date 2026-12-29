@@ -12,6 +12,11 @@ concurrency:
 permissions:
   contents: read
 
+# turbo, which runs pnpm check, sends no usage data from CI (the cache below stays in
+# GitHub's own Actions cache; turbo.json turns its remote cache off).
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -25,6 +30,13 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # pnpm check's task cache, saved under this commit and restored from the newest
+      # earlier one, so a check whose inputs didn't change is replayed, not run again.
+      - uses: actions/cache@v6
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
       # Fast gates first, before the slow build: lint, format and typecheck,
       # then the unit tests.
       - name: Check

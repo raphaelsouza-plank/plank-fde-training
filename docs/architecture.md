@@ -229,6 +229,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 | Validation                        | Zod                                                                      | One schema checks a request, a model's reply and a database row                                                                                                                                                                    |
 | Product analytics                 | PostHog                                                                  | Funnels from ids, with no content                                                                                                                                                                                                  |
 | Tests                             | Vitest, Testing Library, Playwright against the production build         | Fast unit tests, and e2e tests on what deploys                                                                                                                                                                                     |
+| The fast gate                     | turbo, a task graph over `pnpm check`                                    | Unchanged checks replay from a cache, locally and in CI: 0.2 s warm instead of 10 s sequential; no remote cache, no telemetry                                                                                                      |
 
 ## Tradeoffs
 
@@ -243,6 +244,7 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 - **The site as a second deployable.** The alternative is a public route in the app. The price: a 56-line page with 12 files around it and a second Vercel project; folding it in would take 2 root layouts and a decision about its domain, to save those 12 files once.
 - **Uploaded bytes in Postgres.** The alternative is object storage. The price: the inbox's bytes grow the database until something deletes the rows (Data, item 5); at today's volume that is nothing, and object storage would add a service and a key.
 - **A request field as a typed column.** The alternative is JSONB plus configuration, so a customer could add a field. The price: a new field touches 10 files (see Score); no customer has asked for a field of its own.
+- **One package with the site beside it, not a monorepo of packages.** The alternative is `apps/web`, `apps/site` and `packages/` (the request model, the rule language, the generator, the UI), each with its own `package.json`, so turbo could cache per package and the site could share code. The price today: the app's checks are one task each, so a change anywhere reruns the app's lint and typecheck (about 4 s). It would be worth it when a second app needs the app's code (a worker, a mobile backend), or when the app's typecheck alone passes 30 s; until then the split would move modules that 188 files import with `@/` (602 imports, counted 2026-12-29), for no code shared.
 - **Summaries instead of full history.** The alternative is a larger context. The price: a long chat's older turns survive only as a small model's summary.
 
 ## Reliability
