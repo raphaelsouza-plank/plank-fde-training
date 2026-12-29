@@ -1,12 +1,18 @@
 ---
 name: development-loop
-description: Runs a WorkBot task end to end from a description. Chains /issue (Linear issue with criteria and invariants, locked with the user), /setup (branch and backlog), /implement (feature, tests, /simplify) and /deliver (gate, criteria, PR, CI, one /pr-review round, security and pen test, live usage test, PR description), going back to /implement whenever /deliver reports a failure, until the PR is open with CI passing after the review and the final checks. Use when the user runs /development-loop <task description> or asks to take a task from description to reviewed PR.
-argument-hint: <task description>
+description: Runs a WorkBot task end to end from a description. Chains /issue (Linear issue with criteria and invariants, locked with the user), /setup (branch and backlog), /implement (feature, tests, /simplify) and /deliver (gate, criteria, PR, CI, one /pr-review round, security and pen test, live usage test, PR description), going back to /implement whenever /deliver reports a failure, until the PR is open with CI passing after the review and the final checks. Use when the user runs /development-loop [--base <branch>] <task description> or asks to take a task from description to reviewed PR.
+argument-hint: "[--base <branch>] <task description>"
 ---
 
 # Development loop
 
 Task description: `$ARGUMENTS`
+
+**Stacking: `--base <branch>`.** When the arguments start with `--base <branch>`, the
+ticket is built on that branch instead of main, so a sequence of tickets can each build
+on the last one's unmerged branch, every PR showing only its own diff. Take it out of the
+description, and pass the same `--base <branch>` to /setup, /implement and /deliver
+below. Without it, everything starts from main, as before.
 
 This skill only orchestrates. The work happens in /issue, /setup, /implement and /deliver,
 run with the Skill tool. Each ends with a one-line summary (`ISSUE:`, `SETUP:`,
@@ -38,26 +44,26 @@ Claude CLI call on the user's own subscription); wait for that answer before goi
    every decision the user made while approving it. If it stopped without that line
    (declined, duplicate, error), stop and report why.
 
-2. **Set up.** Run `/setup WB-N`. From its `SETUP: WB-N | <url> | <branch>` line, keep the
+2. **Set up.** Run `/setup WB-N` (with `--base <branch>` when given). From its `SETUP: WB-N | <url> | <branch>` line, keep the
    branch. If it stopped without that line, stop and report why.
 
-3. **Implement.** Run `/implement WB-N <description>`, adding the user's decisions from
+3. **Implement.** Run `/implement WB-N <description>` (with `--base <branch>` when given), adding the user's decisions from
    step 1. Read its line:
    `IMPLEMENT: WB-N | <branch> | <passed>/<total> criteria passed, <m> manual`.
 
-4. **Deliver.** Run `/deliver WB-N`. Read its `DELIVER:` line. If it reports the review
+4. **Deliver.** Run `/deliver WB-N` (with `--base <branch>` when given). Read its `DELIVER:` line. If it reports the review
    ESCALATED (a critical or high finding left standing after its one review round), stop and
    report them to the user; don't loop back.
 
 5. **Loop back on a failure.** If the `DELIVER:` line reports tests FAIL, fewer criteria
    passed than the total (manual criteria aren't counted, and never loop), CI FAIL or
    final checks FAIL:
-   - run `/implement WB-N <description>` again, adding deliver's failure report (the
+   - run `/implement WB-N <description>` again (with the same `--base`), adding deliver's failure report (the
      failing step and its output, the criteria and invariants tables, the failed CI
      check and its log, the final-check findings still standing)
      under `Fix:`, so it fixes those first, plus the output of the live call, if one was
      made, so it is reused instead of made again
-   - then run `/deliver WB-N` again; it reuses the same PR
+   - then run `/deliver WB-N` again, with the same `--base`; it reuses the same PR
 
    That is one round. Allow at most **3** rounds of implement and deliver. If it still
    fails after the third, stop and report the last failure to the user.

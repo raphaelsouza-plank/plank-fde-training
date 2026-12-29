@@ -1,12 +1,14 @@
 ---
 name: deliver
-description: Delivers a WorkBotSquad issue's finished branch as a reviewed PR. Runs the full test gate and checks every acceptance criterion and invariant; only if all pass, opens the PR with the Linear link, watches CI, then runs one round of /pr-review, fixing defensible critical and high findings and clear medium wins (asking before any design change) and running /simplify after the fixes, then a security and pen test and a live usage test in parallel against the production build, and ends with a bottom-line-first PR description. Logs each step as a PR comment. Never implements or merges. Use after /implement, or when the user runs /deliver <WB-N>.
-argument-hint: <WB-N>
+description: Delivers a WorkBotSquad issue's finished branch as a reviewed PR. Runs the full test gate and checks every acceptance criterion and invariant; only if all pass, opens the PR with the Linear link, watches CI, then runs one round of /pr-review, fixing defensible critical and high findings and clear medium wins (asking before any design change) and running /simplify after the fixes, then a security and pen test and a live usage test in parallel against the production build, and ends with a bottom-line-first PR description. Logs each step as a PR comment. Never implements or merges. Use after /implement, or when the user runs /deliver <WB-N> [--base <branch>].
+argument-hint: <WB-N> [--base <branch>]
 ---
 
 # Deliver an issue
 
-Arguments: `$ARGUMENTS` — the issue id (`WB-N`).
+Arguments: `$ARGUMENTS` — the issue id (`WB-N`), then optionally `--base <branch>`: the
+branch this one was stacked on by `/setup --base`, which the PR targets and every diff
+starts from. Without it the base is `main`. Below, `<base>` is that branch.
 
 Linear: team **WorkBotSquad** (key `WB`). Ticket ids go in commit subjects only, as `(WB-N)`
 at the end, never in code, docs or branch names.
@@ -70,9 +72,9 @@ in `docs/backlog.md`, and commit that with the fix.
 
 1. **Find the issue and its branch.**
    - The issue id is the argument. Without one, take it from the newest commit subject
-     ending in `(WB-N)` in `git log origin/main..HEAD`; if there is none, stop and ask.
-   - Stop if the current branch is `main`, if the working tree has uncommitted changes,
-     or if the branch has no commits ahead of `origin/main`.
+     ending in `(WB-N)` in `git log origin/<base>..HEAD`; if there is none, stop and ask.
+   - Stop if the current branch is `main` or `<base>`, if the working tree has
+     uncommitted changes, or if the branch has no commits ahead of `origin/<base>`.
    - Read the issue with `get_issue`: its title, URL, numbered acceptance criteria and
      invariants (an older issue may have none).
 
@@ -97,9 +99,10 @@ in `docs/backlog.md`, and commit that with the fix.
    tables and stop: no PR.
 
 4. **Open the PR.** Push the branch (`git push -u origin <branch>`). If the branch
-   already has an open PR, reuse it; otherwise `gh pr create --base main` with the title
-   `<issue title> (WB-N)` and a first body: `Linear: <issue URL>`, a sentence on what
-   changed, and the closing line `🤖 Generated with [Claude Code](https://claude.com/claude-code)`
+   already has an open PR, reuse it; otherwise `gh pr create --base <base>` with the title
+   `<issue title> (WB-N)` and a first body: `Linear: <issue URL>`, with a stacked PR
+   `Stacked on #<n> (<base>): merge that first.` (its PR number from `gh pr list --head
+   <base>`), a sentence on what changed, and the closing line `🤖 Generated with [Claude Code](https://claude.com/claude-code)`
    (step 9 writes the full description). Add the PR to the Linear issue: `save_issue`
    with `links` `[{ url: <PR URL>, title: "PR #<n>" }]`.
 
@@ -128,12 +131,12 @@ in `docs/backlog.md`, and commit that with the fix.
    Then watch CI (step 5).
 
 7. **Final checks, in parallel on the final commit.** Start the production build once for
-   both: `pnpm start --port <free port>` with `DATABASE_URL=memory://`, a throwaway
-   `CHAT_API_SECRET`, and `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and
-   `BRAVE_SEARCH_API_KEY` set to empty strings, so no check can spend a key's credit (if
+   both: `pnpm start --port <free port>` with `DATABASE_URL=memory://`, and
+   `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY`, `BRAVE_SEARCH_API_KEY` and
+   `CLAUDE_CODE_OAUTH_TOKEN` set to empty strings, so no check can spend a key's credit (if
    the server won't start that way, report it and ask). Then, in one message, launch two
    `general-purpose` subagents with `model: sonnet`. Brief each with the PR title, the
-   diff command (`git diff origin/main...HEAD`), the criteria and invariants, the server's
+   diff command (`git diff origin/<base>...HEAD`), the criteria and invariants, the server's
    address and key, and these rules: change no file in the repo; write scripts and
    output only in the session's scratchpad; commit nothing; make no paid API call and
    reach no host outside 127.0.0.1 and localhost; set every key a script could spend

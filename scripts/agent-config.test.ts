@@ -248,6 +248,26 @@ describe("the skills", () => {
     }
   });
 
+  it("stack a ticket with --base: the loop passes it on, /setup branches from it, /deliver targets it, main by default", () => {
+    const skill = (name: string) => read(`.claude/skills/${name}/SKILL.md`);
+    const loop = skill("development-loop");
+    for (const step of ["/setup WB-N", "/implement WB-N", "/deliver WB-N"]) {
+      expect(loop, step).toMatch(
+        new RegExp(`${step}[^\\n]*\\(with \`--base <branch>\` when given\\)`),
+      );
+    }
+    for (const name of ["setup", "implement", "deliver"]) {
+      expect(skill(name), name).toMatch(/--base <branch>/);
+    }
+    const setup = skill("setup");
+    expect(setup).toContain("git switch --no-track -c <branch> origin/<base>");
+    expect(setup).toContain("(`origin/main` without `--base`)");
+    const deliver = skill("deliver");
+    expect(deliver).toContain("`gh pr create --base <base>`");
+    expect(deliver).toContain("Without it the base is `main`.");
+    expect(deliver).not.toContain("gh pr create --base main");
+  });
+
   it("carry only the front matter OpenCode documents", () => {
     for (const command of commands().values()) {
       const [, frontMatter] = command.split("---\n");
