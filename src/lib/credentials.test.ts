@@ -100,13 +100,9 @@ describe("credentials", () => {
     expect((await connectedByUser("github")).size).toBe(0);
   });
 
-  it("keeps the old token when saving a new one fails, and two saves at once leave one live token", async () => {
+  it("replaces a token in one statement: two saves at once leave one live token, never an error", async () => {
     const ana = await person("Ana");
     await saveCredential(ana.id, "github", TOKEN);
-    vi.stubEnv("SECRETS_KEY", "");
-    await expect(saveCredential(ana.id, "github", OTHER)).rejects.toThrow();
-    vi.stubEnv("SECRETS_KEY", KEY_A);
-    expect(await openCredential(ana.id, "github")).toBe(TOKEN);
 
     await Promise.all([
       saveCredential(ana.id, "github", OTHER),

@@ -14,7 +14,7 @@
 // Not \b before a prefix: `_` is a word character, so a key glued on (token_ghp_…)
 // would slip past it.
 const KEY =
-  /(?<![A-Za-z0-9])(?:(?:sk|pa)-|gh[pousr]_|github_pat_|wb[ks]_|ph[xc]_|xox[abprs]-)[\w-]{16,}|(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}\b/g;
+  /(?<![A-Za-z0-9])(?:(?:(?:sk|pa)-|gh[pousr]_|github_pat_|wb[ks]_|ph[xc]_|xox[abprs]-)[\w-]{16,}|AKIA[0-9A-Z]{16}\b)/g;
 const BEARER = /\b(Bearer\s+)[\w.~+/=-]{8,}/gi;
 const EMAIL = /[\w.%+-]+@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}/gi;
 const SSN = /\b\d{3}-\d{2}-\d{4}\b/g;
