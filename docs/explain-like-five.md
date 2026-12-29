@@ -1101,3 +1101,9 @@ database WorkBot already has and can be tested without paying for a model.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Config-First Write-Up (the instruction booklet in the box).** One page will explain
+what a customer can change by editing settings files, and what still needs a programmer:
+how the three layers of settings stack, how rules are written and proposed, and how a
+new kind of record is made from a short description. It will also say what this cost
+and saved, with measured numbers, and what was left unbuilt on purpose.
