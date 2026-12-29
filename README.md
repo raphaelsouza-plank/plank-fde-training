@@ -18,9 +18,12 @@ Keep commits small and messages honest. They are what the check reads.
 
 ## Structure
 
-Yours to decide. From Week 6 the course moves WorkBot into a config-first
-monorepo, so a layout with room for several apps and shared packages saves a
-move later.
+Yours to decide. WorkBot is config-first in one package, with the site beside it
+(`site/`): what a customer changes is in `content/` (its file, its settings, its rules,
+its kinds of record), and the code reads it (D22,
+[docs/config.md](docs/config.md)). A monorepo of `apps/` and `packages/` is written
+down, with when it would be worth it, in [docs/architecture.md](docs/architecture.md),
+Tradeoffs, but not built.
 
 ## Deploy
 
@@ -29,6 +32,9 @@ install) builds and serves it from a linked project; `pnpm check` and `pnpm buil
 the same checks and build a deploy would, so run them first, and `/pre-deploy` before a
 release.
 
+- **Customer:** a deployment serves one customer, the one `CUSTOMER` names
+  (`fieldstone-supply` when unset; `harbor-dental` is the other), so a tenant is a
+  build: set `CUSTOMER` before `pnpm build`, in each Vercel project's environment.
 - **Database:** a Postgres with the pgvector extension, which the knowledge search
   needs (Neon from the Vercel Marketplace has it and sets `DATABASE_URL`). WorkBot
   creates its tables on first use.

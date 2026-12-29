@@ -139,7 +139,8 @@ why, in the PR or in a decision.
 
 - **Today, yes for:** the customer, from
   [content/customers/fieldstone-supply.json](../../content/customers/fieldstone-supply.json); each task's model, from
-  `ROUTE_TABLE` in [src/lib/routing.ts](../../src/lib/routing.ts) or `ROUTES`; the
+  `routes` in [content/defaults.json](../../content/defaults.json), the customer's
+  `settings` or `ROUTES` (D22); the
   search index, which `pnpm knowledge:index` rebuilds from the Markdown at any time
   (D12).
 - **Today, no for:** a request field (question 1), and the structure of each prompt,

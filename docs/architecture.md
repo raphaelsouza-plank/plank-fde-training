@@ -174,9 +174,10 @@ price.
 | claude-sonnet-5-5 | 2     | 10     | 1/20 input | `anthropic/large`: generated dashboards; research extract and write; explainer writer and editor; a task `ROUTES` moves to it                       |
 | claude-opus-5-5   | 4     | 20     | 1/20 input | Only when `--model` names it; no route uses it                                                                                                      |
 
-Which model answers is each task's routing table (per D17): `ROUTE_TABLE` in
-`src/lib/routing.ts`, small first for six of the 8 tasks and large first for generated
-views and research, with the other size behind for an outage. `pnpm routes` measures the
+Which model answers is each task's chain of routes (per D17), from the settings (per
+D22): `routes` in `content/defaults.json`, under the customer's `settings` and `ROUTES`
+([docs/config.md](config.md)), small first for six of the 9 tasks and large first for
+generated views, research and the judge, with the other size behind for an outage. `pnpm routes` measures the
 chat, extraction and triage on both sizes. On 2026-12-22 the small model scored 0.95,
 0.98 and 0.94 against the large model's 0.92, 0.93 and 0.92, a tie within the judge's
 error, at 0.0006, 0.0006 and 0.0002 dollars a case against 0.0085, 0.0119 and 0.0031.
