@@ -21,6 +21,11 @@ describe("redact", () => {
       "revoked [key]",
     ],
     ["AWS AKIAIOSFODNN7EXAMPLE refused", "AWS [key] refused"],
+    [
+      "env token_ghp_abcdefghijklmnopqrstuvwxyz012345 bad",
+      "env token_[key] bad",
+    ],
+    ["key_sk-ant-api03-abcdefghijklmnop_QRST bad", "key_[key] bad"],
     ["Authorization: Bearer abc.def.ghi-123456", "Authorization: Bearer [key]"],
   ])("labels %j", (text, expected) => {
     expect(redact(text)).toBe(expected);
@@ -34,6 +39,7 @@ describe("redact", () => {
     "Ticket github#42 on 2026-12-29",
     "id 4155550134",
     "rate_limit_error: 429 Too Many Requests",
+    "task-abcdefghijklmnopqrstuvwx finished",
   ])("keeps %j as written", (text) => {
     expect(redact(text)).toBe(text);
   });

@@ -11,8 +11,10 @@
 // half-match: Anthropic and OpenAI (sk-), GitHub (ghp_, gho_, ghu_, ghs_, ghr_,
 // github_pat_), WorkBot's own keys and sessions (wbk_, wbs_), PostHog (phx_, phc_),
 // Slack (xox?-), Voyage AI (pa-), AWS access keys, and any bearer credential.
+// Not \b before a prefix: `_` is a word character, so a key glued on (token_ghp_…)
+// would slip past it.
 const KEY =
-  /\b(?:(?:sk|pa)-|gh[pousr]_|github_pat_|wb[ks]_|ph[xc]_|xox[abprs]-)[\w-]{16,}|\bAKIA[0-9A-Z]{16}\b/g;
+  /(?<![A-Za-z0-9])(?:(?:sk|pa)-|gh[pousr]_|github_pat_|wb[ks]_|ph[xc]_|xox[abprs]-)[\w-]{16,}|(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}\b/g;
 const BEARER = /\b(Bearer\s+)[\w.~+/=-]{8,}/gi;
 const EMAIL = /[\w.%+-]+@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}/gi;
 const SSN = /\b\d{3}-\d{2}-\d{4}\b/g;
