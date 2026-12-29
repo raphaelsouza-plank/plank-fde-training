@@ -43,7 +43,7 @@ describe("generate", () => {
     const files = generate([{ ...SITE, access: "employee" }]);
     expect(files.has("src/app/api/admin/work_sites/route.ts")).toBe(true);
     expect(files.get("src/app/api/admin/work_sites/route.ts")).toContain(
-      '"/api/admin/work_sites"',
+      "/api/admin/work_sites,",
     );
   });
 

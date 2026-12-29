@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CHAT_REQUESTS_PER_HOUR,
   chatRequestsLeft,
-  checkChatAccess,
   clientIp,
   peekChatRequest,
   takeChatRequest,
@@ -12,42 +11,6 @@ import { query } from "@/lib/db";
 
 afterEach(() => {
   vi.unstubAllEnvs();
-});
-
-describe("checkChatAccess", () => {
-  beforeEach(() => {
-    vi.stubEnv("CHAT_API_SECRET", "s3cret");
-  });
-
-  it("allows the secret as a Bearer token, in any case and spacing", () => {
-    expect(checkChatAccess("Bearer s3cret")).toBe("allowed");
-    expect(checkChatAccess("  bearer   s3cret ")).toBe("allowed");
-  });
-
-  it.each([
-    ["no header", null],
-    ["an empty header", ""],
-    ["a wrong secret", "Bearer s3cre"],
-    ["a longer secret", "Bearer s3cret-and-more"],
-    ["the secret without Bearer", "s3cret"],
-    ["another scheme", "Basic s3cret"],
-  ])("refuses %s", (_, header) => {
-    expect(checkChatAccess(header)).toBe("unauthorized");
-  });
-
-  it("without a secret, allows a local development server only", () => {
-    vi.stubEnv("CHAT_API_SECRET", "  ");
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("VERCEL_ENV", undefined);
-    expect(checkChatAccess(null)).toBe("allowed");
-
-    vi.stubEnv("VERCEL_ENV", "production");
-    expect(checkChatAccess(null)).toBe("unconfigured");
-
-    vi.stubEnv("VERCEL_ENV", undefined);
-    vi.stubEnv("NODE_ENV", "production");
-    expect(checkChatAccess(null)).toBe("unconfigured");
-  });
 });
 
 describe("clientIp", () => {

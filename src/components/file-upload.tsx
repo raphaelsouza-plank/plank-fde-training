@@ -14,8 +14,8 @@ const INITIAL: UploadState = { error: null };
  * PendingButton that opens it. Choosing a file submits the form at once (requestSubmit,
  * so it goes through the form's action like any submit), and the button shows
  * `busyLabel` until the action ends; its error, if any, shows under it. Used for
- * "Attach a recording" on a request's page and "File it from a document" on the
- * new-request page.
+ * "Attach a recording" on a request's page, "File it from a document" on the
+ * new-request page and the inbox's upload.
  */
 export function FileUpload({
   action,

@@ -1,11 +1,6 @@
 import { connection } from "next/server";
 
-import {
-  invalid,
-  NO_STORE as headers,
-  readJson,
-  refuseCall,
-} from "@/lib/api-lock";
+import { invalid, NO_STORE as headers, readJson } from "@/lib/api-lock";
 import { type WorkRequest } from "@/lib/request-model";
 import { createRequest, listRequests } from "@/lib/requests";
 
@@ -22,17 +17,11 @@ import {
  * List requests: GET /api/requests
  *
  * Responds 200 with `{ requests }`, every stored request, newest first. Takes no query
- * parameters. Runs per request, since the list changes at runtime. Locked like POST.
+ * parameters. Runs per request, since the list changes at runtime. Open until sign-in
+ * exists, like POST.
  */
 export async function GET(request: Request) {
   await connection();
-
-  const refused = await refuseCall(
-    request,
-    "/api/requests",
-    "The requests API",
-  );
-  if (refused) return refused;
 
   const query = GetRequestSchema.safeParse(
     Object.fromEntries(new URL(request.url).searchParams),
@@ -53,20 +42,10 @@ export async function GET(request: Request) {
  * 400 with the validation issues when the body is invalid or not JSON, or with a
  * `too_big` issue when it is over `MAX_BODY_BYTES` (refused before it is buffered).
  *
- * Only for callers with the access key, `Authorization: Bearer <CHAT_API_SECRET>` (401
- * otherwise; with no secret set, open on a local dev server and 503 elsewhere): request
- * titles reach the generated views' instructions, so strangers mustn't write them. Each
- * wrong key counts against the IP's hourly budget (429 once it is used up). The intake
- * form files through its Server Action, not this route.
+ * Open to any caller until sign-in exists: it calls no model, so it takes no turn of
+ * the hourly budget. The intake form files through its Server Action, not this route.
  */
 export async function POST(request: Request) {
-  const refused = await refuseCall(
-    request,
-    "/api/requests",
-    "The requests API",
-  );
-  if (refused) return refused;
-
   const read = await readJson(request, MAX_BODY_BYTES);
   if (read instanceof Response) return read;
 

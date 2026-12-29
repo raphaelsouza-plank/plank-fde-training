@@ -44,7 +44,6 @@ function send(messages: unknown[]) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer live-test-secret",
       },
       body: JSON.stringify({ id: "live-stable-note", messages }),
     }),
@@ -77,7 +76,6 @@ const said = (id: string, text: string) => ({
 describe.skipIf(viaCli)("memory: a chat that learns a fact", () => {
   it("answers the next message in the same chat", async () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
-    vi.stubEnv("CHAT_API_SECRET", "live-test-secret");
 
     const question = said(
       "m1",

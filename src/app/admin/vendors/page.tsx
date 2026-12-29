@@ -22,7 +22,7 @@ export default function VendorsPage() {
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Vendors</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        The 100 newest vendors. Adding one needs the chat&apos;s access key.
+        The 100 newest vendors.
       </p>
       <EntityForm fields={VENDOR_FIELDS} action={addVendor} noun="vendor" />
       <Suspense

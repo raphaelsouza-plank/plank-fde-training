@@ -17,7 +17,6 @@ const FIELDS: FormField[] = [
 const action = vi.fn();
 
 beforeEach(() => {
-  sessionStorage.clear();
   action.mockReset();
 });
 
@@ -40,8 +39,7 @@ describe("EntityForm", () => {
     expect(screen.getByRole("button", { name: "Add the shop" })).toBeTruthy();
   });
 
-  it("sends the fields with the stored key, and shows what was added", async () => {
-    sessionStorage.setItem("workbot-chat-key", "the-key");
+  it("sends the fields, and no key, and shows what was added", async () => {
     action.mockResolvedValue({ error: null, saved: "Added the shop." });
     render(<EntityForm fields={FIELDS} action={action} noun="shop" />);
     await userEvent.type(screen.getByLabelText("Name"), "Corner shop");
@@ -52,7 +50,7 @@ describe("EntityForm", () => {
     );
     const sent = action.mock.calls[0]![1] as FormData;
     expect(sent.get("name")).toBe("Corner shop");
-    expect(sent.get("key")).toBe("the-key");
+    expect(sent.has("key")).toBe(false);
   });
 
   it("shows a refusal's message and starts from what was typed", async () => {
@@ -73,24 +71,5 @@ describe("EntityForm", () => {
       "value",
       "corner",
     );
-  });
-
-  it("asks for the access key when the action needs it, and keeps it for the tab", async () => {
-    action.mockResolvedValue({
-      error: "Enter the chat's access key below, then add the shop again.",
-      needsKey: true,
-      values: { name: "Corner shop" },
-    });
-    render(<EntityForm fields={FIELDS} action={action} noun="shop" />);
-    await userEvent.type(screen.getByLabelText("Name"), "Corner shop");
-    await userEvent.click(screen.getByRole("button", { name: "Add the shop" }));
-
-    const key = await screen.findByLabelText(
-      "Adding a shop needs the chat's access key.",
-    );
-    await userEvent.type(key, "the-key");
-    await userEvent.click(screen.getByRole("button", { name: "Save key" }));
-    expect(sessionStorage.getItem("workbot-chat-key")).toBe("the-key");
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

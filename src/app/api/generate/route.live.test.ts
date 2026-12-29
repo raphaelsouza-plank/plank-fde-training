@@ -30,7 +30,6 @@ afterEach(() => {
 describe.skipIf(viaCli)("generated view", () => {
   it("streams a dashboard with the root, a chart or table, and a stored request's title", async () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
-    vi.stubEnv("CHAT_API_SECRET", "live-test-secret");
     const title = "Replace the broken badge printer";
     await createRequest({ title, team: "operations", priority: "urgent" });
 
@@ -39,7 +38,6 @@ describe.skipIf(viaCli)("generated view", () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: "Bearer live-test-secret",
         },
         body: JSON.stringify({
           prompt:

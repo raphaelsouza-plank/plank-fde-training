@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { accessKeyHeaders, saveAccessKey } from "@/lib/access-key";
 import {
   PRIORITY_LABELS,
   requestsHref,
@@ -183,7 +182,7 @@ function subscribeNever() {
  * is filed it stops listening, reads the filing line and ends the call, since another
  * turn would file a second request. Without a speech recognizer, or with the microphone
  * refused, a text field feeds the same reducer. `speech` replaces the browser's
- * services, as tests do; the access key, asked for on a 401, is the chat's.
+ * services, as tests do.
  */
 export function VoiceLine({
   speech,
@@ -205,9 +204,6 @@ export function VoiceLine({
   const [denied, setDenied] = useState(false);
   const [filed, setFiled] = useState<Filed | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [needsKey, setNeedsKey] = useState(false);
-  const [keyDraft, setKeyDraft] = useState("");
-  const [attempt, setAttempt] = useState(0);
   const [typed, setTyped] = useState("");
   const services = useRef<Speech | null>(null);
   // The request number of the filing reply: once it is spoken, the call ends.
@@ -243,7 +239,6 @@ export function VoiceLine({
 
   function endCall() {
     silence();
-    setNeedsKey(false);
     dispatch({ type: "stop" });
   }
 
@@ -267,16 +262,9 @@ export function VoiceLine({
       try {
         const response = await fetch("/api/voice", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...accessKeyHeaders(),
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ turns: voice.turns }),
         });
-        if (response.status === 401) {
-          if (current) setNeedsKey(true);
-          return;
-        }
         if (!response.ok) {
           if (!current) return;
           fail(
@@ -303,7 +291,7 @@ export function VoiceLine({
     return () => {
       current = false;
     };
-  }, [voice.state, voice.request, voice.turns, attempt, assistant]);
+  }, [voice.state, voice.request, voice.turns, assistant]);
 
   // Speaking: read the last line aloud. Leaving speaking early cancels it, and the
   // cut-off utterance's error, which resolves speak, finds `current` false.
@@ -345,16 +333,6 @@ export function VoiceLine({
     if (!text || voice.state !== "listening") return;
     setTyped("");
     dispatch({ type: "heard", text, final: true });
-  }
-
-  function onSaveKey(event: FormEvent) {
-    event.preventDefault();
-    const key = keyDraft.trim();
-    if (!key) return;
-    saveAccessKey(key);
-    setKeyDraft("");
-    setNeedsKey(false);
-    setAttempt((count) => count + 1);
   }
 
   const inCall = voice.state !== "idle";
@@ -448,24 +426,6 @@ export function VoiceLine({
           <Button type="submit" disabled={voice.state !== "listening"}>
             Send
           </Button>
-        </form>
-      ) : null}
-
-      {needsKey ? (
-        <form onSubmit={onSaveKey} className="flex flex-col gap-2">
-          <label htmlFor="voice-key" className="text-sm font-medium">
-            The voice line needs the chat&apos;s access key.
-          </label>
-          <div className="flex gap-2">
-            <Input
-              id="voice-key"
-              type="password"
-              autoComplete="off"
-              value={keyDraft}
-              onChange={(event) => setKeyDraft(event.target.value)}
-            />
-            <Button type="submit">Save key</Button>
-          </div>
         </form>
       ) : null}
 

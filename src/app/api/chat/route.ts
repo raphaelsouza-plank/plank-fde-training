@@ -6,7 +6,6 @@ import { chatTools, streamChat, unknownTools } from "@/lib/chat";
 import {
   CHAT_BURST,
   CHAT_REQUESTS_PER_HOUR,
-  checkChatAccess,
   clientIp,
   countChatBurst,
   peekChatBurst,
@@ -33,9 +32,8 @@ export const maxDuration = 60;
  * Chat with WorkBot: POST /api/chat
  *
  * Takes `{ id, messages }`, the chat's id and its UI messages, as `useChat` sends them,
- * from callers with `Authorization: Bearer <CHAT_API_SECRET>` (401 otherwise; without a
- * secret set, open in local development and 503 elsewhere), at most 10 served requests
- * an hour per client IP, and at most 20 in 5 minutes per browser, keyed by the visitor
+ * from any caller until sign-in exists: at most 10 served requests an hour per client
+ * IP, and at most 20 in 5 minutes per browser, keyed by the visitor
  * cookie, else the IP, checked first (each a 429 with Retry-After; a request turned away
  * isn't counted).
  * Answers a UI message stream: the model's reply, with the system prompt and the
@@ -56,26 +54,6 @@ export const maxDuration = 60;
  * curl, nothing is read or kept.
  */
 export async function POST(request: Request) {
-  const access = checkChatAccess(request.headers.get("Authorization"));
-  if (access === "unauthorized") {
-    return Response.json(
-      {
-        error: "Send the chat's secret as Authorization: Bearer <secret>.",
-        issues: [],
-      } satisfies ErrorResponse,
-      {
-        status: 401,
-        headers: { ...headers, "WWW-Authenticate": 'Bearer realm="chat"' },
-      },
-    );
-  }
-  if (access === "unconfigured") {
-    console.error(
-      "/api/chat: CHAT_API_SECRET is not set; refusing outside development.",
-    );
-    return unavailable();
-  }
-
   const text = await readBody(request, MAX_BODY_BYTES);
   if (text === null) {
     return invalid([

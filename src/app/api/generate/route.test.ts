@@ -79,15 +79,12 @@ function twoPatches() {
   });
 }
 
-const SECRET = "generate-secret-for-tests";
-
 function post(body: unknown, headers: Record<string, string> = {}) {
   return POST(
     new Request("http://localhost/api/generate", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${SECRET}`,
         ...headers,
       },
       body: typeof body === "string" ? body : JSON.stringify(body),
@@ -134,7 +131,6 @@ const CURRENT_SPEC = {
 beforeEach(async () => {
   summary.fail = false;
   summary.calls = 0;
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM chat_requests");
   await query("DELETE FROM requests");
   model.current = twoPatches();
@@ -308,22 +304,13 @@ describe("POST /api/generate", () => {
   });
 });
 
-describe("POST /api/generate access", () => {
-  it("answers 401 without the chat's secret", async () => {
-    const response = await post(
-      { prompt: "A dashboard" },
-      { Authorization: "" },
-    );
-    expect(response.status).toBe(401);
-    expect(response.headers.get("WWW-Authenticate")).toBe(
-      'Bearer realm="chat"',
-    );
-  });
-
-  it("answers 503 with no secret set outside development", async () => {
-    vi.stubEnv("CHAT_API_SECRET", undefined);
+describe("POST /api/generate budget", () => {
+  it("serves a caller with no Authorization header, on a deployment too", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect((await post({ prompt: "A dashboard" })).status).toBe(503);
+    vi.stubEnv("VERCEL_ENV", "production");
+    const response = await post({ prompt: "A dashboard" });
+    expect(response.status).toBe(200);
+    await response.text();
   });
 
   it(`shares the chat's ${CHAT_REQUESTS_PER_HOUR} requests an hour per IP`, async () => {

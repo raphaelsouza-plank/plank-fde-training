@@ -1,9 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { headers } from "next/headers";
 
-import { checkChatAccess, clientIp, takeChatRequest } from "@/lib/chat-access";
 import {
   addVersion,
   PromptError,
@@ -14,15 +12,13 @@ import { withTrace } from "@/lib/tracing";
 
 import { SHARE_FIELD } from "./fields";
 
-/** What a form on /admin/prompts shows after a submit: an error, and whether the key is needed. */
+/** What a form on /admin/prompts shows after a submit: an error, or what was saved. */
 export type PromptFormState = {
   error: string | null;
-  needsKey?: boolean;
   /** What was saved, for the form to confirm. */
   saved?: string;
   /**
-   * A refused form's fields as they were sent, the access key left out, so the form
-   * starts from them again: React resets a form's fields after every action, refusals
+   * A refused form's fields as they were sent, so the form starts from them again: React resets a form's fields after every action, refusals
    * included.
    */
   values?: Record<string, string>;
@@ -32,16 +28,15 @@ export type PromptFormState = {
 const TRACE = { tenant: "admin", name: "prompts", prompt: "none" };
 
 /**
- * Server Action behind "Add a version": with the chat's access key (sent by the page
- * under `key`; a wrong one costs a turn), adds the form's `text` and `note` as the
- * next version of WorkBot's system prompt, with no traffic. Empty text is refused.
+ * Server Action behind "Add a version": adds the form's `text` and `note` as the next
+ * version of WorkBot's system prompt, with no traffic. Empty text is refused.
  */
 export async function addPromptVersion(
   _state: PromptFormState,
   formData: FormData,
 ): Promise<PromptFormState> {
   return withTrace(TRACE, () =>
-    guarded(formData, "adding a version", async () => {
+    applied(formData, "adding a version", async () => {
       const version = await addVersion(
         SYSTEM_PROMPT_NAME,
         String(formData.get("text") ?? ""),
@@ -53,8 +48,7 @@ export async function addPromptVersion(
 }
 
 /**
- * Server Action behind "Save the split": with the chat's access key, saves the shares
- * in the `share-<version>` fields, each a whole percent, together adding up to 100. A
+ * Server Action behind "Save the split": saves the shares in the `share-<version>` fields, each a whole percent, together adding up to 100. A
  * split that breaks a rule is refused and the old one stays. New chats follow it; a
  * chat already under way keeps its version.
  */
@@ -63,7 +57,7 @@ export async function saveSplit(
   formData: FormData,
 ): Promise<PromptFormState> {
   return withTrace(TRACE, () =>
-    guarded(formData, "saving the split", async () => {
+    applied(formData, "saving the split", async () => {
       const shares: Record<number, number> = {};
       for (const [field, value] of formData) {
         if (!field.startsWith(SHARE_FIELD)) continue;
@@ -86,10 +80,11 @@ export async function saveSplit(
 }
 
 /**
- * Runs `change` only with the chat's access key, then refreshes the page. A PromptError becomes the form's message; any other failure is
+ * Runs `change`, then refreshes the page. It calls no model, so it is open until sign-in
+ * exists, like the rest of /admin. A PromptError becomes the form's message; any other failure is
  * logged and shown as a plain one.
  */
-async function guarded(
+async function applied(
   formData: FormData,
   what: string,
   change: () => Promise<string>,
@@ -99,40 +94,10 @@ async function guarded(
     values: Object.fromEntries(
       [...formData].filter(
         (entry): entry is [string, string] =>
-          entry[0] !== "key" &&
-          !entry[0].startsWith("$") &&
-          typeof entry[1] === "string",
+          !entry[0].startsWith("$") && typeof entry[1] === "string",
       ),
     ),
   });
-  const key = formData.get("key");
-  const access = checkChatAccess(
-    typeof key === "string" && key ? `Bearer ${key}` : null,
-  );
-  if (access === "unconfigured") {
-    console.error(
-      `/admin/prompts: CHAT_API_SECRET is not set; refusing ${what} outside development.`,
-    );
-    return refused({ error: "Changing prompts isn't available here." });
-  }
-  if (access === "unauthorized") {
-    try {
-      // A wrong key counts as a turn, and once the hour's turns are spent no more
-      // guesses are taken, so keys can't be guessed without limit.
-      const quota = await takeChatRequest(clientIp(await headers()));
-      if (!quota.allowed) {
-        return refused({ error: "Too many tries this hour; try again later." });
-      }
-    } catch (error) {
-      console.error(
-        `/admin/prompts: the request limit can't be checked: ${error}`,
-      );
-    }
-    return refused({
-      error: `Enter the chat's access key below, then try ${what} again.`,
-      needsKey: true,
-    });
-  }
   try {
     const saved = await change();
     refresh();

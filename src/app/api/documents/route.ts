@@ -3,7 +3,6 @@ import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
   chatRequestsLeft,
-  checkChatAccess,
   clientIp,
   peekChatRequest,
   takeChatRequest,
@@ -29,7 +28,6 @@ import {
   type ErrorResponse,
   type PostResponse,
 } from "./types";
-import { customer } from "@/lib/customer";
 
 /** Classify and extract, each a call on the small model, fit well within this. */
 export const maxDuration = 120;
@@ -52,9 +50,9 @@ type Issue = { code: string; message: string; path: PropertyKey[] };
  * keeps the record. Answers 201 with `{ request, document }`, and records
  * `request_submitted` with `channel: "document"`.
  *
- * The same lock as /api/intake: `Authorization: Bearer <CHAT_API_SECRET>`, and the
- * client IP's hourly budget, shared with the chat: a document costs 2 turns, one per
- * model call (429 with Retry-After when fewer are left), and a wrong key costs 1.
+ * The same budget as /api/intake, open to any caller until sign-in exists: the client
+ * IP's hourly budget, shared with the chat, where a document costs 2 turns, one per
+ * model call (429 with Retry-After when fewer are left).
  *
  * 400 for a bad body, file or address; 502 when the model can't say what the document is
  * or give its record, or the page can't be read, and nothing is stored; 503 when the
@@ -68,24 +66,10 @@ export async function POST(request: Request) {
 }
 
 async function post(request: Request) {
-  const access = checkChatAccess(request.headers.get("Authorization"));
-  if (access === "unconfigured") {
-    console.error(
-      "/api/documents: CHAT_API_SECRET is not set; refusing outside development.",
-    );
-    return unavailable();
-  }
-
   const ip = clientIp(request.headers);
   const peek = await quotaOr503(() => peekChatRequest(ip));
   if (peek instanceof Response) return peek;
   if (!peek.allowed) return limited(peek.retryAfterSeconds);
-  if (access === "unauthorized") {
-    // A wrong key counts, so keys can't be guessed without limit.
-    const counted = await quotaOr503(() => takeChatRequest(ip));
-    if (counted instanceof Response) return counted;
-    return unauthorized();
-  }
 
   const read = isMultipart(request)
     ? await fileSource(request)
@@ -299,20 +283,6 @@ async function quotaOr503(
 
 function toJson(document: StoredDocument): ApiDocument {
   return { ...document, createdAt: document.createdAt.toISOString() };
-}
-
-/** 401: no key, or the wrong one. */
-function unauthorized() {
-  return Response.json(
-    {
-      error: `Send ${customer.assistant}'s access key as Authorization: Bearer <key>.`,
-      issues: [],
-    } satisfies ErrorResponse,
-    {
-      status: 401,
-      headers: { ...headers, "WWW-Authenticate": 'Bearer realm="chat"' },
-    },
-  );
 }
 
 /** 429: this IP hasn't the 2 turns a document costs left this hour. */

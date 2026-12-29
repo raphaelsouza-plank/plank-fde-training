@@ -1,14 +1,13 @@
 import "server-only";
 
-import { createHash, timingSafeEqual } from "node:crypto";
-
 import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { check, record, type Limit } from "@/lib/rate-limit";
 
 /**
- * Who may use the web chat, until it has signed-in users: callers who send the shared
- * secret (CHAT_API_SECRET), each client IP at most CHAT_REQUESTS_PER_HOUR times an hour.
+ * How much the paid routes serve, until there are signed-in users: anyone may call them,
+ * each client IP at most CHAT_REQUESTS_PER_HOUR times an hour, and the chat at most
+ * CHAT_BURST per browser.
  */
 
 /** Chat requests one client IP can make in any hour. */
@@ -34,31 +33,6 @@ export function peekChatBurst(
 /** Counts a served chat message against its browser's burst limit. */
 export function countChatBurst(visitor: string | undefined, ip: string) {
   record(visitor ?? ip);
-}
-
-export type ChatAccess = "allowed" | "unauthorized" | "unconfigured";
-
-/** The SHA-256 digest, so values of any length compare in constant time. */
-function digest(value: string): Buffer {
-  return createHash("sha256").update(value).digest();
-}
-
-/**
- * Whether a request with this Authorization header may chat: `allowed` with
- * `Bearer <CHAT_API_SECRET>`, compared in constant time, and `unauthorized` without it.
- * With no secret set, the chat is `allowed` on a local development server and
- * `unconfigured` anywhere else, so a deployment can't be left open by mistake.
- */
-export function checkChatAccess(authorization: string | null): ChatAccess {
-  const secret = config.chatApiSecret;
-  if (!secret) {
-    return config.isLocalDevelopment ? "allowed" : "unconfigured";
-  }
-  const match = /^Bearer[ ]+(.+)$/i.exec(authorization?.trim() ?? "");
-  if (!match) return "unauthorized";
-  return timingSafeEqual(digest(match[1]!), digest(secret))
-    ? "allowed"
-    : "unauthorized";
 }
 
 /**

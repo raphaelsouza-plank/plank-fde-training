@@ -146,40 +146,12 @@ describe("config.posthogKey", () => {
   });
 });
 
-describe("config.chatApiSecret", () => {
-  it("is the CHAT_API_SECRET value, or null when unset or blank", async () => {
-    vi.stubEnv("CHAT_API_SECRET", "s3cret");
-    expect((await loadConfig()).chatApiSecret).toBe("s3cret");
-
-    vi.stubEnv("CHAT_API_SECRET", " ");
-    expect((await loadConfig()).chatApiSecret).toBeNull();
-  });
-});
-
 describe("config.isVercel", () => {
   it("is true when VERCEL_ENV is set, for any Vercel environment", async () => {
     vi.stubEnv("VERCEL_ENV", "development");
     expect((await loadConfig()).isVercel).toBe(true);
     vi.stubEnv("VERCEL_ENV", undefined);
     expect((await loadConfig()).isVercel).toBe(false);
-  });
-});
-
-describe("config.isLocalDevelopment", () => {
-  it("is true only with NODE_ENV=development and no other Vercel environment", async () => {
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("VERCEL_ENV", undefined);
-    expect((await loadConfig()).isLocalDevelopment).toBe(true);
-    vi.stubEnv("VERCEL_ENV", "development");
-    expect((await loadConfig()).isLocalDevelopment).toBe(true);
-
-    vi.stubEnv("VERCEL_ENV", "preview");
-    expect((await loadConfig()).isLocalDevelopment).toBe(false);
-    vi.stubEnv("VERCEL_ENV", undefined);
-    vi.stubEnv("NODE_ENV", undefined);
-    expect((await loadConfig()).isLocalDevelopment).toBe(false);
-    vi.stubEnv("NODE_ENV", "test");
-    expect((await loadConfig()).isLocalDevelopment).toBe(false);
   });
 });
 
@@ -234,7 +206,7 @@ describe("config.anthropicApiKey", () => {
 describe("config.agentEnv", () => {
   it("passes only PATH, HOME, TMPDIR, USER and LOGNAME: no API key, so the SDK uses the Claude Code sign-in, and no other secret", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
-    vi.stubEnv("CHAT_API_SECRET", "secret");
+    vi.stubEnv("GITHUB_TOKEN", "secret");
     vi.stubEnv("DATABASE_URL", "postgres://user:pass@host/db");
 
     const env = (await loadConfig()).agentEnv;
@@ -256,7 +228,7 @@ describe("config.agentKeyEnv", () => {
   it("passes PATH, HOME, TMPDIR and ANTHROPIC_API_KEY, no sign-in token and no other secret", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
     vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat-test");
-    vi.stubEnv("CHAT_API_SECRET", "secret");
+    vi.stubEnv("GITHUB_TOKEN", "secret");
     vi.stubEnv("DATABASE_URL", "postgres://user:pass@host/db");
 
     const env = (await loadConfig()).agentKeyEnv;

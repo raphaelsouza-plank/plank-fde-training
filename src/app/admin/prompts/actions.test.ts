@@ -9,14 +9,8 @@ import { addPromptVersion, saveSplit } from "./actions";
 import { SHARE_FIELD } from "./fields";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
-vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ "x-real-ip": "203.0.113.9" }),
-}));
-
-const SECRET = "prompts-secret-for-tests";
 
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM prompts");
   await query("DELETE FROM chat_requests");
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -27,20 +21,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function add(text: string, note = "", key = SECRET) {
+function add(text: string, note = "") {
   const form = new FormData();
   form.set("text", text);
   form.set("note", note);
-  form.set("key", key);
   return addPromptVersion({ error: null }, form);
 }
 
-function split(shares: Record<number, string>, key = SECRET) {
+function split(shares: Record<number, string>) {
   const form = new FormData();
   for (const [version, share] of Object.entries(shares)) {
     form.set(`${SHARE_FIELD}${version}`, share);
   }
-  form.set("key", key);
   return saveSplit({ error: null }, form);
 }
 
@@ -73,37 +65,25 @@ describe("addPromptVersion", () => {
     ]);
   });
 
-  it("sends a refused add's note and text back, never the key", async () => {
-    const state = await add("You are WorkBot v2.", "Shorter", "not-the-key");
-    expect(state).toMatchObject({ needsKey: true });
-    expect(state.values).toEqual({
-      text: "You are WorkBot v2.",
-      note: "Shorter",
-    });
-  });
-
-  it("refuses empty text and stores nothing", async () => {
+  it("refuses empty text, stores nothing, and sends the note and text back", async () => {
     await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
-    const state = await add("   ");
+    const state = await add("   ", "Shorter");
     expect(state.error).toMatch(/can't be empty/);
+    expect(state.values).toEqual({ text: "   ", note: "Shorter" });
     expect(await shares()).toEqual({ 1: 100 });
   });
 
-  it.each([
-    ["a wrong key", "not-the-key"],
-    ["no key", ""],
-  ])(
-    "with %s, asks for the key, counts a turn and changes nothing",
-    async (_, key) => {
-      const state = await add("You are WorkBot, brief.", "", key);
-      expect(state).toMatchObject({ needsKey: true });
-      expect(await query("SELECT * FROM prompts")).toEqual([]);
-      const [row] = await query(
-        "SELECT count(*)::int AS count FROM chat_requests",
-      );
-      expect(row?.count).toBe(1);
-    },
-  );
+  it(`adds for anyone and takes no turn: more than ${CHAT_REQUESTS_PER_HOUR} an hour are added`, async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
+    for (let i = 0; i <= CHAT_REQUESTS_PER_HOUR; i++) {
+      expect((await add(`Version ${i}.`)).error).toBeNull();
+    }
+    const [row] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(row?.count).toBe(0);
+  });
 });
 
 describe("saveSplit", () => {
@@ -143,35 +123,13 @@ describe("saveSplit", () => {
     form.append(`${SHARE_FIELD}1`, "0");
     form.append(`${SHARE_FIELD}2`, "100");
     form.append(`${SHARE_FIELD}1`, "0");
-    form.set("key", SECRET);
     const state = await saveSplit({ error: null }, form);
     expect(state.error).toMatch(/given once/);
     expect(await shares()).toEqual({ 1: 100, 2: 0 });
   });
 
-  it("takes no more key guesses once the hour's turns are spent", async () => {
-    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR; i++) {
-      await query("INSERT INTO chat_requests (ip) VALUES ($1)", [
-        "203.0.113.9",
-      ]);
-    }
-    const state = await split({ 1: "0", 2: "100" }, "guess");
-    expect(state).toMatchObject({
-      error: "Too many tries this hour; try again later.",
-    });
-    expect(await shares()).toEqual({ 1: 100, 2: 0 });
-  });
-
-  it("sends a refused split's fields back, never the key", async () => {
-    for (const key of ["not-the-key", SECRET]) {
-      const state = await split({ 1: "60", 2: "30" }, key);
-      expect(state.values).toEqual({ "share-1": "60", "share-2": "30" });
-    }
-  });
-
-  it("refuses a split without the key and keeps the old one", async () => {
-    const state = await split({ 1: "0", 2: "100" }, "not-the-key");
-    expect(state).toMatchObject({ needsKey: true });
-    expect(await shares()).toEqual({ 1: 100, 2: 0 });
+  it("sends a refused split's fields back", async () => {
+    const state = await split({ 1: "60", 2: "30" });
+    expect(state.values).toEqual({ "share-1": "60", "share-2": "30" });
   });
 });

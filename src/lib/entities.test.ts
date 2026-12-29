@@ -10,21 +10,14 @@ import { readForm } from "./entities";
 import { type FormField } from "./entity-model";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
-vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ "x-real-ip": "203.0.113.9" }),
-}));
 
-const SECRET = "entities-secret-for-tests";
-
-const form = (values: Record<string, string>, key = SECRET) => {
+const form = (values: Record<string, string>) => {
   const data = new FormData();
   for (const [name, value] of Object.entries(values)) data.set(name, value);
-  data.set("key", key);
   return data;
 };
 
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM vendors");
   await query("DELETE FROM chat_requests");
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -112,53 +105,17 @@ describe("a generated page's add action (vendors)", () => {
     expect(await listVendors()).toEqual([]);
   });
 
-  it("asks for the access key, counts a wrong one, and stores nothing", async () => {
-    const state = await addVendor(
-      { error: null },
-      form({ name: "Lumen" }, "wrong"),
-    );
-    expect(state).toMatchObject({ needsKey: true, values: { name: "Lumen" } });
-    expect(state.values).not.toHaveProperty("key");
+  it(`adds for anyone, on a deployment too, and takes no turn: more than ${CHAT_REQUESTS_PER_HOUR} an hour are added`, async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "production");
+    for (let i = 0; i <= CHAT_REQUESTS_PER_HOUR; i++) {
+      const state = await addVendor({ error: null }, form({ name: `V${i}` }));
+      expect(state.error).toBeNull();
+    }
+    expect(await listVendors()).toHaveLength(CHAT_REQUESTS_PER_HOUR + 1);
     const [{ count }] = await query<{ count: number }>(
       "SELECT count(*)::int AS count FROM chat_requests",
     );
-    expect(count).toBe(1);
-    expect(await listVendors()).toEqual([]);
-  });
-
-  it("refuses even the right key once the hour's tries are used, storing nothing", async () => {
-    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR; i++) {
-      const state = await addVendor(
-        { error: null },
-        form({ name: "Lumen" }, "guess"),
-      );
-      expect(state.needsKey).toBe(true);
-    }
-    const state = await addVendor({ error: null }, form({ name: "Lumen" }));
-    expect(state).toMatchObject({
-      error: "Too many tries this hour; try again later.",
-      values: { name: "Lumen" },
-    });
-    expect(await listVendors()).toEqual([]);
-  });
-
-  it("adds nothing when the hour's tries can't be counted", async () => {
-    await query("ALTER TABLE chat_requests RENAME TO chat_requests_away");
-    try {
-      const state = await addVendor({ error: null }, form({ name: "Lumen" }));
-      expect(state.error).toBe("Adding a vendor isn't available right now.");
-      expect(state.needsKey).toBeUndefined();
-    } finally {
-      await query("ALTER TABLE chat_requests_away RENAME TO chat_requests");
-    }
-    expect(await listVendors()).toEqual([]);
-  });
-
-  it("refuses outside development when no access key is set", async () => {
-    vi.stubEnv("CHAT_API_SECRET", "");
-    vi.stubEnv("NODE_ENV", "production");
-    const state = await addVendor({ error: null }, form({ name: "Lumen" }, ""));
-    expect(state.error).toBe("Adding a vendor isn't available here.");
-    expect(await listVendors()).toEqual([]);
+    expect(count).toBe(0);
   });
 });

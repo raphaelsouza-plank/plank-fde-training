@@ -23,14 +23,8 @@ vi.mock("@/lib/github", () => ({
   }),
 }));
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
-vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ "x-real-ip": "203.0.113.9" }),
-}));
-
-const SECRET = "tickets-secret-for-tests";
 
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM chat_requests");
   github.result = { pulled: 3 };
   github.fail = null;
@@ -43,33 +37,33 @@ afterEach(() => {
 });
 
 describe("syncNow", () => {
-  it("pulls with the access key and says how many came", async () => {
-    expect(await syncNow(SECRET)).toEqual({ error: null, pulled: 3 });
+  it("pulls for anyone, on a deployment too, and says how many came", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(await syncNow()).toEqual({ error: null, pulled: 3 });
     expect(github.calls).toBe(1);
   });
 
-  it("asks for the key, pulling nothing, without it or with a wrong one", async () => {
-    for (const key of ["", "wrong-key"]) {
-      expect(await syncNow(key)).toMatchObject({ needsKey: true });
-    }
-    expect(github.calls).toBe(0);
+  it("calls no model, so it takes no turn of the hourly budget", async () => {
+    await syncNow();
+    const [row] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(row?.count).toBe(0);
   });
 
   it("says when no repository is set up, and when the pull fails, without the error's text", async () => {
     github.result = { skipped: true };
-    expect((await syncNow(SECRET)).error).toMatch(
-      /GITHUB_TOKEN and GITHUB_REPO/,
-    );
+    expect((await syncNow()).error).toMatch(/GITHUB_TOKEN and GITHUB_REPO/);
     github.fail = new Error("401 Bad credentials for token ghp_secret");
-    const failed = await syncNow(SECRET);
+    const failed = await syncNow();
     expect(failed.error).toMatch(/The copy is unchanged/);
     expect(failed.error).not.toContain("ghp_secret");
   });
 });
 
 describe("reconcileNow", () => {
-  it("reconciles with the access key and says how many came, were missed and are gone", async () => {
-    expect(await reconcileNow(SECRET)).toEqual({
+  it("reconciles and says how many came, were missed and are gone", async () => {
+    expect(await reconcileNow()).toEqual({
       error: null,
       pulled: 4,
       missed: 1,
@@ -78,16 +72,11 @@ describe("reconcileNow", () => {
     expect(github.calls).toBe(1);
   });
 
-  it("asks for the key, reconciling nothing, without it", async () => {
-    expect(await reconcileNow("")).toMatchObject({ needsKey: true });
-    expect(github.calls).toBe(0);
-  });
-
   it("says when no repository is set up, and when it fails, without the error's text", async () => {
     github.result = { skipped: true };
-    expect((await reconcileNow(SECRET)).error).toMatch(/GITHUB_TOKEN/);
+    expect((await reconcileNow()).error).toMatch(/GITHUB_TOKEN/);
     github.fail = new Error("401 Bad credentials for token ghp_secret");
-    const failed = await reconcileNow(SECRET);
+    const failed = await reconcileNow();
     expect(failed.error).toMatch(/The copy is unchanged/);
     expect(failed.error).not.toContain("ghp_secret");
   });

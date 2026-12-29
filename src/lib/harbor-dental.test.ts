@@ -16,7 +16,6 @@ describe("CUSTOMER=harbor-dental", () => {
     vi.resetModules();
     vi.stubEnv("CUSTOMER", "harbor-dental");
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
-    vi.stubEnv("CHAT_API_SECRET", "harbor-secret-for-tests");
   });
 
   afterAll(() => {
@@ -81,7 +80,6 @@ describe("CUSTOMER=harbor-dental", () => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: "Bearer harbor-secret-for-tests",
           },
           body: JSON.stringify({ title: "The chair is stuck", team }),
         }),

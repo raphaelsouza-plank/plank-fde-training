@@ -8,9 +8,6 @@ import type { TestProject } from "vitest/node";
 const PORT = 3999;
 const BASE_URL = `http://localhost:${PORT}`;
 
-/** The access key the e2e server runs with; tests send it to the protected routes. */
-const ACCESS_KEY = "e2e-access-key";
-
 /** The webhook secret and repository the e2e server runs with; tests sign deliveries with it. */
 const WEBHOOK_SECRET = "e2e-webhook-secret";
 const WEBHOOK_REPO = "acme/tickets";
@@ -18,7 +15,6 @@ const WEBHOOK_REPO = "acme/tickets";
 declare module "vitest" {
   export interface ProvidedContext {
     baseUrl: string;
-    accessKey: string;
     webhookSecret: string;
     webhookRepo: string;
   }
@@ -35,7 +31,14 @@ export default async function setup(project: TestProject) {
       env: {
         ...process.env,
         DATABASE_URL: "memory://",
-        CHAT_API_SECRET: ACCESS_KEY,
+        // No paid key, whatever .env.local holds (next start reads it, but never over a
+        // variable already set): the paid routes are open, so a request that got past
+        // its checks would otherwise spend real credit. They answer 503 instead.
+        ANTHROPIC_API_KEY: "",
+        CLAUDE_CODE_OAUTH_TOKEN: "",
+        VOYAGE_API_KEY: "",
+        BRAVE_SEARCH_API_KEY: "",
+        LLM_PROVIDER: "anthropic",
         // The webhook's, without GITHUB_TOKEN: nothing pulls from a real GitHub.
         GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET,
         GITHUB_REPO: WEBHOOK_REPO,
@@ -64,7 +67,6 @@ export default async function setup(project: TestProject) {
   }
 
   project.provide("baseUrl", BASE_URL);
-  project.provide("accessKey", ACCESS_KEY);
   project.provide("webhookSecret", WEBHOOK_SECRET);
   project.provide("webhookRepo", WEBHOOK_REPO);
 

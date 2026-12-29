@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
 import {
   getItem,
@@ -31,10 +32,7 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-real-ip": "203.0.113.8" }),
 }));
 
-const SECRET = "inbox-secret-for-tests";
-
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM inbox");
   await query("DELETE FROM chat_requests");
   engine.sent = [];
@@ -50,10 +48,9 @@ afterEach(() => {
 const pdf = (name: string) =>
   new File(["%PDF-1.7 " + name], name, { type: "application/pdf" });
 
-function upload(files: File[], key = SECRET) {
+function upload(files: File[]) {
   const form = new FormData();
   for (const file of files) form.append("documents", file);
-  form.set("key", key);
   return uploadDocuments({ error: null }, form);
 }
 
@@ -95,15 +92,37 @@ describe("uploadDocuments", () => {
     expect(await listInbox()).toEqual([]);
   });
 
-  it("asks for the chat's key without one, and counts the try", async () => {
-    const state = await upload([pdf("a.pdf")], "wrong");
-
-    expect(state).toMatchObject({ needsKey: true });
-    expect(await listInbox()).toEqual([]);
+  it("takes one hourly turn per upload, since its runs call the model", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(await upload([pdf("a.pdf"), pdf("b.pdf")])).toEqual({ error: null });
     const [turns] = await query(
       "SELECT count(*)::int AS count FROM chat_requests",
     );
     expect(turns).toEqual({ count: 1 });
+  });
+
+  it(`refuses an upload once the IP used its ${CHAT_REQUESTS_PER_HOUR} turns, keeping and sending nothing`, async () => {
+    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR; i++) {
+      await query("INSERT INTO chat_requests (ip) VALUES ($1)", [
+        "203.0.113.8",
+      ]);
+    }
+    expect((await upload([pdf("a.pdf")])).error).toMatch(/hourly turns/);
+    expect(await listInbox()).toEqual([]);
+    expect(engine.sent).toEqual([]);
+  });
+
+  it("refuses an upload when the turns can't be counted, keeping and sending nothing", async () => {
+    await query("ALTER TABLE chat_requests RENAME TO chat_requests_away");
+    try {
+      expect((await upload([pdf("a.pdf")])).error).toBe(
+        "Uploading documents isn't available right now.",
+      );
+    } finally {
+      await query("ALTER TABLE chat_requests_away RENAME TO chat_requests");
+    }
+    expect(await listInbox()).toEqual([]);
+    expect(engine.sent).toEqual([]);
   });
 
   it("refuses more than 10 files, or another type, before keeping any", async () => {
@@ -123,13 +142,6 @@ describe("uploadDocuments", () => {
     );
     expect(await listInbox()).toEqual([]);
     expect(engine.sent).toEqual([]);
-  });
-
-  it("doesn't count uploads with the key against the hourly turns", async () => {
-    await upload(
-      Array.from({ length: MAX_UPLOAD_FILES }, (_, i) => pdf(`${i}.pdf`)),
-    );
-
     const [turns] = await query(
       "SELECT count(*)::int AS count FROM chat_requests",
     );
@@ -180,18 +192,13 @@ describe("review", () => {
 });
 
 describe("runReminders", () => {
-  it("sends reminders/requested with the chat's key", async () => {
-    expect(await runReminders(SECRET)).toEqual({ error: null });
+  it("sends reminders/requested for anyone, and takes no turn: it calls no model", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(await runReminders()).toEqual({ error: null });
     expect(engine.sent).toEqual([{ name: "reminders/requested", data: {} }]);
-  });
-
-  it("asks for the key without one, counts the try, and sends nothing", async () => {
-    expect(await runReminders("")).toMatchObject({ needsKey: true });
-    expect(await runReminders("wrong")).toMatchObject({ needsKey: true });
-    expect(engine.sent).toEqual([]);
     const [turns] = await query(
       "SELECT count(*)::int AS count FROM chat_requests",
     );
-    expect(turns).toEqual({ count: 2 });
+    expect(turns).toEqual({ count: 0 });
   });
 });

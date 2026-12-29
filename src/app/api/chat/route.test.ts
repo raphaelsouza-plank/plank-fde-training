@@ -135,9 +135,7 @@ const userMessage = {
   parts: [{ type: "text", text: "Hi" }],
 };
 
-const SECRET = "chat-secret-for-tests";
-
-/** Posts `body` with the chat's secret; `headers` add to or replace the defaults. */
+/** Posts `body` as JSON; `headers` add to or replace the defaults. */
 function post(
   body: unknown,
   {
@@ -150,7 +148,6 @@ function post(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${SECRET}`,
         ...headers,
       },
       body: typeof body === "string" ? body : JSON.stringify(body),
@@ -177,7 +174,6 @@ beforeEach(async () => {
   await query("DELETE FROM chat_notes");
   await query("DELETE FROM prompts");
   await query("DELETE FROM chat_prompts");
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   // The unit project runs against an in-memory database; every test starts uncounted.
   await query("DELETE FROM chat_requests");
   resetRateLimits();
@@ -444,46 +440,22 @@ describe("POST /api/chat", () => {
 describe("POST /api/chat access", () => {
   const body = { id: "chat-1", messages: [userMessage] };
 
-  it("answers 401 with WWW-Authenticate without the secret, or with a wrong one", async () => {
-    for (const authorization of ["", "Bearer wrong", SECRET, "Basic x"]) {
-      const response = await post(body, {
-        headers: { Authorization: authorization },
-      });
-      expect(response.status).toBe(401);
-      expect(response.headers.get("WWW-Authenticate")).toBe(
-        'Bearer realm="chat"',
-      );
-      expect(response.headers.get("Cache-Control")).toBe("no-store");
-      ErrorResponseSchema.parse(await response.json());
-    }
-    // Refused requests don't reach the model.
+  it("serves a caller with no Authorization header, on a deployment too", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const response = await post(body);
+    expect(response.status).toBe(200);
+    await events(response);
     expect((model.current as MockLanguageModelV4).doStreamCalls).toHaveLength(
-      0,
+      1,
     );
   });
 
-  it("without a secret, is open on a local development server", async () => {
-    vi.stubEnv("CHAT_API_SECRET", undefined);
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("VERCEL_ENV", undefined);
-    const response = await post(body, { headers: { Authorization: "" } });
+  it("ignores an Authorization header: a stale key is no reason to refuse", async () => {
+    const response = await post(body, {
+      headers: { Authorization: "Bearer stale-key" },
+    });
     expect(response.status).toBe(200);
-  });
-
-  it("without a secret, answers 503 anywhere else", async () => {
-    vi.stubEnv("CHAT_API_SECRET", undefined);
-    for (const [node, vercel] of [
-      ["production", undefined],
-      ["development", "preview"],
-    ] as const) {
-      vi.stubEnv("NODE_ENV", node);
-      vi.stubEnv("VERCEL_ENV", vercel);
-      const response = await post(body);
-      expect(response.status).toBe(503);
-      expect(console.error).toHaveBeenCalledWith(
-        expect.stringContaining("CHAT_API_SECRET"),
-      );
-    }
   });
 
   it(`answers 429 with Retry-After after ${CHAT_REQUESTS_PER_HOUR} requests an hour from one IP`, async () => {
@@ -600,7 +572,6 @@ describe("POST /api/chat access", () => {
     const response = await POST(
       new Request("http://localhost/api/chat", {
         method: "POST",
-        headers: { Authorization: `Bearer ${SECRET}` },
         body: stream,
         duplex: "half",
       } as RequestInit),

@@ -51,24 +51,16 @@ const name = (what: string) =>
 /** Columns every entity's table has: no field may take their names. */
 const COLUMNS_OF_EVERY_TABLE = ["id", "created_at", "seq"];
 
-/** The form field that carries the access key (`useKeyedAction`): no field may take it. */
-const KEY_FIELD = "key";
-
 /** Names the generated index files take in `src/lib/generated/`: no entity may take them. */
 const INDEX_NAMES = ["tables", "pages"];
 
 /** A text field's longest value when its description gives no `max`. */
 export const TEXT_MAX = 200;
 
-const fieldName = name("A field's name")
-  .refine(
-    (value) => !COLUMNS_OF_EVERY_TABLE.includes(value),
-    `id, created_at and seq are the columns every table has: name the field otherwise.`,
-  )
-  .refine(
-    (value) => value !== KEY_FIELD,
-    "key is the form field that carries the access key: name the field otherwise.",
-  );
+const fieldName = name("A field's name").refine(
+  (value) => !COLUMNS_OF_EVERY_TABLE.includes(value),
+  `id, created_at and seq are the columns every table has: name the field otherwise.`,
+);
 
 /** One field: its type decides what else it may say (only text has a `max`, a boolean is never required). */
 const FieldSchema = z.discriminatedUnion("type", [
@@ -93,7 +85,7 @@ const EntitySchema = z
       "tables and pages are the generated index files: name the entity otherwise.",
     ),
     plural: name("The plural"),
-    /** Who reaches its API route: employees at /api/admin/<plural>, customers at /api/<plural>. Both need the access key. */
+    /** Who reaches its API route: employees at /api/admin/<plural>, customers at /api/<plural>. Both are open until sign-in exists. */
     access: z.enum(["employee", "customer"]),
     fields: z.array(FieldSchema).min(1).max(30),
   })

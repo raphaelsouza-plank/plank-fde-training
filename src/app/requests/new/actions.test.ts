@@ -222,13 +222,10 @@ const INVOICE = {
   terms: "Net 30",
 };
 
-const SECRET = "document-secret-for-tests";
-
-/** The form the page sends: the file, and the key kept in the tab ("" for none). */
-function documentForm(file: File | null, key = SECRET) {
+/** The form the page sends: the file under `document`. */
+function documentForm(file: File | null) {
   const data = new FormData();
   if (file) data.set("document", file);
-  data.set("key", key);
   return data;
 }
 
@@ -237,32 +234,23 @@ const PDF = new File(["%PDF-1.7 fake"], "invoice-6.pdf", {
 });
 
 describe("submitDocument", () => {
-  beforeEach(() => {
-    vi.stubEnv("CHAT_API_SECRET", SECRET);
-  });
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it("asks for the chat's key when the page sends none or a wrong one, counts the try, and calls no model", async () => {
-    for (const key of ["", "wrong-key"]) {
-      const state = await submitDocument(
-        { error: null },
-        documentForm(PDF, key),
-      );
-
-      expect(state).toEqual({
-        error: "Enter the chat's access key below, then choose the file again.",
-        needsKey: true,
-      });
+  it("doesn't count a refused file: no turn taken and no model called", async () => {
+    const text = new File(["hello"], "notes.txt", { type: "text/plain" });
+    for (const file of [null, text]) {
+      expect(
+        (await submitDocument({ error: null }, documentForm(file))).error,
+      ).toBeTruthy();
     }
     expect(model.calls).toBe(0);
-    expect(await listRequests()).toEqual([]);
     const [turns] = await query(
       "SELECT count(*)::int AS count FROM chat_requests WHERE ip = $1",
       ["203.0.113.7"],
     );
-    expect(turns).toEqual({ count: 2 });
+    expect(turns).toEqual({ count: 0 });
   });
 
   it("still lands on the filed request when analytics fails", async () => {
