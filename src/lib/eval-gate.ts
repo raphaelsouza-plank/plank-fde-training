@@ -27,6 +27,8 @@ export const GATE_FLOOR = 0.7;
 
 /** The report's first line: the workflow finds its own comment by it, to update it. */
 export const REPORT_MARKER = "<!-- workbot-eval-report -->";
+/** The first line of a report on the injection attempts alone, a comment of its own. */
+export const SECURITY_REPORT_MARKER = "<!-- workbot-eval-report security -->";
 
 /** One task of one recorded run. `mean` and `sd` are null when nothing was scored. */
 export const RunSchema = z.strictObject({
@@ -197,8 +199,10 @@ export function reportMarkdown(
   tasks: readonly { run: Run; table: string }[],
 ): string {
   const failed = verdict.problems.length;
+  const security =
+    tasks.length > 0 && tasks.every(({ run }) => run.task === "security");
   return [
-    REPORT_MARKER,
+    security ? SECURITY_REPORT_MARKER : REPORT_MARKER,
     `## Eval gate: ${verdict.passed ? "PASS" : "FAIL"}`,
     "",
     verdict.passed

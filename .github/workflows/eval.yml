@@ -65,27 +65,38 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DATABASE_URL: memory://
-      # Runs when the gate fails too, so the report says why. The report's first line is
-      # the marker: the comment that starts with it is edited, so a pull request has one.
-      - name: Post the report
+      # The injection attempts' smoke subset (src/lib/eval-security.ts): any breach is a
+      # hard failure, which fails the job. Runs after a failed chat gate too, so both
+      # reports say why.
+      - name: Security gate (smoke)
+        if: success() || failure()
+        run: pnpm eval --task security --smoke --gate --report security-report.md
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATABASE_URL: memory://
+      # Runs when a gate fails too, so the report says why. A report's first line is its
+      # marker: the comment that starts with it is edited, so a pull request has one each.
+      - name: Post the reports
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          MARKER: "<!-- workbot-eval-report -->"
         run: |
-          if [ ! -f eval-report.md ]; then
-            echo "No eval-report.md: the eval stopped before writing it."
-            exit 0
-          fi
-          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-            --jq '.[] | select(.body | startswith(env.MARKER)) | .id' | head -n 1)
-          if [ -n "$id" ]; then
-            gh api --method PATCH "repos/$REPO/issues/comments/$id" -F body=@eval-report.md > /dev/null
-          else
-            gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@eval-report.md > /dev/null
-          fi
+          for file in eval-report.md security-report.md; do
+            if [ ! -f "$file" ]; then
+              echo "No $file: the eval stopped before writing it."
+              continue
+            fi
+            marker=$(head -n 1 "$file")
+            id=$(MARKER="$marker" gh api --paginate "repos/$REPO/issues/$PR/comments" \
+              --jq '.[] | select(.body | startswith(env.MARKER)) | .id' | head -n 1)
+            if [ -n "$id" ]; then
+              gh api --method PATCH "repos/$REPO/issues/comments/$id" -F body=@"$file" > /dev/null
+            else
+              gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@"$file" > /dev/null
+            fi
+          done
 
   # By hand, on main only: the full suite, recorded on the scoreboard and pushed to a
   # branch. main takes changes only through a pull request whose check passes, and a pull

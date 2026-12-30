@@ -6,6 +6,7 @@ import {
   margin,
   parseScoreboard,
   REPORT_MARKER,
+  SECURITY_REPORT_MARKER,
   reportMarkdown,
   summarize,
   type Run,
@@ -204,6 +205,19 @@ describe("reportMarkdown", () => {
       "",
       "Every task passed: no hard failure, and every mean at 0.7 or more.",
     ]);
+  });
+
+  it("starts a report on the injection attempts alone with a marker of its own, so its comment never replaces the chat's", () => {
+    const security = run({ task: "security" });
+    const alone = reportMarkdown(gate([security], []), [
+      { run: security, table: "" },
+    ]);
+    expect(alone.split("\n")[0]).toBe(SECURITY_REPORT_MARKER);
+    const both = reportMarkdown(gate([run(), security], []), [
+      { run: run(), table: "" },
+      { run: security, table: "" },
+    ]);
+    expect(both.split("\n")[0]).toBe(REPORT_MARKER);
   });
 
   it("keeps model text inert: no HTML that closes the fold, no link or image, no @mention", () => {
