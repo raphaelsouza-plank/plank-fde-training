@@ -77,7 +77,14 @@ export function InboxTable({
               id={item.id}
               className="scroll-mt-20 border-b border-border align-top"
             >
-              <td className="py-2 pr-4 break-words">{item.name}</td>
+              <td className="py-2 pr-4 break-words">
+                {item.name}
+                {!item.original && (
+                  <span className="block text-xs text-muted-foreground">
+                    Original deleted; its record stays.
+                  </span>
+                )}
+              </td>
               <td className="py-2 pr-4">
                 {item.kind ? KIND_LABELS[item.kind] : "—"}
               </td>

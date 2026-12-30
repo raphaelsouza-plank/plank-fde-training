@@ -1503,6 +1503,22 @@ Invariants:
 - One person's token is used only for that person's own requests, never for someone else, a visitor or the background sync.
 - Every trace error is redacted before it is stored.
 
+### Data Retention
+
+High · M · Feature
+
+1. As an admin, every night WorkBot deletes traces older than 90 days, cache reads and sync log entries older than 30 days, and sign-in sessions past their expiry, while newer ones stay, so the database keeps call details and personal data no longer than it needs to.
+2. As an employee, a document's original file is deleted 30 days after its run ended (stored, rejected, expired or failed), while its extracted record and the request filed from it stay; on /admin/inbox the document then says its original was deleted instead of offering it.
+3. As the developer, a customer can shorten any of these windows in its own file but never lengthen it: a window longer than the product's default, or shorter than 1 day, stops the app at start with a message that names the file.
+4. pnpm test shows, for each table, old rows deleted and newer ones kept, a document's original deleted while its record and request stay, a document whose run hasn't ended keeping its original, and a second run straight after the first deleting nothing.
+
+Invariants:
+
+- A run deletes only what has outlived its window, in the tables named here, for the deployment's own tenant: never a newer row, and never a row of another table.
+- A document whose run hasn't ended (received, extracted or awaiting review) keeps its original, however old it is.
+- No window is ever longer than the product's default.
+- Running the job again straight after it deletes nothing.
+
 ## Todo
 
 ## Backlog

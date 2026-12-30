@@ -317,6 +317,11 @@ export const BASE_SCHEMA: readonly string[] = [
   // One live token per person and service.
   `CREATE UNIQUE INDEX IF NOT EXISTS credentials_live
     ON credentials (user_id, service) WHERE revoked_at IS NULL`,
+  // A document's original goes 30 days after its run ends (src/lib/retention.ts); the
+  // row, its record and its request stay, with no bytes.
+  `ALTER TABLE inbox ALTER COLUMN bytes DROP NOT NULL`,
+  // For the nightly delete of expired sessions, without reading every one.
+  `CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions (expires_at)`,
 ];
 
 /**

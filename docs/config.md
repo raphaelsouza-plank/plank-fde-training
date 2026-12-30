@@ -29,9 +29,14 @@ field, in `resolve` (`src/lib/settings.ts`):
 
 1. **The defaults**, `content/defaults.json`: every task's chain of routes (`chat`,
    `generate`, `research`, `investigate`, `summarize`, `extract`, `triage`, `read`,
-   `judge`) and `pageMaxAgeMs`, how long `read_url` keeps a page (3,600,000, an hour).
+   `judge`), `pageMaxAgeMs`, how long `read_url` keeps a page (3,600,000, an hour), and
+   `retention`, how many days the nightly retention job keeps each kind of data:
+   `traces` 90, `cacheReads` 30, `syncLog` 30, and `documents` 30, a document's
+   original counted from the end of its run.
 2. **The customer's `settings`**, in `content/customers/<id>.json`: each field it names
-   replaces the default, a task's chain whole; the fields it leaves out keep theirs.
+   replaces the default, a task's chain whole and each retention window on its own; the
+   fields it leaves out keep theirs. A retention window may only be shortened, to 1 day
+   at least: one longer than the default stops the app as the file loads.
    Fieldstone Supply sets none; Harbor Dental sets
    `"routes": { "chat": ["anthropic/large", "anthropic/small"] }`.
 3. **`ROUTES`**, the environment variable (`chat=anthropic/large`, pairs separated by commas or

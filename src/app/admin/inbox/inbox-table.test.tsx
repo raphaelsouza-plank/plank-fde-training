@@ -23,6 +23,7 @@ function item(overrides: Partial<InboxItem>): InboxItem {
     review: null,
     requestId: null,
     error: null,
+    original: true,
     createdAt: AT,
     updatedAt: AT,
     ...overrides,
@@ -30,6 +31,27 @@ function item(overrides: Partial<InboxItem>): InboxItem {
 }
 
 describe("InboxTable", () => {
+  it("says a document's original was deleted, and keeps its request link", () => {
+    const html = renderToStaticMarkup(
+      <InboxTable
+        canReview
+        items={[
+          item({
+            status: "stored",
+            original: false,
+            requestId: "5b1f0f7e-0000-4000-8000-000000000002",
+          }),
+          item({
+            id: "5b1f0f7e-0000-4000-8000-000000000003",
+            name: "kept.pdf",
+          }),
+        ]}
+      />,
+    );
+    expect(html.match(/Original deleted; its record stays\./g)).toHaveLength(1);
+    expect(html).toContain("/requests/5b1f0f7e-0000-4000-8000-000000000002");
+  });
+
   it("shows each document's kind, status, fields to check and time", () => {
     const html = renderToStaticMarkup(
       <InboxTable

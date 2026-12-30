@@ -63,19 +63,24 @@ const PageMaxAgeSchema = z
   .min(1_000)
   .max(24 * 60 * 60 * 1000);
 
-/** Every setting, as the product starts from it: each task's chain is required. */
+/** A retention window, in whole days: at least 1. */
+const DaysSchema = z.number().int().min(1);
+
+/**
+ * Every setting, as the product starts from it: each task's chain is required, and so
+ * is each retention window, in days (a document's from the end of its run).
+ */
 export const SettingsSchema = z.strictObject({
   routes: z.record(z.enum(TASKS), ChainSchema),
   pageMaxAgeMs: PageMaxAgeSchema,
+  retention: z.strictObject({
+    traces: DaysSchema,
+    cacheReads: DaysSchema,
+    syncLog: DaysSchema,
+    documents: DaysSchema,
+  }),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
-
-/** What a customer may override: any setting, and any task's chain, left out to keep the default's. */
-export const OverridesSchema = z.strictObject({
-  routes: z.partialRecord(z.enum(TASKS), ChainSchema).optional(),
-  pageMaxAgeMs: PageMaxAgeSchema.optional(),
-});
-export type Overrides = z.infer<typeof OverridesSchema>;
 
 /** Parses a settings level, or throws an error that names the file and every mistake in it. */
 export function parseLevel<T extends z.ZodType>(
@@ -96,6 +101,32 @@ export const DEFAULTS = parseLevel(
   data,
   "content/defaults.json",
 );
+
+/** A customer's retention window: at least a day, and never longer than the default's. */
+const shorter = (name: keyof Settings["retention"]) =>
+  DaysSchema.max(
+    DEFAULTS.retention[name],
+    `A customer may shorten ${name} retention, never lengthen it past the default ${DEFAULTS.retention[name]} days.`,
+  ).optional();
+
+/**
+ * What a customer may override: any setting, any task's chain, left out to keep the
+ * default's, and any retention window, which it may shorten but never lengthen past
+ * the product's default.
+ */
+export const OverridesSchema = z.strictObject({
+  routes: z.partialRecord(z.enum(TASKS), ChainSchema).optional(),
+  pageMaxAgeMs: PageMaxAgeSchema.optional(),
+  retention: z
+    .strictObject({
+      traces: shorter("traces"),
+      cacheReads: shorter("cacheReads"),
+      syncLog: shorter("syncLog"),
+      documents: shorter("documents"),
+    })
+    .optional(),
+});
+export type Overrides = z.infer<typeof OverridesSchema>;
 
 /**
  * The overrides in ROUTES, `task=provider/size` pairs separated by commas or spaces,
@@ -147,5 +178,6 @@ export function resolve(
   return {
     pageMaxAgeMs: overrides.pageMaxAgeMs ?? defaults.pageMaxAgeMs,
     routes,
+    retention: { ...defaults.retention, ...overrides.retention },
   };
 }
