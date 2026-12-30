@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: [
     "@electric-sql/pglite",
     "@electric-sql/pglite-pgvector",
+    // DuckDB is a native addon, loaded from its platform package at run time.
+    "@duckdb/node-api",
   ],
   // The served customer's files are read at run time by a path CUSTOMER names
   // (src/lib/customer.ts), and the product's rules by path (src/lib/rules.ts), which the
