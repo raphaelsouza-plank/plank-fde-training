@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SyncButton } from "./sync-button";
 
-const KEY_ERROR = "Enter the chat's access key below, then sync again.";
+const PULL_ERROR = "The pull failed: GitHub couldn't be reached.";
 vi.mock("./actions", () => ({
-  syncNow: vi.fn(async () => ({ error: KEY_ERROR, needsKey: true })),
+  syncNow: vi.fn(async () => ({ error: PULL_ERROR })),
   reconcileNow: vi.fn(async () => ({
     error: null,
     pulled: 12,
@@ -18,26 +18,17 @@ vi.mock("./actions", () => ({
 
 afterEach(() => {
   cleanup();
-  sessionStorage.clear();
 });
 
 describe("SyncButton", () => {
-  it("asks for the key, and asks again when the saved key is wrong", async () => {
+  it("shows the action's error, and asks for no key", async () => {
     const user = userEvent.setup();
     render(<SyncButton />);
 
     await user.click(screen.getByRole("button", { name: "Sync now" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(KEY_ERROR);
-
-    await user.type(screen.getByLabelText(/access key/), "nope");
-    await user.click(screen.getByRole("button", { name: "Save key" }));
-    // Saved: the old prompt is answered.
-    expect(screen.queryByRole("alert")).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "Sync now" }));
-    // The wrong key's answer shows, with the key form to try again.
-    expect((await screen.findByRole("alert")).textContent).toBe(KEY_ERROR);
-    expect(screen.getByRole("button", { name: "Save key" })).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toBe(PULL_ERROR);
+    expect(screen.queryByLabelText(/access key/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save key" })).toBeNull();
   });
 
   it("as Reconcile now, says how many came, were missed and are gone", async () => {

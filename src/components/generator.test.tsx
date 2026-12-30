@@ -10,8 +10,6 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ACCESS_KEY_STORAGE } from "@/lib/access-key";
-
 import { EXAMPLES, Generator, NO_CHANGE, NO_PAGE } from "./generator";
 
 /** A /api/generate reply: the given lines as a text stream, sent in small pieces. */
@@ -166,30 +164,22 @@ describe("Generator", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(NO_PAGE);
   });
 
-  it("asks for the access key on a 401, then sends the request again with it", async () => {
-    fetch
-      .mockResolvedValueOnce(
-        Response.json({ error: "no", issues: [] }, { status: 401 }),
-      )
-      .mockResolvedValueOnce(reply(DASHBOARD));
+  it("sends no Authorization header, whatever the tab's storage holds", async () => {
+    sessionStorage.setItem("workbot-chat-key", "old-key");
+    fetch.mockResolvedValueOnce(reply(DASHBOARD));
     const user = userEvent.setup();
     render(<Generator assistant="WorkBot" />);
 
     await user.click(
       screen.getByRole("button", { name: "Operations dashboard" }),
     );
-    await user.type(
-      await screen.findByLabelText("Dashboards need the chat's access key."),
-      "s3cret",
-    );
-    await user.click(screen.getByRole("button", { name: "Save key" }));
 
     await screen.findByRole("heading", { name: "Operations" });
     const headers = new Headers(
-      (fetch.mock.calls[1]![1] as RequestInit).headers,
+      (fetch.mock.calls[0]![1] as RequestInit).headers,
     );
-    expect(headers.get("Authorization")).toBe("Bearer s3cret");
-    expect(sessionStorage.getItem(ACCESS_KEY_STORAGE)).toBe("s3cret");
+    expect(headers.get("Authorization")).toBeNull();
+    expect(screen.queryByLabelText(/access key/)).toBeNull();
   });
 
   it("says why WorkBot refused a request, from its answer", async () => {
@@ -328,35 +318,6 @@ describe("Generator", () => {
     await user.click(screen.getByRole("button", { name: "Request timeline" }));
     await screen.findByRole("alert");
     expect(screen.getByRole("heading", { name: "Operations" })).toBeDefined();
-  });
-
-  it("retries an edit as an edit after the access key is saved", async () => {
-    fetch
-      .mockResolvedValueOnce(reply(DASHBOARD))
-      .mockResolvedValueOnce(
-        Response.json({ error: "no", issues: [] }, { status: 401 }),
-      )
-      .mockResolvedValueOnce(reply(DASHBOARD));
-    const user = userEvent.setup();
-    render(<Generator assistant="WorkBot" />);
-    await user.click(
-      screen.getByRole("button", { name: "Operations dashboard" }),
-    );
-    await screen.findByText("engineering");
-
-    await user.type(
-      screen.getByRole("textbox", { name: "What should the page show?" }),
-      "Make it a pie{Enter}",
-    );
-    await user.type(
-      await screen.findByLabelText("Dashboards need the chat's access key."),
-      "s3cret",
-    );
-    await user.click(screen.getByRole("button", { name: "Save key" }));
-
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
-    expect(body(2).prompt).toBe("Make it a pie");
-    expect(body(2).currentSpec?.root).toBe("page");
   });
 
   it("stops a request still streaming when the reader leaves the page", async () => {

@@ -12,13 +12,7 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("./actions", () => actions);
 
-const NEEDS_KEY = {
-  error: "Enter the chat's access key below, then try saving the split again.",
-  needsKey: true,
-};
-
 beforeEach(() => {
-  sessionStorage.clear();
   actions.saveSplit.mockReset();
   actions.addPromptVersion.mockReset();
 });
@@ -26,8 +20,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("SplitForm", () => {
-  it("submits the shares and the stored key when Save the split is clicked", async () => {
-    sessionStorage.setItem("workbot-chat-key", "the-key");
+  it("submits the shares, and no key, when Save the split is clicked", async () => {
     actions.saveSplit.mockResolvedValue({
       error: null,
       saved: "Saved the split. New chats follow it.",
@@ -53,29 +46,8 @@ describe("SplitForm", () => {
     const form = actions.saveSplit.mock.calls[0]![1] as FormData;
     expect(form.get("share-1")).toBe("50");
     expect(form.get("share-2")).toBe("50");
-    expect(form.get("key")).toBe("the-key");
-  });
-
-  it("asks for the key again, with the message, when a saved key is wrong", async () => {
-    // A new answer per call, as from the server.
-    actions.saveSplit.mockImplementation(async () => ({ ...NEEDS_KEY }));
-    render(<SplitForm versions={[{ version: 1, share: 100 }]} />);
-    const save = screen.getByRole("button", { name: "Save the split" });
-
-    await userEvent.click(save);
-    const field = await screen.findByLabelText(/needs the chat's access key/);
-    await userEvent.type(field, "wrong");
-    await userEvent.click(screen.getByRole("button", { name: "Save key" }));
-    // The key is saved: the old refusal and its field go.
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(sessionStorage.getItem("workbot-chat-key")).toBe("wrong");
-
-    await userEvent.click(save);
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Enter the chat's access key",
-    );
-    expect(screen.getByLabelText(/needs the chat's access key/)).toBeTruthy();
-    expect(actions.saveSplit).toHaveBeenCalledTimes(2);
+    expect(form.has("key")).toBe(false);
+    expect(screen.queryByLabelText(/access key/)).toBeNull();
   });
 });
 
@@ -99,17 +71,11 @@ describe("AddVersionForm", () => {
 });
 
 describe("after a refusal", () => {
-  const ADD_NEEDS_KEY = {
-    error:
-      "Enter the chat's access key below, then try adding a version again.",
-    needsKey: true,
-  };
-
-  it("keeps the typed note and text, and adds exactly them once the key is saved", async () => {
-    // As the server does: a refusal sends the fields back, the key left out.
+  it("keeps the typed note and text, and adds exactly them on the next try", async () => {
+    // As the server does: a refusal sends the fields back.
     actions.addPromptVersion
       .mockImplementationOnce(async (_: unknown, form: FormData) => ({
-        ...ADD_NEEDS_KEY,
+        error: "Something went wrong adding a version. Try again.",
         values: {
           note: String(form.get("note")),
           text: String(form.get("text")),
@@ -133,11 +99,6 @@ describe("after a refusal", () => {
     expect(note.value).toBe("Shorter");
     expect(text.value).toBe("You are WorkBot v2.");
 
-    await userEvent.type(
-      screen.getByLabelText(/needs the chat's access key/),
-      "the-key",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Save key" }));
     await userEvent.click(
       screen.getByRole("button", { name: "Add a version" }),
     );
@@ -146,11 +107,9 @@ describe("after a refusal", () => {
     const form = actions.addPromptVersion.mock.calls[1]![1] as FormData;
     expect(form.get("note")).toBe("Shorter");
     expect(form.get("text")).toBe("You are WorkBot v2.");
-    expect(form.get("key")).toBe("the-key");
   });
 
   it("keeps the typed shares when the split is refused", async () => {
-    sessionStorage.setItem("workbot-chat-key", "the-key");
     actions.saveSplit.mockImplementation(
       async (_: unknown, form: FormData) => ({
         error: "The shares must add up to 100.",
@@ -185,7 +144,6 @@ describe("after a refusal", () => {
   });
 
   it("starts again from the saved values after a save succeeds", async () => {
-    sessionStorage.setItem("workbot-chat-key", "the-key");
     actions.addPromptVersion.mockImplementation(async () => ({
       error: null,
       saved: "Added version 2, with no traffic yet.",
@@ -206,20 +164,5 @@ describe("after a refusal", () => {
     expect((screen.getByLabelText("Text") as HTMLTextAreaElement).value).toBe(
       "You are WorkBot.",
     );
-  });
-
-  it("saves only the key when Enter is pressed in the key field", async () => {
-    actions.saveSplit.mockImplementation(async () => ({ ...NEEDS_KEY }));
-    render(<SplitForm versions={[{ version: 1, share: 100 }]} />);
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save the split" }),
-    );
-    await userEvent.type(
-      await screen.findByLabelText(/needs the chat's access key/),
-      "the-key{Enter}",
-    );
-
-    expect(sessionStorage.getItem("workbot-chat-key")).toBe("the-key");
-    expect(actions.saveSplit).toHaveBeenCalledTimes(1);
   });
 });

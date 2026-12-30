@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
 import { ModelError } from "@/lib/routing";
+import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
 import { listRequests } from "@/lib/requests";
 
@@ -75,24 +76,18 @@ const ANSWER = {
   text: "The one by the shipping desk, and 40 orders go out at 4pm.",
 } as const;
 
-const SECRET = "voice-secret-for-tests";
-
-/** Posts `body` with the access key; `authorization` replaces the header. */
-function post(body: unknown, authorization = `Bearer ${SECRET}`) {
+/** Posts `body` as JSON, with no Authorization header. */
+function post(body: unknown) {
   return POST(
     new Request("http://localhost/api/voice", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: authorization,
-      },
+      headers: { "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
 }
 
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM requests");
   await query("DELETE FROM chat_requests");
   model.current = scripted(QUESTION);
@@ -206,13 +201,23 @@ describe("POST /api/voice", () => {
   });
 });
 
-describe("/api/voice access", () => {
-  it("answers 401 without the access key, or with a wrong one, before the model", async () => {
-    for (const authorization of ["", "Bearer wrong"]) {
-      const response = await post({ turns: [CALLER] }, authorization);
-      expect(response.status).toBe(401);
-      ErrorResponseSchema.parse(await response.json());
+describe("/api/voice budget", () => {
+  it("serves a caller with no Authorization header, on a deployment too", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect((await post({ turns: [CALLER] })).status).toBe(200);
+  });
+
+  it("counts each served turn, and answers 429 with Retry-After once the hour is used, before the model", async () => {
+    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR; i++) {
+      model.current = scripted(QUESTION);
+      expect((await post({ turns: [CALLER] })).status).toBe(200);
     }
-    expect(model.asked).toHaveLength(0);
+    const asked = model.asked.length;
+    const response = await post({ turns: [CALLER] });
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
+    ErrorResponseSchema.parse(await response.json());
+    expect(model.asked).toHaveLength(asked);
   });
 });

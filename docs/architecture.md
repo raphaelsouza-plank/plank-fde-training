@@ -25,7 +25,7 @@ flowchart LR
   subgraph entry["Entry points"]
     web["Web app<br/>pages, chat, voice, inbox, admin"]
     term["Terminal<br/>pnpm chat, explain, eval, eval:calibrate, eval:generate,<br/>scrape, browse, extract, extract:eval, video,<br/>compare:retrieval, frameworks, routes,<br/>rule, generate, knowledge:index"]
-    api["API clients<br/>/api/chat, generate, requests, intake, documents, voice<br/>Bearer CHAT_API_SECRET"]
+    api["API clients<br/>/api/chat, generate, requests, intake, documents, voice<br/>open until sign-in"]
     visitor["Public visitors"]
     clis["Coding CLIs<br/>Claude Code, Codex, OpenCode"]
   end
@@ -35,7 +35,7 @@ flowchart LR
   subgraph app["WorkBot app: Next.js on Vercel"]
     proxy["proxy.ts<br/>visitor cookie"]
     routes["Pages, Server Actions,<br/>route handlers"]
-    guard["Guards<br/>access key, 20 per 5 min per browser,<br/>10 an hour per IP"]
+    guard["Guards<br/>20 per 5 min per browser,<br/>10 an hour per IP"]
     lib["src/lib<br/>chat, agents, tools, extraction,<br/>memory, prompts, tracing"]
     inn["/api/inngest<br/>document-approval, reminders, watch"]
     cfg["src/lib/config.ts<br/>the only reader of process.env,<br/>validates every variable"]
@@ -138,7 +138,7 @@ everything else finishes inside its request.
 
 ## Flow 1: a chat message
 
-1. **Arrives.** The browser posts the conversation to `/api/chat`. The proxy has given the browser a `workbot_visitor` cookie, and the caller sends the chat's access key.
+1. **Arrives.** The browser posts the conversation to `/api/chat`. The proxy has given the browser a `workbot_visitor` cookie; no key is needed until sign-in exists.
 2. **Checked.** The route checks the messages (Zod and the AI SDK) and rejects unknown tools. It allows at most 20 messages in 5 minutes per browser (in memory) and 10 requests an hour per IP (`chat_requests`). A refusal is a 429 with Retry-After, before any model call.
 3. **Prepared.** In parallel, it reads the prompt version for this visitor (an A/B split in `prompts`, pinned per chat in `chat_prompts`) and the chat's memory note.
    - **Memory comes from the `memories` table:** facts about this visitor, kept from earlier chats. On a chat's first message, the newest 50 are rendered into a note and saved in `chat_notes`. Every later turn sends the same note, so a chat keeps one set of instructions and its prompt cache. Earlier turns go to the model without their thinking (`streamChat`), so a note that did change, after it expired unused for 30 days, can't fail the chat.
@@ -150,7 +150,7 @@ everything else finishes inside its request.
 
 ## Flow 2: a document
 
-1. **Uploaded.** An admin uploads up to 10 PDFs or images on /admin/inbox, with the access key. Each file becomes an `inbox` row (bytes included), and one `document/received` event per file goes to Inngest. If the send fails, the rows are deleted and the page shows the error.
+1. **Uploaded.** An admin uploads up to 10 PDFs or images on /admin/inbox, which takes 2 turns of the IP's hourly budget per file, one per model call its run makes (so at most 5 files an hour). Each file becomes an `inbox` row (bytes included), and one `document/received` event per file goes to Inngest. If the send fails, the rows are deleted and the page shows the error.
 2. **Read.** Inngest calls `/api/inngest` once per step:
    - `classify` picks the kind (invoice, email, letter, job posting);
    - `extract` fills the kind's schema on the small model, with a confidence from 0 to 1 per field. A reply that doesn't fit the schema is sent back with the reason, 3 attempts at most.
@@ -278,8 +278,8 @@ per call, tenant and prompt version. The hourly watch alerts ops when a day's sp
 **Guards**
 
 - Access and validation:
-  - The access key on the API routes (chat, generated views, requests, intake, voice, documents), the new-request page's document upload, and these admin actions: the inbox upload, "run the reminders now" and prompt changes. A wrong key costs a turn of the hourly budget on requests, intake, voice and documents; the chat and generated views answer 401 without counting it.
-  - Not everything that calls a model takes the key. Recordings on a request's page (attach and ask) are held only by the hourly IP budget, and Approve and Reject on /admin/inbox, /admin/traces and /admin/settings check no key.
+  - No key and no accounts yet (D5, partly reversed). Every route that calls a model (chat, generated views, intake, voice, documents, the new-request page's document upload, the inbox upload and recordings on a request's page) checks the client IP's hourly budget before the model and counts only what it serves; the chat also keeps 20 messages in 5 minutes per browser.
+  - The writes that call no model (/api/requests, the generated entities' routes and forms, prompt changes, ticket sync, "run the reminders now", Approve and Reject) are open with no budget, as are /admin/traces and /admin/settings.
   - Zod on every input and every model reply.
   - Signed Inngest calls; a deploy without the signing key refuses unsigned ones.
 - Web content:
@@ -298,7 +298,7 @@ These do not exist yet:
 - **Response cache.** The same question asked twice costs two model calls; only the prompt prefix is cached, by Anthropic.
 - **Shared rate limit.** The burst limit is per instance (see Tradeoffs).
 - **Transcripts.** No server-side record of what was said, for support, audit or replay.
-- **Sign-in.** No user accounts. Identity is a browser cookie, and reviewers are team addresses, not people. The shared access key guards only some admin actions: anyone who can open /admin/inbox can approve or reject a document, and /admin/traces and /admin/settings are open.
+- **Sign-in.** No user accounts. Identity is a browser cookie, and reviewers are team addresses, not people. Nothing guards /admin: anyone who can reach it can change prompts, approve or reject a document, and read the traces and settings.
 - **A limit on wrong keys for the chat.** A wrong key on `/api/chat` or `/api/generate` answers 401 without counting against any budget, so the key can be guessed there without limit.
 
 **No fallback when the service is down.** The model provider, Anthropic, is the component

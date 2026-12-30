@@ -20,14 +20,12 @@ afterEach(() => {
 describe.skipIf(viaCli)("web chat", () => {
   it("streams the calculator call for 1234 * 5678 from the small model", async () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
-    vi.stubEnv("CHAT_API_SECRET", "live-test-secret");
 
     const response = await POST(
       new Request("http://localhost/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: "Bearer live-test-secret",
         },
         body: JSON.stringify({
           id: "live-chat",

@@ -1,7 +1,6 @@
 import { describe, expect, inject, it } from "vitest";
 
 const BASE_URL = inject("baseUrl");
-const ACCESS_KEY = inject("accessKey");
 
 /** The generated entities, from their descriptions in content/entities/. */
 describe.each([
@@ -17,23 +16,17 @@ describe.each([
   },
 ])("the generated $plural (production build)", ({ plural, title, body }) => {
   const api = `${BASE_URL}/api/admin/${plural}`;
-  const post = (data: unknown, authorization = `Bearer ${ACCESS_KEY}`) =>
+  const post = (data: unknown) =>
     fetch(api, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: authorization,
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
 
-  it("creates one through its route, refuses an invalid one, and needs the key", async () => {
+  it("creates one through its route with no Authorization header, and refuses an invalid one", async () => {
     expect((await post(body)).status).toBe(201);
     expect((await post({ ...body, name: "" })).status).toBe(400);
-    expect((await post(body, "Bearer wrong")).status).toBe(401);
-    const listed = await (
-      await fetch(api, { headers: { Authorization: `Bearer ${ACCESS_KEY}` } })
-    ).json();
+    const listed = await (await fetch(api)).json();
     expect(
       listed[plural].map((record: { name: string }) => record.name),
     ).toContain(body.name);

@@ -110,11 +110,6 @@ describe("readEntities", () => {
       /The plural can't be "user"/,
     ],
     [
-      "a field named key, which carries the access key",
-      withField({ name: "key", type: "text" }),
-      /key is the form field that carries the access key/,
-    ],
-    [
       "a field named like a column every table has",
       withField({ name: "created_at", type: "text" }),
       /columns every table has/,

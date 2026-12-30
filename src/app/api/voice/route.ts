@@ -5,7 +5,6 @@ import { track } from "@/lib/analytics";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
-  checkChatAccess,
   clientIp,
   peekChatRequest,
   takeChatRequest,
@@ -39,10 +38,9 @@ const headers = { "Cache-Control": "no-store" };
  * and `request_submitted` recorded with `channel: "voice"`. The browser ends the call
  * then, since another turn would file a second request.
  *
- * The same lock as intake: `Authorization: Bearer <CHAT_API_SECRET>` (401 without; with
- * no secret set, open on a local dev server and 503 elsewhere). Each served turn and each
- * wrong key counts against the client IP's hourly budget, shared with the chat, views
- * and intake (429 with Retry-After once it is used up).
+ * The same budget as intake: open to any caller until sign-in exists, and each served
+ * turn counts against the client IP's hourly budget, shared with the chat, views and
+ * intake (429 with Retry-After once it is used up).
  *
  * 400 for a bad body; 502 when the model's reply can't be used (a line that doesn't fit,
  * or a triage that isn't a valid request), and nothing is stored; 503 when the model or
@@ -56,24 +54,10 @@ export async function POST(request: Request) {
 }
 
 async function post(request: Request) {
-  const access = checkChatAccess(request.headers.get("Authorization"));
-  if (access === "unconfigured") {
-    console.error(
-      "/api/voice: CHAT_API_SECRET is not set; refusing outside development.",
-    );
-    return unavailable();
-  }
-
   const ip = clientIp(request.headers);
   const peek = await quotaOr503(() => peekChatRequest(ip));
   if (peek instanceof Response) return peek;
   if (!peek.allowed) return limited(peek.retryAfterSeconds);
-  if (access === "unauthorized") {
-    // A wrong key counts, so keys can't be guessed without limit.
-    const counted = await quotaOr503(() => takeChatRequest(ip));
-    if (counted instanceof Response) return counted;
-    return unauthorized();
-  }
 
   const text = await readBody(request, MAX_BODY_BYTES);
   if (text === null) {
@@ -162,20 +146,6 @@ async function quotaOr503(
     console.error(`/api/voice: the request limit can't be checked: ${error}`);
     return unavailable();
   }
-}
-
-/** 401: no key, or the wrong one. */
-function unauthorized() {
-  return Response.json(
-    {
-      error: `Send ${customer.assistant}'s access key as Authorization: Bearer <key>.`,
-      issues: [],
-    } satisfies ErrorResponse,
-    {
-      status: 401,
-      headers: { ...headers, "WWW-Authenticate": 'Bearer realm="chat"' },
-    },
-  );
 }
 
 /** 429: this IP used its hour's budget. */

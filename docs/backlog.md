@@ -1420,6 +1420,22 @@ Invariants:
 - Every number the change adds names the run or commit it was measured in (D21); none is estimated.
 - No live API call is made.
 
+### Remove the Shared Access Key
+
+High · M · Improvement
+
+1. As an employee, I can use the chat, the Dashboards generator, the voice line, document upload and the request and intake forms without typing an access key, so that nothing asks me for a shared secret before sign-in exists.
+2. As an admin, I can use the /admin forms (prompts, inbox review and upload, ticket sync, vendors and locations) without being asked for an access key.
+3. As a caller with no Authorization header, I am served while my IP's hourly budget lasts (10 an hour, shared with the chat) and then get a 429 with Retry-After. No route answers 401 for a missing key.
+4. CHAT_API_SECRET appears nowhere in the code, config, .env.example, the e2e setup or the docs, except in D5's history, and no page reads or writes the workbot-chat-key sessionStorage entry.
+5. As the developer, I can run /development-loop --base <branch>, and its /setup branches from that branch and its /deliver opens the PR against it. Without --base, both use main as before.
+
+Invariants:
+
+- Every route that calls a paid model still checks the per-IP hourly budget before its costly work and counts the request, and the chat keeps its 20-in-5-minutes burst limit.
+- A request refused by the budget or burst limit is never counted and never reaches a model.
+- When the budget can't be checked, a paid route refuses with 503 and is never left open.
+
 ## Todo
 
 ## Backlog

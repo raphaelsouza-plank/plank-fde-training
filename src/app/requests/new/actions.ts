@@ -9,8 +9,6 @@ import { track } from "@/lib/analytics";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
-  chatRequestsLeft,
-  checkChatAccess,
   clientIp,
   takeChatRequest,
 } from "@/lib/chat-access";
@@ -85,25 +83,21 @@ export async function submitRequest(
   redirect("/requests");
 }
 
-/** What "File it from a document" shows: an error, and whether the key is needed. */
-export type DocumentUploadState = UploadState & { needsKey?: boolean };
-
 const LIMIT_MESSAGE = `Filing a document takes ${INGEST_CALLS} of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with ${customer.assistant}, shared with the chat. Try again later.`;
 
 /**
  * Server Action behind "File it from a document" (DocumentUpload, through
- * useActionState). It needs the chat's access key, sent by the page under `key`: without
- * it (a wrong key costs a turn) it answers needsKey, and the page asks for it. It reads the file under `document`, checks its type (a PDF, PNG, JPEG
- * or WebP) and size before reading a byte, takes the 2 hourly turns the 2 model calls
+ * useActionState), open to any caller until sign-in exists. It reads the file under
+ * `document`, checks its type (a PDF, PNG, JPEG or WebP) and size before reading a byte, takes the 2 hourly turns the 2 model calls
  * cost, and ingests it on the small model: classified, extracted, filed as the request
  * toRequest makes, with the record kept under Documents. Then it records
  * request_submitted with `channel: "document"` and redirects to the new request. Any
  * failure answers with an error to show instead, and stores nothing.
  */
 export async function submitDocument(
-  state: DocumentUploadState,
+  state: UploadState,
   formData: FormData,
-): Promise<DocumentUploadState> {
+): Promise<UploadState> {
   return withTrace(
     {
       tenant: await visitorTenant(),
@@ -115,36 +109,9 @@ export async function submitDocument(
 }
 
 async function fileDocument(
-  _state: DocumentUploadState,
+  _state: UploadState,
   formData: FormData,
-): Promise<DocumentUploadState> {
-  // The chat's access key, as POST /api/documents takes it: the page sends the one
-  // kept in the tab, under `key`. Open only on a local dev server without a secret.
-  const key = formData.get("key");
-  const access = checkChatAccess(
-    typeof key === "string" && key ? `Bearer ${key}` : null,
-  );
-  if (access === "unconfigured") {
-    console.error(
-      "submitDocument: CHAT_API_SECRET is not set; refusing outside development.",
-    );
-    return { error: "Filing from a document isn't available here." };
-  }
-  if (access === "unauthorized") {
-    try {
-      // A wrong key counts, so keys can't be guessed without limit.
-      await takeChatRequest(clientIp(await headers()));
-    } catch (error) {
-      console.error(
-        `submitDocument: the request limit can't be checked: ${error}`,
-      );
-    }
-    return {
-      error: "Enter the chat's access key below, then choose the file again.",
-      needsKey: true,
-    };
-  }
-
+): Promise<UploadState> {
   const file = formData.get("document");
   if (!(file instanceof File) || file.size === 0) {
     return { error: "Choose a PDF or an image of the document." };
@@ -164,12 +131,11 @@ async function fileDocument(
 
   let filed: WorkRequest;
   try {
+    // The model first: without one, no turn is spent on a document nothing can read.
+    const model = modelFor("extract");
     const ip = clientIp(await headers());
-    if ((await chatRequestsLeft(ip)) < INGEST_CALLS) {
+    if (!(await takeChatRequest(ip, { turns: INGEST_CALLS })).allowed) {
       return { error: LIMIT_MESSAGE };
-    }
-    for (let turn = 0; turn < INGEST_CALLS; turn += 1) {
-      if (!(await takeChatRequest(ip)).allowed) return { error: LIMIT_MESSAGE };
     }
     const { request } = await ingest(
       {
@@ -178,7 +144,7 @@ async function fileDocument(
         mediaType: mediaType as MediaType,
       },
       file.name,
-      modelFor("extract"),
+      model,
     );
     filed = request;
   } catch (error) {

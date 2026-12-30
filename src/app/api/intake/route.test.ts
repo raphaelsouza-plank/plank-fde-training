@@ -31,6 +31,22 @@ vi.mock("@/lib/routing", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+// The real hourly budget, unless `budget.broken`: then it can't be read.
+const budget = vi.hoisted(() => ({ broken: false }));
+vi.mock("@/lib/chat-access", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/chat-access")>();
+  const guard =
+    <A extends unknown[], R>(read: (...args: A) => Promise<R>) =>
+    async (...args: A) => {
+      if (budget.broken) throw new Error("the database is down");
+      return read(...args);
+    };
+  return {
+    ...actual,
+    peekChatRequest: guard(actual.peekChatRequest),
+    takeChatRequest: guard(actual.takeChatRequest),
+  };
+});
 
 const usage = {
   inputTokens: {
@@ -64,24 +80,19 @@ const PRINTER = {
 const EMAIL =
   "Hi team,\n\nThe third-floor printer keeps jamming on shipping labels.\n\nThanks,\nAna";
 
-const SECRET = "intake-secret-for-tests";
-
-/** Posts `body` with the access key; `authorization` replaces the header. */
-function post(body: unknown, authorization = `Bearer ${SECRET}`) {
+/** Posts `body` as JSON, with no Authorization header. */
+function post(body: unknown) {
   return POST(
     new Request("http://localhost/api/intake", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: authorization,
-      },
+      headers: { "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
 }
 
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
+  budget.broken = false;
   await query("DELETE FROM requests");
   await query("DELETE FROM chat_requests");
   model.current = smallModel(PRINTER);
@@ -198,40 +209,38 @@ describe("POST /api/intake", () => {
   });
 });
 
-describe("/api/intake access", () => {
-  it("answers 401 without the access key, or with a wrong one, before the model", async () => {
-    for (const authorization of ["", "Bearer wrong", SECRET]) {
-      const response = await post({ message: EMAIL }, authorization);
-      expect(response.status).toBe(401);
-      expect(response.headers.get("WWW-Authenticate")).toBe(
-        'Bearer realm="chat"',
-      );
-      ErrorResponseSchema.parse(await response.json());
-    }
-    expect(model.asked).toHaveLength(0);
-    expect(await listRequests()).toEqual([]);
-  });
-
-  it("without a secret set, answers 503 outside development and is open on a local dev server", async () => {
-    vi.stubEnv("CHAT_API_SECRET", undefined);
+describe("/api/intake budget", () => {
+  it("serves a caller with no Authorization header, on a deployment too", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect((await post({ message: EMAIL }, "")).status).toBe(503);
-
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("VERCEL_ENV", undefined);
-    expect((await post({ message: EMAIL }, "")).status).toBe(201);
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect((await post({ message: EMAIL })).status).toBe(201);
   });
 
-  it("counts each served message and each wrong key, and answers 429 once the hour is used", async () => {
-    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR - 1; i++) {
+  it("counts each served message, and answers 429 with Retry-After once the hour is used, before the model", async () => {
+    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR; i++) {
       expect((await post({ message: EMAIL })).status).toBe(201);
     }
-    expect((await post({ message: EMAIL }, "Bearer guess")).status).toBe(401);
-
     const response = await post({ message: EMAIL });
     expect(response.status).toBe(429);
     expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
     ErrorResponseSchema.parse(await response.json());
-    expect(model.asked).toHaveLength(CHAT_REQUESTS_PER_HOUR - 1);
+    expect(model.asked).toHaveLength(CHAT_REQUESTS_PER_HOUR);
+    expect(await listRequests()).toHaveLength(CHAT_REQUESTS_PER_HOUR);
+  });
+
+  it("doesn't count a refused message: bad bodies leave the hour untouched", async () => {
+    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR + 2; i++) {
+      expect((await post({ message: "short" })).status).toBe(400);
+    }
+    expect((await post({ message: EMAIL })).status).toBe(201);
+  });
+
+  it("answers 503 when the budget can't be read, and never reaches the model", async () => {
+    budget.broken = true;
+    const response = await post({ message: EMAIL });
+    expect(response.status).toBe(503);
+    ErrorResponseSchema.parse(await response.json());
+    expect(model.asked).toHaveLength(0);
+    expect(await listRequests()).toEqual([]);
   });
 });

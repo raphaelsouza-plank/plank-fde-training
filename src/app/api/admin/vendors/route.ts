@@ -6,14 +6,12 @@ import { createVendor, listVendors } from "@/lib/generated/vendor";
 import { PostRequestSchema } from "./types";
 
 /**
- * /api/admin/vendors, behind the access key (`Authorization: Bearer <CHAT_API_SECRET>`): GET lists
+ * /api/admin/vendors, open until sign-in exists: GET lists
  * the 100 newest vendors as `{ vendors }`; POST adds one from a JSON body its
  * schema takes, answering 201 with `{ vendor }`, or 400 with the issues and nothing
  * stored. The contract is in ./types.ts; the handlers are `entityRoute` (src/lib/entities.ts).
  */
 export const { GET, POST } = entityRoute({
-  path: "/api/admin/vendors",
-  nouns: "vendors",
   one: "vendor",
   many: "vendors",
   schema: PostRequestSchema,

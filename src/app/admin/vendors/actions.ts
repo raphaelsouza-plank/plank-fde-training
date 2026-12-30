@@ -9,7 +9,7 @@ import {
   VENDOR_FIELDS,
 } from "@/lib/generated/vendor";
 
-/** Server Action behind "Add the vendor": with the chat's access key, stores the form's vendor if its schema takes it. */
+/** Server Action behind "Add the vendor": stores the form's vendor if its schema takes it. */
 export async function addVendor(
   _state: EntityFormState,
   formData: FormData,

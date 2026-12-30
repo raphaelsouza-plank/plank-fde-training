@@ -39,7 +39,6 @@ const page = (topic: string) =>
 describe.skipIf(viaCli)("compaction: a chat past the budget", () => {
   it("still answers, and remembers what was said at the start", async () => {
     vi.stubEnv("LLM_PROVIDER", "anthropic");
-    vi.stubEnv("CHAT_API_SECRET", "live-test-secret");
 
     const messages = [
       {
@@ -102,7 +101,6 @@ describe.skipIf(viaCli)("compaction: a chat past the budget", () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: "Bearer live-test-secret",
         },
         body: JSON.stringify({ id: "live-long-chat", messages }),
       }),

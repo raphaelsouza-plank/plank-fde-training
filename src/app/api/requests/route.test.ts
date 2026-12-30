@@ -22,30 +22,24 @@ vi.mock("next/server", async (importOriginal) => ({
 
 const ENDPOINT = "http://localhost/api/requests";
 
-const SECRET = "requests-secret-for-tests";
-
-/** Posts `body` with the access key; `authorization` replaces the header. */
-function post(body: unknown, authorization = `Bearer ${SECRET}`) {
+/** Posts `body` as JSON, with no Authorization header. */
+function post(body: unknown) {
   return POST(
     new Request(ENDPOINT, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: authorization,
-      },
+      headers: { "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
 }
 
-/** Lists requests with the access key; `authorization` replaces the header. */
-function get(url = ENDPOINT, authorization = `Bearer ${SECRET}`) {
-  return GET(new Request(url, { headers: { Authorization: authorization } }));
+/** Lists requests, with no Authorization header. */
+function get(url = ENDPOINT) {
+  return GET(new Request(url));
 }
 
-// Every test starts from an empty list and a fresh hourly budget, with the access key set.
+// Every test starts from an empty list and a fresh hourly budget.
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM requests");
   await query("DELETE FROM chat_requests");
 });
@@ -163,62 +157,22 @@ describe("POST /api/requests", () => {
 describe("/api/requests access", () => {
   const valid = { title: "Fix the login page", team: "engineering" };
 
-  it("answers 401 without the access key, or with a wrong one, and stores nothing", async () => {
-    for (const authorization of ["", "Bearer wrong", SECRET]) {
-      const response = await post(valid, authorization);
-      expect(response.status).toBe(401);
-      expect(response.headers.get("WWW-Authenticate")).toBe(
-        'Bearer realm="chat"',
-      );
-      expect(response.headers.get("Cache-Control")).toBe("no-store");
-      ErrorResponseSchema.parse(await response.json());
-    }
-    const list = GetResponseSchema.parse(await (await get()).json());
-    expect(list.requests).toHaveLength(0);
-  });
-
-  it("files the request with the key", async () => {
-    expect((await post(valid)).status).toBe(201);
-  });
-
-  it("without a secret set, answers 503 outside development and is open on a local dev server", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubEnv("CHAT_API_SECRET", undefined);
+  it("files and lists for a caller with no Authorization header, on a deployment too", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect((await post(valid, "")).status).toBe(503);
-
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("VERCEL_ENV", undefined);
-    expect((await post(valid, "")).status).toBe(201);
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect((await post(valid)).status).toBe(201);
+    const list = GetResponseSchema.parse(await (await get()).json());
+    expect(list.requests).toHaveLength(1);
   });
 
-  it("answers 401 to a list without the key, and lists with it", async () => {
-    const refused = await get(ENDPOINT, "");
-    expect(refused.status).toBe(401);
-    expect(refused.headers.get("WWW-Authenticate")).toBe('Bearer realm="chat"');
-    ErrorResponseSchema.parse(await refused.json());
-
-    expect((await get()).status).toBe(200);
-  });
-
-  it("counts each wrong key, and answers 429 once the hour's tries are used, even with the key", async () => {
-    for (let i = 0; i < CHAT_REQUESTS_PER_HOUR; i++) {
-      expect((await post(valid, "Bearer guess")).status).toBe(401);
-    }
-
-    for (const response of [await post(valid), await get()]) {
-      expect(response.status).toBe(429);
-      expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
-      ErrorResponseSchema.parse(await response.json());
-    }
-    const [row] = await query("SELECT count(*)::int AS count FROM requests");
-    expect(row?.count).toBe(0);
-  });
-
-  it("doesn't count calls with the key against the hour", async () => {
+  it(`calls no model, so it takes no turn: more than ${CHAT_REQUESTS_PER_HOUR} calls an hour are served`, async () => {
     for (let i = 0; i <= CHAT_REQUESTS_PER_HOUR; i++) {
       expect((await post(valid)).status).toBe(201);
     }
     expect((await get()).status).toBe(200);
+    const [row] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(row?.count).toBe(0);
   });
 });

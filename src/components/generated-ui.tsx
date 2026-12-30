@@ -45,7 +45,6 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { accessKeyHeaders } from "@/lib/access-key";
 import { catalog, SUBMISSION_PATH, type TONES } from "@/lib/catalog";
 import { RequestDraftSchema, type RequestDraft } from "@/lib/request-model";
 
@@ -360,8 +359,7 @@ function takePress(): boolean {
 }
 
 /**
- * Files a checked request through the requests API, with the access key the reader
- * entered for the page. Answers null when it was filed, or the reason it wasn't.
+ * Files a checked request through the requests API. Answers null when it was filed, or the reason it wasn't.
  */
 async function fileRequest(
   request: RequestDraft,
@@ -371,19 +369,13 @@ async function fileRequest(
   try {
     response = await fetch("/api/requests", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...accessKeyHeaders() },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
     });
   } catch {
     return `${assistant} couldn't be reached. Try again.`;
   }
   if (response.ok) return null;
-  if (response.status === 401) {
-    return "The access key is missing or wrong. Enter it again and retry.";
-  }
-  if (response.status === 429) {
-    return "You reached the hourly limit. Try again later.";
-  }
   if (response.status === 400) {
     return `${assistant} refused the request's fields. Check them and try again.`;
   }

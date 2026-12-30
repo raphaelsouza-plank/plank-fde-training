@@ -2,7 +2,6 @@ import { withLeftOutProps } from "@/lib/catalog";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
-  checkChatAccess,
   clientIp,
   peekChatRequest,
   takeChatRequest,
@@ -27,10 +26,9 @@ export const maxDuration = 60;
  *
  * Takes `{ prompt, currentSpec? }`: what to build, and for an edit the page on screen,
  * a json-render spec. Answers a plain-text stream of JSON patch lines that build the
- * page, the first setting `/root`, from the request figures. The same lock as the chat:
- * `Authorization: Bearer <CHAT_API_SECRET>` (401 without; open on a local dev server when
- * no secret is set, 503 elsewhere), and 10 served requests an hour per client IP, shared
- * with the chat (429 with Retry-After). A bad body is a 400 before any stream starts.
+ * page, the first setting `/root`, from the request figures. Open to any caller
+ * until sign-in exists, at most 10 served requests an hour per client IP, shared with
+ * the chat (429 with Retry-After). A bad body is a 400 before any stream starts.
  *
  * A text stream carries no error events: a reply that fails midway just ends, and the
  * page that renders it says so when no root came back.
@@ -43,26 +41,6 @@ export async function POST(request: Request) {
 }
 
 async function post(request: Request) {
-  const access = checkChatAccess(request.headers.get("Authorization"));
-  if (access === "unauthorized") {
-    return Response.json(
-      {
-        error: "Send the chat's secret as Authorization: Bearer <secret>.",
-        issues: [],
-      } satisfies ErrorResponse,
-      {
-        status: 401,
-        headers: { ...headers, "WWW-Authenticate": 'Bearer realm="chat"' },
-      },
-    );
-  }
-  if (access === "unconfigured") {
-    console.error(
-      "/api/generate: CHAT_API_SECRET is not set; refusing outside development.",
-    );
-    return unavailable();
-  }
-
   const text = await readBody(request, MAX_BODY_BYTES);
   if (text === null) {
     return invalid([

@@ -1,14 +1,13 @@
 import "server-only";
 
-import { createHash, timingSafeEqual } from "node:crypto";
-
 import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { check, record, type Limit } from "@/lib/rate-limit";
 
 /**
- * Who may use the web chat, until it has signed-in users: callers who send the shared
- * secret (CHAT_API_SECRET), each client IP at most CHAT_REQUESTS_PER_HOUR times an hour.
+ * How much the paid routes serve, until there are signed-in users: anyone may call them,
+ * each client IP at most CHAT_REQUESTS_PER_HOUR times an hour, and the chat at most
+ * CHAT_BURST per browser.
  */
 
 /** Chat requests one client IP can make in any hour. */
@@ -34,31 +33,6 @@ export function peekChatBurst(
 /** Counts a served chat message against its browser's burst limit. */
 export function countChatBurst(visitor: string | undefined, ip: string) {
   record(visitor ?? ip);
-}
-
-export type ChatAccess = "allowed" | "unauthorized" | "unconfigured";
-
-/** The SHA-256 digest, so values of any length compare in constant time. */
-function digest(value: string): Buffer {
-  return createHash("sha256").update(value).digest();
-}
-
-/**
- * Whether a request with this Authorization header may chat: `allowed` with
- * `Bearer <CHAT_API_SECRET>`, compared in constant time, and `unauthorized` without it.
- * With no secret set, the chat is `allowed` on a local development server and
- * `unconfigured` anywhere else, so a deployment can't be left open by mistake.
- */
-export function checkChatAccess(authorization: string | null): ChatAccess {
-  const secret = config.chatApiSecret;
-  if (!secret) {
-    return config.isLocalDevelopment ? "allowed" : "unconfigured";
-  }
-  const match = /^Bearer[ ]+(.+)$/i.exec(authorization?.trim() ?? "");
-  if (!match) return "unauthorized";
-  return timingSafeEqual(digest(match[1]!), digest(secret))
-    ? "allowed"
-    : "unauthorized";
 }
 
 /**
@@ -111,17 +85,19 @@ export async function chatRequestsLeft(ip: string): Promise<number> {
 const PURGE_EVERY = 50;
 
 /**
- * Counts one chat request for `ip`, unless it already made CHAT_REQUESTS_PER_HOUR in
- * the last hour: then nothing is counted, and `retryAfterSeconds` says when its oldest
- * request in the window leaves it. One statement checks and inserts, as `saveNote` does.
+ * Counts `turns` chat requests for `ip` (1 by default; a document takes one per model
+ * call), all or none: when they would take it past CHAT_REQUESTS_PER_HOUR in the last
+ * hour, nothing is counted, and `retryAfterSeconds` says when its oldest request in the
+ * window leaves it. One statement checks and inserts, as `saveNote` does.
  * Requests at the same instant can overshoot the limit by a few; that is acceptable for a
  * cost cap. Now and then (`purge`, about 1 in PURGE_EVERY), rows past the window are
  * deleted for every IP, so IPs that never come back don't leave rows behind.
  */
 export async function takeChatRequest(
   ip: string,
-  options: { purge?: boolean } = {},
+  options: { purge?: boolean; turns?: number } = {},
 ): Promise<ChatQuota> {
+  const turns = options.turns ?? 1;
   if (options.purge ?? Math.random() < 1 / PURGE_EVERY) {
     await query(
       `DELETE FROM chat_requests WHERE created_at <= now() - interval '1 hour'`,
@@ -130,13 +106,13 @@ export async function takeChatRequest(
   }
   const inserted = await query(
     `INSERT INTO chat_requests (ip)
-     SELECT $1
+     SELECT $1 FROM generate_series(1, $3::int)
      WHERE (
        SELECT count(*) FROM chat_requests
        WHERE ip = $1 AND created_at > now() - interval '1 hour'
-     ) < $2
+     ) + $3::int <= $2
      RETURNING ip`,
-    [ip, CHAT_REQUESTS_PER_HOUR],
+    [ip, CHAT_REQUESTS_PER_HOUR, turns],
   );
   if (inserted.length > 0) return { allowed: true };
 

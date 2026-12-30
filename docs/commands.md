@@ -277,7 +277,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `content/entities/<name>.json` (`cli/generate.ts`, `src/lib/entity-files.ts`), run
   through the repo's Prettier: per entity its module (`src/lib/generated/<name>.ts`),
   its API route with schemas and a test (`/api/admin/<plural>` for employee access,
-  `/api/<plural>` for customer access, both behind the access key), and its admin page
+  `/api/<plural>` for customer access, both open until sign-in exists), and its admin page
   and Server Action (`/admin/<plural>`), plus `src/lib/generated/tables.ts` and
   `pages.ts`, which import nothing and are spread into `SCHEMA` and the admin sidebar.
   It writes only the files that changed, and removes the generated files (and their

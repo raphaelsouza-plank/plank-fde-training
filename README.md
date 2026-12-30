@@ -44,7 +44,8 @@ release.
   watch that alerts ops on failures and spend, and the ticket sync every 15 minutes. Without the signing key a deployment
   refuses Inngest's calls.
 - **Keys:** `.env.example` lists every key and what it does. A deployment needs at least
-  `DATABASE_URL`, `ANTHROPIC_API_KEY` and `CHAT_API_SECRET`; the rest are optional.
+  `DATABASE_URL` and `ANTHROPIC_API_KEY`; the rest are optional. Until sign-in exists,
+  the paid routes are open to anyone, held only by the hourly budget per IP below.
   `CLAUDE_CODE_OAUTH_TOKEN` and `LLM_PROVIDER=claude-cli` are for local use only.
 - **Tickets:** WorkBot finds, files and comments on GitHub issues in one repository,
   through GitHub's own MCP server, and keeps a copy that syncs every 15 minutes
@@ -66,7 +67,7 @@ release.
 - **Environments:** each one has its own Vercel project or environment, its own keys and
   its own database, never shared. Preview deployments (every branch and pull request)
   are staging; the production branch, `main`, is production. Give staging its own
-  `CHAT_API_SECRET`, its own Anthropic key with a low spend limit, and its own Inngest
+  Anthropic key with a low spend limit, and its own Inngest
   environment, so nothing tried there reaches production's data or bill.
 
 **Rate limits.** The chat allows 10 requests an hour per IP, counted in the database,

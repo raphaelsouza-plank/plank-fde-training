@@ -4,7 +4,6 @@ import { track } from "@/lib/analytics";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
-  checkChatAccess,
   clientIp,
   peekChatRequest,
   takeChatRequest,
@@ -22,7 +21,6 @@ import {
   type ErrorResponse,
   type PostResponse,
 } from "./types";
-import { customer } from "@/lib/customer";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -35,10 +33,9 @@ const headers = { "Cache-Control": "no-store" };
  * stored. Responds 201 with `{ request }`, and records `request_submitted` with
  * `channel: "api"`, so the intake funnel counts it alongside the form.
  *
- * The same lock as the requests API: `Authorization: Bearer <CHAT_API_SECRET>` (401
- * without; with no secret set, open on a local dev server and 503 elsewhere). Each
- * served message and each wrong key counts against the client IP's hourly budget,
- * shared with the chat and views (429 with Retry-After once it is used up).
+ * Open to any caller until sign-in exists, within the client IP's hourly budget, shared
+ * with the chat and views: it is checked before the body is read, and each served
+ * message counts (429 with Retry-After once it is used up).
  *
  * 400 for a bad body; 502 when the model's reply isn't a valid request (a reply that
  * doesn't fit the triage, or a title over 120 characters), and nothing is stored; 503
@@ -52,24 +49,10 @@ export async function POST(request: Request) {
 }
 
 async function post(request: Request) {
-  const access = checkChatAccess(request.headers.get("Authorization"));
-  if (access === "unconfigured") {
-    console.error(
-      "/api/intake: CHAT_API_SECRET is not set; refusing outside development.",
-    );
-    return unavailable();
-  }
-
   const ip = clientIp(request.headers);
   const peek = await quotaOr503(() => peekChatRequest(ip));
   if (peek instanceof Response) return peek;
   if (!peek.allowed) return limited(peek.retryAfterSeconds);
-  if (access === "unauthorized") {
-    // A wrong key counts, so keys can't be guessed without limit.
-    const counted = await quotaOr503(() => takeChatRequest(ip));
-    if (counted instanceof Response) return counted;
-    return unauthorized();
-  }
 
   const text = await readBody(request, MAX_BODY_BYTES);
   if (text === null) {
@@ -153,20 +136,6 @@ async function quotaOr503(
     console.error(`/api/intake: the request limit can't be checked: ${error}`);
     return unavailable();
   }
-}
-
-/** 401: no key, or the wrong one. */
-function unauthorized() {
-  return Response.json(
-    {
-      error: `Send ${customer.assistant}'s access key as Authorization: Bearer <key>.`,
-      issues: [],
-    } satisfies ErrorResponse,
-    {
-      status: 401,
-      headers: { ...headers, "WWW-Authenticate": 'Bearer realm="chat"' },
-    },
-  );
 }
 
 /** 429: this IP used its hour's budget. */

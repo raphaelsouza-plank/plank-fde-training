@@ -1,39 +1,26 @@
 import { describe, expect, inject, it } from "vitest";
 
 const BASE_URL = inject("baseUrl");
-const ACCESS_KEY = inject("accessKey");
 
 const request = { title: "API check", team: "operations" };
 
-function post(headers: Record<string, string>) {
+function post() {
   return fetch(`${BASE_URL}/api/requests`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   });
 }
 
 describe("/api/requests (production build)", () => {
-  it("refuses a request without the access key", async () => {
-    const response = await post({});
-    expect(response.status).toBe(401);
-    expect(response.headers.get("www-authenticate")).toBe(
-      'Bearer realm="chat"',
-    );
-  });
-
-  it("files a request with the access key", async () => {
-    const response = await post({ Authorization: `Bearer ${ACCESS_KEY}` });
+  it("files a request with no Authorization header", async () => {
+    const response = await post();
     expect(response.status).toBe(201);
+    expect(response.headers.get("www-authenticate")).toBeNull();
   });
 
-  it("lists requests only with the access key", async () => {
-    const url = `${BASE_URL}/api/requests`;
-    expect((await fetch(url)).status).toBe(401);
-    const listed = await fetch(url, {
-      headers: { Authorization: `Bearer ${ACCESS_KEY}` },
-    });
-    expect(listed.status).toBe(200);
+  it("lists requests with no Authorization header", async () => {
+    expect((await fetch(`${BASE_URL}/api/requests`)).status).toBe(200);
   });
 
   it("shows a request filed as the Dashboards form files it on /requests", async () => {
@@ -42,7 +29,6 @@ describe("/api/requests (production build)", () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${ACCESS_KEY}`,
       },
       body: JSON.stringify({
         title: "Dashboards form check",

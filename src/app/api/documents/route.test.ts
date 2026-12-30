@@ -74,17 +74,12 @@ function invoiceReplies() {
   ];
 }
 
-const SECRET = "documents-secret-for-tests";
-
-/** Posts JSON with the access key; `authorization` replaces the header. */
-function postJson(body: unknown, authorization = `Bearer ${SECRET}`) {
+/** Posts JSON, with no Authorization header. */
+function postJson(body: unknown) {
   return POST(
     new Request("http://localhost/api/documents", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: authorization,
-      },
+      headers: { "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
@@ -97,14 +92,12 @@ function postFile(file: File) {
   return POST(
     new Request("http://localhost/api/documents", {
       method: "POST",
-      headers: { Authorization: `Bearer ${SECRET}` },
       body: form,
     }),
   );
 }
 
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM documents");
   await query("DELETE FROM requests");
   await query("DELETE FROM chat_requests");
@@ -234,7 +227,6 @@ describe("POST /api/documents", () => {
       await POST(
         new Request("http://localhost/api/documents", {
           method: "POST",
-          headers: { Authorization: `Bearer ${SECRET}` },
           body: form,
         }),
       ),
@@ -243,15 +235,20 @@ describe("POST /api/documents", () => {
     expect(model.prompts).toHaveLength(0);
   });
 
-  it("answers 401 without the key, and counts the try", async () => {
-    const response = await postJson({ text: "x" }, "Bearer wrong");
+  it("files from a caller with no Authorization header, on a deployment too", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(
+      (await postJson({ text: "Invoice INV-1 for 120 dollars" })).status,
+    ).toBe(201);
+  });
 
-    expect(response.status).toBe(401);
-    ErrorResponseSchema.parse(await response.json());
+  it("doesn't count a refused body: a 400 takes no turn", async () => {
+    expect((await postJson("{")).status).toBe(400);
     const [row] = await query(
       "SELECT count(*)::int AS count FROM chat_requests",
     );
-    expect(row).toEqual({ count: 1 });
+    expect(row).toEqual({ count: 0 });
   });
 
   it("answers 429 when fewer than 2 turns are left this hour, before the model", async () => {

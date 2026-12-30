@@ -4,14 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/requests/route";
-import { ACCESS_KEY_STORAGE } from "@/lib/access-key";
 import { query } from "@/lib/db";
 import { PRIORITIES } from "@/lib/request-model";
 import { listRequests, TEAMS } from "@/lib/requests";
 
 import { Generator } from "./generator";
-
-const SECRET = "form-example-secret";
 
 /**
  * A saved reply to the "Request intake form" example, in the shape the model streams:
@@ -106,8 +103,6 @@ function patchLines(): string {
 }
 
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
-  sessionStorage.setItem(ACCESS_KEY_STORAGE, SECRET);
   await query("DELETE FROM requests");
   await query("DELETE FROM chat_requests");
   // The page's two calls: the saved reply for /api/generate, and the real requests

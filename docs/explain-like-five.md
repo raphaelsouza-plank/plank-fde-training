@@ -548,6 +548,17 @@ changed. Now WorkBot sends the earlier turns without their thinking, every time,
 reopened chat answers, even one left unused for 30 days whose notes were started over.
 Within one reply, WorkBot still keeps its thinking from one tool to the next.
 
+**Remove the Shared Access Key (taking the one key off the hook).** The one shared
+password is gone, so the chat, the Dashboards page, the voice line,
+document upload and the /admin forms no longer ask for it. Whatever calls the paid model
+still counts against each address's 10 requests an hour, and then says how long to wait;
+a refused request isn't counted, and if the count can't be read the request is turned
+away rather than let through. A document costs 2 of those 10, one for each time the
+model reads it, so the inbox takes at most 5 files an hour from one address. Writes that cost nothing, like filing a request, editing a
+prompt or syncing tickets, are now open to anyone who reaches the page. That is a gap on
+purpose: real sign-in, roles and per-person keys come in the tickets built on top of this
+one, which is left open, not merged, until they are done.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door

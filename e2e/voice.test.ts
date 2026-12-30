@@ -14,7 +14,7 @@ describe("/voice (production build)", () => {
     expect(html).toContain("Not in a call");
   });
 
-  it("answers 401 to a turn without the access key, before any model", async () => {
+  it("takes a turn with no Authorization header: no 401, a 503 without a model key", async () => {
     const response = await fetch(`${BASE_URL}/api/voice`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -23,7 +23,7 @@ describe("/voice (production build)", () => {
       }),
     });
 
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(503);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 });

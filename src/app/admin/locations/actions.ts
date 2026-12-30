@@ -9,7 +9,7 @@ import {
   LOCATION_FIELDS,
 } from "@/lib/generated/location";
 
-/** Server Action behind "Add the location": with the chat's access key, stores the form's location if its schema takes it. */
+/** Server Action behind "Add the location": stores the form's location if its schema takes it. */
 export async function addLocation(
   _state: EntityFormState,
   formData: FormData,

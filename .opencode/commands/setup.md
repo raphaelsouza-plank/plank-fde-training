@@ -1,10 +1,13 @@
 ---
-description: Sets up the work for an existing WorkBotSquad Linear issue. Reads the issue, creates a branch named like the existing ones from the latest main, adds the ticket to docs/backlog.md and its "Not built yet" entry to docs/explain-like-five.md, and commits both. Creates no issue (that is /issue) and never pushes. Use after /issue, or when the user runs /setup <WB-N>.
+description: Sets up the work for an existing WorkBotSquad Linear issue. Reads the issue, creates a branch named like the existing ones from the latest main (or from the branch --base names, to stack it on unmerged work), adds the ticket to docs/backlog.md and its "Not built yet" entry to docs/explain-like-five.md, and commits both. Creates no issue (that is /issue) and never pushes. Use after /issue, or when the user runs /setup <WB-N> [--base <branch>].
 ---
 
 # Set up an issue's branch
 
-Arguments: `$ARGUMENTS`: the issue id (`WB-N`), created by `/issue`.
+Arguments: `$ARGUMENTS`: the issue id (`WB-N`), created by `/issue`, then optionally
+`--base <branch>`: the branch to start from instead of main, to stack this ticket on a
+branch that isn't merged yet (its PR then targets that branch, see `/deliver`). Without
+it the base is `main`.
 
 Linear: workspace WorkBot-Raphael-Souza, team **WorkBotSquad** (key `WB`). Ticket ids go in
 commit subjects only, as `(WB-N)` at the end, never in code, docs or branch names.
@@ -22,7 +25,9 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    - If the working tree has uncommitted changes, stop and ask what to do with them, for
      example carry them onto the new branch as the ticket's first commit (a dependency
      the user added), or leave them.
-   - Update main: `git switch main && git fetch origin && git pull --ff-only`.
+   - Update the base: `git fetch origin`, then, for `main`, `git switch main && git pull
+--ff-only`. A `--base` branch must exist on origin (`git rev-parse --verify
+origin/<base>`); if it doesn't, stop and ask (push it first).
 
 2. **Read the issue** with `get_issue`: its title, URL, labels (type and size), priority,
    numbered acceptance criteria and invariants. If it isn't in Todo or Backlog, say so
@@ -35,8 +40,8 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    `feature/api-intake`. Check with `git branch -a` that it exists neither locally nor
    on origin; if it does, pick another short name.
 
-4. **Create the branch** from the latest main:
-   `git switch --no-track -c <branch> origin/main`.
+4. **Create the branch** from the latest base:
+   `git switch --no-track -c <branch> origin/<base>` (`origin/main` without `--base`).
 
 5. **Add it to the backlog.** In `docs/backlog.md`, add the ticket at the end of the
    `## Todo` section (just before `## Backlog`), in the same format as the others and
@@ -65,7 +70,7 @@ deleting data or files; rewriting history or force-pushing; anything hard to und
    stops at local commits: do not run `git push`, `gh pr create` or anything else that
    publishes the branch.
 
-6. **Report** the issue id and URL, the branch and the criteria. End with exactly one
+6. **Report** the issue id and URL, the branch, its base and the criteria. End with exactly one
    line in this form, for skills that chain after this one:
 
    `SETUP: WB-N | <issue URL> | <branch>`

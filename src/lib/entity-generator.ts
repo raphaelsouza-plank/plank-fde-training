@@ -260,14 +260,12 @@ import { create${n.type}, list${n.plural} } from "@/lib/generated/${entity.name}
 import { PostRequestSchema } from "./types";
 
 /**
- * ${path}, behind the access key (\`Authorization: Bearer <CHAT_API_SECRET>\`): GET lists
+ * ${path}, open until sign-in exists: GET lists
  * the 100 newest ${n.nouns} as \`{ ${entity.plural} }\`; POST adds one from a JSON body its
  * schema takes, answering 201 with \`{ ${entity.name} }\`, or 400 with the issues and nothing
  * stored. The contract is in ./types.ts; the handlers are \`entityRoute\` (src/lib/entities.ts).
  */
 export const { GET, POST } = entityRoute({
-  path: ${quote(path)},
-  nouns: ${quote(n.nouns)},
   one: ${quote(entity.name)},
   many: ${quote(entity.plural)},
   schema: PostRequestSchema,
@@ -310,7 +308,7 @@ function testOf(entity: Entity): string {
     .filter((f) => f.type !== "boolean" && f.required)
     .map((f) => f.name);
   return `${header(n.source)}
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "@/lib/db";
 
@@ -324,23 +322,22 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 
 const ENDPOINT = ${quote(`http://localhost${path}`)};
-const SECRET = "entity-secret-for-tests";
 
 /** A body every field of a ${n.noun} accepts. */
 const VALID = ${JSON.stringify(valid, null, 2)};
 
-function post(body: unknown, authorization = \`Bearer \${SECRET}\`) {
+function post(body: unknown) {
   return POST(
     new Request(ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: authorization },
+      headers: { "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
 }
 
-function get(authorization = \`Bearer \${SECRET}\`) {
-  return GET(new Request(ENDPOINT, { headers: { Authorization: authorization } }));
+function get() {
+  return GET();
 }
 
 /** How many ${n.nouns} are stored. */
@@ -350,13 +347,7 @@ async function stored() {
 }
 
 beforeEach(async () => {
-  vi.stubEnv("CHAT_API_SECRET", SECRET);
   await query("DELETE FROM ${entity.plural}");
-  await query("DELETE FROM chat_requests");
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe(${quote(`${path} (generated from ${n.source})`)}, () => {
@@ -394,12 +385,6 @@ ${
     }
     expect(await stored()).toBe(0);
   });
-
-  it("refuses both methods without the access key, and stores nothing", async () => {
-    expect((await post(VALID, "Bearer wrong-key")).status).toBe(401);
-    expect((await get("")).status).toBe(401);
-    expect(await stored()).toBe(0);
-  });
 });
 `;
 }
@@ -429,7 +414,7 @@ export default function ${n.plural}Page() {
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">${labelOf(entity.plural)}</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        The 100 newest ${n.nouns}. Adding one needs the chat&apos;s access key.
+        The 100 newest ${n.nouns}.
       </p>
       <EntityForm fields={${n.fields}} action={add${n.type}} noun=${quote(n.noun)} />
       <Suspense fallback={<p className="mt-6 text-sm text-muted-foreground">Loading…</p>}>
@@ -454,7 +439,7 @@ function actionsOf(entity: Entity): string {
 import { addRecord, type EntityFormState } from "@/lib/entities";
 import { create${n.type}, New${n.type}Schema, ${n.fields} } from "@/lib/generated/${entity.name}";
 
-/** Server Action behind "Add the ${n.noun}": with the chat's access key, stores the form's ${n.noun} if its schema takes it. */
+/** Server Action behind "Add the ${n.noun}": stores the form's ${n.noun} if its schema takes it. */
 export async function add${n.type}(
   _state: EntityFormState,
   formData: FormData,

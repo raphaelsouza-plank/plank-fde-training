@@ -156,25 +156,14 @@ export const config = {
   get braveSearchApiKey(): string | null {
     return optional(process.env.BRAVE_SEARCH_API_KEY);
   },
-  /**
-   * The shared secret callers of /api/chat send as `Authorization: Bearer <secret>`, or
-   * null: then the chat is open on a local development server and refused elsewhere.
-   */
-  get chatApiSecret(): string | null {
-    return optional(process.env.CHAT_API_SECRET);
-  },
   /** True on Vercel, which sets VERCEL_ENV on every deployment, development included. */
   get isVercel(): boolean {
     return optional(process.env.VERCEL_ENV) !== null;
   },
-  /** True only on a local development server (NODE_ENV=development, not on Vercel). */
-  get isLocalDevelopment(): boolean {
-    return isLocalDevelopment();
-  },
   /**
    * The environment for the Agent SDK's process: only what it needs to run (PATH, HOME,
    * TMPDIR, USER, LOGNAME). Throws in production and on Vercel. No ANTHROPIC_API_KEY, so it runs on this machine's Claude Code sign-in, and
-   * no other secret, such as DATABASE_URL or CHAT_API_SECRET, reaches it.
+   * no other secret, such as DATABASE_URL or GITHUB_TOKEN, reaches it.
    */
   get agentEnv(): Record<string, string | undefined> {
     // A subscription covers one person's own use: never in production or on Vercel.

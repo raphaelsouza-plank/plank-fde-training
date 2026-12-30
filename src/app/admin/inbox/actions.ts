@@ -4,10 +4,15 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 
-import { type KeyedUploadState } from "@/components/keyed-file-upload";
+import { type UploadState } from "@/components/file-upload";
 import { inngest } from "@/inngest/client";
 import { REVIEW_DECISIONS } from "@/inngest/events";
-import { checkChatAccess, clientIp, takeChatRequest } from "@/lib/chat-access";
+import {
+  CHAT_REQUESTS_PER_HOUR,
+  clientIp,
+  takeChatRequest,
+} from "@/lib/chat-access";
+import { INGEST_CALLS } from "@/lib/documents";
 import { MAX_FILE_BYTES, MEDIA_TYPES, type MediaType } from "@/lib/extract";
 import {
   deleteItem,
@@ -20,55 +25,33 @@ import {
 import { withTrace } from "@/lib/tracing";
 import { customer } from "@/lib/customer";
 
-/** Admin actions are traced as admin; none of them calls a model today. */
+/** Admin actions are traced as admin; none of them calls a model itself. */
 const TRACE = { tenant: "admin", name: "inbox", prompt: "none" };
 
 /**
- * Server Action behind the inbox's upload (a KeyedFileUpload with `multiple`). It needs
- * the chat's access key, sent by the page under `key` (a wrong one costs a turn); with
- * it, uploads don't count against the hourly turns. It checks 1 to 10 files under
- * `documents`, each a PDF, PNG, JPEG or WebP within its size limit, before reading any;
- * keeps each in the inbox (uploaded by "admin"), and sends one document/received event
+ * Server Action behind the inbox's upload (a FileUpload with `multiple`), open to any
+ * caller until sign-in exists. It checks 1 to 10 files under `documents`, each a PDF,
+ * PNG, JPEG or WebP within its size limit, before reading any; then, since each file's
+ * run makes INGEST_CALLS (2) model calls, takes that many of the client IP's hourly
+ * turns per file, shared with the chat, as /api/documents does (refused, with nothing
+ * taken or kept, when fewer are left or they can't be checked; so at most 5 files an
+ * hour). The turns stay spent if the send then fails, as on the other routes. It keeps
+ * each in the inbox (uploaded by "admin"), and sends one document/received event
  * for each with a single inngest.send. It returns before any model call: the runs read
  * the documents. When the send fails, the rows are deleted and the error shown, so no
  * upload is left that the engine never heard of.
  */
 export async function uploadDocuments(
-  state: KeyedUploadState,
+  state: UploadState,
   formData: FormData,
-): Promise<KeyedUploadState> {
+): Promise<UploadState> {
   return withTrace(TRACE, () => upload(state, formData));
 }
 
 async function upload(
-  _state: KeyedUploadState,
+  _state: UploadState,
   formData: FormData,
-): Promise<KeyedUploadState> {
-  const key = formData.get("key");
-  const access = checkChatAccess(
-    typeof key === "string" && key ? `Bearer ${key}` : null,
-  );
-  if (access === "unconfigured") {
-    console.error(
-      "uploadDocuments: CHAT_API_SECRET is not set; refusing outside development.",
-    );
-    return { error: "Uploading documents isn't available here." };
-  }
-  if (access === "unauthorized") {
-    try {
-      // A wrong key counts, so keys can't be guessed without limit.
-      await takeChatRequest(clientIp(await headers()));
-    } catch (error) {
-      console.error(
-        `uploadDocuments: the request limit can't be checked: ${error}`,
-      );
-    }
-    return {
-      error: "Enter the chat's access key below, then choose the files again.",
-      needsKey: true,
-    };
-  }
-
+): Promise<UploadState> {
   const files = formData
     .getAll("documents")
     .filter((file): file is File => file instanceof File && file.size > 0);
@@ -95,6 +78,22 @@ async function upload(
       };
     }
     typed.push({ file, mediaType: mediaType as MediaType });
+  }
+
+  const turns = typed.length * INGEST_CALLS;
+  try {
+    if (
+      !(await takeChatRequest(clientIp(await headers()), { turns })).allowed
+    ) {
+      return {
+        error: `Each document takes ${INGEST_CALLS} of your ${CHAT_REQUESTS_PER_HOUR} hourly turns with ${customer.assistant}, shared with the chat, and ${typed.length} file(s) need ${turns}. Try fewer, or again later.`,
+      };
+    }
+  } catch (error) {
+    console.error(
+      `uploadDocuments: the request limit can't be checked: ${error}`,
+    );
+    return { error: "Uploading documents isn't available right now." };
   }
 
   const received: InboxItem[] = [];
@@ -170,45 +169,20 @@ async function decide(id: string, decision: string): Promise<ReviewState> {
   return { error: null };
 }
 
-/** What "Run the reminders now" shows: an error, and whether the key is needed. */
-export type RemindersState = ReviewState & { needsKey?: boolean };
-
 /**
- * Server Action behind "Run the reminders now": with the chat's access key (sent by the
- * page; a wrong one costs a turn), sends reminders/requested, so the reminders run as
- * they do every morning, then refreshes the page.
+ * Server Action behind "Run the reminders now": sends reminders/requested, so the
+ * reminders run as they do every morning, then refreshes the page. It calls no model,
+ * so it is open until sign-in exists, like the rest of /admin.
  */
-export async function runReminders(key: string): Promise<RemindersState> {
-  return withTrace(TRACE, () => remind(key));
-}
-
-async function remind(key: string): Promise<RemindersState> {
-  const access = checkChatAccess(key ? `Bearer ${key}` : null);
-  if (access === "unconfigured") {
-    console.error(
-      "runReminders: CHAT_API_SECRET is not set; refusing outside development.",
-    );
-    return { error: "Running the reminders isn't available here." };
-  }
-  if (access === "unauthorized") {
+export async function runReminders(): Promise<ReviewState> {
+  return withTrace(TRACE, async () => {
     try {
-      await takeChatRequest(clientIp(await headers()));
+      await inngest.send({ name: "reminders/requested", data: {} });
     } catch (error) {
-      console.error(
-        `runReminders: the request limit can't be checked: ${error}`,
-      );
+      console.error(`runReminders: ${error}`);
+      return { error: "The reminders couldn't be started. Try again." };
     }
-    return {
-      error: "Enter the chat's access key below, then run the reminders again.",
-      needsKey: true,
-    };
-  }
-  try {
-    await inngest.send({ name: "reminders/requested", data: {} });
-  } catch (error) {
-    console.error(`runReminders: ${error}`);
-    return { error: "The reminders couldn't be started. Try again." };
-  }
-  refresh();
-  return { error: null };
+    refresh();
+    return { error: null };
+  });
 }

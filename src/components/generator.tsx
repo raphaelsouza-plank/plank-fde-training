@@ -13,9 +13,7 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { accessKeyHeaders, saveAccessKey } from "@/lib/access-key";
 
 // The renderer (json-render and the 22 components) loads once a page arrives, not with
 // the page itself.
@@ -85,20 +83,13 @@ function hasPage(spec: Spec | null): spec is Spec {
 /**
  * Asks the assistant for a page and draws it as it streams in. The reader picks an example or
  * types a request; with a page on screen, the next request edits it (the page goes along
- * with it), and Start over begins a new one. A reply with no page says so. The chat's
- * access key, asked for on a 401, goes along as a Bearer token.
+ * with it), and Start over begins a new one. A reply with no page says so.
  */
 export function Generator({ assistant }: { assistant: string }) {
   const [input, setInput] = useState("");
   const [spec, setSpec] = useState<Spec | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState<string | null>(null);
-  // The request that needs the access key: its prompt, and the page it edits, if any.
-  const [needsKey, setNeedsKey] = useState<{
-    prompt: string;
-    base: Spec | null;
-  } | null>(null);
-  const [keyDraft, setKeyDraft] = useState("");
   const controller = useRef<AbortController | null>(null);
 
   // Leaving the page stops a request still streaming.
@@ -118,7 +109,7 @@ export function Generator({ assistant }: { assistant: string }) {
     try {
       response = await fetch("/api/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...accessKeyHeaders() },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(base ? { prompt, currentSpec: base } : { prompt }),
         signal: controller.current.signal,
       });
@@ -131,11 +122,6 @@ export function Generator({ assistant }: { assistant: string }) {
       return;
     }
 
-    if (response.status === 401) {
-      setStatus("done");
-      setNeedsKey({ prompt, base });
-      return;
-    }
     if (!response.ok || !response.body) {
       setStatus("done");
       setMessage(
@@ -204,17 +190,6 @@ export function Generator({ assistant }: { assistant: string }) {
     setInput("");
   }
 
-  function onSaveKey(event: FormEvent) {
-    event.preventDefault();
-    const key = keyDraft.trim();
-    if (!key || needsKey === null) return;
-    saveAccessKey(key);
-    const { prompt, base } = needsKey;
-    setKeyDraft("");
-    setNeedsKey(null);
-    void generate(prompt, base);
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Examples">
@@ -234,66 +209,41 @@ export function Generator({ assistant }: { assistant: string }) {
         ))}
       </div>
 
-      {needsKey !== null ? (
-        <form onSubmit={onSaveKey} className="flex flex-col gap-2">
-          <label htmlFor="generator-key" className="text-sm font-medium">
-            Dashboards need the chat&apos;s access key.
-          </label>
-          <div className="flex gap-2">
-            <Input
-              id="generator-key"
-              type="password"
-              autoComplete="off"
-              value={keyDraft}
-              onChange={(event) => setKeyDraft(event.target.value)}
-            />
-            <Button type="submit">Save key</Button>
+      <form onSubmit={onSubmit} className="flex flex-col gap-2">
+        <Textarea
+          aria-label="What should the page show?"
+          placeholder={
+            editing
+              ? 'Change this page, such as "make the chart a pie"'
+              : "Describe a page, such as a dashboard of open requests by team"
+          }
+          rows={3}
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <div className="flex gap-2">
+          {streaming ? (
             <Button
               type="button"
-              variant="ghost"
-              onClick={() => setNeedsKey(null)}
+              variant="outline"
+              onClick={() => controller.current?.abort()}
             >
-              Cancel
+              <Square aria-hidden /> Stop
             </Button>
-          </div>
-        </form>
-      ) : (
-        <form onSubmit={onSubmit} className="flex flex-col gap-2">
-          <Textarea
-            aria-label="What should the page show?"
-            placeholder={
-              editing
-                ? 'Change this page, such as "make the chart a pie"'
-                : "Describe a page, such as a dashboard of open requests by team"
-            }
-            rows={3}
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          <div className="flex gap-2">
-            {streaming ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => controller.current?.abort()}
-              >
-                <Square aria-hidden /> Stop
-              </Button>
-            ) : (
-              <Button type="submit" disabled={!input.trim()}>
-                <Sparkles aria-hidden />{" "}
-                {editing ? "Change the page" : "Build the page"}
-              </Button>
-            )}
-            {editing && !streaming && (
-              <Button type="button" variant="ghost" onClick={startOver}>
-                <RotateCcw aria-hidden /> Start over
-              </Button>
-            )}
-          </div>
-        </form>
-      )}
+          ) : (
+            <Button type="submit" disabled={!input.trim()}>
+              <Sparkles aria-hidden />{" "}
+              {editing ? "Change the page" : "Build the page"}
+            </Button>
+          )}
+          {editing && !streaming && (
+            <Button type="button" variant="ghost" onClick={startOver}>
+              <RotateCcw aria-hidden /> Start over
+            </Button>
+          )}
+        </div>
+      </form>
 
       {streaming && !hasPage(spec) && (
         <p role="status" className="text-sm text-muted-foreground">

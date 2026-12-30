@@ -7,6 +7,8 @@ argument-hint: <WB-N> [task description]
 # Implement an issue
 
 Arguments: `$ARGUMENTS` — the issue id (`WB-N`), then the task description given to /issue.
+A `--base <branch>` among them names the branch this one is stacked on (`/setup --base`):
+every `origin/main` below is then `origin/<base>`, so the diff holds only this ticket.
 
 Linear: team **WorkBotSquad** (key `WB`). Ticket ids go in commit subjects only, as `(WB-N)`
 at the end, never in code, docs or branch names.

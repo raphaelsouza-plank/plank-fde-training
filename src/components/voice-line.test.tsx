@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ACCESS_KEY_STORAGE } from "@/lib/access-key";
 import { TEAM_LABELS } from "@/lib/requests";
 
 import {
@@ -308,11 +307,12 @@ describe("VoiceLine", () => {
     expect(screen.getByLabelText("What you would say")).toBeTruthy();
   });
 
-  it("asks for the access key on a 401, then sends the turn again with it", async () => {
-    const fetch = fakeApi(
-      { status: 401, body: { error: "Send the key.", issues: [] } },
-      { status: 200, body: { say: QUESTION, done: false, request: null } },
-    );
+  it("sends no Authorization header, whatever the tab's storage holds", async () => {
+    sessionStorage.setItem("workbot-chat-key", "old-key");
+    const fetch = fakeApi({
+      status: 200,
+      body: { say: QUESTION, done: false, request: null },
+    });
     const user = userEvent.setup();
     render(
       <VoiceLine
@@ -327,17 +327,10 @@ describe("VoiceLine", () => {
       screen.getByLabelText("What you would say"),
       "The label printer keeps jamming.{Enter}",
     );
-    await user.type(
-      await screen.findByLabelText(/needs the chat's access key/),
-      "s3cret{Enter}",
-    );
 
     await screen.findByText(QUESTION);
-    expect(sessionStorage.getItem(ACCESS_KEY_STORAGE)).toBe("s3cret");
-    expect(sent(fetch).map((request) => request.authorization)).toEqual([
-      null,
-      "Bearer s3cret",
-    ]);
+    expect(sent(fetch).map((request) => request.authorization)).toEqual([null]);
+    expect(screen.queryByLabelText(/access key/)).toBeNull();
   });
 
   it("ends the call with a message when WorkBot can't answer", async () => {
