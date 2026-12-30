@@ -33,6 +33,7 @@ const acme = {
     email: "office",
     letter: "office",
     job_posting: "office",
+    contract: "office",
     other: "office",
   },
 };

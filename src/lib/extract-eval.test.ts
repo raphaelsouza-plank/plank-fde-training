@@ -84,13 +84,13 @@ const handWritten = async () =>
   (await loadExpected()).filter((document) => document.source === "golden");
 
 describe("expected.json", () => {
-  it("holds 19 hand-written documents: 6 invoices, 5 emails, 5 job postings and 3 letters or forms", async () => {
+  it("holds 19 hand-written documents: 6 invoices, 5 emails, 5 job postings, 3 letters or forms and no contract yet", async () => {
     const documents = await handWritten();
 
     expect(documents).toHaveLength(19);
     const count = (kind: string) =>
       documents.filter((document) => document.kind === kind).length;
-    expect(DOCUMENT_KINDS.map(count)).toEqual([6, 5, 3, 5]);
+    expect(DOCUMENT_KINDS.map(count)).toEqual([6, 5, 3, 5, 0]);
   });
 
   it("names files that exist, once each", async () => {

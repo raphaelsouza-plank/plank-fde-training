@@ -10,6 +10,7 @@ import {
   EmailSchema,
   JobPostingSchema,
   WORKPLACES,
+  type Contract,
   type Email,
   type Invoice,
   type JobPosting,
@@ -97,14 +98,37 @@ const POSTING: JobPosting = {
   workplace: "remote",
 };
 
+const CONTRACT: Contract = {
+  title: "Supply Agreement",
+  parties: [
+    { name: "Acme Supplies Co.", role: "Supplier" },
+    { name: "Fieldstone Supply", role: "Customer" },
+  ],
+  effectiveDate: "2027-01-01",
+  endDate: "2027-12-31",
+  renewal:
+    "Renews for one-year terms unless either party gives 60 days' notice",
+  obligations: [
+    { party: "Acme Supplies Co.", duties: ["Deliver within 10 days"] },
+  ],
+  terminationNotice: "30 days' written notice",
+  terminationCauses: ["Material breach"],
+  governingLaw: "California",
+  changes: [
+    { kind: "deletion", text: "Delaware" },
+    { kind: "insertion", text: "California" },
+  ],
+};
+
 describe("documentSchemas", () => {
-  it("has a schema for each of the 4 kinds, keyed by kind", () => {
+  it("has a schema for each of the 5 kinds, keyed by kind", () => {
     expect(Object.keys(documentSchemas)).toEqual([...DOCUMENT_KINDS]);
     expect(DOCUMENT_KINDS).toEqual([
       "invoice",
       "email",
       "letter",
       "job_posting",
+      "contract",
     ]);
   });
 
@@ -113,6 +137,34 @@ describe("documentSchemas", () => {
     expect(documentSchemas.email.parse(EMAIL)).toEqual(EMAIL);
     expect(documentSchemas.letter.parse(LETTER)).toEqual(LETTER);
     expect(documentSchemas.job_posting.parse(POSTING)).toEqual(POSTING);
+    expect(documentSchemas.contract.parse(CONTRACT)).toEqual(CONTRACT);
+  });
+
+  it("refuses a contract whose fields still carry a change mark, nested ones included, but not its changes", () => {
+    const marked = [
+      { governingLaw: "[-Delaware-][+California+]" },
+      { title: "Supply [+and Services +]Agreement" },
+      { parties: [{ name: "Acme", role: "[-Seller-]Supplier" }] },
+      { terminationCauses: ["Breach [+after 30 days+]"] },
+    ];
+    for (const fields of marked) {
+      const result = documentSchemas.contract.safeParse({
+        ...CONTRACT,
+        ...fields,
+      });
+      expect(result.success, JSON.stringify(fields)).toBe(false);
+      expect(result.error?.issues[0]?.path).toEqual(Object.keys(fields));
+      expect(result.error?.issues[0]?.message).toContain(
+        "still carries a change mark",
+      );
+    }
+    // Plain brackets aren't a change, and the changes list holds the marked texts.
+    expect(
+      documentSchemas.contract.safeParse({
+        ...CONTRACT,
+        title: "Supply Agreement [Draft] - v2 (+ annex)",
+      }).success,
+    ).toBe(true);
   });
 
   it.each(DOCUMENT_KINDS)("has the fields the %s kind names", (kind) => {
@@ -149,6 +201,18 @@ describe("documentSchemas", () => {
         "requirements",
         "responsibilities",
         "workplace",
+      ],
+      contract: [
+        "title",
+        "parties",
+        "effectiveDate",
+        "endDate",
+        "renewal",
+        "obligations",
+        "terminationNotice",
+        "terminationCauses",
+        "governingLaw",
+        "changes",
       ],
     }[kind];
     expect(Object.keys(documentSchemas[kind].shape)).toEqual(fields);

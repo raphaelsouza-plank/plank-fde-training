@@ -8,6 +8,7 @@ import { query, type Row } from "@/lib/db";
 import {
   DOCUMENT_KINDS,
   documentSchemas,
+  type Contract,
   type DocumentKind,
   type Email,
   type Invoice,
@@ -45,7 +46,8 @@ export type DocumentRecord =
   | { type: "invoice"; data: Invoice }
   | { type: "email"; data: Email }
   | { type: "letter"; data: Letter }
-  | { type: "job_posting"; data: JobPosting };
+  | { type: "job_posting"; data: JobPosting }
+  | { type: "contract"; data: Contract };
 
 /** An amount as an invoice writes it: 1551.35 becomes "1,551.35". */
 function money(amount: number): string {
@@ -176,11 +178,38 @@ function postingRequest(posting: JobPosting): RequestDraft {
   };
 }
 
+function contractRequest(contract: Contract): RequestDraft {
+  const parties = contract.parties.map(
+    (party) => `${party.name} (${party.role})`,
+  );
+  return {
+    title: `Contract: ${present(contract.title) ?? "untitled"}${
+      parties.length > 0
+        ? ` with ${contract.parties.map((party) => party.name).join(", ")}`
+        : ""
+    }`,
+    details: lines(
+      parties.length > 0 && `Parties: ${parties.join(", ")}.`,
+      contract.effectiveDate &&
+        `In effect from ${contract.effectiveDate}${contract.endDate ? ` to ${contract.endDate}` : ""}.`,
+      contract.renewal && `Renewal: ${contract.renewal}`,
+      contract.terminationNotice &&
+        `Termination notice: ${contract.terminationNotice}`,
+      contract.governingLaw && `Governing law: ${contract.governingLaw}.`,
+      contract.changes.length > 0 &&
+        `Tracked changes: ${contract.changes.length}, shown on the request's document.`,
+    ),
+    team: customer.filing.contract,
+    priority: "medium",
+  };
+}
+
 /**
  * The request a document becomes, filed to the team the customer's `filing` names for
  * its kind: an invoice, titled "Pay <vendor> invoice <number>, <currency> <total>"; an
  * email by its intent (a complaint or a question) or else as an email, with its urgency
- * as the priority; a letter or a form; a job posting. The title is cut to 120 characters
+ * as the priority; a letter or a form; a job posting; a contract, titled "Contract:
+ * <title> with <parties>", with its tracked changes counted. The title is cut to 120 characters
  * and the details to 2,000, and NewRequestSchema checks the rest.
  */
 export function toRequest(document: DocumentRecord): RequestDraft {
@@ -197,6 +226,9 @@ export function toRequest(document: DocumentRecord): RequestDraft {
       break;
     case "job_posting":
       request = postingRequest(document.data);
+      break;
+    case "contract":
+      request = contractRequest(document.data);
       break;
   }
   return NewRequestSchema.parse({

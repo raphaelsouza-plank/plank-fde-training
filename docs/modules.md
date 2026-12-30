@@ -30,7 +30,7 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   unset; `readCustomerFile` reads it and its `.rules` through `readContentFile`, which reads any `content/` file from the working folder, and throws with the path
   when one is missing or isn't JSON) as the module loads: its name and what it is, the
   assistant's name, its teams (each with the lines the triage files to it), `filing` (the team for an
-  invoice, a complaint, a question, any other email, a letter, a job posting, and
+  invoice, a complaint, a question, any other email, a letter, a job posting, a contract, and
   `other` for a record that can't be read), its document owners (each with what to ask
   it, when the system prompt names it), the sections customers may read, the research
   remit and `settings`, the overrides `src/lib/settings.ts` checks. Team and owner ids are lowercase a to z and unique, and every filing rule names
@@ -464,8 +464,8 @@ fn)` closes the connection even when `fn` throws. Tests use `InMemoryTransport`
   `Contact` (id `github#<login>` or `document#<lower-cased email>`, so a login and a
   sender never merge; name, email, phone, company, `applied`) comes from
   `fromLogin(login)` or `fromDocument(record)`: an invoice's vendor (`vendorEmail`,
-  `vendorPhone`), an email's From, a letter's writer, or null for a job posting or a
-  person with no email. `upsertTicket` runs the `ticket` rules (a ticket with no team is
+  `vendorPhone`), an email's From, a letter's writer, or null for a job posting, a
+  contract (its parties are organizations) or a person with no email. `upsertTicket` runs the `ticket` rules (a ticket with no team is
   routed by its title) and stores the row with their changes in `applied`, dropping a
   version no newer than the row's `updated_at`, an older one or the one it holds sent
   again (it returns false then). `upsertContact` runs
@@ -633,15 +633,20 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   can't be read on this server
 - `src/lib/document-model.ts`: what WorkBot reads out of a document, one Zod schema per
   kind in `documentSchemas`, keyed by `DOCUMENT_KINDS` (`invoice`, `email`, `letter` for
-  letters and filled forms, `job_posting`), for `Output.object({ schema })`. Every field
+  letters and filled forms, `job_posting`, `contract`), for `Output.object({ schema })`. Every field
   is described for the model, and the enum descriptions (`EMAIL_INTENTS`, the email's
   urgency, which reuses `PRIORITIES`, and `WORKPLACES`) are the only place their rules
   live: an email about something that went wrong is a complaint even when it asks for a
   fix or a replacement. Every field is required, nullable rather than optional, so the
   same schema works with OpenAI's `strict: true` and with @ai-sdk/anthropic's default
   `structuredOutputMode: "auto"`. Dates are strings the model writes as YYYY-MM-DD, with
-  no schema constraint, since only the model can read "October 1, 2026". An invoice has
-  its vendor's name, and the `vendorEmail` and `vendorPhone` it prints, or null
+  no schema constraint, since only the model can read "October 1, 2026". A contract
+  holds its title, parties with their roles, effective and end dates, renewal, each
+  party's obligations, termination notice and causes, and governing law, each with its
+  tracked changes accepted, and `changes`, every insertion and deletion as `{ kind,
+text }`; a record whose other fields still carry a change mark (`CHANGE_MARK`, [+…+] or
+  [-…-]) fails the schema, so extract asks the model to correct it and never returns it.
+  An invoice has its vendor's name, and the `vendorEmail` and `vendorPhone` it prints, or null
 - `src/lib/files.ts`: what an uploaded file is, from its bytes alone (D25).
   `formatOf(bytes)` reads the signature of a PDF (`%PDF-`), PNG, JPEG and WebP, and names
   a zip (`PK\3\4`) from the part names in its central directory, unpacking nothing: a
@@ -662,9 +667,18 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   from `web.ts`. `officeText(bytes, format)` unpacks (node:zlib's
   `inflateRawSync`) only the text parts, `word/document.xml`, or `xl/sharedStrings.xml`
   and each `xl/worksheets/sheetN.xml` in number order, at most `MAX_UNPACKED_BYTES`
-  (4 MB) in all, whatever size the archive claims; a document's paragraphs come one per
-  line, a workbook's rows one per line under "Sheet N", cells split by tabs, an empty
-  cell keeping its column. The XML is scanned with `indexOf`, linear in its length, never
+  (4 MB) in all, whatever size the archive claims; a workbook's rows come one per line
+  under "Sheet N", cells split by tabs, an empty cell keeping its column. A Word
+  document's text is `docxText(bytes)`, one pass over its tags: each paragraph on a line,
+  a table row on a line with its cells split by " | " (a cell's paragraphs joined by
+  spaces), tabs and line breaks kept, and each tracked change in its place in the
+  sentence, an insertion (`w:ins`, `w:moveTo`) as [+60+] and a deletion (`w:del`,
+  `w:moveFrom`) as [-30-], consecutive runs under one change written as one (two changes side by side stay two), an insertion
+  later deleted as a deletion. Text comes only from `w:t` and `w:delText`, so tab stops,
+  a changed paragraph mark and a field's code are not read, and a change, a paragraph,
+  a cell or a row never closed throws, and so does a CDATA section, a comment or a DOCTYPE (Word writes none) or a paragraph whose own text already holds [+, +], [- or -], which would pass for a change. A tag ends at the first `>` outside a quoted attribute value, so an attribute can't close a change early. It reads `word/document.xml` only: headers,
+  footers, footnotes, endnotes and comments are not in the text, so a contract that keeps
+  terms in a footnote needs those parts read too. The XML is scanned with `indexOf`, linear in its length, never
   a backtracking regex. A file over
   the cap, or a part it can't unpack, throws `OfficeFileError`. Formulas give their saved
   values; formatting, pictures, comments and charts are not read
@@ -736,7 +750,10 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   kind, so each branch sees its own record) makes the request, filed to the team the
   customer's `filing` names (today): an invoice goes to finance, titled "Pay <vendor> invoice <number>, <currency> <total>"; an email that is a
   complaint or a question goes to support, any other email to operations, with its
-  urgency as the priority; a letter, a form or a job posting goes to operations; the
+  urgency as the priority; a letter, a form, a job posting or a contract goes to
+  operations, a contract titled "Contract: <title> with <parties>", its details giving
+  the parties and roles, the dates, renewal, termination notice, governing law and how
+  many tracked changes it has; the
   title is cut to 120 characters and the details to 2,000. `ingest(source, name, model)`
   routes the source once (`route`), classifies it, extracts it, files the request and
   keeps the record with `saveDocument` in the `documents` table (request, type, name,
@@ -758,8 +775,10 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   decides its type from its bytes (`readUpload`), takes the 2 turns, ingests it and redirects to the request. A failure to record
   analytics never fails a filed request; the request's page shows the record under Documents with
   `DocumentFields`, a Check badge on each field to review, and says how it was read:
-  "read from its text" or "read from the file itself". The page and the route allow
-  120 seconds
+  "read from its text" or "read from the file itself". A contract's tracked changes show
+  as Word shows them, an insertion underlined (`<ins>`) and a deletion struck through
+  (`<del>`), each named for a screen reader; every other field is plain text. The page
+  and the route allow 120 seconds
 - `src/inngest/`: durable workflows on Inngest. `client.ts` is the client (`id:
 "workbot"`), with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` from `config`: with no
   signing key it is in dev mode, against `pnpm inngest`'s dev server, but only where

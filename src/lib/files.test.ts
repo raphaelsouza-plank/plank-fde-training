@@ -7,6 +7,7 @@ import {
   ACCEPTED_LIST,
   acceptFile,
   DOCX,
+  docxText,
   formatOf,
   MAX_FILE_BYTES,
   MAX_UNPACKED_BYTES,
@@ -15,7 +16,7 @@ import {
   readUpload,
   XLSX,
 } from "@/lib/files";
-import { docx, xlsx, zip } from "@/lib/fixtures/zip";
+import { docx, docxFrom, xlsx, zip } from "@/lib/fixtures/zip";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 const text = (s: string) => new TextEncoder().encode(s);
@@ -345,5 +346,148 @@ describe("content, for a Word document or a workbook", () => {
     await expect(
       content({ kind: "file", data: corrupt, mediaType: DOCX }),
     ).rejects.toThrow(ExtractError);
+  });
+});
+
+/** A Word document whose body is `xml`, as Word writes it. */
+const wordBody = (xml: string) =>
+  zip([
+    {
+      name: "word/document.xml",
+      data: `<w:document><w:body>${xml}</w:body></w:document>`,
+    },
+  ]);
+
+describe("docxText", () => {
+  it("writes paragraphs as lines, table cells split by a bar, and each change in its place", () => {
+    const run = (text: string) =>
+      `<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const document = wordBody(
+      `<w:p>${run("Payment is due within ")}` +
+        '<w:del w:id="1" w:author="A"><w:r><w:delText>3</w:delText></w:r><w:r><w:delText>0</w:delText></w:r></w:del>' +
+        '<w:ins w:id="2" w:author="A"><w:r><w:t>6</w:t></w:r><w:r><w:t>0</w:t></w:r></w:ins>' +
+        `${run(" days.")}</w:p>` +
+        "<w:tbl><w:tr><w:tc><w:p>" +
+        run("Supplier") +
+        "</w:p></w:tc><w:tc><w:p>" +
+        run("Acme Supplies Co.") +
+        "</w:p><w:p>" +
+        run("Springfield") +
+        "</w:p></w:tc></w:tr></w:tbl>" +
+        `<w:p>${run("Signed.")}</w:p>`,
+    );
+    expect(docxText(document)).toBe(
+      "Payment is due within [-30-][+60+] days.\nSupplier | Acme Supplies Co. Springfield\nSigned.",
+    );
+  });
+
+  it("reads back every paragraph docxFrom builds, changes and tables included", () => {
+    const paragraphs = [
+      "This Agreement is governed by the laws of [-Delaware-][+California+].",
+      "[+Renewal: +]either party may renew for [-one-][+two+] years[- only-].",
+      "Fees & charges < 5% > list | [-Net 30-][+Net 60+]",
+      "Supplier | Acme Supplies Co.",
+      "",
+      "Tom said: [+“yes” & ‘no’+]",
+      "Two changes side by side: [+a+][+b+] and [-x-][-y-].",
+    ];
+    const document = docxFrom(paragraphs, "A. Reviewer");
+    expect(formatOf(document)).toBe(DOCX);
+    expect(docxText(document).split("\n")).toEqual(paragraphs);
+  });
+
+  it("refuses a CDATA section or a comment, which would hide tags as text or text as tags", () => {
+    for (const markup of [
+      "<w:t><![CDATA[<w:del><w:t>hidden</w:t></w:del>]]></w:t>",
+      "<w:t>kept</w:t><!-- <w:t>hidden</w:t> -->",
+    ]) {
+      expect(() =>
+        docxText(wordBody(`<w:p><w:r>${markup}</w:r></w:p>`)),
+      ).toThrow("The Word document holds markup Word doesn't write.");
+    }
+  });
+
+  it("refuses text that already holds a change mark, split across runs or not, but keeps other brackets", () => {
+    for (const body of [
+      "<w:r><w:t>price [+99+] and [-5-]</w:t></w:r>",
+      "<w:r><w:t>price [</w:t></w:r><w:r><w:t>+99</w:t></w:r>",
+      '<w:r><w:t>Net </w:t></w:r><w:ins w:id="1"><w:r><w:t>6+]0</w:t></w:r></w:ins>',
+    ]) {
+      expect(() => docxText(wordBody(`<w:p>${body}</w:p>`))).toThrow(
+        "The Word document's text already holds a change mark",
+      );
+    }
+    expect(
+      docxText(
+        wordBody(
+          "<w:p><w:r><w:t>Fees [5%] + (net) - tax [a-b]</w:t></w:r></w:p>",
+        ),
+      ),
+    ).toBe("Fees [5%] + (net) - tax [a-b]");
+  });
+
+  it("reads a > inside an attribute value as part of the value, so no change is hidden and no text invented", () => {
+    expect(
+      docxText(
+        wordBody(
+          '<w:p><w:r><w:t>a </w:t></w:r><w:ins w:author="x/>"><w:r><w:t>new</w:t></w:r></w:ins>' +
+            "<w:del w:author='y/>'><w:r><w:delText>old</w:delText></w:r></w:del>" +
+            '<w:r><w:t w:a=">invented">real</w:t></w:r></w:p>',
+        ),
+      ),
+    ).toBe("a [+new+][-old-]real");
+  });
+
+  it("builds no empty change, which would read back as nothing", () => {
+    expect(() => docxFrom(["Law: [++]"], "A. Reviewer")).toThrow(
+      "An empty change, [++], is not a change.",
+    );
+    expect(() => docxFrom(["Law: [--]"], "A. Reviewer")).toThrow(
+      "An empty change, [--], is not a change.",
+    );
+  });
+
+  it("reads an insertion later deleted as a deletion, and moves as changes", () => {
+    const document = wordBody(
+      "<w:p><w:r><w:t>Term: </w:t></w:r>" +
+        '<w:ins w:id="1"><w:del w:id="2"><w:r><w:delText>5</w:delText></w:r></w:del><w:r><w:t>3</w:t></w:r></w:ins>' +
+        "<w:r><w:t> years.</w:t></w:r>" +
+        '<w:moveFrom w:id="3"><w:r><w:t> Old place.</w:t></w:r></w:moveFrom>' +
+        '<w:moveTo w:id="4"><w:r><w:t> New place.</w:t></w:r></w:moveTo></w:p>',
+    );
+    expect(docxText(document)).toBe(
+      "Term: [-5-][+3+] years.[- Old place.-][+ New place.+]",
+    );
+  });
+
+  it("reads no text from properties: tab stops, a changed paragraph mark, a field's code", () => {
+    const document = wordBody(
+      '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs><w:rPr><w:ins w:id="1" w:author="A"/></w:rPr></w:pPr>' +
+        "<w:r><w:instrText> PAGE </w:instrText></w:r>" +
+        "<w:r><w:t>Name</w:t><w:tab/><w:t>Role</w:t></w:r></w:p>",
+    );
+    expect(docxText(document)).toBe("Name\tRole");
+  });
+
+  it("reads the body only: a footnote's text is not in it", () => {
+    const document = docx(
+      ["Governed by the laws of California."],
+      [
+        {
+          name: "word/footnotes.xml",
+          data: "<w:footnotes><w:footnote><w:p><w:r><w:t>Except Delaware.</w:t></w:r></w:p></w:footnote></w:footnotes>",
+        },
+      ],
+    );
+    expect(docxText(document)).toBe("Governed by the laws of California.");
+  });
+
+  it("refuses a change that is never closed, never reading the rest as changed or not", () => {
+    expect(() =>
+      docxText(wordBody('<w:p><w:ins w:id="1"><w:r><w:t>60</w:t></w:r></w:p>')),
+    ).toThrow(new OfficeFileError("A <w:ins> is never closed."));
+    expect(() => docxText(wordBody("<w:p><w:r><w:t>60"))).toThrow(
+      OfficeFileError,
+    );
   });
 });

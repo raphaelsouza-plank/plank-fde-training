@@ -206,7 +206,8 @@ function nameIn(text: string): string | null {
 
 /**
  * The person a document names, as a contact: an invoice's vendor, an email's sender, a
- * letter's writer. A job posting names no one to contact, and a person with no email
+ * letter's writer. A job posting or a contract names no one person to contact (a contract's
+ * parties are organizations), and a person with no email
  * can't be keyed, so both map to null.
  */
 export function fromDocument(document: DocumentRecord): NewContact | null {
@@ -222,6 +223,7 @@ export function fromDocument(document: DocumentRecord): NewContact | null {
       return from ? documentContact(nameIn(from), from) : null;
     }
     case "job_posting":
+    case "contract":
       return null;
   }
 }

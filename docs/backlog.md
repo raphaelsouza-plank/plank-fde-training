@@ -1585,6 +1585,21 @@ Invariants:
 - The path stored on a document is the path its content was actually read by, and forcing the file always sends the file, whatever its text.
 - Routing makes no model call and charges no turn: an ingest still makes at most INGEST_CALLS model calls (more only for extract's corrections).
 
+### Word Contracts and Tracked Changes
+
+High · M · Feature
+
+1. As an employee, when I file a request from a Word contract, on the new-request page, through the documents API or in the inbox, WorkBot files it as a contract with its title, the parties and their roles, the effective and end dates, renewal, each party's obligations, termination notice and causes, and governing law, each as the contract reads with its tracked changes accepted: a contract whose governing law was changed from Delaware to California is filed with California as its law.
+2. As an employee, the contract's request page lists every tracked change the way Word shows it, inserted text underlined and deleted text struck through, so I see both "Delaware" deleted and "California" inserted; every other field shows as plain text.
+3. As the developer, WorkBot reads a Word document's text with each paragraph on its own line, table cells separated by a bar, and each insertion and deletion in its place in the sentence, written [+inserted+] and [-deleted-]. The limit is recorded in docs/modules.md: only the document's body is read, so headers, footers, footnotes and comments are not, and a contract that keeps terms in a footnote needs those parts read too.
+4. pnpm test shows docxText reading paragraphs as lines, table cells split by a bar, an insertion as [+60+] and a deletion as [-30-] in place, and docxFrom(paragraphs, author) building a minimal Word document from runs, changes included, so a fixture written as "governed by the laws of [-Delaware-][+California+]" builds a Word file that reads back as the same paragraph. docxFrom builds test fixtures only and never opens or fills a template.
+
+Invariants:
+
+- Reading a Word document never loses or invents text: every inserted and deleted run appears exactly once, in its place, and a paragraph built by docxFrom reads back unchanged, whatever its changes.
+- A Word file still unpacks to at most 4 MB of text, and one that can't be read is refused with a message before any model call, never filed half-read.
+- A contract record whose fields, other than its list of changes, still carry a change mark ([+…+] or [-…-]) is rejected, never stored.
+
 ## Todo
 
 ## Backlog

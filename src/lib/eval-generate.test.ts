@@ -187,12 +187,13 @@ describe("triageCandidates", () => {
 });
 
 describe("documentCandidates", () => {
-  it("writes invoices, emails, letters and job postings in turn, an email as text", () => {
-    expect([0, 1, 2, 3, 4].map(kindOf)).toEqual([
+  it("writes invoices, emails, letters, job postings and contracts in turn, an email as text", () => {
+    expect([0, 1, 2, 3, 4, 5].map(kindOf)).toEqual([
       "invoice",
       "email",
       "letter",
       "job_posting",
+      "contract",
       "invoice",
     ]);
     expect(fileOf("email", 1)).toBe("email-g2.txt");

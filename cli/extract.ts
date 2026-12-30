@@ -1,5 +1,5 @@
 /**
- * A document's record in the terminal: `pnpm extract <file or url> [--as invoice|email|letter|job] [--file]`.
+ * A document's record in the terminal: `pnpm extract <file or url> [--as invoice|email|letter|job|contract] [--file]`.
  *
  * Reads a file or a public web page as route does: a PDF as its pages' text, or whole
  * when it is a scan; an image whole; HTML and anything else as text. --file sends a PDF
@@ -37,7 +37,7 @@ import { modelFor, modelIdFor } from "../src/lib/routing.ts";
 const EXTRACT_MODEL = modelIdFor("extract");
 
 const USAGE =
-  "Usage: pnpm extract <file or url> [--as invoice|email|letter|job] [--file]\n";
+  "Usage: pnpm extract <file or url> [--as invoice|email|letter|job|contract] [--file]\n";
 
 /** A regular file, not a directory: `fromPath` can only read a file. */
 const isFile = (path: string) =>
@@ -54,7 +54,7 @@ const ArgsSchema = z.object({
   rest: z.array(z.string()).max(0, "Give one file or URL, no more."),
   as: z
     .enum(Object.keys(KIND_NAMES) as [string, ...string[]], {
-      error: "Use --as invoice, email, letter or job.",
+      error: "Use --as invoice, email, letter, job or contract.",
     })
     .optional(),
 });

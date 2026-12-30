@@ -1,5 +1,9 @@
 import { Badge } from "@/components/ui/badge";
-import { documentSchemas, type DocumentKind } from "@/lib/document-model";
+import {
+  ChangeSchema,
+  documentSchemas,
+  type DocumentKind,
+} from "@/lib/document-model";
 import { customer } from "@/lib/customer";
 
 /** The words a field's name reads as: "issueDate" is "Issue date". */
@@ -25,6 +29,49 @@ function inline(value: Record<string, unknown>): string {
     .filter(([, part]) => part !== null && part !== undefined)
     .map(([key, part]) => `${fieldLabel(key)}: ${plain(part)}`)
     .join(" · ");
+}
+
+/**
+ * A tracked change the way Word shows it: inserted text underlined, deleted text struck
+ * through, each named for a screen reader, which reads neither style.
+ */
+function Change({
+  kind,
+  text,
+}: {
+  kind: "insertion" | "deletion";
+  text: string;
+}) {
+  return kind === "insertion" ? (
+    <ins className="underline decoration-emerald-600 underline-offset-2">
+      <span className="sr-only">Inserted: </span>
+      {text}
+    </ins>
+  ) : (
+    <del className="line-through decoration-destructive">
+      <span className="sr-only">Deleted: </span>
+      {text}
+    </del>
+  );
+}
+
+/** A contract's tracked changes, each as Word shows it. */
+function Changes({ value }: { value: unknown }) {
+  const parsed = ChangeSchema.array().safeParse(value);
+  // A record that is not a list of changes still shows, as any other value.
+  if (!parsed.success) return <Value value={value} />;
+  const changes = parsed.data;
+  if (changes.length === 0)
+    return <span className="text-muted-foreground">None</span>;
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {changes.map((change, index) => (
+        <li key={index} className="break-words">
+          <Change {...change} />
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Value({ value }: { value: unknown }) {
@@ -98,7 +145,11 @@ export function DocumentFields({
               ) : null}
             </dt>
             <dd className="min-w-0">
-              <Value value={data[field]} />
+              {type === "contract" && field === "changes" ? (
+                <Changes value={data[field]} />
+              ) : (
+                <Value value={data[field]} />
+              )}
             </dd>
           </div>
         );

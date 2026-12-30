@@ -45,6 +45,7 @@ const FilingSchema = z.strictObject({
   email: z.string(),
   letter: z.string(),
   job_posting: z.string(),
+  contract: z.string(),
   /** A document whose record can't be read. */
   other: z.string(),
 });
