@@ -1,4 +1,5 @@
 import { Generator } from "@/components/generator";
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { customer } from "@/lib/customer";
 
@@ -8,7 +9,8 @@ export const metadata = pageMetadata({
   path: "/dashboards",
 });
 
-export default function DashboardsPage() {
+export default async function DashboardsPage() {
+  await requireUser("viewer");
   return (
     <main className="mx-auto w-full max-w-5xl px-6 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">Dashboards</h1>

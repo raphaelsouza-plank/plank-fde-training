@@ -9,6 +9,12 @@ import { createRequest } from "@/lib/requests";
 import { POST } from "./route";
 import { ErrorResponseSchema } from "./types";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth")>()),
+  authorized: (await import("@/lib/fixtures/signed-in")).authorized,
+}));
+
 // The real summary, instructions and stream; only the model is the SDK's fake.
 const model = vi.hoisted(() => ({ current: null as unknown }));
 // The real summary, which a test can make fail, and counts its calls.

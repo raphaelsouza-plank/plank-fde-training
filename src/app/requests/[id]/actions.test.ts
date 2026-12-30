@@ -18,6 +18,9 @@ import {
   type AskState,
 } from "./actions";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/require-user", () => import("@/lib/fixtures/signed-in"));
+
 // refresh() only works inside a real Server Action request; record the calls instead.
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 

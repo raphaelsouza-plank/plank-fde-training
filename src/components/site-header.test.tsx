@@ -8,6 +8,8 @@ const navigation = vi.hoisted(() => ({ pathname: null as string | null }));
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
 }));
+// The user's corner reads the session; header-user.test.tsx covers it.
+vi.mock("./header-user", () => ({ HeaderUser: () => null }));
 
 beforeEach(() => {
   navigation.pathname = null;

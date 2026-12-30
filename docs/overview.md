@@ -133,9 +133,9 @@ Each decision is the choice, why, and what it costs; the full record is in
 - **Haiku as the default chat model** (D4). The small model answers the chat; each task
   has its own row in a routing table (D17). Price: weaker answers on hard questions, for
   about a twentieth of the cost.
-- **An hourly budget per IP, with no key until sign-in** (D5), and **a cookie instead of
-  sign-in** (D7). Price: a new browser starts with no memory, and reviewers are team
-  addresses, not people.
+- **An hourly budget per IP on the public chat** (D5, now reversed for the staff pages:
+  they need a key and a role), and **a cookie for the chat's visitor** (D7). Price: a new
+  browser starts with no chat memory, and reviewers are team addresses, not people.
 - **Conversations stay in the browser; traces hold no content** (D6, D14). No chat
   transcript is kept on the server: only the facts to remember, which a person can erase,
   beside the requests and documents people file. Price: a bad answer can't be replayed from the server.
@@ -157,11 +157,11 @@ Each decision is the choice, why, and what it costs; the full record is in
 Every paid route keeps to a budget, outside text is treated as data, and
 every model call is priced.
 
-- **Paid routes:** the routes that call a model (the chat, generated views, intake, voice,
-  documents, the document form and the inbox upload) are open to anyone until sign-in
-  exists, held by the budgets in step 2 of the chat path; so are recordings on a
-  request's page. The writes that call no model (requests, prompts, ticket sync, the
-  generated entities) are open with no budget.
+- **Paid routes:** the chat is open to anyone, held by the budgets in step 2 of the chat
+  path. The other routes that call a model (generated views, intake, voice, documents,
+  the document form, the inbox upload and recordings) need a signed-in caller with the
+  role for them, and keep the same budget. The writes that call no model (requests,
+  prompts, ticket sync, the generated entities) need the role and take no budget.
 - **Secrets:** only `src/lib/config.ts` reads them, and nothing that runs in the browser
   imports it.
 - **Untrusted text:** web pages and ticket text reach the model wrapped as data, not

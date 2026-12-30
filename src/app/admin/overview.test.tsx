@@ -41,6 +41,7 @@ describe("Overview", () => {
   it("shows one card for each status with its count", () => {
     const html = renderToStaticMarkup(
       <Overview
+        canFile
         counts={{ open: 4, in_progress: 2, done: 7 }}
         latest={requests(1)}
       />,
@@ -55,7 +56,11 @@ describe("Overview", () => {
 
   it("shows a card for a status with no requests, as 0", () => {
     const html = renderToStaticMarkup(
-      <Overview counts={{ open: 0, in_progress: 0, done: 0 }} latest={[]} />,
+      <Overview
+        canFile
+        counts={{ open: 0, in_progress: 0, done: 0 }}
+        latest={[]}
+      />,
     );
 
     expect(cards(html).map((card) => card.count)).toEqual([0, 0, 0]);
@@ -64,6 +69,7 @@ describe("Overview", () => {
   it("shows the 5 latest requests, in the order given", () => {
     const html = renderToStaticMarkup(
       <Overview
+        canFile
         counts={{ open: 7, in_progress: 0, done: 0 }}
         latest={requests(7)}
       />,
@@ -81,6 +87,7 @@ describe("Overview", () => {
   it("shows every request when there are fewer than 5", () => {
     const html = renderToStaticMarkup(
       <Overview
+        canFile
         counts={{ open: 2, in_progress: 0, done: 0 }}
         latest={requests(2)}
       />,
@@ -91,7 +98,11 @@ describe("Overview", () => {
 
   it("shows the empty state when there are no requests", () => {
     const html = renderToStaticMarkup(
-      <Overview counts={{ open: 0, in_progress: 0, done: 0 }} latest={[]} />,
+      <Overview
+        canFile
+        counts={{ open: 0, in_progress: 0, done: 0 }}
+        latest={[]}
+      />,
     );
 
     expect(html).toContain("No requests yet");
@@ -100,7 +111,11 @@ describe("Overview", () => {
 
   it("links to the full list", () => {
     const html = renderToStaticMarkup(
-      <Overview counts={{ open: 0, in_progress: 0, done: 0 }} latest={[]} />,
+      <Overview
+        canFile
+        counts={{ open: 0, in_progress: 0, done: 0 }}
+        latest={[]}
+      />,
     );
 
     expect(html).toMatch(/<a[^>]*href="\/requests"[^>]*>View all<\/a>/);

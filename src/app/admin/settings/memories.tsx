@@ -17,9 +17,10 @@ const KIND_LABEL: Record<Memory["kind"], string> = {
  * What the chat remembers about this browser, grouped by kind, with a Forget button per
  * memory and one to forget them all. It reads the visitor's cookie, so it renders per
  * request, inside the page's Suspense boundary. The buttons are forms that call Server
- * Functions, so they work without JavaScript.
+ * Functions, so they work without JavaScript, and show only for an admin, whom the
+ * actions require.
  */
-export async function MemorySettings() {
+export async function MemorySettings({ canForget }: { canForget: boolean }) {
   const visitor = await visitorId();
   // Every memory, not just the chat's newest 50, so each one can be seen and forgotten.
   const memories = visitor ? await listMemories(visitor, { limit: null }) : [];
@@ -56,26 +57,30 @@ export async function MemorySettings() {
                 className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
               >
                 <span className="min-w-0">{memory.text}</span>
-                <form action={forgetMemory.bind(null, memory.id)}>
-                  <Button
-                    type="submit"
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Forget: ${memory.text}`}
-                  >
-                    Forget
-                  </Button>
-                </form>
+                {canForget ? (
+                  <form action={forgetMemory.bind(null, memory.id)}>
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Forget: ${memory.text}`}
+                    >
+                      Forget
+                    </Button>
+                  </form>
+                ) : null}
               </li>
             ))}
           </ul>
         </section>
       ))}
-      <form action={forgetAllMemories}>
-        <Button type="submit" variant="destructive">
-          Forget all
-        </Button>
-      </form>
+      {canForget ? (
+        <form action={forgetAllMemories}>
+          <Button type="submit" variant="destructive">
+            Forget all
+          </Button>
+        </form>
+      ) : null}
     </div>
   );
 }

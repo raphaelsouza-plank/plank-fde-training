@@ -1,4 +1,5 @@
 import { track } from "@/lib/analytics";
+import { authorized } from "@/lib/auth";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
@@ -49,8 +50,8 @@ type Issue = { code: string; message: string; path: PropertyKey[] };
  * keeps the record. Answers 201 with `{ request, document }`, and records
  * `request_submitted` with `channel: "document"`.
  *
- * The same budget as /api/intake, open to any caller until sign-in exists: the client
- * IP's hourly budget, shared with the chat, where a document costs 2 turns, one per
+ * For an employee or above (401 without a key or session, 403 below), checked first,
+ * then the same budget as /api/intake: the client IP's hourly budget, shared with the chat, where a document costs 2 turns, one per
  * model call (429 with Retry-After when fewer are left).
  *
  * 400 for a bad body, file or address; 502 when the model can't say what the document is
@@ -58,6 +59,9 @@ type Issue = { code: string; message: string; path: PropertyKey[] };
  * model, the database or the budget can't be used.
  */
 export async function POST(request: Request) {
+  // Who is calling comes first, so an unknown caller takes no turn and reads nothing.
+  const caller = await authorized(request, "employee");
+  if (caller instanceof Response) return caller;
   return withTrace(
     { caller: API_CALLER, name: "documents", prompt: "documents-v1" },
     () => post(request),

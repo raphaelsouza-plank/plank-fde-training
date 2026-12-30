@@ -41,6 +41,7 @@ export default defineConfig({
           name: "e2e",
           include: ["e2e/**/*.test.ts"],
           globalSetup: ["./e2e/global-setup.ts"],
+          setupFiles: ["./e2e/setup.ts"],
           // Every file talks to one server and its request database, so run the
           // files one at a time: a test that counts or lists requests sees only its own.
           fileParallelism: false,

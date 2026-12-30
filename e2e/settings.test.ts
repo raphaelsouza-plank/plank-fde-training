@@ -39,6 +39,8 @@ describe("What WorkBot remembers, on /admin/settings (production build)", () => 
       await fetch(`${BASE_URL}/admin/settings`, {
         headers: {
           cookie: "workbot_visitor=0b6b4b8e-3c1f-4d2a-9e5f-7a8b9c0d1e2f",
+          // A cookie of its own: e2e/setup.ts adds no key, so send the admin's.
+          authorization: `Bearer ${inject("adminKey")}`,
         },
       })
     ).text();

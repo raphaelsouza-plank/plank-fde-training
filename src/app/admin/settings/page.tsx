@@ -2,6 +2,8 @@ import { Suspense, type ReactNode } from "react";
 
 import { describeDeployment, type DeploymentInfo } from "@/lib/deployment";
 import { config } from "@/lib/config";
+import { permits } from "@/lib/auth";
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 
 import { MemorySettings } from "./memories";
@@ -14,11 +16,11 @@ export const metadata = pageMetadata({
 });
 
 // A server component: it reads config on the server and sends no JavaScript to the
-// browser. Deployment details are fixed for the life of a deployment, so Next.js can
-// prerender this page at build time, when Vercel's system variables are already set.
+// browser. It checks who is signed in first, so it renders per request.
 // What the chat remembers depends on the browser's cookie, so that part streams in per
 // request, inside a Suspense boundary.
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  const user = await requireUser("viewer");
   const deployment = describeDeployment(config.environment, config.deployment);
 
   return (
@@ -37,7 +39,7 @@ export default function SettingsPage() {
             <p className="mt-6 text-sm text-muted-foreground">Loading…</p>
           }
         >
-          <MemorySettings />
+          <MemorySettings canForget={permits(user, "admin")} />
         </Suspense>
       </section>
 

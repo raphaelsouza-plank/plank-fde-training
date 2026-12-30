@@ -13,6 +13,12 @@ import {
   PostResponseSchema,
 } from "./types";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth")>()),
+  authorized: (await import("@/lib/fixtures/signed-in")).authorized,
+}));
+
 // connection() needs a live Next.js request; outside one, stub it out and only check
 // that the handler waits on it.
 vi.mock("next/server", async (importOriginal) => ({

@@ -2,6 +2,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { listInbox } from "@/lib/inbox";
+import { permits } from "@/lib/auth";
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { listNotifications } from "@/lib/notify";
 
@@ -22,7 +24,8 @@ export const metadata = pageMetadata({
  * the ones that wait for review, and see the outbox. The rows come from the database,
  * which each step of a run writes to, never from the engine.
  */
-export default function InboxPage() {
+export default async function InboxPage() {
+  const user = await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Inbox</h1>
@@ -31,21 +34,24 @@ export default function InboxPage() {
         one, files it when it&apos;s sure of every field, and asks a reviewer
         when it isn&apos;t. A web page goes through the documents API instead.
       </p>
-      <div className="mt-6">
-        <InboxUpload />
-      </div>
+      {permits(user, "employee") ? (
+        <div className="mt-6">
+          <InboxUpload />
+        </div>
+      ) : null}
       <Suspense
         fallback={
           <p className="mt-10 text-sm text-muted-foreground">Loading…</p>
         }
       >
-        <InboxContents />
+        <InboxContents canAct={permits(user, "employee")} />
       </Suspense>
     </main>
   );
 }
 
-async function InboxContents() {
+/** The runs and the outbox; the review and reminders buttons only for an employee or above. */
+async function InboxContents({ canAct }: { canAct: boolean }) {
   // The inbox changes as runs finish: never prerender it.
   await connection();
   const [items, notifications] = await Promise.all([
@@ -60,7 +66,7 @@ async function InboxContents() {
         <h2 id="documents-heading" className="text-lg font-medium">
           Documents
         </h2>
-        <InboxTable items={items} />
+        <InboxTable items={items} canReview={canAct} />
       </section>
       <section aria-labelledby="outbox-heading" className="mt-10">
         <h2 id="outbox-heading" className="text-lg font-medium">
@@ -70,9 +76,11 @@ async function InboxContents() {
           What a mail or chat integration would send. Reminders run every
           morning at 9 (UTC).
         </p>
-        <div className="mt-3">
-          <RemindersButton />
-        </div>
+        {canAct ? (
+          <div className="mt-3">
+            <RemindersButton />
+          </div>
+        ) : null}
         <Outbox notifications={notifications} />
       </section>
     </>

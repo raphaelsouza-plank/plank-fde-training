@@ -5,13 +5,15 @@ import { connection } from "next/server";
 import { type z } from "zod";
 
 import { invalid, NO_STORE, readJson } from "@/lib/api-lock";
-import { type FormField } from "@/lib/entity-model";
+import { authorized } from "@/lib/auth";
+import { type Entity, type FormField } from "@/lib/entity-model";
 
 /**
  * What the code `pnpm generate` writes calls at run time: a generated API route is
- * `entityRoute`, and a generated admin page's Server Action is `addRecord`, both open
- * until sign-in exists: neither calls a model. Nothing here knows an entity: each
- * generated module passes its own schema and fields.
+ * `entityRoute`, and a generated admin page's Server Action is `addRecord`; neither
+ * calls a model. The generated action checks the caller's role before `addRecord`, and
+ * an employee entity's route here. Nothing here knows an entity: each generated module
+ * passes its own schema and fields.
  */
 
 /** What a generated page's form shows after a submit. */
@@ -100,31 +102,40 @@ export async function addRecord<T>(
 export const MAX_BODY_BYTES = 16_000;
 
 /**
- * A generated API route's handlers. GET answers 200 with
+ * A generated API route's handlers. For an `employee` entity both check the caller
+ * first (`authorized`): GET needs a viewer, POST an employee, else 401 or 403; a
+ * `customer` entity's route is open. GET answers 200 with
  * `{ [many]: [...] }`, the records `list` gives. POST reads a JSON body (400 when it is
  * over MAX_BODY_BYTES or not JSON), checks it with `schema` (400 with the issues,
  * nothing stored) and answers 201 with `{ [one]: record }`, the record `create` stored.
  * Dates go out as ISO 8601 strings.
  */
 export function entityRoute<T, R extends { createdAt: Date }>({
+  access,
   one,
   many,
   schema,
   create,
   list,
 }: {
+  access: Entity["access"];
   one: string;
   many: string;
   schema: z.ZodType<T>;
   create: (input: T) => Promise<R>;
   list: () => Promise<R[]>;
 }) {
+  /** The caller, or the 401 or 403 to answer; a customer entity's route is open. */
+  const check = (request: Request, role: "viewer" | "employee") =>
+    access === "customer" ? null : authorized(request, role);
   const toJson = (record: R) => ({
     ...record,
     createdAt: record.createdAt.toISOString(),
   });
   return {
-    async GET() {
+    async GET(request: Request) {
+      const caller = await check(request, "viewer");
+      if (caller instanceof Response) return caller;
       await connection();
       return Response.json(
         { [many]: (await list()).map(toJson) },
@@ -132,6 +143,8 @@ export function entityRoute<T, R extends { createdAt: Date }>({
       );
     },
     async POST(request: Request) {
+      const caller = await check(request, "employee");
+      if (caller instanceof Response) return caller;
       const read = await readJson(request, MAX_BODY_BYTES);
       if (read instanceof Response) return read;
       const input = schema.safeParse(read.body);

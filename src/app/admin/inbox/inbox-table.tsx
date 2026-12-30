@@ -40,7 +40,14 @@ export function isRunning(item: InboxItem): boolean {
  * it arrived; Approve and Reject on the ones that wait, a link to the request on the
  * ones filed, and the error on the ones that failed.
  */
-export function InboxTable({ items }: { items: InboxItem[] }) {
+export function InboxTable({
+  items,
+  canReview,
+}: {
+  items: InboxItem[];
+  /** Whether to show the approve and reject buttons, which need an employee. */
+  canReview: boolean;
+}) {
   if (items.length === 0) {
     return (
       <p className="mt-4 text-sm text-muted-foreground">
@@ -98,7 +105,7 @@ export function InboxTable({ items }: { items: InboxItem[] }) {
                 </time>
               </td>
               <td className="py-2">
-                {item.status === "awaiting_review" ? (
+                {canReview && item.status === "awaiting_review" ? (
                   <div role="group" aria-label={`Review ${item.name}`}>
                     <ReviewButtons id={item.id} />
                   </div>

@@ -33,6 +33,7 @@ describe("InboxTable", () => {
   it("shows each document's kind, status, fields to check and time", () => {
     const html = renderToStaticMarkup(
       <InboxTable
+        canReview
         items={[
           item({
             status: "awaiting_review",
@@ -54,9 +55,22 @@ describe("InboxTable", () => {
     expect(html).toMatch(/<button[^>]*>Reject<\/button>/);
   });
 
+  it("shows a viewer the document waiting for review, without the review buttons", () => {
+    const html = renderToStaticMarkup(
+      <InboxTable
+        canReview={false}
+        items={[item({ status: "awaiting_review", kind: "invoice" })]}
+      />,
+    );
+    expect(html).toContain(">Needs review<");
+    expect(html).not.toContain("Approve");
+    expect(html).not.toContain("Reject");
+  });
+
   it("links a filed document to its request, and shows a failed one's error", () => {
     const html = renderToStaticMarkup(
       <InboxTable
+        canReview
         items={[
           item({
             status: "stored",
@@ -84,11 +98,13 @@ describe("InboxTable", () => {
   it("groups a waiting document's review buttons under its name", () => {
     const waiting = renderToStaticMarkup(
       <InboxTable
+        canReview
         items={[item({ status: "awaiting_review", name: "invoice-6.pdf" })]}
       />,
     );
     const stored = renderToStaticMarkup(
       <InboxTable
+        canReview
         items={[
           item({
             status: "stored",
@@ -104,7 +120,7 @@ describe("InboxTable", () => {
   });
 
   it("says so when the inbox is empty", () => {
-    expect(renderToStaticMarkup(<InboxTable items={[]} />)).toContain(
+    expect(renderToStaticMarkup(<InboxTable canReview items={[]} />)).toContain(
       "No documents yet.",
     );
   });

@@ -1,9 +1,14 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { TestProject } from "vitest/node";
 
 // Starts the production build once with `next start` for every e2e test file, and
-// stops it when they finish. Run `pnpm build` first.
+// stops it when they finish. Run `pnpm build` first. Its database is a fresh PGlite
+// folder, where `pnpm users` first makes a test admin and a test viewer, each with a
+// key (e2e/setup.ts signs every request in as the admin unless it sends its own).
 
 const PORT = 3999;
 const BASE_URL = `http://localhost:${PORT}`;
@@ -15,22 +20,49 @@ const WEBHOOK_REPO = "acme/tickets";
 declare module "vitest" {
   export interface ProvidedContext {
     baseUrl: string;
+    adminKey: string;
+    viewerKey: string;
     webhookSecret: string;
     webhookRepo: string;
   }
 }
 
+/** Makes a user with `pnpm users add` in the database at `url`, and returns its key. */
+function addUser(url: string, name: string, role: string): string {
+  const output = execFileSync(
+    process.execPath,
+    [
+      "--conditions=react-server",
+      "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+      "cli/users.ts",
+      "add",
+      name,
+      "--role",
+      role,
+    ],
+    { env: { ...process.env, DATABASE_URL: url }, encoding: "utf8" },
+  );
+  const key = /(wbk_\S+)$/m.exec(output)?.[1];
+  if (!key) throw new Error(`pnpm users printed no key:\n${output}`);
+  return key;
+}
+
 export default async function setup(project: TestProject) {
+  const folder = mkdtempSync(path.join(tmpdir(), "workbot-e2e-"));
+  const databaseUrl = `file://${folder}`;
+  const adminKey = addUser(databaseUrl, "E2E Admin", "admin");
+  const viewerKey = addUser(databaseUrl, "E2E Viewer", "viewer");
+
   const nextBin = createRequire(import.meta.url).resolve("next/dist/bin/next");
   const server = spawn(
     process.execPath,
     [nextBin, "start", "--port", String(PORT)],
     {
       stdio: "ignore",
-      // A fresh in-memory database for every run, never .data/pg or a real server.
+      // A fresh database for every run, never .data/pg or a real server.
       env: {
         ...process.env,
-        DATABASE_URL: "memory://",
+        DATABASE_URL: databaseUrl,
         // No paid key, whatever .env.local holds (next start reads it, but never over a
         // variable already set): the paid routes are open, so a request that got past
         // its checks would otherwise spend real credit. They answer 503 instead.
@@ -67,10 +99,17 @@ export default async function setup(project: TestProject) {
   }
 
   project.provide("baseUrl", BASE_URL);
+  project.provide("adminKey", adminKey);
+  project.provide("viewerKey", viewerKey);
   project.provide("webhookSecret", WEBHOOK_SECRET);
   project.provide("webhookRepo", WEBHOOK_REPO);
 
-  return () => {
-    server.kill();
+  return async () => {
+    if (server.exitCode === null) {
+      const exited = new Promise((resolve) => server.once("exit", resolve));
+      server.kill();
+      await exited;
+    }
+    rmSync(folder, { recursive: true, force: true });
   };
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { requireUser } from "@/lib/require-user";
 import { refresh } from "next/cache";
 
 import {
@@ -35,6 +36,7 @@ export async function addPromptVersion(
   _state: PromptFormState,
   formData: FormData,
 ): Promise<PromptFormState> {
+  await requireUser("admin");
   return withTrace(TRACE, () =>
     applied(formData, "adding a version", async () => {
       const version = await addVersion(
@@ -56,6 +58,7 @@ export async function saveSplit(
   _state: PromptFormState,
   formData: FormData,
 ): Promise<PromptFormState> {
+  await requireUser("admin");
   return withTrace(TRACE, () =>
     applied(formData, "saving the split", async () => {
       const shares: Record<number, number> = {};
@@ -80,8 +83,8 @@ export async function saveSplit(
 }
 
 /**
- * Runs `change`, then refreshes the page. It calls no model, so it is open until sign-in
- * exists, like the rest of /admin. A PromptError becomes the form's message; any other failure is
+ * Runs `change`, then refreshes the page, for an admin (each action checks first). It
+ * calls no model. A PromptError becomes the form's message; any other failure is
  * logged and shown as a plain one.
  */
 async function applied(

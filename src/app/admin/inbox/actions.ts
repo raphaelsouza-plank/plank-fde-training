@@ -1,5 +1,6 @@
 "use server";
 
+import { requireUser } from "@/lib/require-user";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -29,8 +30,8 @@ import { customer } from "@/lib/customer";
 const TRACE = { caller: "admin", name: "inbox", prompt: "none" };
 
 /**
- * Server Action behind the inbox's upload (a FileUpload with `multiple`), open to any
- * caller until sign-in exists. It checks 1 to 10 files under `documents`, each a PDF,
+ * Server Action behind the inbox's upload (a FileUpload with `multiple`), for an
+ * employee or above. It checks 1 to 10 files under `documents`, each a PDF,
  * PNG, JPEG or WebP within its size limit, before reading any; then, since each file's
  * run makes INGEST_CALLS (2) model calls, takes that many of the client IP's hourly
  * turns per file, shared with the chat, as /api/documents does (refused, with nothing
@@ -45,6 +46,7 @@ export async function uploadDocuments(
   state: UploadState,
   formData: FormData,
 ): Promise<UploadState> {
+  await requireUser("employee");
   return withTrace(TRACE, () => upload(state, formData));
 }
 
@@ -145,6 +147,7 @@ export async function review(
   id: string,
   decision: string,
 ): Promise<ReviewState> {
+  await requireUser("employee");
   return withTrace(TRACE, () => decide(id, decision));
 }
 
@@ -171,10 +174,11 @@ async function decide(id: string, decision: string): Promise<ReviewState> {
 
 /**
  * Server Action behind "Run the reminders now": sends reminders/requested, so the
- * reminders run as they do every morning, then refreshes the page. It calls no model,
- * so it is open until sign-in exists, like the rest of /admin.
+ * reminders run as they do every morning, then refreshes the page. For an employee or
+ * above; it calls no model.
  */
 export async function runReminders(): Promise<ReviewState> {
+  await requireUser("employee");
   return withTrace(TRACE, async () => {
     try {
       await inngest.send({ name: "reminders/requested", data: {} });

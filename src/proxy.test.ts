@@ -67,7 +67,7 @@ describe("the visitor id", () => {
     proxy(new NextRequest(url, { headers: cookie ? { cookie } : undefined }));
 
   it("gives a browser without one a lasting, random id in an httpOnly cookie", () => {
-    const response = page("https://workbot.example/requests");
+    const response = page("https://workbot.example/chat");
     const cookie = response.cookies.get(VISITOR_COOKIE);
 
     expect(isVisitorId(cookie?.value)).toBe(true);
@@ -140,7 +140,7 @@ describe("the visitor id", () => {
   });
 
   it("gives a prefetch no id, so a new browser's prefetches don't each mint one", () => {
-    for (const headers of [
+    for (const headers of <Record<string, string>[]>[
       { "next-router-prefetch": "1" } as Record<string, string>,
       { purpose: "prefetch" },
       { "sec-purpose": "prefetch;prerender" },
@@ -161,6 +161,39 @@ describe("the visitor id", () => {
     }
     for (const path of ["/api", "/api/chat", "/ingest", "/ingest/e"]) {
       expect(matches.test(path), path).toBe(false);
+    }
+  });
+});
+
+describe("sign-in", () => {
+  const visit = (path: string, headers?: Record<string, string>) =>
+    proxy(new NextRequest(`http://localhost:3000${path}`, { headers }));
+
+  it("sends a staff page without a session to /sign-in, naming the page", () => {
+    for (const path of ["/requests", "/admin/users", "/dashboards", "/voice"]) {
+      const response = visit(`${path}?status=open`);
+      expect(response.status, path).toBe(307);
+      const to = new URL(response.headers.get("location")!);
+      expect(to.pathname).toBe("/sign-in");
+      expect(to.searchParams.get("next")).toBe(`${path}?status=open`);
+    }
+  });
+
+  it("passes a staff page through with a session cookie or a key", () => {
+    for (const headers of <Record<string, string>[]>[
+      { cookie: "workbot_session=wbs_x" },
+      { authorization: "Bearer wbk_x" },
+    ]) {
+      const response = visit("/requests", headers);
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+    }
+  });
+
+  it("passes public pages through without a session", () => {
+    for (const path of ["/", "/chat", "/policies", "/sign-in"]) {
+      const response = visit(path);
+      expect(response.headers.get("location"), path).toBeNull();
     }
   });
 });

@@ -12,6 +12,9 @@ import {
   type RequestFormState,
 } from "./actions";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/require-user", () => import("@/lib/fixtures/signed-in"));
+
 // In Next.js, redirect() throws to end the action. Stand in with an error that
 // carries the target, so the tests can see where the action redirected.
 vi.mock("next/navigation", () => ({

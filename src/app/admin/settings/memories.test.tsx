@@ -21,8 +21,8 @@ vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 const ANA = "0b6b4b8e-3c1f-4d2a-9e5f-7a8b9c0d1e2f";
 
 /** Renders the async server component to HTML. */
-async function render() {
-  return renderToStaticMarkup(await MemorySettings());
+async function render(canForget = true) {
+  return renderToStaticMarkup(await MemorySettings({ canForget }));
 }
 
 beforeEach(async () => {
@@ -31,6 +31,16 @@ beforeEach(async () => {
 });
 
 describe("MemorySettings", () => {
+  it("shows the memories without a Forget button below admin", async () => {
+    visitor.id = ANA;
+    await remember(ANA, [
+      { kind: "work", text: "The person works on the design team." },
+    ]);
+    const html = await render(false);
+    expect(html).toContain("The person works on the design team.");
+    expect(html).not.toContain("Forget");
+  });
+
   it("lists the visitor's memories grouped by kind, with a Forget button each and Forget all", async () => {
     visitor.id = ANA;
     await remember(ANA, [

@@ -1,4 +1,5 @@
 import { withLeftOutProps } from "@/lib/catalog";
+import { authorized } from "@/lib/auth";
 import { ModelError, modelFor } from "@/lib/routing";
 import {
   CHAT_REQUESTS_PER_HOUR,
@@ -26,14 +27,17 @@ export const maxDuration = 60;
  *
  * Takes `{ prompt, currentSpec? }`: what to build, and for an edit the page on screen,
  * a json-render spec. Answers a plain-text stream of JSON patch lines that build the
- * page, the first setting `/root`, from the request figures. Open to any caller
- * until sign-in exists, at most 10 served requests an hour per client IP, shared with
+ * page, the first setting `/root`, from the request figures. For a viewer or above
+ * (401 without a key or session, checked first), at most 10 served requests an hour per client IP, shared with
  * the chat (429 with Retry-After). A bad body is a 400 before any stream starts.
  *
  * A text stream carries no error events: a reply that fails midway just ends, and the
  * page that renders it says so when no root came back.
  */
 export async function POST(request: Request) {
+  // Who is calling comes first, so an unknown caller takes no turn and reads nothing.
+  const caller = await authorized(request, "viewer");
+  if (caller instanceof Response) return caller;
   return withTrace(
     { caller: await visitorCaller(), name: "generate", prompt: "generate-v1" },
     () => post(request),

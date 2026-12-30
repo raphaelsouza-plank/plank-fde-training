@@ -44,8 +44,9 @@ release.
   watch that alerts ops on failures and spend, and the ticket sync every 15 minutes. Without the signing key a deployment
   refuses Inngest's calls.
 - **Keys:** `.env.example` lists every key and what it does. A deployment needs at least
-  `DATABASE_URL` and `ANTHROPIC_API_KEY`; the rest are optional. Until sign-in exists,
-  the paid routes are open to anyone, held only by the hourly budget per IP below.
+  `DATABASE_URL` and `ANTHROPIC_API_KEY`; the rest are optional. Staff pages and routes need
+  a key from `pnpm users` (sign in at `/sign-in`); the public chat is held by the hourly
+  budget per IP below.
   `CLAUDE_CODE_OAUTH_TOKEN` and `LLM_PROVIDER=claude-cli` are for local use only.
 - **Tickets:** WorkBot finds, files and comments on GitHub issues in one repository,
   through GitHub's own MCP server, and keeps a copy that syncs every 15 minutes

@@ -1,5 +1,6 @@
 "use server";
 
+import { requireUser } from "@/lib/require-user";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -48,6 +49,7 @@ const ChangeStatusSchema = z.object({
  * status. Invalid input or an unknown id changes nothing.
  */
 export async function changeStatus(id: string, status: string): Promise<void> {
+  await requireUser("employee");
   const input = ChangeStatusSchema.safeParse({ id, status });
   if (!input.success) return;
 
@@ -117,6 +119,7 @@ export async function attachRecording(
   state: AttachState,
   formData: FormData,
 ): Promise<AttachState> {
+  await requireUser("employee");
   return withTrace(
     {
       caller: await visitorCaller(),
@@ -233,6 +236,7 @@ export async function askAboutRecording(
   state: AskState,
   formData: FormData,
 ): Promise<AskState> {
+  await requireUser("viewer");
   return withTrace(
     {
       caller: await visitorCaller(),

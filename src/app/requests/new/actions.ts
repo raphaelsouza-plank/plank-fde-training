@@ -1,5 +1,6 @@
 "use server";
 
+import { requireUser } from "@/lib/require-user";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -49,6 +50,7 @@ export async function submitRequest(
   _previous: RequestFormState,
   formData: FormData,
 ): Promise<RequestFormState> {
+  await requireUser("employee");
   const values = Object.fromEntries(
     FIELDS.map((field) => [field, String(formData.get(field) ?? "")]),
   ) as Record<Field, string>;
@@ -87,7 +89,7 @@ const LIMIT_MESSAGE = `Filing a document takes ${INGEST_CALLS} of your ${CHAT_RE
 
 /**
  * Server Action behind "File it from a document" (DocumentUpload, through
- * useActionState), open to any caller until sign-in exists. It reads the file under
+ * useActionState), for an employee or above. It reads the file under
  * `document`, checks its type (a PDF, PNG, JPEG or WebP) and size before reading a byte, takes the 2 hourly turns the 2 model calls
  * cost, and ingests it on the small model: classified, extracted, filed as the request
  * toRequest makes, with the record kept under Documents. Then it records
@@ -98,6 +100,7 @@ export async function submitDocument(
   state: UploadState,
   formData: FormData,
 ): Promise<UploadState> {
+  await requireUser("employee");
   return withTrace(
     {
       caller: await visitorCaller(),

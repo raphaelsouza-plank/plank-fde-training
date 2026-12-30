@@ -36,6 +36,7 @@ rather than redefining fields.
 | 204  | A webhook delivery was taken, applied or ignored (`webhooks/github`); no body                               |
 | 400  | Invalid input or a body that is not JSON: `{ error, issues }` from `ErrorResponseSchema`                    |
 | 401  | A missing or wrong key, or a webhook delivery whose signature doesn't match or can't be checked (over 1 MB) |
+| 403  | A signed-in caller below the route's role (`authorized`, `src/lib/auth.ts`)                                 |
 | 404  | The route exists but the resource it names does not                                                         |
 | 405  | A method the route does not export; Next.js answers this itself                                             |
 | 502  | A model's answer can't be used, e.g. intake's triage isn't a valid request; nothing kept                    |

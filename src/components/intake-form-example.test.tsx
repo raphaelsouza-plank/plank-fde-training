@@ -10,6 +10,12 @@ import { listRequests, TEAMS } from "@/lib/requests";
 
 import { Generator } from "./generator";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth")>()),
+  authorized: (await import("@/lib/fixtures/signed-in")).authorized,
+}));
+
 /**
  * A saved reply to the "Request intake form" example, in the shape the model streams:
  * one JSON patch per line. It stands in for the model, which tests never call.

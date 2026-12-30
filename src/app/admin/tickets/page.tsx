@@ -3,6 +3,8 @@ import { Suspense } from "react";
 
 import { cacheSummary } from "@/lib/cache";
 import { config } from "@/lib/config";
+import { permits } from "@/lib/auth";
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { lastSync, listTickets, syncSummary } from "@/lib/tickets";
 
@@ -19,7 +21,8 @@ export const metadata = pageMetadata({
 });
 
 /** Every source's tickets, the customer's GitHub issues and WorkBot's requests, that the assistant searches. */
-export default function TicketsPage() {
+export default async function TicketsPage() {
+  const user = await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Tickets</h1>
@@ -30,10 +33,12 @@ export default function TicketsPage() {
         checks every night, and {customer.assistant}&apos;s own requests, each
         with its team.
       </p>
-      <div className="mt-6 flex flex-wrap gap-4">
-        <SyncButton />
-        <SyncButton reconcile />
-      </div>
+      {permits(user, "employee") ? (
+        <div className="mt-6 flex flex-wrap gap-4">
+          <SyncButton />
+          <SyncButton reconcile />
+        </div>
+      ) : null}
       <Suspense fallback={null}>
         <Freshness />
       </Suspense>

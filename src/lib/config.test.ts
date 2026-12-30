@@ -116,6 +116,7 @@ describe("config.databaseUrl", () => {
     "postgres://workbot@localhost:5432/workbot",
     "postgresql://workbot@localhost/workbot",
     "memory://",
+    "file:///tmp/workbot-e2e",
   ])("accepts %s", async (url) => {
     vi.stubEnv("DATABASE_URL", url);
 

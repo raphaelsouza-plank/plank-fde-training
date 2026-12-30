@@ -269,6 +269,14 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   to ship it). The sentence is 1 to 500 characters. Traced under the caller `rules`.
   About $0.005 a run on Sonnet, at most 2 calls of 1,000 output tokens, about $0.03: ask
   before running it
+- `pnpm users list | add "<name>" --role viewer|employee|agent|admin [--service] | key
+<user id> | revoke <key id>`: who may sign in (`cli/users.ts`,
+  `src/lib/users-command.ts`), in the database `DATABASE_URL` names (or `.data/pg`). `add`
+  makes a person (or, with `--service`, a service) with one role and prints its first
+  key; `key` prints another key beside the ones the user holds; `revoke` ends a key and
+  every session it started. A key is printed once and only its sha256 hash is stored, so
+  copy it then. It is how the first admin is made, since `/admin/users` needs one; a bad
+  command prints the usage and stores nothing. It calls no paid API
 - `pnpm inngest`: Inngest's dev server (`inngest-cli`, its binary fetched by its install
   script, allowed under `allowBuilds` in `pnpm-workspace.yaml`), pointed at
   `http://localhost:3000/api/inngest`: run it beside `pnpm dev`, and its dashboard at
@@ -277,7 +285,8 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `content/entities/<name>.json` (`cli/generate.ts`, `src/lib/entity-files.ts`), run
   through the repo's Prettier: per entity its module (`src/lib/generated/<name>.ts`),
   its API route with schemas and a test (`/api/admin/<plural>` for employee access,
-  `/api/<plural>` for customer access, both open until sign-in exists), and its admin page
+  `/api/<plural>` for customer access; the first needs a viewer to read and an employee to
+  add, the second is open), and its admin page
   and Server Action (`/admin/<plural>`), plus `src/lib/generated/tables.ts` and
   `pages.ts`, which import nothing and are spread into `SCHEMA` and the admin sidebar.
   It writes only the files that changed, and removes the generated files (and their

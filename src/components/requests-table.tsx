@@ -62,8 +62,8 @@ export function RequestsTable({ requests }: { requests: WorkRequest[] }) {
   );
 }
 
-/** Shown instead of the table when there are no requests yet. */
-export function RequestsEmpty() {
+/** Shown instead of the table when there are no requests yet; `canFile` adds the button to file one. */
+export function RequestsEmpty({ canFile }: { canFile: boolean }) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-16 text-center">
       <Inbox aria-hidden className="size-8 text-muted-foreground" />
@@ -71,13 +71,15 @@ export function RequestsEmpty() {
       <p className="max-w-sm text-sm text-muted-foreground">
         When someone asks a team for work, it shows up here.
       </p>
-      <Link
-        href="/requests/new"
-        className={buttonVariants({ variant: "outline", className: "mt-2" })}
-      >
-        <Plus aria-hidden />
-        Create the first request
-      </Link>
+      {canFile ? (
+        <Link
+          href="/requests/new"
+          className={buttonVariants({ variant: "outline", className: "mt-2" })}
+        >
+          <Plus aria-hidden />
+          Create the first request
+        </Link>
+      ) : null}
     </div>
   );
 }

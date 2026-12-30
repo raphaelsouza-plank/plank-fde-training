@@ -166,10 +166,13 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   required by the schema, not the column, so a field can be added to a table that has
   rows. A stored record is read back through its own schema, which the route's
   `types.ts` extends for JSON, and `create` checks its input again where it reaches the
-  database. The generated route is one call to `entityRoute`, the page's action one to
-  `addRecord`. The generated test creates a record from a valid body, refuses each required
-  field missing, each field's wrong values, an unknown field, a body that isn't JSON and
-  a call without the key, and checks nothing was stored
+  database. The generated route is one call to `entityRoute` with the entity's `access`,
+  the page's action one to `addRecord` after `requireUser("employee")`, and the page
+  checks a viewer first and shows the form only to an employee or above. The generated
+  test creates a record from a valid body with an employee's key, refuses each required
+  field missing, each field's wrong values, an unknown field and a body that isn't JSON,
+  and, for an employee entity, a call without a key (401) and a viewer's POST (403),
+  and checks nothing was stored
 - `src/lib/entity-files.ts`: `pnpm generate`'s work (`cli/generate.ts`).
   `generateFiles(root, check)` reads the descriptions, generates and formats the files
   with the repo's Prettier, and writes those that changed, removing the generated files
@@ -181,8 +184,10 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   file under `src/` creates (`BASE_SCHEMA`, and `chunks` in `knowledge.ts`), the
   generated ones aside
 - `src/lib/entities.ts`: what generated code calls at run time. `entityRoute({ one,
-many, schema, create, list })` is a generated route's `GET` and `POST`, open until
-  sign-in exists (neither calls a model, so neither takes a turn of the hourly budget):
+many, schema, create, list, access })` is a generated route's `GET` and `POST`: for an
+  `employee` entity GET needs a viewer and POST an employee (`authorized`, 401 or 403
+  first), a `customer` entity's are open; neither calls a model, so neither takes a turn
+  of the hourly budget:
   GET lists, POST reads the JSON body (`readJson`, at most
   `MAX_BODY_BYTES`, 16 KB), checks it with the schema (400 with the issues, nothing
   stored) and answers 201 with the record, dates as ISO strings. `readForm(formData,
@@ -194,10 +199,48 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
 - `src/lib/api-lock.ts`: the answers `/api/requests` and the generated routes share.
   `readJson(request, maxBytes)` reads a JSON body or answers the 400 (too big, not
   JSON), `invalid(issues)` is the 400, and `NO_STORE` the
-  header every answer carries. It holds no lock any more: the shared key is gone (D5,
-  partly reversed), and sign-in will put the session's check here
+  header every answer carries. It holds no lock any more: the shared key is gone, and a
+  route checks its caller with `authorized` (`src/lib/auth.ts`)
+- `src/lib/auth.ts`: who is calling, and what they may do (D5, fully reversed). The
+  `users`, `keys` and `sessions` tables: a person or a service holds one role of `ROLES`,
+  `viewer`, `employee`, `agent`, `admin`, lowest first, and `permits(user, role)` admits
+  that role and those after it, never one before, and no user nothing. `createUser`
+  checks the input first (`NewUserSchema`); `issueKey` makes a random `wbk_` key beside
+  any the user holds and returns it once; `revokeKey` marks it revoked; `startSession`
+  trades a live key for a random `wbs_` token that lasts 7 days, belonging to its key,
+  after deleting every expired session;
+  `endSession` deletes one. A key and a token are stored only as their sha256 hash, so
+  the database holds none that works. `userOf(headers)` reads a bearer key, else the
+  session cookie, and finds no user for a malformed, unknown or revoked key, an expired
+  session or one whose key is revoked: revoking ends a key's sessions at once.
+  `authorized(request, role)` is a route's check: the user, or a 401 (with
+  `WWW-Authenticate: Bearer`) without one, or a 403 below the role. `listUsers` gives
+  the users and their keys' dates, never a key, for `/admin/users`. Plain Node loads it
+  (`pnpm users`), so it imports nothing from Next.js
+- `src/lib/require-user.ts`: the check for pages and Server Actions. `currentUser()` is
+  `userOf` on the request's headers, once per render (React `cache`); `requireUser(role)`
+  redirects to `/sign-in` without a user and calls `forbidden()` below the role (Next.js's
+  `authInterrupts`), else returns the user. Every staff page calls it first, and the
+  section's `loading.tsx` shows while it does, so a page's data is read only after it;
+  what a page renders by role (`permits`) is a convenience, the server check the
+  boundary. `src/lib/protected.test.ts` lists every protected route, action and page with
+  its role and fails on one that isn't listed
+- `src/lib/sign-in.ts`: what loads anywhere, the proxy and client components included:
+  `ROLES`, the `workbot_session` cookie, `SESSION_SECONDS` (7 days), `isSignedInPage`
+  (`/requests`, `/dashboards`, `/voice` and `/admin`, each with what is under it), and
+  `safeNext(next)`, where to go after signing in: a path on this site, resolved as a URL
+  against a placeholder origin, else `/`, so `//x`, `/\x`, `https://x` and `/.//x` (whose
+  dot segments fold into `//x`) stay home.
+  `src/proxy.ts` sends a staff page asked for without a session cookie or a key to
+  `/sign-in?next=<the page>`; it only looks for one, and the page checks it.
+  `/sign-in` (`src/app/sign-in/`) sets the session in an httpOnly, SameSite=Lax cookie,
+  Secure over https, and signs out from the header (`src/components/header-user.tsx`)
+- `src/lib/users-command.ts`: `pnpm users` without the terminal: `runUsers(args)` parses
+  `list`, `add`, `key` and `revoke` and returns what to print, or throws with the usage
+  on a bad command, storing nothing
 - `src/lib/db.ts`: `query(text, params)`, one statement with its parameters, on the
-  database `DATABASE_URL` picks (a `postgres://` server, `memory://` in tests, else the
+  database `DATABASE_URL` picks (a `postgres://` server, `memory://` in tests, a
+  `file://<folder>` for the e2e server, whose keys `pnpm users` makes first, else the
   embedded `.data/pg`). Opening it, the owner (the URL's user) runs `applySchema`, with
   `app.tenant` set to `config.customer` so rows already there take it; the app then
   queries as `workbot_app` (`APP_ROLE`) for that tenant: a second postgres.js
@@ -267,8 +310,8 @@ page, noun, fields, schema, create })` is a generated page's Server Action, open
   reply goes to no memory extraction; and
   `chatTools()` wraps `customerTools` from the same registry: the
   knowledge tools scoped to `customerSections` (faq and policies), the calculator and
-  `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` limits the route, open to anyone until
-  sign-in exists: each client IP gets 10 requests an hour, counted in `chat_requests`.
+  `read_url`, with no notes (the web has no signed-in users) and no web search. `src/lib/chat-access.ts` limits the route, open to anyone, signed
+  in or not: each client IP gets 10 requests an hour, counted in `chat_requests`.
   Before that, each browser gets 20 messages in 5 minutes (`peekChatBurst` and `countChatBurst`, with
   `CHAT_BURST`, through `check` and `record` from `src/lib/rate-limit.ts`, a sliding
   window in memory, so each instance counts only its own calls, kept to the 10,000 keys
@@ -735,7 +778,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   summary as a second system message only when one has something to say, since the API
   rejects an empty text block. `/admin/prompts` lists the versions (note, date, share,
   text folded) with a form to save the split and one to add a version, both Server
-  Actions (`src/app/admin/prompts/actions.ts`), open until sign-in exists. A refused
+  Actions (`src/app/admin/prompts/actions.ts`), shown to and checked for an admin. A refused
   change sends the form's fields back (`values`), so the form keeps what was typed
 - `src/lib/notify.ts`: the `notifications` table, an outbox of what a mail or chat
   integration would send: `notify(recipient, message, link)` and `listNotifications`.

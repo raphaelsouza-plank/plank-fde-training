@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { permits } from "@/lib/auth";
+import { requireUser } from "@/lib/require-user";
 import { pageMetadata } from "@/lib/metadata";
 import { SYSTEM_PROMPT_NAME, versions } from "@/lib/prompts";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
@@ -16,7 +18,8 @@ export const metadata = pageMetadata({
 });
 
 /** WorkBot's system prompt: its versions, the split of the traffic, and a new version. */
-export default function PromptsPage() {
+export default async function PromptsPage() {
+  const user = await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Prompts</h1>
@@ -31,13 +34,14 @@ export default function PromptsPage() {
           <p className="mt-10 text-sm text-muted-foreground">Loading…</p>
         }
       >
-        <Prompts />
+        <Prompts canEdit={permits(user, "admin")} />
       </Suspense>
     </main>
   );
 }
 
-async function Prompts() {
+/** The versions; the split and add forms only for an admin, whom their actions require. */
+async function Prompts({ canEdit }: { canEdit: boolean }) {
   // The versions change with every save: never prerender them.
   await connection();
   // Version 1 is the code's prompt, seeded here before the first chat too.
@@ -45,6 +49,14 @@ async function Prompts() {
   return (
     <>
       <PromptsView versions={all} />
+      {canEdit ? <PromptForms all={all} /> : null}
+    </>
+  );
+}
+
+function PromptForms({ all }: { all: Awaited<ReturnType<typeof versions>> }) {
+  return (
+    <>
       <section aria-labelledby="split-heading" className="mt-10">
         <h2 id="split-heading" className="text-lg font-medium">
           Split

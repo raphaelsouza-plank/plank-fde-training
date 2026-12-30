@@ -10,6 +10,12 @@ import { listRequests } from "@/lib/requests";
 import { POST } from "./route";
 import { ErrorResponseSchema, PostResponseSchema } from "./types";
 
+// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth")>()),
+  authorized: (await import("@/lib/fixtures/signed-in")).authorized,
+}));
+
 // The real voice turn, intake, schema and database; only the model is the SDK's fake.
 const model = vi.hoisted(() => ({
   current: null as unknown,

@@ -252,6 +252,7 @@ export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 function routeOf(entity: Entity): string {
   const n = namesOf(entity);
+  const staff = entity.access === "employee";
   const path = apiPathOf(entity);
   return `${header(n.source)}
 import { entityRoute } from "@/lib/entities";
@@ -260,12 +261,13 @@ import { create${n.type}, list${n.plural} } from "@/lib/generated/${entity.name}
 import { PostRequestSchema } from "./types";
 
 /**
- * ${path}, open until sign-in exists: GET lists
- * the 100 newest ${n.nouns} as \`{ ${entity.plural} }\`; POST adds one from a JSON body its
- * schema takes, answering 201 with \`{ ${entity.name} }\`, or 400 with the issues and nothing
+ * ${path}, ${staff ? "for a signed-in caller (401 without a key, 403 below the role)" : "open to customers"}: GET lists
+ * the 100 newest ${n.nouns} as \`{ ${entity.plural} }\`${staff ? " to a viewer or above" : ""}; POST adds one from a JSON body its
+ * schema takes${staff ? ", for an employee or above" : ""}, answering 201 with \`{ ${entity.name} }\`, or 400 with the issues and nothing
  * stored. The contract is in ./types.ts; the handlers are \`entityRoute\` (src/lib/entities.ts).
  */
 export const { GET, POST } = entityRoute({
+  access: ${quote(entity.access)},
   one: ${quote(entity.name)},
   many: ${quote(entity.plural)},
   schema: PostRequestSchema,
@@ -310,6 +312,7 @@ function testOf(entity: Entity): string {
   return `${header(n.source)}
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createUser, issueKey } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 import { GET, POST } from "./route";
@@ -326,18 +329,28 @@ const ENDPOINT = ${quote(`http://localhost${path}`)};
 /** A body every field of a ${n.noun} accepts. */
 const VALID = ${JSON.stringify(valid, null, 2)};
 
-function post(body: unknown) {
+/** A key for each role the route tells apart. */
+const KEYS = Object.fromEntries(
+  await Promise.all(
+    (["viewer", "employee"] as const).map(async (role) => {
+      const user = await createUser({ name: \`Test \${role}\`, kind: "service", role });
+      return [role, (await issueKey(user.id)).key];
+    }),
+  ),
+) as Record<"viewer" | "employee", string>;
+
+function post(body: unknown, key: string | null = KEYS.employee) {
   return POST(
     new Request(ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(key ? { Authorization: \`Bearer \${key}\` } : {}) },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
 }
 
-function get() {
-  return GET();
+function get(key: string | null = KEYS.viewer) {
+  return GET(new Request(ENDPOINT, { headers: key ? { Authorization: \`Bearer \${key}\` } : {} }));
 }
 
 /** How many ${n.nouns} are stored. */
@@ -379,6 +392,18 @@ ${
     expect(await stored()).toBe(0);
   });
 
+${
+  entity.access === "employee"
+    ? `
+  it("answers 401 without a key, and 403 to a viewer's POST, storing nothing", async () => {
+    expect((await get(null)).status).toBe(401);
+    expect((await post(VALID, null)).status).toBe(401);
+    expect((await post(VALID, KEYS.viewer)).status).toBe(403);
+    expect(await stored()).toBe(0);
+  });
+`
+    : ""
+}
   it("refuses a field a ${n.noun} doesn't have, a body that isn't JSON, and an empty one", async () => {
     for (const body of [{ ...VALID, unknown_field: 1 }, "{", ""]) {
       expect((await post(body)).status).toBe(400);
@@ -397,8 +422,10 @@ import { Suspense } from "react";
 
 import { EntityForm } from "@/components/entity-form";
 import { EntityTable } from "@/components/entity-table";
+import { permits } from "@/lib/auth";
 import { list${n.plural}, ${n.fields} } from "@/lib/generated/${entity.name}";
 import { pageMetadata } from "@/lib/metadata";
+import { requireUser } from "@/lib/require-user";
 
 import { add${n.type} } from "./actions";
 
@@ -408,15 +435,16 @@ export const metadata = pageMetadata({
   path: ${quote(`/admin/${entity.plural}`)},
 });
 
-/** The ${n.nouns}: a form to add one, then the 100 newest. */
-export default function ${n.plural}Page() {
+/** The ${n.nouns}, for a viewer or above: a form to add one for an employee or above, then the 100 newest. */
+export default async function ${n.plural}Page() {
+  const user = await requireUser("viewer");
   return (
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">${labelOf(entity.plural)}</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         The 100 newest ${n.nouns}.
       </p>
-      <EntityForm fields={${n.fields}} action={add${n.type}} noun=${quote(n.noun)} />
+      {permits(user, "employee") ? <EntityForm fields={${n.fields}} action={add${n.type}} noun=${quote(n.noun)} /> : null}
       <Suspense fallback={<p className="mt-6 text-sm text-muted-foreground">Loading…</p>}>
         <${n.plural} />
       </Suspense>
@@ -437,6 +465,7 @@ function actionsOf(entity: Entity): string {
 "use server";
 
 import { addRecord, type EntityFormState } from "@/lib/entities";
+import { requireUser } from "@/lib/require-user";
 import { create${n.type}, New${n.type}Schema, ${n.fields} } from "@/lib/generated/${entity.name}";
 
 /** Server Action behind "Add the ${n.noun}": stores the form's ${n.noun} if its schema takes it. */
@@ -444,6 +473,7 @@ export async function add${n.type}(
   _state: EntityFormState,
   formData: FormData,
 ): Promise<EntityFormState> {
+  await requireUser("employee");
   return addRecord(formData, {
     page: ${quote(`/admin/${entity.plural}`)},
     noun: ${quote(n.noun)},
