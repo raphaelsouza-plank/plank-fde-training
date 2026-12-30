@@ -1568,8 +1568,6 @@ Invariants:
 - formatOf never throws: malformed or cut-off bytes, a broken archive included, are an unknown format.
 - Reading a Word document or a workbook unpacks only the parts that hold its text, and never more than 4 MB of them in all: a larger one is refused with a message, not read.
 
-## Todo
-
 ### Two Paths for a PDF
 
 High · M · Feature
@@ -1586,6 +1584,8 @@ Invariants:
 - pdfPages never changes or takes over the caller's bytes: the file sent or stored after routing is byte for byte the one uploaded.
 - The path stored on a document is the path its content was actually read by, and forcing the file always sends the file, whatever its text.
 - Routing makes no model call and charges no turn: an ingest still makes at most INGEST_CALLS model calls (more only for extract's corrections).
+
+## Todo
 
 ## Backlog
 

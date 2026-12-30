@@ -728,6 +728,8 @@ messages by mail or chat yet.
 
 **Detect Files by Their Bytes (checking the label against what is inside the box).** When you upload a document, on the new-request page, through the documents API or in the inbox, WorkBot now looks at what the file really is, not at its name or what your browser says: a PDF renamed `invoice.png` is still read as a PDF, with a PDF's 32 MB limit. It now also takes Word documents and Excel workbooks of up to 10 MB and reads their text, a workbook sheet by sheet with one row per line, cut at 20,000 characters as pasted text is, then files the request just as it does from a PDF. Anything else, such as a text file renamed `.docx`, a PowerPoint deck or a damaged zip, gets a message listing what WorkBot accepts, before any model is asked or any of your hourly turns is spent. A Word or Excel file that is broken inside, or would unpack to more than 4 MB, is turned away the same way. The `pnpm extract` command in the terminal still goes by a file's name. This is on its own branch and not merged yet.
 
+**Two Paths for a PDF (reading the typed letter, photographing the handwritten one).** When you file a request from a PDF, on the new-request page, through the documents API or in the inbox, WorkBot first looks at how much text it holds. A typed PDF, with at least 50 letters and digits a page on average, is read from its words, labelled Page 1, Page 2, which costs less than sending the whole file. A scan, a picture, a PDF with more than 20,000 characters of text (so no page is cut off) or one that can't be opened is sent as the file itself, so nothing is lost. Each document on a request's page now says "read from its text" or "read from the file itself", and `pnpm extract --file` in the terminal sends a PDF as the file on purpose, to compare the two on one document. It averages the pages, so a typed cover on top of scanned pages sends the whole PDF as text and the scans are lost; reading a document page by page is left for later.
+
 ## How it fits together
 
 **Architecture Document (a map of the building).** One page, `docs/architecture.md`, now
@@ -1152,5 +1154,3 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**Two Paths for a PDF (reading the typed letter, photographing the handwritten one).** A PDF with typed text will be read from its words, page by page, which costs less than sending the whole file; a scan, a picture, or a PDF with more than 20,000 characters of text will still be sent as the file itself. Each request page will say which way its document was read.
