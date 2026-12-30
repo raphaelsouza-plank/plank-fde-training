@@ -1154,3 +1154,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Word Contracts and Tracked Changes (reading the red pen).** WorkBot will read a Word contract with its tracked changes, so a contract whose governing law was changed from Delaware to California is filed with California as its law. The request page will show each change the way Word does, the added words underlined and the removed ones struck through.
