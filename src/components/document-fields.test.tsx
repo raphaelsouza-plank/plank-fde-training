@@ -111,6 +111,43 @@ describe("DocumentFields", () => {
 });
 
 describe("fieldLabel", () => {
+  it("shows a contract's changes as Word does, inserted underlined and deleted struck through, and the rest as plain text", () => {
+    const contract = renderToStaticMarkup(
+      <DocumentFields
+        type="contract"
+        data={{
+          title: "Supply Agreement",
+          parties: [{ name: "Acme Supplies Co.", role: "Supplier" }],
+          effectiveDate: "2027-01-01",
+          endDate: null,
+          renewal: null,
+          obligations: [
+            { party: "Acme Supplies Co.", duties: ["Deliver within 10 days"] },
+          ],
+          terminationNotice: "30 days' written notice",
+          terminationCauses: ["Material breach"],
+          governingLaw: "California",
+          changes: [
+            { kind: "deletion", text: "Delaware" },
+            { kind: "insertion", text: "California" },
+          ],
+        }}
+        confidence={{}}
+        review={[]}
+      />,
+    );
+    expect(contract).toMatch(
+      /<del class="[^"]*line-through[^"]*"><span class="sr-only">Deleted: <\/span>Delaware<\/del>/,
+    );
+    expect(contract).toMatch(
+      /<ins class="[^"]*underline[^"]*"><span class="sr-only">Inserted: <\/span>California<\/ins>/,
+    );
+    // Only the changes are marked: California as the law is plain text.
+    expect(contract.match(/<(ins|del)\b/g)).toHaveLength(2);
+    expect(contract).toContain('<span class="break-words">California</span>');
+    expect(contract).toContain("Name: Acme Supplies Co. · Role: Supplier");
+  });
+
   it("reads a field's name as words", () => {
     expect(fieldLabel("issueDate")).toBe("Issue date");
     expect(fieldLabel("vendor")).toBe("Vendor");

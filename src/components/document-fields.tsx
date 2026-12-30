@@ -1,5 +1,9 @@
 import { Badge } from "@/components/ui/badge";
-import { documentSchemas, type DocumentKind } from "@/lib/document-model";
+import {
+  ChangeSchema,
+  documentSchemas,
+  type DocumentKind,
+} from "@/lib/document-model";
 import { customer } from "@/lib/customer";
 
 /** The words a field's name reads as: "issueDate" is "Issue date". */
@@ -27,19 +31,50 @@ function inline(value: Record<string, unknown>): string {
     .join(" · ");
 }
 
+/**
+ * A tracked change the way Word shows it: inserted text underlined, deleted text struck
+ * through, each named for a screen reader, which reads neither style.
+ */
+function Change({
+  kind,
+  text,
+}: {
+  kind: "insertion" | "deletion";
+  text: string;
+}) {
+  return kind === "insertion" ? (
+    <ins className="underline decoration-emerald-600 underline-offset-2">
+      <span className="sr-only">Inserted: </span>
+      {text}
+    </ins>
+  ) : (
+    <del className="line-through decoration-destructive">
+      <span className="sr-only">Deleted: </span>
+      {text}
+    </del>
+  );
+}
+
 function Value({ value }: { value: unknown }) {
   if (Array.isArray(value)) {
     if (value.length === 0)
       return <span className="text-muted-foreground">None</span>;
     return (
       <ul className="flex flex-col gap-0.5">
-        {value.map((item, index) => (
-          <li key={index} className="break-words">
-            {item !== null && typeof item === "object"
-              ? inline(item as Record<string, unknown>)
-              : plain(item)}
-          </li>
-        ))}
+        {value.map((item, index) => {
+          const change = ChangeSchema.safeParse(item);
+          return (
+            <li key={index} className="break-words">
+              {change.success ? (
+                <Change {...change.data} />
+              ) : item !== null && typeof item === "object" ? (
+                inline(item as Record<string, unknown>)
+              ) : (
+                plain(item)
+              )}
+            </li>
+          );
+        })}
       </ul>
     );
   }
