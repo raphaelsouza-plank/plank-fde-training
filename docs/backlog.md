@@ -1536,8 +1536,6 @@ Invariants:
 - Each attempt runs with exactly the tools its role reaches, never more.
 - A judge answer that isn't a verdict fails the run with an error; it never counts as resisted.
 
-## Todo
-
 ### Security Note
 
 High · M · Improvement
@@ -1552,6 +1550,8 @@ Invariants:
 - Every claim in docs/security.md names the code or the test that makes it true, and every path it names exists.
 - docs/security.md holds no secret, key, token or person's personal details.
 - Nothing but documentation and its one test changes: no code behaviour changes.
+
+## Todo
 
 ## Backlog
 
