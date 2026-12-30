@@ -37,8 +37,9 @@ export async function pdfPages(
     let read = 0;
     for (let n = 1; n <= pdf.numPages && read <= characters; n += 1) {
       const { text } = await extractText(pdf, { pages: [n] });
-      pages.push(text[0] ?? "");
-      read += pages.at(-1)!.length;
+      const page = text[0] ?? "";
+      pages.push(page);
+      read += page.length;
     }
     return pages;
   } finally {
