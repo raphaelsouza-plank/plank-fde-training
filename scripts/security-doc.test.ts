@@ -14,7 +14,7 @@ const doc = read("docs/security.md");
 const FILE =
   /`(\.?[\w-]+(?:\/[\w.-]+)*\.(?:ts|tsx|md|json|jsonc|toml|yml)|\.env\.example)`/g;
 /** An API route in backticks, with or without a method: `/api/chat`, `POST /api/requests`. */
-const ROUTE = /`(?:GET |POST )?(\/api\/[\w/-]+?)\/?`/g;
+const ROUTE = /`(?:GET |POST )?(\/api\/[\w/-]*\w)\/?`/g;
 const DECISION = /\bD(\d+)\b/g;
 /** A test's name, quoted in the doc; one ending in "…" is the start of the name. */
 const TEST_NAME = /"([a-z][^"]{15,}?)(…)?"/g;
@@ -25,25 +25,18 @@ const decisions = new Set(
   ),
 );
 
-/** Every test title in the test files `text` names. */
-function testTitles(text: string): string[] {
-  return [...text.matchAll(FILE)]
-    .map(([, file]) => file)
+/** What `text` names that doesn't exist: a file, a route, a decision or a test's name. */
+function missing(text: string): string[] {
+  const files = [...text.matchAll(FILE)].map(([, file]) => file);
+  const titles = files
     .filter((file) => /\.test\.tsx?$/.test(file) && existsSync(file))
     .flatMap((file) =>
       [...read(file).matchAll(/\bit\(\s*"((?:[^"\\]|\\.)*)"/g)].map(
         ([, t]) => t,
       ),
     );
-}
-
-/** What `text` names that doesn't exist: a file, a route, a decision or a test's name. */
-function missing(text: string): string[] {
-  const titles = testTitles(text);
   return [
-    ...[...text.matchAll(FILE)]
-      .map(([, file]) => file)
-      .filter((file) => !existsSync(file)),
+    ...files.filter((file) => !existsSync(file)),
     ...[...text.matchAll(ROUTE)]
       .map(([, route]) => route)
       .filter((route) => !existsSync(`src/app${route}`)),
@@ -61,14 +54,13 @@ function missing(text: string): string[] {
   ];
 }
 
-/** The rows of the Markdown table that follows `heading`, as their first cells. */
-function firstCells(heading: string): string[] {
+/** The rows of the table in the section headed `heading`, header and rule left out. */
+function rows(heading: string): string[] {
   const section = doc.split(/^## /m).find((s) => s.startsWith(heading))!;
   return section
     .split("\n")
     .filter((line) => line.startsWith("|") && !/^\|\s*-/.test(line))
-    .slice(1)
-    .map((line) => line.split("|")[1]!.trim());
+    .slice(1);
 }
 
 describe("docs/security.md", () => {
@@ -109,22 +101,27 @@ describe("docs/security.md", () => {
 
   it("gives a row to someone not signed in and to each role, in the code's order", () => {
     const roles = ROLES.map((role) => role[0]!.toUpperCase() + role.slice(1));
-    expect(firstCells("Who can do what")).toEqual(["Not signed in", ...roles]);
+    expect(
+      rows("Who can do what").map((line) => line.split("|")[1]!.trim()),
+    ).toEqual(["Not signed in", ...roles]);
   });
 
-  it("states each retention window as content/defaults.json sets it", () => {
-    const { retention } = JSON.parse(read("content/defaults.json"));
-    const stored = doc
-      .split(/^## /m)
-      .find((s) => s.startsWith("What is stored"))!;
-    const row = (name: string) =>
-      stored.split("\n").find((line) => line.startsWith(`| ${name}`)) ?? "";
-    expect(row("Traces")).toContain(`${retention.traces} days`);
-    expect(row("Cache reads")).toContain(`${retention.cacheReads} days`);
-    expect(row("Ticket sync log")).toContain(`${retention.syncLog} days`);
-    expect(row("A document's original")).toContain(
-      `${retention.documents} days`,
-    );
+  it("states every retention window as content/defaults.json sets it", () => {
+    const { retention } = JSON.parse(read("content/defaults.json")) as {
+      retention: Record<string, number>;
+    };
+    const rowNames: Record<string, string> = {
+      traces: "Traces",
+      cacheReads: "Cache reads",
+      syncLog: "Ticket sync log",
+      documents: "A document's original",
+    };
+    const stored = rows("What is stored");
+    for (const [key, days] of Object.entries(retention)) {
+      expect(rowNames[key], `a row for retention.${key}`).toBeDefined();
+      const row = stored.find((line) => line.startsWith(`| ${rowNames[key]}`));
+      expect(row, key).toContain(`${days} days`);
+    }
   });
 
   it("has no key, token, email address or phone number", () => {

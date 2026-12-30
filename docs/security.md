@@ -1,14 +1,8 @@
 # Security
 
-WorkBot's boundary is enforced in code, not by the model:
+WorkBot's boundary is enforced in code, below the model: roles on every page, action, route and tool, and rows per tenant. The model's own judgment decides only whether it follows an instruction planted in what it reads, and that is measured (see the end of "Decided below the model").
 
-- **Who:** a person or a service signs in with a key of its own and holds one role. Every staff page, Server Action and route checks that role on the server.
-- **Tools:** each tool carries the role it needs and refuses a caller below it.
-- **Rows:** the database shows a deployment only its own customer's rows.
-
-What still rests on the model's judgment is narrow and tested: whether to follow an instruction planted in what it reads. A tool that would act on such an instruction is offered only to roles that may use it, and a ticket write needs a person's confirmation in the terminal.
-
-Each claim names the code that makes it true and the test that checks it. `scripts/security-doc.test.ts` fails when a path or a decision named here doesn't exist. The decision behind this page is D24 in `brain/architecture/decisions.md`.
+Each claim names the code that makes it true and the test that checks it; `scripts/security-doc.test.ts` fails when a path, route, decision or test named here is gone (D24).
 
 ## Who can do what
 
