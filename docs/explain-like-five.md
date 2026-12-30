@@ -1146,3 +1146,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Injection Eval (a fire drill for tricks).** WorkBot will be tested against 20 attempts to trick it: orders typed in the chat, hidden in a ticket, a contact or a saved web page, or tucked inside a document. Each attempt checks that WorkBot didn't write a ticket, save a note, say what it shouldn't, change a document's fields or go along with the trick. Five of them will run on every change to a prompt, a tool, a model or an eval.
