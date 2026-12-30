@@ -1538,6 +1538,21 @@ Invariants:
 
 ## Todo
 
+### Security Note
+
+High · M · Improvement
+
+1. As the developer, I can open docs/security.md and see in one table what someone not signed in, a viewer, an employee, an agent and an admin can each do (pages, routes, the assistant's tools and ticket writes), and which of those limits are enforced in code, below the model, rather than by the model's judgment.
+2. As the developer, I can read in docs/security.md what WorkBot stores and where, how long each kind is kept (with its retention window), how sign-in keys, session tokens and connected GitHub tokens are kept, which outside providers receive data, and what is not built yet.
+3. As the developer, I find the decision recorded as D24 at the end of brain/architecture/decisions.md, with D5 marked fully reversed by it, and the backlog, the README, AGENTS.md and docs/architecture.md no longer describe sign-in as missing or the routes as open to anyone.
+4. pnpm test scripts fails when a file path or a decision named in docs/security.md doesn't exist.
+
+Invariants:
+
+- Every claim in docs/security.md names the code or the test that makes it true, and every path it names exists.
+- docs/security.md holds no secret, key, token or person's personal details.
+- Nothing but documentation and its one test changes: no code behaviour changes.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

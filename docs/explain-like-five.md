@@ -1148,3 +1148,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Security Note (the house rules on one page).** One page will say who can do what in WorkBot, from someone not signed in up to an admin, which of those rules the code itself enforces rather than leaving them to the model, what WorkBot keeps and for how long, and what isn't built yet. A check will fail if the page names a file that doesn't exist.
