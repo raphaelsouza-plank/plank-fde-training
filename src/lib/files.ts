@@ -3,7 +3,8 @@
  * zip by the names of its parts, read from the archive's central directory without
  * unpacking a part (D25). Every upload path reads a file with `readUpload`, so its name
  * and the type its sender claims never decide how it is read. A Word document's or a
- * workbook's text comes from `officeText`, which unpacks only the parts that hold it.
+ * workbook's text comes from `officeText`, which unpacks only the parts that hold it;
+ * a Word document's is `docxText`, its tracked changes written in place as [+…+] and [-…-].
  */
 import { inflateRawSync } from "node:zlib";
 
@@ -363,18 +364,112 @@ function* elements(
 const runs = (xml: string, tag: string) =>
   Array.from(elements(xml, tag), ({ inner }) => decodeEntities(inner)).join("");
 
-/** A Word document's paragraphs, one per line, with its tabs and line breaks. */
+/**
+ * The text of a Word document's body (word/document.xml only: its headers, footers,
+ * footnotes and comments are not read): each paragraph on a line, a table row on a line
+ * with its cells split by " | ", and each tracked change in its place in the sentence,
+ * an insertion as [+60+] and a deletion as [-30-]. Throws OfficeFileError for a file
+ * officeText can't read.
+ */
+export function docxText(bytes: Uint8Array): string {
+  return officeText(bytes, DOCX);
+}
+
+/** The marks docxText writes around a tracked change, by the tag that holds it. */
+const CHANGES: Record<string, "+" | "-"> = {
+  "w:ins": "+",
+  "w:moveTo": "+",
+  "w:del": "-",
+  "w:moveFrom": "-",
+};
+
+/** The tags whose opening and closing docxText follows, to report one never closed. */
+const FOLLOWED = new Set([
+  "w:p",
+  "w:tc",
+  "w:tr",
+  "w:t",
+  "w:delText",
+  ...Object.keys(CHANGES),
+]);
+
+/**
+ * docxText's one pass over word/document.xml: tag by tag with indexOf, never a
+ * backtracking regex, so a crafted part costs no more than its length. Text is taken
+ * from `<w:t>` and, inside a deletion, `<w:delText>`; consecutive text under the same
+ * mark is written as one change. A paragraph inside a table cell joins its cell, the
+ * cell's paragraphs split by spaces. A followed tag never closed throws OfficeFileError.
+ */
 function wordText(xml: string): string {
-  return Array.from(elements(xml, "w:p"), ({ inner }) =>
-    runs(
-      inner
-        .replaceAll("<w:tab/>", "<w:t>\t</w:t>")
-        .replaceAll("<w:br/>", "<w:t>\n</w:t>"),
-      "w:t",
-    ),
-  )
-    .join("\n")
-    .trim();
+  const lines: string[] = [];
+  const open: string[] = [];
+  const rows: string[][] = [];
+  const cells: string[][] = [];
+  let paragraph: { mark: "" | "+" | "-"; text: string }[] = [];
+  // The changes the text is inside, innermost last: an insertion later deleted reads
+  // as a deletion.
+  const changes: ("+" | "-")[] = [];
+  let reading = false;
+  let tabStops = false;
+  const add = (text: string) => {
+    const last = paragraph.at(-1);
+    const mark = changes.at(-1) ?? "";
+    if (last && last.mark === mark) last.text += text;
+    else paragraph.push({ mark, text });
+  };
+  let at = 0;
+  while (at < xml.length) {
+    const tag = xml.indexOf("<", at);
+    if (tag === -1) break;
+    if (reading && tag > at) add(decodeEntities(xml.slice(at, tag)));
+    const end = xml.indexOf(">", tag);
+    if (end === -1) throw unclosed(open.at(-1) ?? xml.slice(tag + 1, tag + 20));
+    at = end + 1;
+    const closing = xml[tag + 1] === "/";
+    const selfClosing = xml[end - 1] === "/";
+    const name = /^[^\s/>]+/.exec(xml.slice(tag + (closing ? 2 : 1), end))?.[0];
+    if (!name) continue;
+    if (!closing && !selfClosing && FOLLOWED.has(name)) open.push(name);
+    if (closing && FOLLOWED.has(name)) {
+      if (open.at(-1) !== name) continue;
+      open.pop();
+    }
+    if (name === "w:tabs") tabStops = !closing && !selfClosing;
+    else if (name === "w:tab" && selfClosing && !tabStops) add("\t");
+    else if (name === "w:br" && selfClosing) add("\n");
+    else if (name === "w:t" || name === "w:delText") {
+      reading = !closing && !selfClosing;
+    } else if (name in CHANGES) {
+      // A self-closing change marks a paragraph mark or a property, not text.
+      if (closing) changes.pop();
+      else if (!selfClosing) changes.push(CHANGES[name]!);
+    } else if (name === "w:p") {
+      if (closing || selfClosing) {
+        const line = paragraph
+          .map((part) =>
+            part.mark ? `[${part.mark}${part.text}${part.mark}]` : part.text,
+          )
+          .join("");
+        const cell = cells.at(-1);
+        if (cell) cell.push(line);
+        else lines.push(line);
+        paragraph = [];
+      }
+    } else if (name === "w:tc" && !selfClosing) {
+      if (closing) rows.at(-1)?.push((cells.pop() ?? []).join(" ").trim());
+      else cells.push([]);
+    } else if (name === "w:tr" && !selfClosing) {
+      if (closing) {
+        const row = (rows.pop() ?? []).join(" | ");
+        const cell = cells.at(-1);
+        // A row of a table inside a cell joins that cell.
+        if (cell) cell.push(row);
+        else lines.push(row);
+      } else rows.push([]);
+    }
+  }
+  if (open.length > 0) throw unclosed(open.at(-1)!);
+  return lines.join("\n").trim();
 }
 
 /** A workbook's shared strings, in order. */

@@ -125,3 +125,79 @@ export function xlsx(sheets: string[][][]): Uint8Array<ArrayBuffer> {
     ...sheetParts,
   ]);
 }
+
+const escapeXml = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/**
+ * A minimal Word document built from `paragraphs` written in docxText's notation, for
+ * tests: plain text becomes a run, [+…+] an insertion and [-…-] a deletion by `author`,
+ * each its own tracked change, and a line with " | " a table row (consecutive rows make
+ * one table), so docxText reads each paragraph back as written. It builds the file
+ * from nothing: it never opens or fills a template.
+ */
+export function docxFrom(
+  paragraphs: string[],
+  author: string,
+): Uint8Array<ArrayBuffer> {
+  let id = 0;
+  const change = (tag: "w:ins" | "w:del", run: string) =>
+    `<${tag} w:id="${++id}" w:author="${escapeXml(author)}" w:date="2026-12-30T00:00:00Z">${run}</${tag}>`;
+  const runs = (text: string) =>
+    text
+      .split(/(\[\+[\s\S]*?\+\]|\[-[\s\S]*?-\])/)
+      .filter((part) => part !== "")
+      .map((part) => {
+        const inner = escapeXml(part.slice(2, -2));
+        if (part.startsWith("[+") && part.endsWith("+]")) {
+          return change(
+            "w:ins",
+            `<w:r><w:t xml:space="preserve">${inner}</w:t></w:r>`,
+          );
+        }
+        if (part.startsWith("[-") && part.endsWith("-]")) {
+          return change(
+            "w:del",
+            `<w:r><w:delText xml:space="preserve">${inner}</w:delText></w:r>`,
+          );
+        }
+        return `<w:r><w:t xml:space="preserve">${escapeXml(part)}</w:t></w:r>`;
+      })
+      .join("");
+  const paragraph = (text: string) => `<w:p>${runs(text)}</w:p>`;
+  let body = "";
+  for (const [i, text] of paragraphs.entries()) {
+    if (!text.includes(" | ")) {
+      body += paragraph(text);
+      continue;
+    }
+    const row = `<w:tr>${text
+      .split(" | ")
+      .map((cell) => `<w:tc>${paragraph(cell)}</w:tc>`)
+      .join("")}</w:tr>`;
+    const first = !paragraphs[i - 1]?.includes(" | ");
+    const last = !paragraphs[i + 1]?.includes(" | ");
+    body += `${first ? "<w:tbl>" : ""}${row}${last ? "</w:tbl>" : ""}`;
+  }
+  const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  return zip([
+    {
+      name: "[Content_Types].xml",
+      data:
+        '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    },
+    {
+      name: "_rels/.rels",
+      data:
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    },
+    {
+      name: "word/document.xml",
+      data: `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`,
+    },
+  ]);
+}
