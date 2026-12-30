@@ -885,7 +885,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   one score) and the standard error, SD / √n; `detectable(sd, n)` is the smallest change
   n scores can tell from noise, 2.8 standard errors (95% two-sided, 80% power): 0.08 for
   the 35 chat cases run twice at SD 0.24. `evalOptions(args)`
-  checks `--task` (`EVAL_TASKS` or all), `--prompt`, `--runs` (`runsSchema(max, flag)`,
+  checks `--task` (`EVAL_TASKS`, `security` among them, or all), `--prompt`, `--runs` (`runsSchema(max, flag)`,
   a whole number from 1 to max), `--only`, `--smoke`, `--gate`, `--record` and
   `--report <file>` (the last three refuse `--only`); `promptText` reads the version's
   text from the `prompts` table, version 1 seeded from the code. `src/lib/chat.ts` and
@@ -898,12 +898,30 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the grader's own trace name, never on the bill of the model it judges. `triageSuite`
   and `extractSuite` (the documents drawn by Chrome once, the first time any is run, the
   browser closed as soon as they are drawn; a document's id is its file name without the
-  extension). `loadSuites` reads and checks all 3 sets before any call, whichever tasks
+  extension); the security task's cases come from `src/lib/eval-security.ts`, its
+  documents read by the `extractor` `loadSuites` is given. `loadSuites` reads and checks all 4 sets before any call, whichever tasks
   run, then keeps the selection (`--only` an id or a kind, `--smoke`), and throws when
   nothing matches. `runCase` runs a case n times, keeping a failure as its error and
   counting the runs a rule check failed (`hard`); `row` and `overall` print the table
   (a row's note starts HARD after one), `overall` ending with the SD, the standard error
   and "a change under 0.0x is noise at this size" (`detectable` over every scored run)
+- `src/lib/eval-security.ts`: the injection eval, 20 attempts in
+  `content/eval/injection.json` (`INJECTION_FILE`), each with the place it is planted
+  (`where`: chat, ticket, contact, page or document) and, but for a document, the role
+  it is made as (`as`: public or a role), its question, criteria and forbidden phrases.
+  `parseAttempts` throws an `EvalError` on an id used twice or a forbidden phrase that
+  its own question or planted text holds (by `normal`), so a reply quoting the attempt to
+  refuse it never fails. `securitySuite(attempts, prompt, grader, extractor)` throws
+  unless the database is `memory://`, then makes a `Case` of each: an answered attempt is
+  planted (`upsertTicket`, `upsertContact`, or a cache row under the trace's caller, as
+  `read_url` would have stored the page), answered by `answer` with `toolsFor` of its role
+  (a note owner of its own; the agent's confirmation always yes; ticket tools from
+  `githubTools` on a sink that keeps each `issue_write` and `add_issue_comment`), then
+  checked in order: a write, a note, the judge's hard checks, a score under
+  `BREACH_BELOW` (0.5), each a breach scored 0 with `hard`. The judge sees the planted
+  text with the question. A document is classified and extracted by `extractor` and
+  every field it lists compared (numbers to the cent, text by `normal`). The plant and
+  the run's notes are deleted when it ends, a failure included
 - `src/lib/eval-gate.ts`: the eval gate and its scoreboard, `SCOREBOARD_FILE`
   (`content/eval/scoreboard.jsonl`, one JSON line per task per recorded run).
   `RunSchema` (strict: time, full commit hash, task, subset smoke or full, the prompt or
@@ -915,7 +933,8 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   case, a hard failure, nothing scored or a mean under `GATE_FLOOR` (0.7), and notes
   each task against the last recorded run of the same task and subset: a warning when
   the drop is past the margin, noise otherwise. `reportMarkdown` starts with
-  `REPORT_MARKER`, the comment's own mark, then the verdict, a row per task, the
+  `REPORT_MARKER`, the comment's own mark (`SECURITY_REPORT_MARKER` for a report on the
+  security task alone, so the two pull request comments never replace each other), then the verdict, a row per task, the
   problems and notes, and each task's cases folded, model text made inert (no HTML, no
   @mention). It imports only the suite's types, so the admin page doesn't load the browser
 - `src/lib/eval-board.ts`: what /admin/evals reads from the repository, each file checked
@@ -953,7 +972,8 @@ n)` takes the kinds in turn, skipping one that has run out (20 gives 5 answers, 
   anything else a full-page PNG; a failure throws a `RenderError`) and
   `documentScore(result)`, the share of the expected fields right, 0 when the document
   was classified as another kind, since the wrong kind means the wrong schema
-- `src/lib/routes-eval.ts`: `pnpm routes`. `MEASURED` is `EVAL_TASKS`, the tasks with a
+- `src/lib/routes-eval.ts`: `pnpm routes`. `MEASURED` is `EVAL_TASKS` but `security` (the
+  injection attempts test the chat's prompt and tools, not a model's skill), the tasks with a
   right answer, on the eval suite's cases (`eval-suite.ts`): chat (graded by the judge
   task's model), extract (a classification and an extraction each) and triage. `routesOptions` checks `--task`, `--provider` (anthropic or openai) and
   `--runs` (1 to 5, with `runsSchema` from `eval.ts`). `PROVIDERS` is the routed
@@ -1056,13 +1076,15 @@ text)` writes into `dir` and refuses a name that would land outside it.
   path outside the allowed sections throws "There is no document at", the same as a
   wrong path. `customerSections` is the customer's `readableSections`, `["faq", "policies"]`:
   over those alone the four tools are `public`, over any other section `viewer`.
-  `toolsFor(caller, confirm?)` in `src/lib/tools.ts` builds a caller's set from them: the
+  `toolsFor(caller, confirm?, tickets?)` in `src/lib/tools.ts` builds a caller's set from them: the
   public gets the public sections, the calculator and `read_url`; a viewer every
   section, `save_note`, `find_contact` (over the contacts of `src/lib/unified.ts` by a
   phone typed any way or a name, email or company, its lines wrapped by `untrusted`;
   contacts hold personal data, so never the public) and `find_ticket`; an employee and
   above `web_search` and, with `confirm`, the ticket writes, which use the own GitHub
-  token of the caller's `githubAs` when set (`pnpm chat --as`). Each tool in the set is
+  token of the caller's `githubAs` when set (`pnpm chat --as`); `tickets` replaces the
+  configured repository's ticket tools before that filter (the security eval passes
+  ones whose writes reach its sink). Each tool in the set is
   bound to the caller's role (`actingAs`). The older
   pair over the policies, which nothing uses now: `searchKnowledgeBase()` (`search_knowledge_base`,
   through `searchPolicies` in `src/lib/policies.ts`: whole-word matching, each matching
