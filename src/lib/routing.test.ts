@@ -36,7 +36,7 @@ function describeModel(model: ReturnType<typeof modelOf>) {
 const ANTHROPIC_IDS = ANTHROPIC_MODELS.map((model) => model.id) as string[];
 
 describe("the route table", () => {
-  it("has the 9 tasks, and every route in it resolves to a provider's model", () => {
+  it("has the 10 tasks, and every route in it resolves to a provider's model", () => {
     expect(TASKS).toEqual([
       "chat",
       "generate",
@@ -47,6 +47,7 @@ describe("the route table", () => {
       "triage",
       "read",
       "judge",
+      "analyze",
     ]);
     expect(allRoutes).toEqual(["anthropic/small", "anthropic/large"]);
     for (const task of TASKS) {

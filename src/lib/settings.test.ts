@@ -217,7 +217,7 @@ describe("parseRoutes", () => {
       "Chat=anthropic/small",
     ]) {
       expect(() => parseRoutes(bad), bad).toThrow(
-        "The tasks: chat, generate, research, investigate, summarize, extract, triage, read, judge. The routes: anthropic/small, anthropic/large.",
+        "The tasks: chat, generate, research, investigate, summarize, extract, triage, read, judge, analyze. The routes: anthropic/small, anthropic/large.",
       );
     }
     expect(() => parseRoutes("chat=anthropic/medium")).toThrow(

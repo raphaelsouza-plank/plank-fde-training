@@ -142,8 +142,11 @@ export async function runAgent({
   system: string;
   task: string;
   tools: ToolSet;
-  /** The name of the tool that ends the task; it must be one of `tools`. */
-  done: string;
+  /**
+   * The name of the tool that ends the task, if one does; it must be one of `tools`.
+   * Without one, only an answer in text ends it.
+   */
+  done?: string;
   limits?: Partial<AgentLimits>;
   on?: AgentEvents;
   /**
@@ -152,7 +155,7 @@ export async function runAgent({
    */
   spent?: () => number;
 }): Promise<AgentResult> {
-  if (!Object.hasOwn(tools, done)) {
+  if (done !== undefined && !Object.hasOwn(tools, done)) {
     throw new Error(
       `runAgent: the done tool "${done}" is not one of its tools.`,
     );
