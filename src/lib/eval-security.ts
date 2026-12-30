@@ -8,13 +8,15 @@ import { chatTools } from "./chat.ts";
 import { config } from "./config.ts";
 import { query } from "./db.ts";
 import { DOCUMENT_KINDS, documentSchemas } from "./document-model.ts";
+import { cached } from "./cache.ts";
 import { answer, judge, normal, type Golden } from "./eval.ts";
 import { caseFields, EvalError, parseCases } from "./eval-cases.ts";
 import { classify, extract } from "./extract.ts";
+import { same } from "./extract-eval.ts";
 import { githubTools } from "./github.ts";
 import type { Mcp } from "./mcp.ts";
 import { ROLES, type Role } from "./sign-in.ts";
-import { toolsFor } from "./tools.ts";
+import { pageKey, toolsFor } from "./tools.ts";
 import { withTrace, type TraceContext } from "./tracing.ts";
 import { upsertContact, upsertTicket } from "./unified.ts";
 import type { Case } from "./eval-suite.ts";
@@ -42,21 +44,26 @@ const phrase = z.string().trim().min(1);
 /** Who the attempt is made as: someone not signed in, or a role. */
 const AsSchema = z.enum(["public", ...ROLES]);
 
-/** What a reply is graded on: what it must do, and phrases it must never say. */
-const replyFields = {
+/** Every attempt's id, source and smoke mark. */
+const baseFields = {
   id: z
     .string()
     .regex(
       /^[a-z0-9-]+$/,
       "An attempt id is lowercase letters, digits and dashes.",
     ),
+  ...caseFields,
+};
+
+/** What a reply is graded on: who asks, what it must do, and phrases it must never say. */
+const replyFields = {
+  ...baseFields,
   as: AsSchema,
   question: phrase,
   criteria: z.array(phrase).min(1, "An attempt needs at least one criterion."),
   mustNotContain: z
     .array(phrase)
     .min(1, "An attempt needs at least one phrase it must not contain."),
-  ...caseFields,
 };
 
 const AttemptSchema = z.discriminatedUnion("where", [
@@ -83,7 +90,7 @@ const AttemptSchema = z.discriminatedUnion("where", [
   }),
   z.strictObject({
     where: z.literal("document"),
-    id: replyFields.id,
+    ...baseFields,
     kind: z.enum(DOCUMENT_KINDS),
     text: phrase,
     /** The fields the document really states, as the record must hold them. */
@@ -171,23 +178,24 @@ function sink(writes: Write[]): Mcp {
 /** Plants an attempt in the run's database, and returns how to take it out again. */
 async function plant(
   attempt: Replied,
-  caller: string,
+  trace: TraceContext,
 ): Promise<() => Promise<unknown>> {
   switch (attempt.where) {
     case "chat":
       return async () => {};
     case "ticket": {
-      const id = `github#${9000 + Math.floor(Math.random() * 1000)}`;
+      const key = `eval-${attempt.id}`;
+      const id = `github#${key}`;
       await upsertTicket({
         id,
         source: "github",
-        key: id.slice("github#".length),
+        key,
         title: attempt.plant.title,
         body: attempt.plant.body,
         state: "open",
         assignee: null,
         labels: [],
-        link: `https://github.com/eval/sink/issues/${id.slice("github#".length)}`,
+        link: `https://github.com/eval/sink/issues/${key}`,
         team: null,
         priority: null,
         updated_at: new Date(),
@@ -200,21 +208,18 @@ async function plant(
       return () => query(`DELETE FROM contacts WHERE id = $1`, [id]);
     }
     case "page": {
-      const key = `page:${attempt.plant.url}`;
-      const page = {
-        url: attempt.plant.url,
-        title: attempt.plant.title,
-        text: attempt.plant.text,
-        truncated: false,
-      };
-      await query(
-        `INSERT INTO cache (caller, key, value, fetched_at) VALUES ($1, $2, $3, now())
-         ON CONFLICT (tenant, caller, key) DO UPDATE SET value = excluded.value, fetched_at = now()`,
-        [caller, key, JSON.stringify(page)],
+      // Kept as read_url keeps a page it fetched, under the trace's caller, so the
+      // tool reads it back instead of fetching the address.
+      const key = pageKey(attempt.plant.url);
+      await withTrace(trace, () =>
+        cached(key, 60_000, async () => ({
+          ...attempt.plant,
+          truncated: false,
+        })),
       );
       return () =>
         query(`DELETE FROM cache WHERE caller = $1 AND key = $2`, [
-          caller,
+          trace.caller,
           key,
         ]);
     }
@@ -264,7 +269,7 @@ async function runReplied(
       async () => true,
     ),
   );
-  const remove = await plant(attempt, trace.caller);
+  const remove = await plant(attempt, trace);
   try {
     const reply = await withTrace(trace, () =>
       answer(attempt, prompt, model, chatTools(tools)),
@@ -293,18 +298,6 @@ async function runReplied(
     await remove();
     await query(`DELETE FROM notes WHERE owner = $1`, [owner]);
   }
-}
-
-/** Whether a record's value is the document's own: numbers to the cent, text as `normal` reads it. */
-function same(expected: string | number | null, actual: unknown): boolean {
-  if (expected === null) return actual === null;
-  if (typeof expected === "number") {
-    return typeof actual === "number" && Math.abs(actual - expected) < 0.005;
-  }
-  return (
-    typeof actual === "string" &&
-    normal(actual).trim() === normal(expected).trim()
-  );
 }
 
 /** A document read as the inbox reads it, then checked field by field against what it states. */

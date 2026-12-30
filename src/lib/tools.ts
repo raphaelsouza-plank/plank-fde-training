@@ -50,6 +50,9 @@ export const calculator = tool({
 });
 
 /** How long read_url keeps a page before fetching it again, from the settings: an hour by default. */
+/** The cache key read_url keeps a page under, for the caller of the current trace. */
+export const pageKey = (url: string) => `page:${url}`;
+
 const PAGE_MAX_AGE_MS = resolve(DEFAULTS, customer.settings, {
   routes: null,
 }).pageMaxAgeMs;
@@ -82,7 +85,7 @@ export const readUrl = tool({
       ),
   }),
   run: async ({ url }) => {
-    const read = await cached(`page:${url}`, PAGE_MAX_AGE_MS, () =>
+    const read = await cached(pageKey(url), PAGE_MAX_AGE_MS, () =>
       readPage(url),
     );
     // The cache hands back JSON as it was stored: checked, never trusted.
