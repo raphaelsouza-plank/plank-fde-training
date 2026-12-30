@@ -22,6 +22,7 @@ const constant = (name: string) => {
 };
 const SCOREBOARD_FILE = constant("SCOREBOARD_FILE");
 const REPORT_MARKER = constant("REPORT_MARKER");
+const SECURITY_REPORT_MARKER = constant("SECURITY_REPORT_MARKER");
 
 type Step = {
   name?: string;
@@ -59,6 +60,8 @@ const stepRunning = (job: Job, command: string) => {
 };
 
 const SMOKE = "pnpm eval --smoke --gate --report eval-report.md";
+const SECURITY_SMOKE =
+  "pnpm eval --task security --smoke --gate --report security-report.md";
 const FULL = "pnpm eval --task all --record";
 
 const PATHS = [
@@ -164,7 +167,20 @@ describe("the pull request job", () => {
     });
   });
 
-  it("posts the report, or edits the comment that starts with the marker, always", () => {
+  it("runs the security smoke gate after the chat's, even when that one failed, with the key and the in-memory database", () => {
+    const step = stepRunning(job, SECURITY_SMOKE);
+    expect(step.run?.trim()).toBe(SECURITY_SMOKE);
+    expect(step.env).toEqual({
+      ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}",
+      DATABASE_URL: "memory://",
+    });
+    expect(step.if).toBe("success() || failure()");
+    expect(job.steps.indexOf(step)).toBe(
+      job.steps.indexOf(stepRunning(job, SMOKE)) + 1,
+    );
+  });
+
+  it("posts each report, or edits the comment that starts with its own marker, always", () => {
     const comment = job.steps.find(
       (step) =>
         JSON.stringify(step).includes("eval-report.md") &&
@@ -173,9 +189,14 @@ describe("the pull request job", () => {
     expect(comment).toBeDefined();
     expect(comment?.if).toBe("always()");
     const body = JSON.stringify(comment);
-    expect(body).toContain(REPORT_MARKER);
+    expect(body).toContain("security-report.md");
+    // The marker is each report's first line, which reportMarkdown writes.
+    expect(comment?.run).toContain('marker=$(head -n 1 "$file")');
     expect(comment?.env?.GH_TOKEN).toBe("${{ github.token }}");
     expect(body).not.toContain("ANTHROPIC_API_KEY");
+    // Neither marker starts the other, so neither report edits the other's comment.
+    expect(SECURITY_REPORT_MARKER.startsWith(REPORT_MARKER)).toBe(false);
+    expect(REPORT_MARKER.startsWith(SECURITY_REPORT_MARKER)).toBe(false);
   });
 });
 

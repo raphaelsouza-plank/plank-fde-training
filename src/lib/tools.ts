@@ -49,6 +49,9 @@ export const calculator = tool({
   run: ({ expression }) => String(calculate(expression)),
 });
 
+/** The cache key read_url keeps a page under, for the caller of the current trace. */
+export const pageKey = (url: string) => `page:${url}`;
+
 /** How long read_url keeps a page before fetching it again, from the settings: an hour by default. */
 const PAGE_MAX_AGE_MS = resolve(DEFAULTS, customer.settings, {
   routes: null,
@@ -82,7 +85,7 @@ export const readUrl = tool({
       ),
   }),
   run: async ({ url }) => {
-    const read = await cached(`page:${url}`, PAGE_MAX_AGE_MS, () =>
+    const read = await cached(pageKey(url), PAGE_MAX_AGE_MS, () =>
       readPage(url),
     );
     // The cache hands back JSON as it was stored: checked, never trusted.
@@ -210,8 +213,15 @@ export type Caller = { role: Role; noteOwner: string; githubAs?: string };
  *   and comment_on_ticket when `confirm` can ask the person before each write, which
  *   only the terminal can; the web chat passes none. A write uses `githubAs`'s own
  *   token when they connected one, else GITHUB_TOKEN.
+ *
+ * `tickets` are the ticket tools before that filter: the configured repository's by
+ * default; the security eval passes its own, whose writes reach a sink, never GitHub.
  */
-export function toolsFor(caller: Caller | null, confirm?: Confirm): Tool[] {
+export function toolsFor(
+  caller: Caller | null,
+  confirm?: Confirm,
+  tickets: Tool[] = configuredTicketTools(confirm, caller?.githubAs),
+): Tool[] {
   const role = caller?.role ?? null;
   const tools: Tool[] = [
     ...knowledgeTools(reaches(role, "viewer") ? undefined : customerSections),
@@ -220,7 +230,7 @@ export function toolsFor(caller: Caller | null, confirm?: Confirm): Tool[] {
     ...(caller ? [saveNoteTool(caller.noteOwner)] : []),
     findContact,
     ...(config.braveSearchApiKey ? [webSearch(config.braveSearchApiKey)] : []),
-    ...configuredTicketTools(confirm, caller?.githubAs),
+    ...tickets,
   ];
   return actingAs(
     role,

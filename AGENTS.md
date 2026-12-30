@@ -31,7 +31,7 @@ the entry up to date when you change the command.
 - `pnpm chat`: WorkBot in the terminal (`cli/chat.ts`), with `/research` and `/investigate`
 - `pnpm try:anthropic "<prompt>"`: stream one real reply (needs `ANTHROPIC_API_KEY`)
 - `pnpm explain "<question>"`: the explainer in the terminal; spends your Claude Code subscription
-- `pnpm eval [--task chat|extract|triage|all] [--smoke] [--only <id>|<kind>] [--gate] [--record] [--report <file>]`: the eval suite, each task on its production route; `--gate` fails on a hard failure or a mean under 0.7, `--record` appends to `content/eval/scoreboard.jsonl` (shown on /admin/evals); spends ANTHROPIC_API_KEY credit: ask first
+- `pnpm eval [--task chat|extract|triage|security|all] [--smoke] [--only <id>|<kind>] [--gate] [--record] [--report <file>]`: the eval suite, each task on its production route (`security`, 20 injection attempts, on the chat's, with `DATABASE_URL=memory://`); `--gate` fails on a hard failure or a mean under 0.7, `--record` appends to `content/eval/scoreboard.jsonl` (shown on /admin/evals); spends ANTHROPIC_API_KEY credit: ask first
 - `pnpm eval:calibrate [--collect n]`: the judge against a person's scores in `content/eval/labels.json`; `--collect n` writes n replies for a person to score; spends credit: ask first
 - `pnpm eval:generate --task chat|triage|extract --count n`: candidate cases into `content/eval/candidates/` (git ignores it), for review; spends credit: ask first
 - `pnpm rule "<sentence>" [--approve]`: the model writes one rule for the served customer from the sentence, shows it and a dry run on the 100 newest stored records of its kind; `--approve` asks, then appends it to `content/customers/<id>.rules`; spends credit: ask first

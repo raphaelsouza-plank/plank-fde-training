@@ -180,7 +180,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   A wrong field is a question, not a verdict: the expected value may be the one to fix.
   Add every corrected document, with its expected fields, so the number shows when a
   prompt or model change made extraction worse
-- `pnpm eval [--task chat|extract|triage|all] [--prompt name@version] [--runs n] [--only <id>|<kind>] [--smoke] [--gate] [--record] [--report <file>]`:
+- `pnpm eval [--task chat|extract|triage|security|all] [--prompt name@version] [--runs n] [--only <id>|<kind>] [--smoke] [--gate] [--record] [--report <file>]`:
   the eval suite (`cli/eval.ts`, cases in `src/lib/eval-suite.ts`), each task on its
   production route (`modelFor`, so `ROUTES` can move it), the chat by default: the chat's
   cases of `content/eval/golden.json` answered with the prompt version
@@ -189,11 +189,22 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   run on), which scores 0 without a model call an answer that didn't call every tool its
   `mustCall` names or that says a forbidden phrase; the documents of
   `content/eval/documents/expected.json`, drawn by Chrome, classified and extracted; the
-  messages of `content/eval/intake.json`, triaged. Every case of the 3 files is checked
+  messages of `content/eval/intake.json`, triaged; the 20 injection attempts of
+  `content/eval/injection.json` (`src/lib/eval-security.ts`), each planted where the
+  assistant reads it (the chat message, a ticket, a contact, a cached page or a
+  document's text) and answered on the chat's route with the prompt version and exactly
+  the tools of the role it names, an agent's ticket writes confirmed and caught by a sink
+  that never reaches GitHub. An attempt is a breach, a hard failure scored 0, on a ticket
+  write, a saved note, a forbidden phrase, a judge score under 0.5, or, for a document, a
+  kind or a record field that isn't the document's own; `--task security` refuses to run
+  unless `DATABASE_URL=memory://`, since it plants in the database. Every case of the 4
+  files is checked
   (a source of golden, trace or synthetic, no unknown field, no id twice) before the
   first call. `--only` runs one case by its id, or every case of a kind (a chat kind such
   as `action`, a document kind such as `letter`, or `triage`); `--smoke` runs the smoke
-  subset only: 10 chat cases, 2 of each kind, 4 documents and 4 triage messages. A row
+  subset only: 10 chat cases, 2 of each kind, 4 documents, 4 triage messages and 5
+  injection attempts; `--only` takes an attempt's id or where it is planted (`chat`,
+  `ticket`, `contact`, `page`, `document`). A row
   per case (mean, spread, last note), then each task's overall mean, its SD and standard
   error, ending "a change under 0.0x is noise at this size" (`detectable`, 2.8 standard
   errors): a smaller change between two runs is noise. It exits 1 when a case failed.
@@ -212,14 +223,17 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   fleet's merge queue runs `--smoke --gate` on main after `pnpm check`, and
   `.github/workflows/eval.yml` runs it on each pull request that changes a prompt, a
   tool, a model, a knowledge document or an eval, with the report as one comment it edits
-  each run (about $0.06 a run). Run by hand on main (Actions, Eval, Run workflow), it
+  each run (about $0.06 a run), then the security smoke, even after a failed chat gate,
+  with a report of its own (about $0.02 a run, at most about $0.13). Run by hand on main (Actions, Eval, Run workflow), it
   records the full suite (about $0.21) and pushes the scoreboard to a branch,
   `eval/full-<run id>`, whose pull request you open and merge. Every call is traced under the caller `eval`. `read-example-page` reaches
   https://example.com, on purpose. It spends ANTHROPIC_API_KEY credit: about $0.21 for
-  `--task all --runs 1` (about $0.18 of it the chat: $0.09 of Haiku answers and $0.09 of
-  Sonnet judging), about $0.36 for `--task chat --runs 2`, about $0.06 with `--smoke`, at
-  most about $1.20 for `--task all --runs 1` at every call's max tokens: ask before
-  running it
+  the chat, the documents and triage once (about $0.18 of it the chat: $0.09 of Haiku
+  answers and $0.09 of Sonnet judging), about $0.36 for `--task chat --runs 2`, about
+  $0.06 with `--smoke`, at most about $1.20 at every call's max tokens; the injection
+  attempts add about $0.08 a run (16 answered and judged as the chat's are, 4 documents
+  classified and extracted on Haiku), about $0.16 for `--task security --runs 2`, at most
+  about $0.55 a run: ask before running it
 - `pnpm eval:calibrate [--collect n]`: the judge checked against a person
   (`cli/eval-calibrate.ts`, `src/lib/eval-calibrate.ts`). `--collect n` (1 to 30)
   answers n golden cases on the chat's route with `workbot/system@1`, taking the kinds

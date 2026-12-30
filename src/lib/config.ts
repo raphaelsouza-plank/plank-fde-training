@@ -86,12 +86,13 @@ export type Deployment = ReturnType<typeof readDeployment>;
 
 /**
  * Where requests are stored: a `postgres://` (or `postgresql://`) URL for a Postgres
- * server, `memory://` for a throwaway in-memory database (tests), or null when
+ * server, `memory://` exactly for a throwaway in-memory database (tests: with anything
+ * after it, PGlite would store a database in a folder of that name), or null when
  * DATABASE_URL is unset, for the embedded database in `.data/pg`.
  */
 function readDatabaseUrl(): string | null {
   const value = optional(process.env.DATABASE_URL);
-  if (value && !/^(postgres(ql)?|memory|file):\/\//.test(value)) {
+  if (value && !/^((postgres(ql)?|file):\/\/|memory:\/\/$)/.test(value)) {
     throw new Error(
       "Invalid DATABASE_URL. Expected a postgres:// or postgresql:// URL, memory://, or file://<folder>.",
     );

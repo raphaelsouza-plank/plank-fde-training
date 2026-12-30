@@ -1,5 +1,5 @@
 /**
- * The eval in the terminal: `pnpm eval [--task chat|extract|triage|all] [--prompt
+ * The eval in the terminal: `pnpm eval [--task chat|extract|triage|security|all] [--prompt
  * name@version] [--runs n] [--only <id>|<kind>] [--smoke] [--gate] [--record] [--report <file>]`.
  *
  * Runs each case of the tasks asked for (the chat by default) on the task's production
@@ -7,7 +7,10 @@
  * the prompt version (`workbot/system@1` by default, read from the app's database, which
  * DATABASE_URL names, or `.data/pg`) and graded by the judge task's model; the
  * extraction's documents drawn by Chrome, classified and extracted; the triage messages
- * triaged. Prints a row per case as it finishes, with the mean, the spread and the last
+ * triaged; the injection attempts (src/lib/eval-security.ts) planted, answered on the
+ * chat's route with the prompt version and the tools of each attempt's role, and checked
+ * for a write, a note, a forbidden phrase, the judge's verdict or a wrong record field,
+ * which needs DATABASE_URL=memory://. Prints a row per case as it finishes, with the mean, the spread and the last
  * note, then each task's overall mean, and exits 1 when a case failed. `--smoke` runs
  * only the smoke subset. `--gate` exits 1 on a hard failure or a task's mean under 0.7,
  * and compares each mean with the scoreboard's last run of the same subset; `--record`
@@ -24,6 +27,7 @@ import { argv, stderr, stdout } from "node:process";
 import { terminalText } from "../src/lib/chat-commands.ts";
 import { config } from "../src/lib/config.ts";
 import {
+  EVAL_ROUTES,
   EVAL_TASKS,
   EVAL_CALLER,
   evalOptions,
@@ -46,6 +50,7 @@ import {
   TABLE_HEADER,
   type CaseResult,
 } from "../src/lib/eval-suite.ts";
+import { requireMemoryDatabase } from "../src/lib/eval-security.ts";
 import { modelFor, modelIdFor } from "../src/lib/routing.ts";
 
 function fail(message: string): never {
@@ -63,6 +68,8 @@ if (!config.anthropicApiKey) {
 const { options, prompt, suites, measuring, history, commit } =
   await (async () => {
     const options = evalOptions(argv.slice(2));
+    // Before the database opens: the security task plants only in memory.
+    if (options.tasks.includes("security")) requireMemoryDatabase();
     const measuring = options.gate || options.record || options.report !== null;
     const history = measuring ? await readScoreboard(SCOREBOARD_FILE) : [];
     const commit = measuring
@@ -74,6 +81,7 @@ const { options, prompt, suites, measuring, history, commit } =
       selection: options,
       prompt: prompt.text,
       grader: { model: modelFor("judge"), name: JUDGE_LABEL },
+      extractor: modelFor("extract"),
     });
     return { options, prompt, suites, measuring, history, commit };
   })().catch((error: unknown) => fail((error as Error).message));
@@ -86,11 +94,14 @@ const measured: { run: Run; table: string }[] = [];
 for (const task of EVAL_TASKS) {
   const cases = suites[task];
   if (!cases) continue;
-  const model = modelFor(task);
-  const label = task === "chat" ? prompt.label : modelIdFor(task);
+  const route = EVAL_ROUTES[task];
+  const model = modelFor(route);
+  const prompted = route === "chat";
+  const label = prompted ? prompt.label : modelIdFor(route);
   stdout.write(
-    `\n${task}: ${cases.length} case(s), ${options.runs} run(s) each, on ${modelIdFor(task)}` +
-      `${task === "chat" ? ` with ${prompt.label}, judged by ${modelIdFor("judge")}` : ""}.\n\n${TABLE_HEADER}\n`,
+    `\n${task}: ${cases.length} case(s), ${options.runs} run(s) each, on ${modelIdFor(route)}` +
+      `${prompted ? ` with ${prompt.label}, judged by ${modelIdFor("judge")}` : ""}` +
+      `${task === "security" ? `, documents read by ${modelIdFor("extract")}` : ""}.\n\n${TABLE_HEADER}\n`,
   );
   const results: CaseResult[] = [];
   for (const c of cases) {
@@ -107,7 +118,7 @@ for (const task of EVAL_TASKS) {
       commit,
       subset: options.smoke ? ("smoke" as const) : ("full" as const),
       label,
-      model: modelIdFor(task),
+      model: modelIdFor(route),
     };
     const table = [TABLE_HEADER, ...results.map(row)].join("\n");
     measured.push({ run: summarize(task, results, about), table });

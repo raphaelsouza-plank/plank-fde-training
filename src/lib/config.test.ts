@@ -123,8 +123,13 @@ describe("config.databaseUrl", () => {
     expect((await loadConfig()).databaseUrl).toBe(url);
   });
 
-  it("rejects any other URL when it is read", async () => {
-    vi.stubEnv("DATABASE_URL", "mysql://localhost/workbot");
+  it.each([
+    "mysql://localhost/workbot",
+    // PGlite would store these in folders on disk, not in memory.
+    "memory://../.data/pg",
+    "memory://x",
+  ])("rejects %s when it is read", async (url) => {
+    vi.stubEnv("DATABASE_URL", url);
     const config = await loadConfig();
 
     expect(() => config.databaseUrl).toThrow("Invalid DATABASE_URL");

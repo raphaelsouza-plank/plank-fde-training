@@ -8,6 +8,7 @@ import {
   NoObjectGeneratedError,
   Output,
   type LanguageModel,
+  type ToolSet,
 } from "ai";
 import { z } from "zod";
 
@@ -18,6 +19,7 @@ import type { Triage } from "./intake.ts";
 import { SYSTEM_PROMPT_NAME, versions } from "./prompts.ts";
 import { TEAMS } from "./requests.ts";
 import { PRIORITIES } from "./request-model.ts";
+import type { Task } from "./settings.ts";
 import { SYSTEM_PROMPT } from "./system-prompt.ts";
 
 /**
@@ -118,9 +120,21 @@ export function parseGolden(text: string): Golden[] {
   return parseCases(text, GOLDEN_FILE, GoldenSetSchema);
 }
 
-/** The tasks pnpm eval and pnpm routes score: each has a set of cases with a right answer. */
-export const EVAL_TASKS = ["chat", "extract", "triage"] as const;
+/**
+ * The tasks pnpm eval scores, each with a set of cases with a right answer: the chat's
+ * golden cases, the documents, the triage messages, and the injection attempts
+ * (src/lib/eval-security.ts), which run on the chat's model.
+ */
+export const EVAL_TASKS = ["chat", "extract", "triage", "security"] as const;
 export type EvalTask = (typeof EVAL_TASKS)[number];
+
+/** The route each eval task runs on: its own, and the chat's for the injection attempts. */
+export const EVAL_ROUTES = {
+  chat: "chat",
+  extract: "extract",
+  triage: "triage",
+  security: "chat",
+} as const satisfies Record<EvalTask, Task>;
 
 /**
  * pnpm eval's options: the tasks, the chat's prompt version (`workbot/system@2`), the
@@ -248,15 +262,16 @@ export async function promptText(
  * off by the step limit comes back as the text it had, possibly empty, which `judge` scores 0.
  */
 export async function answer(
-  golden: Golden,
+  golden: Pick<Golden, "question">,
   prompt: string,
   model: LanguageModel,
+  tools: ToolSet = chatTools(),
 ): Promise<Reply> {
   const { text, steps } = await generateText({
     model,
     system: systemMessages(prompt),
     prompt: golden.question,
-    tools: chatTools(),
+    tools,
     stopWhen: isStepCount(ANSWER_MAX_STEPS),
     maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
   });
