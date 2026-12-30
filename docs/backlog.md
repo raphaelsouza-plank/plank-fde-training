@@ -1549,7 +1549,7 @@ Invariants:
 
 - Every claim in docs/security.md names the code or the test that makes it true, and every path it names exists.
 - docs/security.md holds no secret, key, token or person's personal details.
-- Nothing but documentation and its one test changes: no code behaviour changes.
+- Nothing but documentation and the tests that check it changes: no code behaviour changes.
 
 ## Todo
 
@@ -1578,3 +1578,17 @@ Medium · Improvement
    before sending it.
 2. As an admin, each reviewed document records who approved or rejected it, on its inbox
    entry.
+
+### Stored Data Table
+
+High · Improvement
+
+1. As the developer, I can read in the "What is stored" table of docs/security.md every table WorkBot keeps, recordings, chat_requests (client IPs, an hour), prompts, notifications, filings, syncs and chunks included, each with where it is and how long it is kept, or "until deleted; no window yet".
+2. pnpm test scripts fails when a table in src/lib/schema.ts, or one generated from content/entities/, has no row in that table.
+
+Invariants:
+
+- Every window the table states is the one the code or content/defaults.json sets.
+- Nothing but documentation and the tests that check it changes: no code behaviour changes.
+
+Found in the review of PR #277 (Security Note): the table lists the personal and secret data but not every table. To evaluate whether it is needed.
