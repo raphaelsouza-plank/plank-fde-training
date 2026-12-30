@@ -22,9 +22,9 @@ import {
 export const MAX_SHEET_UNPACKED_BYTES = 64 * 1024 * 1024;
 
 /** How many top rows are searched for the header. */
-export const HEADER_ROWS = 10;
+const HEADER_ROWS = 10;
 
-export const COLUMN_TYPES = [
+const COLUMN_TYPES = [
   "DOUBLE",
   "DATE",
   "TIMESTAMP",
@@ -41,7 +41,7 @@ export const ColumnSchema = z.strictObject({
 export type Column = z.infer<typeof ColumnSchema>;
 
 /** One figure of the Total row against the sum of its column. */
-export const FigureSchema = z.strictObject({
+const FigureSchema = z.strictObject({
   column: z.string(),
   total: z.number(),
   sum: z.number(),
@@ -69,6 +69,9 @@ export class SheetError extends Error {
   override name = "SheetError";
 }
 
+/** Why a workbook over MAX_FILE_BYTES is refused, before or after it is read. */
+export const TOO_BIG = `The workbook is over ${MAX_FILE_BYTES[XLSX] / 1024 / 1024} MB.`;
+
 /**
  * Reads the first worksheet of an Excel workbook. The file must be one by its bytes,
  * within MAX_FILE_BYTES and unpacking to at most MAX_SHEET_UNPACKED_BYTES, both
@@ -78,11 +81,7 @@ export async function readSheet(bytes: Uint8Array): Promise<Sheet> {
   if (formatOf(bytes) !== XLSX) {
     throw new SheetError("The file isn't an Excel workbook (.xlsx).");
   }
-  if (bytes.byteLength > MAX_FILE_BYTES[XLSX]) {
-    throw new SheetError(
-      `The workbook is over ${MAX_FILE_BYTES[XLSX] / 1024 / 1024} MB.`,
-    );
-  }
+  if (bytes.byteLength > MAX_FILE_BYTES[XLSX]) throw new SheetError(TOO_BIG);
   try {
     checkUnpacked(bytes, MAX_SHEET_UNPACKED_BYTES);
   } catch (error) {
@@ -105,7 +104,8 @@ function fromWorksheet(worksheet: ExcelJS.Worksheet): Sheet {
   const top = Math.min(HEADER_ROWS, worksheet.rowCount);
   let header: { at: number; cells: string[] } | undefined;
   for (let at = 1; at <= top && !header; at++) {
-    const cells = values(worksheet.getRow(at), worksheet.getRow(at).cellCount);
+    const row = worksheet.getRow(at);
+    const cells = values(row, row.cellCount);
     if (isHeader(cells)) header = { at, cells: cells as string[] };
   }
   if (!header) {
@@ -128,13 +128,16 @@ function fromWorksheet(worksheet: ExcelJS.Worksheet): Sheet {
   const rows: Value[][] = [];
   for (let at = header.at + 1; at <= worksheet.rowCount; at++) {
     const row = worksheet.getRow(at);
-    const cells = values(row, Math.max(width, row.cellCount));
-    if (cells.slice(width).some((cell) => cell !== null)) {
-      throw new SheetError(
-        `Row ${at} has a value past the header's ${width} columns.`,
-      );
+    for (let column = width + 1; column <= row.cellCount; column++) {
+      const cell = row.getCell(column);
+      if (plain(cell.value, cell) !== null) {
+        throw new SheetError(
+          `Row ${at} has a value past the header's ${width} columns.`,
+        );
+      }
     }
-    if (cells.some((cell) => cell !== null)) rows.push(cells.slice(0, width));
+    const cells = values(row, width);
+    if (cells.some((cell) => cell !== null)) rows.push(cells);
   }
 
   // A last row labeled Total is a check on the data, not part of it.
@@ -160,7 +163,7 @@ function values(row: ExcelJS.Row, width: number): Value[] {
   const cells: Value[] = [];
   for (let column = 1; column <= width; column++) {
     const cell = row.getCell(column);
-    cells.push(plain(cell.value, () => cell.address));
+    cells.push(plain(cell.value, cell));
   }
   return cells;
 }
@@ -171,30 +174,32 @@ function values(row: ExcelJS.Row, width: number): Value[] {
  * master's value), and an empty string as no value. An error value or a formula with
  * no saved result throws: there's no value to read.
  */
-function plain(value: ExcelJS.CellValue, address: () => string): Value {
+function plain(value: ExcelJS.CellValue, cell: ExcelJS.Cell): Value {
   if (value === null || value === undefined) return null;
   if (value instanceof Date) return value;
   if (typeof value === "number") {
     if (!Number.isFinite(value))
-      throw new SheetError(`${address()} isn't a number.`);
+      throw new SheetError(`${cell.address} isn't a number.`);
     return value;
   }
   if (typeof value === "boolean") return value;
   if (typeof value === "string") return value.trim() === "" ? null : value;
   if ("error" in value) {
-    throw new SheetError(`${address()} holds the error ${value.error}.`);
+    throw new SheetError(`${cell.address} holds the error ${value.error}.`);
   }
   if ("formula" in value || "sharedFormula" in value) {
     if (value.result === undefined) {
-      throw new SheetError(`${address()} is a formula with no saved result.`);
+      throw new SheetError(
+        `${cell.address} is a formula with no saved result.`,
+      );
     }
-    return plain(value.result as ExcelJS.CellValue, address);
+    return plain(value.result as ExcelJS.CellValue, cell);
   }
   if ("richText" in value) {
-    return plain(value.richText.map((run) => run.text).join(""), address);
+    return plain(value.richText.map((run) => run.text).join(""), cell);
   }
-  if ("text" in value) return plain(value.text, address);
-  throw new SheetError(`${address()} holds a value that can't be read.`);
+  if ("text" in value) return plain(value.text, cell);
+  throw new SheetError(`${cell.address} holds a value that can't be read.`);
 }
 
 const isHeader = (cells: Value[]): boolean =>
@@ -222,6 +227,14 @@ const isMidnight = (date: Date) =>
   date.getUTCSeconds() === 0 &&
   date.getUTCMilliseconds() === 0;
 
+/** The type a single value has. */
+function kindOf(value: string | number | boolean | Date): ColumnType {
+  if (typeof value === "number") return "DOUBLE";
+  if (typeof value === "boolean") return "BOOLEAN";
+  if (value instanceof Date) return isMidnight(value) ? "DATE" : "TIMESTAMP";
+  return "VARCHAR";
+}
+
 /**
  * The one type every value of the column fits: DOUBLE, DATE (dates at midnight),
  * TIMESTAMP, BOOLEAN, or VARCHAR when they disagree or the column is empty.
@@ -231,16 +244,7 @@ function typeOf(rows: Value[][], index: number): ColumnType {
   for (const row of rows) {
     const value = row[index];
     if (value === null || value === undefined) continue;
-    const own: ColumnType =
-      typeof value === "number"
-        ? "DOUBLE"
-        : typeof value === "boolean"
-          ? "BOOLEAN"
-          : value instanceof Date
-            ? isMidnight(value)
-              ? "DATE"
-              : "TIMESTAMP"
-            : "VARCHAR";
+    const own = kindOf(value);
     if (type === undefined || type === own) type = own;
     else if (
       (type === "DATE" && own === "TIMESTAMP") ||

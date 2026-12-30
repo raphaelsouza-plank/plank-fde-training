@@ -53,7 +53,7 @@ describe("uploadSheet", () => {
     const big = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "big.xlsx");
     const read = vi.spyOn(big, "arrayBuffer");
     expect(await uploadSheet({ error: null }, form(big))).toEqual({
-      error: "big.xlsx: the workbook is over 10 MB.",
+      error: "big.xlsx: The workbook is over 10 MB.",
     });
     expect(read).not.toHaveBeenCalled();
     expect(

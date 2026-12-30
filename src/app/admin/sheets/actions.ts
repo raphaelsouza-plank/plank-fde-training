@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { type UploadState } from "@/components/file-upload";
 import { MAX_FILE_BYTES, XLSX } from "@/lib/files";
 import { requireUser } from "@/lib/require-user";
-import { SheetError, storeSheet } from "@/lib/sheets";
+import { SheetError, storeSheet, TOO_BIG } from "@/lib/sheets";
 
 /**
  * Server Action behind "Upload a sheet", for an agent or above: one Excel workbook
@@ -22,9 +22,7 @@ export async function uploadSheet(
     return { error: "Choose an Excel workbook (.xlsx)." };
   }
   if (file.size > MAX_FILE_BYTES[XLSX]) {
-    return {
-      error: `${file.name}: the workbook is over ${MAX_FILE_BYTES[XLSX] / 1024 / 1024} MB.`,
-    };
+    return { error: `${file.name}: ${TOO_BIG}` };
   }
   try {
     await storeSheet({
