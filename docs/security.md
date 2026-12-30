@@ -115,7 +115,7 @@ Everything is in one Postgres database: Neon in production, PGlite locally (`src
 | GitHub         | Ticket reads (the sync), and writes confirmed in the terminal                                       | `GITHUB_TOKEN` or the person's sealed token, through GitHub's MCP server (D20) |
 | PostHog        | Analytics events, sent through WorkBot's own `/ingest` path                                         | `POSTHOG_KEY` (`src/proxy.ts`)                                                 |
 | Inngest        | The document workflow's and the scheduled jobs' events                                              | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`                                     |
-| Neon           | The database                                                                                        | `DATABASE_URL`                                                                 |
+| Neon           | The database                                                                                        | `DATABASE_URL`, or `DATABASE_URL_UNPOOLED` when that is pooled                 |
 | The Claude CLI | Local runs only, on the developer's own subscription. `config.llmProvider` refuses it anywhere else | `CLAUDE_CODE_OAUTH_TOKEN`                                                      |
 
 ## Not built yet
