@@ -209,17 +209,22 @@ describe("docs/architecture.md", () => {
     const backlog = section("## Proposed backlog");
     // The fallback chain is built; a second provider behind it is not.
     expect(mentions(built, "fallback chain")).toBe(true);
-    for (const capability of [
-      "second provider",
-      "circuit breaker",
-      "response cache",
-      "shared rate limit",
-      "transcripts",
-      "sign-in",
-    ]) {
-      expect(mentions(missing, capability), capability).toBe(true);
-      expect(mentions(backlog, capability), capability).toBe(true);
-      expect(mentions(built, capability), capability).toBe(false);
+    // Each capability is either built, and named only under As built, or missing, and
+    // named under As missing and in the backlog, never under As built.
+    const capabilities: Record<string, "built" | "missing"> = {
+      "second provider": "missing",
+      "circuit breaker": "missing",
+      "response cache": "missing",
+      "shared rate limit": "missing",
+      transcripts: "missing",
+      "sign-in": "built",
+    };
+    for (const [capability, state] of Object.entries(capabilities)) {
+      const isBuilt = state === "built";
+      expect(mentions(built, capability), capability).toBe(isBuilt);
+      expect(mentions(missing, capability), capability).toBe(!isBuilt);
+      if (!isBuilt)
+        expect(mentions(backlog, capability), capability).toBe(true);
     }
   });
   it("states each call's output cap, and its cost on its task's model, as the code sets them", () => {

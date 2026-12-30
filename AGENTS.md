@@ -128,6 +128,10 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   (`docs/config.md`), not in code. A cached value goes through `cached()`
   (`src/lib/cache.ts`), under the caller, and states its age. A number in
   `docs/data-layer.md` names the run it was measured in (D21).
+- **Security: one page.** Who can do what, from someone not signed in to an admin, what
+  is decided below the model, what is stored and for how long, and what isn't built are
+  in `docs/security.md` (D24). Change it in the same change as a role, a tool's
+  `access`, a route's check or a retention window; `pnpm test scripts` fails when a path it names is gone.
 - **Live API calls: as few as possible, ideally one.** A call that uses a real API key
   (`pnpm try:anthropic`, or any request that reaches Anthropic or another paid API) spends
   the key owner's credit and quota. Tests, the gate and CI never make one: they pass a fake

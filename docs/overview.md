@@ -203,8 +203,8 @@ Each line is a known gap; the plan for each is in
 - **A circuit breaker:** nothing stops calling a service that keeps failing.
 - **A response cache:** the same question asked twice costs two model calls.
 - **A shared rate limit:** each server instance counts its own burst.
-- **Sign-in:** no accounts, so anyone who can open `/admin/inbox` can approve or reject a
-  document, and `/admin/traces` and `/admin/settings` are open.
+- **Limits per person:** spending is limited per IP and per browser, not per person, so
+  an office behind one IP shares one budget.
 - **Transcripts:** no server-side record of a conversation, for support or replay.
 - **Sending messages:** reminders and alerts go to an outbox that nothing delivers yet.
 - **A limit on wrong keys for the chat:** a wrong key there isn't counted against any

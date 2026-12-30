@@ -238,7 +238,7 @@ per call, caller and prompt version. The hourly watch alerts ops when a day's sp
 
 - **One model provider.** The alternative is a gateway with a second provider behind it. The price: when Anthropic is down, every model feature is down.
 - **A burst limit in memory.** The alternative is a shared counter in the database or Redis. The price: each Vercel instance counts its own messages, so 3 instances allow up to 3 times 20.
-- **A cookie instead of sign-in.** The alternative is accounts. The price: a new browser starts with no memory, a cleared cookie starts a fresh 20-message burst, and the hourly IP budget is the only backstop.
+- **A cookie for the public chat.** Someone not signed in is known only by a browser cookie. The alternative is requiring sign-in for the chat too. The price: their new browser starts with no memory, a cleared cookie starts a fresh 20-message burst, and the hourly IP budget is the only backstop.
 - **No stored transcripts.** The alternative is saving every conversation. The price: a bad answer can't be replayed from the server, only from traces' numbers and the person's own copy; the gain is nothing to leak or erase.
 - **Postgres for everything, vectors included.** The alternative is a dedicated vector store. The price: vector search scales with one Postgres, but it is one fewer service to run and to keep in sync.
 - **Inngest for the document workflow and the scheduled jobs only.** The alternative is a queue and cron of our own, or no engine at all. The price: another vendor and 2 keys per environment, paid for by retries per step and waits of 3 days that survive a deploy.
@@ -279,8 +279,9 @@ per call, caller and prompt version. The hourly watch alerts ops when a day's sp
 **Guards**
 
 - Access and validation:
-  - No key and no accounts yet (D5, partly reversed). Every route that calls a model (chat, generated views, intake, voice, documents, the new-request page's document upload, the inbox upload and recordings on a request's page) checks the client IP's hourly budget before the model and counts only what it serves; the chat also keeps 20 messages in 5 minutes per browser.
-  - The writes that call no model (/api/requests, the generated entities' routes and forms, prompt changes, ticket sync, "run the reminders now", Approve and Reject) are open with no budget, as are /admin/traces and /admin/settings.
+  - Sign-in, roles and keys (D5, fully reversed; D24): a person or a service signs in with a key of its own and holds one role, viewer, employee, agent or admin, and every staff page, Server Action and route checks it on the server before it reads or changes anything. Who can do what, from someone not signed in to an admin, is in [docs/security.md](security.md).
+  - Every route that calls a model (chat, generated views, intake, voice, documents, the new-request page's document upload, the inbox upload and recordings on a request's page) also checks the client IP's hourly budget before the model and counts only what it serves; the chat also keeps 20 messages in 5 minutes per browser. The public chat is the only one open to someone not signed in.
+  - Rows: every table carries its tenant under row-level security, and the app queries as a role that sees only its own customer's rows.
   - Zod on every input and every model reply.
   - Signed Inngest calls; a deploy without the signing key refuses unsigned ones.
 - Web content:
@@ -299,7 +300,7 @@ These do not exist yet:
 - **Response cache.** The same question asked twice costs two model calls; only the prompt prefix is cached, by Anthropic.
 - **Shared rate limit.** The burst limit is per instance (see Tradeoffs).
 - **Transcripts.** No server-side record of what was said, for support, audit or replay.
-- **Sign-in.** No user accounts. Identity is a browser cookie, and reviewers are team addresses, not people. Nothing guards /admin: anyone who can reach it can change prompts, approve or reject a document, and read the traces and settings.
+- **Limits per person.** Spending is limited per IP and per browser, not per person, so an office behind one IP shares one budget (D5), and reviewers are still team addresses, not people.
 - **A limit on wrong keys for the chat.** A wrong key on `/api/chat` or `/api/generate` answers 401 without counting against any budget, so the key can be guessed there without limit.
 
 **No fallback when the service is down.** The model provider, Anthropic, is the component
@@ -388,7 +389,7 @@ and where its commits are, is D19 in
 3. **Response cache:** cache answers to identical questions about the knowledge base, keyed by the prompt version and the documents' version, for a day.
 4. **Shared rate limit:** move the per-browser burst counts from memory to Postgres or a shared cache, so every instance sees the same counts.
 5. **Transcripts:** store conversations by opt-in, with a retention limit and erasure beside the memories, for support and replay.
-6. **Sign-in:** accounts for employees and admins, so memory follows a person, every admin page and action needs a role, Approve and Reject included, and reviewers are people.
+6. **Sign-in:** done: keys, roles and 7-day sessions, every page, action and route checks a role, Approve and Reject included, and memory follows a signed-in person (D5, D24, [docs/security.md](security.md)). Left: limits per person, and reviewers as people.
 7. **Count wrong keys on the chat:** charge a wrong key on `/api/chat` and `/api/generate` a turn of the hourly budget, as the other API routes do.
 8. **One agent for an investigation:** the first migration under Score, measured before it was made. Done (see The 2 migrations).
 9. **The customer in configuration:** the second migration under Score. Done (see The 2 migrations).

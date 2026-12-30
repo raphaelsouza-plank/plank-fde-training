@@ -56,7 +56,7 @@ holds the system as a whole; this note is the why.
   `ROUTES=chat=anthropic/large`, after `pnpm eval` shows the gain is worth about 20
   times the spend ([src/lib/eval.ts](../../src/lib/eval.ts)).
 
-## D5. A shared access key and an hourly budget per IP (key removed)
+## D5. A shared access key and an hourly budget per IP (fully reversed)
 
 - **Decision:** the paid routes need `Authorization: Bearer <CHAT_API_SECRET>`, and each
   client IP gets 10 requests an hour, counted in `chat_requests`
@@ -79,7 +79,8 @@ holds the system as a whole; this note is the why.
   employee, agent or admin; every staff page, Server Action and route checks it on the
   server before it reads or changes anything (`src/lib/protected.test.ts` lists them).
   The public chat stays open behind the same per-IP and per-browser limits; the other
-  paid routes keep the hourly budget per IP besides the role.
+  paid routes keep the hourly budget per IP besides the role. D24 records the whole
+  boundary in [docs/security.md](../../docs/security.md).
 - **Tool Roles** carries the role into the chat: `/api/chat` serves someone signed in
   the tools their role reaches, and answers 401 to a WorkBot key (`Bearer wbk_…`) that
   signs no one in, mistyped, unknown or revoked, so its owner finds out instead of
@@ -444,3 +445,27 @@ holds the system as a whole; this note is the why.
   these five holds personal data that should go.
 - **To reverse:** `git revert` the Data Retention squash commit. The `bytes` column stays
   nullable, and an original already deleted can't be brought back.
+
+## D24. The boundary is in code, below the model, and written down
+
+- **Decision:** what a caller may do is decided in code the model can't talk its way
+  past (roles on pages, actions, routes and tools; rows per tenant; a person's yes for a
+  ticket write), and written on one page, [docs/security.md](../../docs/security.md),
+  with what is stored, for how long, and what isn't built. What is left to the model,
+  whether it follows an instruction planted in what it reads, is measured by
+  `pnpm eval --task security`. A test (`scripts/security-doc.test.ts`) fails when a
+  path, route, decision or test the page names is gone.
+- **Ticket:** Security Note.
+- **Turned down:** relying on the system prompt to refuse what a role may not do, which
+  a planted instruction can undo; one shared key (D5); and leaving the rules spread over
+  the decisions, where no one can see them on one page.
+- **Price:** the page is a second copy of what the code says, kept true by hand; the
+  test catches a path or a decision that is gone, not a sentence that has gone wrong.
+  The agent role is offered the ticket writes in the terminal, so there only the
+  model's judgment and the confirmation stand between a planted instruction and a
+  write.
+- **Revisit:** when a role needs a power no other role has, when limits move from the
+  IP to the person, or when a customer asks for a security review.
+- **To reverse:** delete `docs/security.md` and its test; the boundary itself is
+  reversed by reversing D5's successors (sign-in, tool roles, tenants), each in its own
+  decision.
