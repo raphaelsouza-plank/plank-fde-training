@@ -396,6 +396,36 @@ describe("docxText", () => {
     expect(docxText(document).split("\n")).toEqual(paragraphs);
   });
 
+  it("refuses a CDATA section or a comment, which would hide tags as text or text as tags", () => {
+    for (const markup of [
+      "<w:t><![CDATA[<w:del><w:t>hidden</w:t></w:del>]]></w:t>",
+      "<w:t>kept</w:t><!-- <w:t>hidden</w:t> -->",
+    ]) {
+      expect(() =>
+        docxText(wordBody(`<w:p><w:r>${markup}</w:r></w:p>`)),
+      ).toThrow("The Word document holds markup Word doesn't write.");
+    }
+  });
+
+  it("refuses text that already holds a change mark, split across runs or not, but keeps other brackets", () => {
+    for (const body of [
+      "<w:r><w:t>price [+99+] and [-5-]</w:t></w:r>",
+      "<w:r><w:t>price [</w:t></w:r><w:r><w:t>+99</w:t></w:r>",
+      '<w:r><w:t>Net </w:t></w:r><w:ins w:id="1"><w:r><w:t>6+]0</w:t></w:r></w:ins>',
+    ]) {
+      expect(() => docxText(wordBody(`<w:p>${body}</w:p>`))).toThrow(
+        "The Word document's text already holds a change mark",
+      );
+    }
+    expect(
+      docxText(
+        wordBody(
+          "<w:p><w:r><w:t>Fees [5%] + (net) - tax [a-b]</w:t></w:r></w:p>",
+        ),
+      ),
+    ).toBe("Fees [5%] + (net) - tax [a-b]");
+  });
+
   it("builds no empty change, which would read back as nothing", () => {
     expect(() => docxFrom(["Law: [++]"], "A. Reviewer")).toThrow(
       "An empty change, [++], is not a change.",

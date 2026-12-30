@@ -436,6 +436,13 @@ function wordText(xml: string): string {
     const end = xml.indexOf(">", tag);
     if (end === -1) throw unclosed(open.at(-1) ?? xml.slice(tag + 1, tag + 20));
     at = end + 1;
+    // Word writes no CDATA, comment or DOCTYPE in a document; one would hide tags as
+    // text, or text as tags.
+    if (xml[tag + 1] === "!") {
+      throw new OfficeFileError(
+        "The Word document holds markup Word doesn't write.",
+      );
+    }
     const closing = xml[tag + 1] === "/";
     const selfClosing = xml[end - 1] === "/";
     const name = /^[^\s/>]+/.exec(xml.slice(tag + (closing ? 2 : 1), end))?.[0];
@@ -455,6 +462,12 @@ function wordText(xml: string): string {
         changes.push({ mark: CHANGES[name]!, id: ++opened });
     } else if (name === "w:p") {
       if (closing || selfClosing) {
+        // Text that already reads [+, +], [- or -] would pass for a tracked change.
+        if (/\[[+-]|[+-]\]/.test(paragraph.map((part) => part.text).join(""))) {
+          throw new OfficeFileError(
+            "The Word document's text already holds a change mark ([+, +], [- or -]), which would read as a tracked change.",
+          );
+        }
         const line = paragraph
           .map((part) =>
             part.mark ? `[${part.mark}${part.text}${part.mark}]` : part.text,
