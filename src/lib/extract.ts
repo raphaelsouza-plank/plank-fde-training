@@ -356,6 +356,7 @@ const KindSchema = z.object({
         "email: an email message, with a sender and usually a subject line.",
         "letter: a letter, a memo or a filled-in form, on paper or as a scan, that isn't an email or a bill.",
         "job_posting: an advertisement for an open job, with its duties and requirements.",
+        "contract: an agreement between parties setting out their obligations and terms, signed or a draft, with or without tracked changes.",
       ].join("\n"),
     ),
 });
@@ -408,4 +409,5 @@ export const KIND_NAMES: Record<string, DocumentKind> = {
   email: "email",
   letter: "letter",
   job: "job_posting",
+  contract: "contract",
 };

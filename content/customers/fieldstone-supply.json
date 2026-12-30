@@ -54,6 +54,7 @@
     "email": "operations",
     "letter": "operations",
     "job_posting": "operations",
+    "contract": "operations",
     "other": "operations"
   },
   "owners": [

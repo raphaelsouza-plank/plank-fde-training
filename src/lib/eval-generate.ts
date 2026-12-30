@@ -181,7 +181,7 @@ export async function triageCandidates(
   return candidates;
 }
 
-/** The kind of the `index`th document candidate: invoices, emails, letters and job postings in turn. */
+/** The kind of the `index`th document candidate: invoices, emails, letters, job postings and contracts in turn. */
 export const kindOf = (index: number): DocumentKind =>
   DOCUMENT_KINDS[index % DOCUMENT_KINDS.length]!;
 

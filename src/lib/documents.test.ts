@@ -2,7 +2,12 @@ import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "./db";
-import { type Email, type Invoice, type Letter } from "./document-model";
+import {
+  type Contract,
+  type Email,
+  type Invoice,
+  type Letter,
+} from "./document-model";
 import {
   ingest,
   listDocuments,
@@ -12,7 +17,9 @@ import {
   withRules,
 } from "./documents";
 import { ExtractError } from "./extract";
+import { DOCX } from "./files";
 import { scanPdf, textPdf } from "./fixtures/pdf";
+import { docxFrom } from "./fixtures/zip";
 import { createRequest, getRequest, listRequests } from "./requests";
 
 // The unit project runs against an in-memory database; every test starts empty.
@@ -436,6 +443,102 @@ describe("ingest", () => {
 
     expect(document.path).toBe("file");
     expect(prompts[0]).toContain('"mediaType":"application/pdf"');
+  });
+
+  it("files a Word contract whose governing law was changed from Delaware to California with California as its law, keeping both changes", async () => {
+    const contract: Contract = {
+      title: "Supply Agreement",
+      parties: [
+        { name: "Acme Supplies Co.", role: "Supplier" },
+        { name: "Fieldstone Supply", role: "Customer" },
+      ],
+      effectiveDate: "2027-01-01",
+      endDate: null,
+      renewal: null,
+      obligations: [],
+      terminationNotice: "30 days' written notice",
+      terminationCauses: [],
+      governingLaw: "California",
+      changes: [
+        { kind: "deletion", text: "Delaware" },
+        { kind: "insertion", text: "California" },
+      ],
+    };
+    const { model, calls, prompts } = scripted(
+      { kind: "contract" },
+      // A reply that copies the marks is refused and corrected, never stored.
+      {
+        data: { ...contract, governingLaw: "[-Delaware-][+California+]" },
+        confidence: [],
+      },
+      { data: contract, confidence: [] },
+    );
+    const word = docxFrom(
+      [
+        "SUPPLY AGREEMENT",
+        "Supplier | Acme Supplies Co.",
+        "Customer | Fieldstone Supply",
+        "This Agreement is governed by the laws of [-Delaware-][+California+].",
+      ],
+      "A. Reviewer",
+    );
+
+    const { request, document } = await ingest(
+      { kind: "file", data: word, mediaType: DOCX },
+      "supply-agreement.docx",
+      model,
+    );
+
+    // The model read the text with the change in its place, and the table's rows.
+    expect(prompts[0]).toContain(
+      "governed by the laws of [-Delaware-][+California+].",
+    );
+    expect(prompts[0]).toContain("Supplier | Acme Supplies Co.");
+    expect(prompts[2]).toContain("still carries a change mark");
+    expect(calls()).toBe(3);
+    expect(document).toMatchObject({
+      type: "contract",
+      path: "text",
+      data: contract,
+    });
+    expect(request).toMatchObject({
+      title:
+        "Contract: Supply Agreement with Acme Supplies Co., Fieldstone Supply",
+      team: "operations",
+    });
+    expect(request.details).toContain("Governing law: California.");
+  });
+
+  it("stores no contract whose law the model keeps writing with its change marks", async () => {
+    const marked = {
+      data: {
+        title: "Supply Agreement",
+        parties: [],
+        effectiveDate: null,
+        endDate: null,
+        renewal: null,
+        obligations: [],
+        terminationNotice: null,
+        terminationCauses: [],
+        governingLaw: "[-Delaware-][+California+]",
+        changes: [],
+      },
+      confidence: [],
+    };
+    const { model } = scripted({ kind: "contract" }, marked, marked, marked);
+
+    await expect(
+      ingest(
+        {
+          kind: "file",
+          data: docxFrom(["Governed by [-Delaware-][+California+] law."], "A"),
+          mediaType: DOCX,
+        },
+        "contract.docx",
+        model,
+      ),
+    ).rejects.toThrow(ExtractError);
+    expect(await listRequests()).toEqual([]);
   });
 
   it("stores nothing when the model can't say what the document is", async () => {

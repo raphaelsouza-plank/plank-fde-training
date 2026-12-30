@@ -22,6 +22,7 @@ export const DOCUMENT_KINDS = [
   "email",
   "letter",
   "job_posting",
+  "contract",
 ] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
@@ -266,18 +267,121 @@ export const JobPostingSchema = z.object({
     ),
 });
 
+/** A tracked change as docxText writes it: [+inserted+] or [-deleted-]. */
+export const CHANGE_MARK = /\[\+[\s\S]*?\+\]|\[-[\s\S]*?-\]/;
+
+const ACCEPTED =
+  "as the contract reads with its tracked changes accepted: text inside [+…+] is in, " +
+  "text inside [-…-] is out, and neither mark is ever copied";
+
+export const PartySchema = z.object({
+  name: z.string().describe("The party's name as the contract gives it."),
+  role: z
+    .string()
+    .describe(
+      'Its role in the contract, as the contract names it, e.g. "Supplier", "Customer", "Licensor".',
+    ),
+});
+
+export const ObligationsSchema = z.object({
+  party: z.string().describe("The party's name, as in parties."),
+  duties: z
+    .array(z.string())
+    .describe("What it must do, one short sentence each."),
+});
+
+export const ChangeSchema = z.object({
+  kind: z
+    .enum(["insertion", "deletion"])
+    .describe(
+      "insertion for text inside [+…+], deletion for text inside [-…-].",
+    ),
+  text: z
+    .string()
+    .describe(
+      "The inserted or deleted text, exactly as written inside the mark.",
+    ),
+});
+
+/**
+ * A contract, every field but `changes` holding its value with the tracked changes
+ * accepted. A record whose other fields still carry a change mark is refused, so the
+ * model's reply is corrected or dropped, never stored.
+ */
+export const ContractSchema = z
+  .object({
+    title: z
+      .string()
+      .nullable()
+      .describe(`The contract's title, ${ACCEPTED}; null when it has none.`),
+    parties: z
+      .array(PartySchema)
+      .describe(`Every party to the contract with its role, ${ACCEPTED}.`),
+    effectiveDate: date(`The date the contract takes effect, ${ACCEPTED}`),
+    endDate: date(
+      `The date the contract ends, ${ACCEPTED}`,
+      "it runs until terminated or doesn't say",
+    ),
+    renewal: z
+      .string()
+      .nullable()
+      .describe(
+        `How the contract renews, in one sentence (e.g. "Renews for one-year terms unless either party gives 60 days' notice"), ${ACCEPTED}; null when it doesn't renew or doesn't say.`,
+      ),
+    obligations: z
+      .array(ObligationsSchema)
+      .describe(`What each party must do, ${ACCEPTED}.`),
+    terminationNotice: z
+      .string()
+      .nullable()
+      .describe(
+        `The notice a party must give to end the contract (e.g. "30 days' written notice"), ${ACCEPTED}; null when it doesn't say.`,
+      ),
+    terminationCauses: z
+      .array(z.string())
+      .describe(
+        `Each cause for which the contract may be ended, one short phrase each, ${ACCEPTED}.`,
+      ),
+    governingLaw: z
+      .string()
+      .nullable()
+      .describe(
+        `The state or country whose law governs the contract, ${ACCEPTED}; null when it doesn't say.`,
+      ),
+    changes: z
+      .array(ChangeSchema)
+      .describe(
+        "Every tracked change in the document, in order: each [+…+] and each [-…-]; empty when it has none.",
+      ),
+  })
+  .superRefine((contract, ctx) => {
+    const { changes: _changes, ...fields } = contract;
+    for (const [field, value] of Object.entries(fields)) {
+      if (CHANGE_MARK.test(JSON.stringify(value))) {
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: `${field} still carries a change mark: write it ${ACCEPTED}.`,
+        });
+      }
+    }
+  });
+
 /** The schema for each kind of document, for `Output.object({ schema })`. */
 export const documentSchemas = {
   invoice: InvoiceSchema,
   email: EmailSchema,
   letter: LetterSchema,
   job_posting: JobPostingSchema,
+  contract: ContractSchema,
 } as const satisfies Record<DocumentKind, z.ZodObject>;
 
 export type Invoice = z.infer<typeof InvoiceSchema>;
 export type Email = z.infer<typeof EmailSchema>;
 export type Letter = z.infer<typeof LetterSchema>;
 export type JobPosting = z.infer<typeof JobPostingSchema>;
+export type Contract = z.infer<typeof ContractSchema>;
+export type Change = z.infer<typeof ChangeSchema>;
 
 /** The record a document of kind `K` becomes. */
 export type DocumentOf<K extends DocumentKind> = z.infer<

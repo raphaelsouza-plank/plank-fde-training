@@ -28,6 +28,7 @@ const KIND_LABELS: Record<string, string> = {
   email: "Email",
   letter: "Letter or form",
   job_posting: "Job posting",
+  contract: "Contract",
 };
 
 /** The statuses whose run is still going, so the page keeps refreshing. */
