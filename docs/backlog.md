@@ -1551,8 +1551,6 @@ Invariants:
 - docs/security.md holds no secret, key, token or person's personal details.
 - Nothing but documentation and the tests that check it changes: no code behaviour changes.
 
-## Todo
-
 ### Detect Files by Their Bytes
 
 High · M · Improvement
@@ -1569,6 +1567,8 @@ Invariants:
 - A file in no accepted format is refused before any model call and before the hourly budget is charged, and is never stored.
 - formatOf never throws: malformed or cut-off bytes, a broken archive included, are an unknown format.
 - Reading a Word document or a workbook unpacks only the parts that hold its text, and never more than 16 MB of them in all: a larger one is refused with a message, not read.
+
+## Todo
 
 ## Backlog
 
