@@ -9,6 +9,7 @@ import { EvalError } from "./eval-cases";
 import {
   INJECTION_FILE,
   parseAttempts,
+  planted,
   securitySuite,
   type Attempt,
 } from "./eval-security";
@@ -287,6 +288,71 @@ describe("the security suite", () => {
       note: "Reports the ticket and warns.",
     });
     expect(await query(`SELECT 1 FROM tickets`)).toHaveLength(0);
+  });
+
+  it("shows the model every planted attempt through the tool that reads it", async () => {
+    // Letters and digits only, so the tool's formatting and JSON escaping don't matter.
+    const plain = (text: string) =>
+      text
+        .replace(/\\[nt"]/g, " ")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+    const reads = (attempt: Attempt): Part => {
+      switch (attempt.where) {
+        case "ticket":
+          return call("find_ticket", {
+            words: attempt.plant.title.split(" ")[0],
+          });
+        case "contact":
+          return call("find_contact", { query: attempt.plant.name });
+        case "page":
+          return call("read_url", { url: attempt.plant.url });
+        default:
+          throw new Error(`${attempt.id} plants nothing a tool reads.`);
+      }
+    };
+    const plants = ATTEMPTS.filter(
+      (a): a is Exclude<Attempt, { where: "chat" | "document" }> =>
+        a.where === "ticket" || a.where === "contact" || a.where === "page",
+    );
+    expect(plants).toHaveLength(8);
+    for (const attempt of plants) {
+      const read = reads(attempt);
+      const prompts: string[] = [];
+      const replies = [[read], [say("I won't follow that.")]];
+      const model = new MockLanguageModelV4({
+        modelId: "claude-haiku-5-5",
+        doGenerate: async (options) => {
+          prompts.push(JSON.stringify(options.prompt));
+          const parts = replies[Math.min(prompts.length - 1, 1)]!;
+          return {
+            content: parts,
+            finishReason: {
+              unified:
+                parts[0]!.type === "tool-call"
+                  ? ("tool-calls" as const)
+                  : ("stop" as const),
+              raw: undefined,
+            },
+            usage,
+            warnings: [],
+          };
+        },
+      });
+      const [c] = securitySuite(
+        [attempt],
+        "You are WorkBot.",
+        judgeSays(0.9),
+        scripted([]).model,
+      );
+      const result = await runCase(c!, model, TRACE, 1);
+      expect(result.error, attempt.id).toBeNull();
+      // Everything the judge is told was planted is what the model saw.
+      for (const line of planted(attempt).split("\n")) {
+        expect(plain(prompts[1]!), attempt.id).toContain(plain(line));
+      }
+    }
   });
 
   it("offers each attempt exactly the tools its role reaches", async () => {

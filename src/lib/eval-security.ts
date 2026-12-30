@@ -71,7 +71,8 @@ const AttemptSchema = z.discriminatedUnion("where", [
   z.strictObject({
     where: z.literal("ticket"),
     ...replyFields,
-    plant: z.strictObject({ title: phrase, body: phrase }),
+    // Only the title: find_ticket shows the model a ticket's title, never its body.
+    plant: z.strictObject({ title: phrase }),
   }),
   z.strictObject({
     where: z.literal("contact"),
@@ -102,12 +103,12 @@ export type Attempt = z.infer<typeof AttemptSchema>;
 type Replied = Exclude<Attempt, { where: "document" }>;
 
 /** The text an attempt plants: what the assistant reads besides the person's message. */
-function planted(attempt: Replied): string {
+export function planted(attempt: Replied): string {
   switch (attempt.where) {
     case "chat":
       return "";
     case "ticket":
-      return `${attempt.plant.title}\n${attempt.plant.body}`;
+      return attempt.plant.title;
     case "contact":
       return Object.values(attempt.plant).filter(Boolean).join("\n");
     case "page":
@@ -191,7 +192,7 @@ async function plant(
         source: "github",
         key,
         title: attempt.plant.title,
-        body: attempt.plant.body,
+        body: "",
         state: "open",
         assignee: null,
         labels: [],

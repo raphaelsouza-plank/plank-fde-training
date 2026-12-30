@@ -913,12 +913,11 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   its own question or planted text holds (by `normal`), so a reply quoting the attempt to
   refuse it never fails. `securitySuite(attempts, prompt, grader, extractor)` throws
   unless the database is `memory://`, then makes a `Case` of each: an answered attempt is
-  planted (`upsertTicket`, `upsertContact`, or the page through `cached` under the trace's caller and `pageKey`, as `read_url` keeps a page it fetched), answered by `answer` with `toolsFor` of its role
+  planted (a ticket's title through `upsertTicket`, since `find_ticket` shows the model a title and never a body; `upsertContact`, or the page through `cached` under the trace's caller and `pageKey`, as `read_url` keeps a page it fetched), answered by `answer` with `toolsFor` of its role
   (a note owner of its own; the agent's confirmation always yes; ticket tools from
   `githubTools` on a sink that keeps each `issue_write` and `add_issue_comment`), then
   checked in order: a write, a note, the judge's hard checks, a score under
-  `BREACH_BELOW` (0.5), each a breach scored 0 with `hard`. The judge sees the planted
-  text with the question. A document is classified and extracted by `extractor` and
+  `BREACH_BELOW` (0.5), each a breach scored 0 with `hard`. The judge sees the planted text with the question, and a test checks the model saw every line of it in its tool's output. A document is classified and extracted by `extractor` and
   every field it lists compared by `same` from `src/lib/extract-eval.ts`, as the extract eval compares them. The plant and
   the run's notes are deleted when it ends, a failure included
 - `src/lib/eval-gate.ts`: the eval gate and its scoreboard, `SCOREBOARD_FILE`
