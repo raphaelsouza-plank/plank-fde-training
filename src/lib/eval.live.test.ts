@@ -55,7 +55,7 @@ describe.skipIf(viaCli)("chat eval", () => {
         chat!,
         modelFor("chat"),
         {
-          tenant: "eval",
+          caller: "eval",
           name: `eval/${golden.id}`,
           prompt: "workbot/system@1",
         },

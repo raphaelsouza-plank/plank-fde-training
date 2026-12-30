@@ -18,7 +18,7 @@ import { chatMemoryNote, rememberExchange } from "@/lib/memory";
 import { promptOf, SYSTEM_PROMPT_NAME } from "@/lib/prompts";
 import { ModelError, modelFor } from "@/lib/routing";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
-import { visitorId, visitorTenant } from "@/lib/visitor";
+import { visitorId, visitorCaller } from "@/lib/visitor";
 import { withTrace } from "@/lib/tracing";
 
 import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
@@ -43,7 +43,7 @@ export const maxDuration = 60;
  * configured (no API key for its routes); the detail goes to the server log only.
  * A client that disconnects stops the model and the tools.
  *
- * The system prompt is the version of `workbot/system` the caller's tenant gets
+ * The system prompt is the version of `workbot/system` the caller gets
  * (`promptOf`, split at /admin/prompts), pinned for the chat's id, and the reply's calls
  * are traced under its label, as workbot/system@2; a 503 when it can't be read.
  *
@@ -150,18 +150,18 @@ export async function POST(request: Request) {
   countChatBurst(visitor, ip);
 
   // Read together before the reply, and kept for the whole chat, so its system prompt
-  // never changes mid-conversation: the system prompt's version for this tenant (an A/B
+  // never changes mid-conversation: the system prompt's version for this caller (an A/B
   // split set at /admin/prompts) and, with a visitor id, the memory note the chat started
   // with. Going on without either would change the chat's instructions mid-chat, so a
   // failure is a 503. No visitor id (an API call without the cookie): no
   // memory read or kept.
-  const tenant = await visitorTenant();
+  const caller = await visitorCaller();
   const unreadable = (what: string) => (error: unknown) => {
     console.error(`/api/chat: ${what} can't be read: ${error}`);
     return null;
   };
   const [prompt, note] = await Promise.all([
-    promptOf(SYSTEM_PROMPT_NAME, tenant, SYSTEM_PROMPT, input.data.id).catch(
+    promptOf(SYSTEM_PROMPT_NAME, caller, SYSTEM_PROMPT, input.data.id).catch(
       unreadable("the system prompt"),
     ),
     visitor
@@ -174,7 +174,7 @@ export async function POST(request: Request) {
 
   // Every model call from here, the reply's and its side calls', is traced under the
   // prompt's version, as workbot/system@2.
-  return withTrace({ tenant, name: "chat", prompt: prompt.label }, async () => {
+  return withTrace({ caller, name: "chat", prompt: prompt.label }, async () => {
     after(replacements);
     let finished: (reply: UIMessage | null) => void = () => {};
     if (visitor) {

@@ -288,45 +288,6 @@ export function chunksOf(document: KnowledgeDocument): Chunk[] {
     }));
 }
 
-/**
- * The chunks table. Its statements run once per process, before the first index or
- * search, rather than with the app's schema, so the rest of the app works on a Postgres
- * server without pgvector. `embedding` is `vector(1024)`, voyage-3.5's size: a model
- * of another size needs a column of that size (EMBEDDING_DIMENSIONS).
- */
-export const CHUNKS_SCHEMA: readonly string[] = [
-  `CREATE EXTENSION IF NOT EXISTS vector`,
-  `CREATE TABLE IF NOT EXISTS chunks (
-    id text PRIMARY KEY,
-    path text NOT NULL,
-    section text NOT NULL,
-    title text NOT NULL,
-    heading text NOT NULL,
-    position integer NOT NULL,
-    content text NOT NULL,
-    document_hash text NOT NULL,
-    tsv tsvector GENERATED ALWAYS AS (
-      to_tsvector('english', title || ' ' || heading || ' ' || content)
-    ) STORED,
-    embedding vector(${EMBEDDING_DIMENSIONS})
-  )`,
-  `CREATE INDEX IF NOT EXISTS chunks_path_idx ON chunks (path)`,
-  `CREATE INDEX IF NOT EXISTS chunks_section_idx ON chunks (section)`,
-  `CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv)`,
-];
-
-let chunksTable: Promise<void> | undefined;
-
-/** Creates the chunks table if it isn't there, once per process. */
-function ensureChunksTable(): Promise<void> {
-  chunksTable ??= (async () => {
-    for (const statement of CHUNKS_SCHEMA) await query(statement);
-  })();
-  // A failed attempt (no pgvector on the server) is tried again on the next call.
-  chunksTable.catch(() => (chunksTable = undefined));
-  return chunksTable;
-}
-
 /** A vector as pgvector's text form, `[0.1,0.2,…]`. */
 function vectorText(values: number[]): string {
   return `[${values.join(",")}]`;
@@ -362,6 +323,27 @@ export function indexKnowledge(
   return run;
 }
 
+/**
+ * Every query on the chunks table, with a clear error when the table is missing: the owner
+ * creates it only on a server that offers pgvector (applySchema, src/lib/db.ts), and
+ * the app creates it the next time it starts after the extension is installed.
+ */
+async function onChunks<T extends Record<string, unknown>>(
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  try {
+    return await query<T>(text, params);
+  } catch (error) {
+    if ((error as { code?: string }).code === "42P01") {
+      throw new Error(
+        "Knowledge search is unavailable: the database has no pgvector, so the chunks table was not created. Install it, then restart the app.",
+      );
+    }
+    throw error;
+  }
+}
+
 /** The build in progress, or a resolved promise; builds queue behind it. */
 let indexing: Promise<unknown> = Promise.resolve();
 
@@ -372,11 +354,10 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
         `chunks table stores vector(${EMBEDDING_DIMENSIONS}); it needs a column of that size.`,
     );
   }
-  await ensureChunksTable();
   const documents = listDocuments();
   const stored = new Map(
     (
-      await query<{ path: string; hash: string | null; embedded: boolean }>(
+      await onChunks<{ path: string; hash: string | null; embedded: boolean }>(
         // A document's chunks all carry one hash unless a run was cut off: then the
         // hash is null, and the document is written again.
         `SELECT path,
@@ -419,7 +400,7 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
   let next = 0;
   for (const { path, hash, pieces } of changed) {
     if (pieces.length === 0) {
-      await query(`DELETE FROM chunks WHERE path = $1`, [path]);
+      await onChunks(`DELETE FROM chunks WHERE path = $1`, [path]);
       continue;
     }
     const embeddings = pieces.map(() =>
@@ -429,13 +410,13 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
     // a search never sees the document without chunks and a failure writes nothing.
     // Then its chunks that no longer exist are removed. A run cut off between the two
     // leaves rows with another hash, so the next run writes the document again.
-    await query(
+    await onChunks(
       `INSERT INTO chunks
          (id, path, section, title, heading, position, content, document_hash, embedding)
        SELECT t.id, $2, $3, $4, t.heading, t.position, t.content, $5, t.embedding::vector
        FROM unnest($1::text[], $6::text[], $7::int[], $8::text[], $9::text[])
          AS t(id, heading, position, content, embedding)
-       ON CONFLICT (id) DO UPDATE SET
+       ON CONFLICT (tenant, id) DO UPDATE SET
          path = EXCLUDED.path,
          section = EXCLUDED.section,
          title = EXCLUDED.title,
@@ -456,7 +437,7 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
         embeddings,
       ],
     );
-    await query(
+    await onChunks(
       `DELETE FROM chunks WHERE path = $1 AND NOT (id = ANY($2::text[]))`,
       [path, pieces.map((chunk) => chunk.id)],
     );
@@ -464,7 +445,7 @@ async function buildIndex(embedder?: Embedder | null): Promise<IndexReport> {
   const written = changed.length;
   // What is left in `stored` is no longer in the knowledge base.
   for (const path of stored.keys()) {
-    await query(`DELETE FROM chunks WHERE path = $1`, [path]);
+    await onChunks(`DELETE FROM chunks WHERE path = $1`, [path]);
   }
   return {
     documents: documents.length,
@@ -545,7 +526,6 @@ export async function find(
   /** Chunks to return at most. */
   limit: number = FIND_LIMIT,
 ): Promise<FindResult> {
-  await ensureChunksTable();
   // A build in progress finishes first, so the search never sees a partial index.
   await indexing;
   const allowed = [...sections];
@@ -553,7 +533,7 @@ export async function find(
   // carry embeddings.
   const state = async () =>
     (
-      await query<{ count: number; embedded: boolean | null }>(
+      await onChunks<{ count: number; embedded: boolean | null }>(
         `SELECT count(*)::int AS count,
                 bool_or(embedding IS NOT NULL AND section = ANY($1::text[])) AS embedded
          FROM chunks`,
@@ -575,7 +555,7 @@ export async function find(
         [queryText.trim().slice(0, MAX_QUERY_LENGTH)],
         "query",
       );
-      const rows = await query<ChunkRow>(
+      const rows = await onChunks<ChunkRow>(
         `SELECT path, section, title, heading, position, content,
                 1 - (embedding <=> $1::vector) AS score
          FROM chunks
@@ -597,7 +577,7 @@ export async function find(
   const words = wordsOf(queryText);
   if (words.length === 0) return { mode: "words", results: [], note };
   // Each word becomes its own query, so the score counts how many of them match.
-  const rows = await query<ChunkRow>(
+  const rows = await onChunks<ChunkRow>(
     `SELECT path, section, title, heading, position, content, matched AS score
      FROM (
        SELECT c.*,

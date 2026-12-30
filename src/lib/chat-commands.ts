@@ -238,7 +238,7 @@ export class ChatCommands {
     line: string,
     write: (text: string) => void = () => {},
   ): Promise<CommandResult | null> {
-    // Under the terminal's tenant, as the session's turns are: its tools, its traces.
+    // Under the terminal's caller, as the session's turns are: its tools, its traces.
     return withTrace(TERMINAL, () => this.command(line, write));
   }
 

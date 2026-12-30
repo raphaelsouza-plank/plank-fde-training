@@ -100,7 +100,7 @@ export async function remember(
     const { kind, text } = MemorySchema.parse(memory);
     const inserted = await query(
       `INSERT INTO memories (visitor, kind, text) VALUES ($1, $2, $3)
-       ON CONFLICT (visitor, text) DO NOTHING
+       ON CONFLICT (tenant, visitor, text) DO NOTHING
        RETURNING text`,
       [visitor, kind, text],
     );
@@ -216,7 +216,7 @@ export async function chatMemoryNote(
   // Two first requests at once: the first to insert wins, and both use its note.
   const inserted = await query<{ note: string }>(
     `INSERT INTO chat_notes (visitor, chat, note) VALUES ($1, $2, $3)
-     ON CONFLICT (visitor, chat) DO NOTHING
+     ON CONFLICT (tenant, visitor, chat) DO NOTHING
      RETURNING note`,
     [visitor, chat, note],
   );

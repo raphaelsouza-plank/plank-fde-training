@@ -22,7 +22,7 @@ import { documentReceived, documentReviewed } from "./events";
 
 /** The trace context of the workflow's model steps, by the prompt each one sends. */
 const WORKFLOW = (prompt: string) => ({
-  tenant: "workflow",
+  caller: "workflow",
   name: "document-approval",
   prompt,
 });

@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { createRequest } from "@/lib/requests";
 
@@ -195,6 +196,22 @@ describe("query", () => {
     ).toEqual([{ n: 4 }]);
   });
 
+  it("refuses set_config, which could switch the tenant or the role", async () => {
+    for (const sql of [
+      "SELECT set_config('app.tenant', 'harbor-dental', false)",
+      "SELECT pg_catalog.SET_CONFIG('role', 'none', false)",
+    ]) {
+      expect(await callFailing("query", { sql })).toMatch(
+        /set_config.*refused/,
+      );
+    }
+    expect(
+      await query(
+        "SELECT current_setting('app.tenant') AS tenant, current_user AS role",
+      ),
+    ).toEqual([{ tenant: config.customer, role: "workbot_app" }]);
+  });
+
   it("reports SQL errors instead of throwing", async () => {
     expect(
       await callFailing("query", { sql: "SELECT * FROM missing_table" }),
@@ -212,6 +229,7 @@ describe("schema", () => {
       "chat_notes",
       "chat_prompts",
       "chat_requests",
+      "chunks",
       "contacts",
       "documents",
       "filings",
@@ -283,7 +301,7 @@ describe("describe-table", () => {
     ["SQL in the name", 'requests"; DROP TABLE requests; --'],
   ])("refuses %s and lists the real tables", async (_, table) => {
     expect(await callFailing("describe-table", { table })).toMatch(
-      /^Unknown table .*Tables: cache, cache_reads, chat_notes, chat_prompts, chat_requests, contacts, documents, filings, inbox, locations, memories, notes, notifications, prompts, recordings, requests, sync_log, syncs, tickets, traces, vendors\.$/,
+      /^Unknown table .*Tables: cache, cache_reads, chat_notes, chat_prompts, chat_requests, chunks, contacts, documents, filings, inbox, locations, memories, notes, notifications, prompts, recordings, requests, sync_log, syncs, tickets, traces, vendors\.$/,
     );
     expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
       { n: 0 },
@@ -310,6 +328,7 @@ describe("db://tables", () => {
         "chat_notes",
         "chat_prompts",
         "chat_requests",
+        "chunks",
         "contacts",
         "documents",
         "filings",

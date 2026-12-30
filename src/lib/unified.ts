@@ -238,7 +238,7 @@ export async function upsertTicket(ticket: NewTicket): Promise<boolean> {
     `INSERT INTO tickets (id, source, key, title, body, state, assignee, labels, link,
                           team, priority, applied, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::jsonb, $9, $10, $11, $12::text::jsonb, $13)
-     ON CONFLICT (id) DO UPDATE SET
+     ON CONFLICT (tenant, id) DO UPDATE SET
        title = excluded.title, body = excluded.body, state = excluded.state,
        assignee = excluded.assignee, labels = excluded.labels, link = excluded.link,
        team = excluded.team, priority = excluded.priority, applied = excluded.applied,
@@ -282,7 +282,7 @@ export async function upsertContact(contact: NewContact): Promise<void> {
   await query(
     `INSERT INTO contacts (id, source, name, email, phone, company, applied)
      VALUES ($1, $2, $3, $4, $5, $6, $7::text::jsonb)
-     ON CONFLICT (id) DO UPDATE SET
+     ON CONFLICT (tenant, id) DO UPDATE SET
        name = COALESCE(contacts.name, excluded.name),
        email = COALESCE(contacts.email, excluded.email),
        phone = COALESCE(contacts.phone, excluded.phone),

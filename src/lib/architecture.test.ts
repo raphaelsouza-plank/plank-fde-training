@@ -35,7 +35,7 @@ import {
   priceOf,
 } from "@/lib/providers";
 import { modelIdFor, type Task } from "@/lib/routing";
-import { SCHEMA } from "@/lib/schema";
+import { SCHEMA, tablesOf } from "@/lib/schema";
 import { customerTools, employeeTools } from "@/lib/tools";
 
 /**
@@ -141,10 +141,7 @@ describe("docs/architecture.md", () => {
   });
 
   it("names every table in src/lib/schema.ts, and counts them right", () => {
-    const tables = SCHEMA.flatMap(
-      (statement) =>
-        /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(statement)?.[1] ?? [],
-    );
+    const tables = tablesOf(SCHEMA);
     const data = section("## Data");
     expect(data).toContain(`${tables.length} tables in \`src/lib/schema.ts\``);
     for (const table of tables) expect(data, table).toContain(`\`${table}\``);

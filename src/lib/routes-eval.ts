@@ -23,7 +23,7 @@ import { spend, type TraceContext } from "./tracing.ts";
 /**
  * `pnpm routes`: each measured task on each provider's model of each size, with its
  * score, its dollars a case and its p95, read back from the traces. Every call is traced
- * under the tenant `routes`, so /admin/traces shows the run's bill beside the visitors';
+ * under the caller `routes`, so /admin/traces shows the run's bill beside the visitors';
  * the judge's calls run under a name of their own, never on the bill of the model it
  * judges.
  */
@@ -42,8 +42,8 @@ export type RowProvider = (typeof PROVIDERS)[number];
 const isRouted = (provider: RowProvider): provider is ProviderName =>
   (PROVIDER_NAMES as readonly string[]).includes(provider);
 
-/** The tenant the run's calls are traced under. */
-export const ROUTES_TENANT = "routes";
+/** The caller the run's calls are traced under. */
+export const ROUTES_CALLER = "routes";
 
 /** The name the judge's calls run under. */
 export const ROUTES_JUDGE = "routes/judge";
@@ -121,7 +121,7 @@ export type Measure = (
 
 /** The trace context of a task's calls on a route: the bill of one row. */
 export const rowContext = (task: Measured, route: Route): TraceContext => ({
-  tenant: ROUTES_TENANT,
+  caller: ROUTES_CALLER,
   name: `routes/${task}`,
   prompt: route,
 });

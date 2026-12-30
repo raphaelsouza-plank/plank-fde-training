@@ -2,25 +2,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cached, cacheSummary, replacements } from "./cache";
 import { query } from "./db";
-import { API_TENANT, withTrace } from "./tracing";
+import { API_CALLER, withTrace } from "./tracing";
+import { asOwner } from "./fixtures/owner";
 
 const HOUR = 60 * 60 * 1000;
 
-/** Runs `fn` under `tenant`, as a route or the terminal does. */
-const as = <T>(tenant: string, fn: () => Promise<T>) =>
-  withTrace({ tenant, name: "test", prompt: "test" }, fn);
+/** Runs `fn` under `caller`, as a route or the terminal does. */
+const as = <T>(caller: string, fn: () => Promise<T>) =>
+  withTrace({ caller, name: "test", prompt: "test" }, fn);
 
-/** Makes the tenant's value under `key` `ms` old. */
-const age = (tenant: string, key: string, ms: number) =>
+/** Makes the caller's value under `key` `ms` old. */
+const age = (caller: string, key: string, ms: number) =>
   query(
     `UPDATE cache SET fetched_at = now() - make_interval(secs => $3 / 1000.0)
-     WHERE tenant = $1 AND key = $2`,
-    [tenant, key, ms],
+     WHERE caller = $1 AND key = $2`,
+    [caller, key, ms],
   );
 
 const reads = () =>
-  query<{ tenant: string; outcome: string; age_ms: string | number }>(
-    "SELECT tenant, outcome, age_ms FROM cache_reads ORDER BY time",
+  query<{ caller: string; outcome: string; age_ms: string | number }>(
+    "SELECT caller, outcome, age_ms FROM cache_reads ORDER BY time",
   );
 
 beforeEach(async () => {
@@ -38,7 +39,7 @@ describe("cached", () => {
     expect(read.fetchedAt).toBeInstanceOf(Date);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(await reads()).toEqual([
-      { tenant: "ana", outcome: "miss", age_ms: expect.anything() },
+      { caller: "ana", outcome: "miss", age_ms: expect.anything() },
     ]);
     expect(Number((await reads())[0]!.age_ms)).toBe(0);
   });
@@ -82,7 +83,7 @@ describe("cached", () => {
     expect(next).toMatchObject({ value: "v2", outcome: "hit" });
   });
 
-  it("starts one replacement at a time for the same tenant and key", async () => {
+  it("starts one replacement at a time for the same caller and key", async () => {
     await as("ana", () => cached("page:a", HOUR, async () => "v1"));
     await age("ana", "page:a", 2 * HOUR);
     const fetch = vi.fn(async () => "v2");
@@ -131,7 +132,7 @@ describe("cached", () => {
     expect((await reads()).map((row) => row.outcome)).toEqual(["miss"]);
   });
 
-  it("never gives one tenant another's value under the same key", async () => {
+  it("never gives one caller another's value under the same key", async () => {
     await as("ana", () => cached("page:a", HOUR, async () => "ana's"));
     const ben = await as("ben", () =>
       cached("page:a", HOUR, async () => "ben's"),
@@ -145,7 +146,7 @@ describe("cached", () => {
     ).toMatchObject({ value: "ben's", outcome: "hit" });
   });
 
-  it("keeps nothing with no tenant: outside withTrace, or under unknown, every read is a miss", async () => {
+  it("keeps nothing with no caller: outside withTrace, or under unknown, every read is a miss", async () => {
     const fetch = vi.fn(async () => "fresh");
     await cached("page:a", HOUR, fetch);
     await cached("page:a", HOUR, fetch);
@@ -155,17 +156,17 @@ describe("cached", () => {
     expect(await query("SELECT * FROM cache")).toEqual([]);
     expect(await reads()).toEqual(
       Array(3).fill({
-        tenant: "unknown",
+        caller: "unknown",
         outcome: "miss",
         age_ms: expect.anything(),
       }),
     );
   });
 
-  it("keeps nothing under api, the tenant every request without a visitor cookie shares", async () => {
+  it("keeps nothing under api, the caller every request without a visitor cookie shares", async () => {
     const fetch = vi.fn(async () => "fresh");
-    await as(API_TENANT, () => cached("page:a", HOUR, fetch));
-    await as(API_TENANT, () => cached("page:a", HOUR, fetch));
+    await as(API_CALLER, () => cached("page:a", HOUR, fetch));
+    await as(API_CALLER, () => cached("page:a", HOUR, fetch));
 
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(await query("SELECT * FROM cache")).toEqual([]);
@@ -184,8 +185,10 @@ describe("cached", () => {
   it("still returns the fetched value when it can't be kept, and logs why", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     // Every write to the cache fails; reads still work.
-    await query(
-      "ALTER TABLE cache ADD CONSTRAINT no_writes CHECK (false) NOT VALID",
+    await asOwner(() =>
+      query(
+        "ALTER TABLE cache ADD CONSTRAINT no_writes CHECK (false) NOT VALID",
+      ),
     );
     try {
       const read = await as("ana", () =>
@@ -196,7 +199,7 @@ describe("cached", () => {
         expect.stringContaining('cache: "page:a" can\'t be kept'),
       );
     } finally {
-      await query("ALTER TABLE cache DROP CONSTRAINT no_writes");
+      await asOwner(() => query("ALTER TABLE cache DROP CONSTRAINT no_writes"));
     }
   });
 
@@ -238,7 +241,7 @@ describe("cacheSummary", () => {
 
   it("gives the median of the ages logged: halfway between the middle two", async () => {
     await query(
-      `INSERT INTO cache_reads (tenant, outcome, age_ms) VALUES
+      `INSERT INTO cache_reads (caller, outcome, age_ms) VALUES
          ('ana', 'miss', 0), ('ana', 'hit', 10000), ('ben', 'hit', 30000),
          ('ben', 'stale', 7200000)`,
     );
@@ -251,7 +254,7 @@ describe("cacheSummary", () => {
 
   it("counts only the last 24 hours, and answers nulls with no reads", async () => {
     await query(
-      `INSERT INTO cache_reads (time, tenant, outcome, age_ms)
+      `INSERT INTO cache_reads (time, caller, outcome, age_ms)
        VALUES (now() - interval '25 hours', 'ana', 'hit', 5)`,
     );
     expect(await cacheSummary()).toEqual({

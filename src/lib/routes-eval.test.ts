@@ -226,9 +226,9 @@ describe("measureRoutes", () => {
     ).rejects.toThrow("billed 1 calls for 2 cases.");
   });
 
-  it("bills each row under the routes tenant, by task and route", () => {
+  it("bills each row under the routes caller, by task and route", () => {
     expect(rowContext("extract", "anthropic/large")).toEqual({
-      tenant: "routes",
+      caller: "routes",
       name: "routes/extract",
       prompt: "anthropic/large",
     });

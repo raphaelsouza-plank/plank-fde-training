@@ -22,7 +22,7 @@ async function trace({
   hours = 0,
 }: { ok?: boolean; dollars?: number; hours?: number } = {}) {
   await query(
-    `INSERT INTO traces (time, tenant, name, prompt, model, input, output, cached,
+    `INSERT INTO traces (time, caller, name, prompt, model, input, output, cached,
        dollars, ms, ok, error)
      VALUES (now() - make_interval(secs => $1 * 3600), 'visitor', 'chat',
        'workbot/system@1', 'claude-haiku-5-5', 100, 20, 0, $2, 500, $3, $4)`,

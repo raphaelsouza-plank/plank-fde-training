@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { type TraceSummary } from "@/lib/tracing";
 
-import { dollars, milliseconds, shortTenant, TracesView } from "./traces-view";
+import { dollars, milliseconds, shortCaller, TracesView } from "./traces-view";
 
 const VISITOR = "3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b";
 
@@ -15,14 +15,14 @@ const SUMMARY: TraceSummary = {
   cached: 800,
   p50: 250,
   p95: 385,
-  byTenant: [{ tenant: VISITOR, calls: 2, dollars: 0.000215 }],
+  byCaller: [{ caller: VISITOR, calls: 2, dollars: 0.000215 }],
   byPrompt: [
     { prompt: "chat-v1", calls: 2, dollars: 0.000215, p50: 250, p95: 385 },
   ],
   latest: [
     {
       time: new Date("2026-12-16T12:00:00Z"),
-      tenant: VISITOR,
+      caller: VISITOR,
       name: "chat",
       prompt: "chat-v1",
       model: "claude-haiku-5-5",
@@ -36,7 +36,7 @@ const SUMMARY: TraceSummary = {
     },
     {
       time: new Date("2026-12-16T11:59:00Z"),
-      tenant: VISITOR,
+      caller: VISITOR,
       name: "chat",
       prompt: "chat-v1",
       model: "claude-haiku-5-5",
@@ -85,7 +85,7 @@ describe("TracesView", () => {
       cached: 0,
       p50: null,
       p95: null,
-      byTenant: [],
+      byCaller: [],
       byPrompt: [],
       latest: [],
     };
@@ -121,9 +121,9 @@ describe("the page's data", () => {
 });
 
 describe("formatting", () => {
-  it("cuts a tenant to 8 characters and leaves shorter ones whole", () => {
-    expect(shortTenant(VISITOR)).toBe("3f2b8c1e");
-    expect(shortTenant("api")).toBe("api");
+  it("cuts a caller to 8 characters and leaves shorter ones whole", () => {
+    expect(shortCaller(VISITOR)).toBe("3f2b8c1e");
+    expect(shortCaller("api")).toBe("api");
   });
 
   it("writes small dollars to the millionth and latency with a dash when unknown", () => {

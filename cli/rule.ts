@@ -19,7 +19,7 @@ import {
   dryRun,
   formatDryRun,
   isYes,
-  PROPOSAL_TENANT,
+  PROPOSAL_CALLER,
   proposalModel,
   proposeRule,
   ruleOptions,
@@ -56,7 +56,7 @@ if (!config.anthropicApiKey) {
 const { sentence } = options;
 try {
   const proposal = await withTrace(
-    { tenant: PROPOSAL_TENANT, name: "rule/propose", prompt: sentence },
+    { caller: PROPOSAL_CALLER, name: "rule/propose", prompt: sentence },
     () => proposeRule(sentence, proposalModel()),
   );
   stdout.write(`The proposed rule:\n\n${proposal.text}\n`);

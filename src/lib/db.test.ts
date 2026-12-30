@@ -1,8 +1,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { query } from "./db";
-import { SCHEMA } from "./schema";
+import { applySchema, query } from "./db";
+import { asOwner } from "./fixtures/owner";
 
 // The unit project sets DATABASE_URL=memory://, so these run against in-memory PGlite.
 
@@ -125,8 +125,10 @@ describe("the schema", () => {
   });
 
   it("is idempotent: every statement can run again", async () => {
-    for (const statement of SCHEMA) await query(statement);
-    for (const statement of SCHEMA) await query(statement);
+    await asOwner(async () => {
+      await applySchema(query);
+      await applySchema(query);
+    });
 
     expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
       { n: 0 },

@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMENSIONS } from "./embeddings.ts";
 import { ENTITY_TABLES } from "./generated/tables.ts";
 
 /**
@@ -281,7 +282,165 @@ export const BASE_SCHEMA: readonly string[] = [
 ];
 
 /**
+ * The knowledge chunks (src/lib/knowledge.ts). The owner runs these after SCHEMA and
+ * before TENANCY, and skips them when the server offers no pgvector, so the rest of the
+ * app works there; search then fails until the extension is installed.
+ * `embedding` is `vector(1024)`, voyage-3.5's size: a model of another size needs a
+ * column of that size (EMBEDDING_DIMENSIONS).
+ */
+export const CHUNKS_SCHEMA: readonly string[] = [
+  `CREATE EXTENSION IF NOT EXISTS vector`,
+  `CREATE TABLE IF NOT EXISTS chunks (
+    id text PRIMARY KEY,
+    path text NOT NULL,
+    section text NOT NULL,
+    title text NOT NULL,
+    heading text NOT NULL,
+    position integer NOT NULL,
+    content text NOT NULL,
+    document_hash text NOT NULL,
+    tsv tsvector GENERATED ALWAYS AS (
+      to_tsvector('english', title || ' ' || heading || ' ' || content)
+    ) STORED,
+    embedding vector(${EMBEDDING_DIMENSIONS})
+  )`,
+  `CREATE INDEX IF NOT EXISTS chunks_path_idx ON chunks (path)`,
+  `CREATE INDEX IF NOT EXISTS chunks_section_idx ON chunks (section)`,
+  `CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv)`,
+];
+
+/** The connection's tenant, or null when app.tenant is unset or empty: never "". */
+const CURRENT_TENANT = `nullif(current_setting('app.tenant', true), '')`;
+
+/** CURRENT_TENANT quoted for a string inside a DO block's `format`. */
+const TENANT_SQL = CURRENT_TENANT.replaceAll("'", "''");
+
+/**
+ * The tables the CREATE TABLE statements among `statements` create, in order; a CREATE
+ * TABLE whose name it can't read throws, so no table is left out unseen.
+ */
+export function tablesOf(statements: readonly string[]): string[] {
+  return statements
+    .filter((statement) => statement.startsWith("CREATE TABLE"))
+    .map((statement) => {
+      const table = /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(statement)?.[1];
+      if (!table)
+        throw new Error(`Can't read the table in: ${statement.slice(0, 80)}`);
+      return table;
+    });
+}
+
+/**
+ * The tables keyed by something other than the tenant, and their key without it: each
+ * key gets the tenant in front, so two tenants can hold the same issue, login, prompt,
+ * cache key or entity id. Tables no other table points at; requests, which notes and
+ * recordings reference, keep their uuid key.
+ */
+const NATURAL_KEYS: readonly [table: string, columns: string][] = [
+  ["tickets", "id"],
+  ["contacts", "id"],
+  ["chunks", "id"],
+  ["prompts", "name, version"],
+  ["chat_prompts", "caller, chat, name"],
+  ["cache", "caller, key"],
+  ["syncs", "source"],
+  ["filings", "kind, key"],
+  ["chat_notes", "visitor, chat"],
+  // Every generated entity, a later one included: two tenants may hold the same id.
+  ...tablesOf(ENTITY_TABLES).map((table): [string, string] => [table, "id"]),
+];
+
+/**
+ * The last statements, run by the owner after every other (db.ts), so they cover every
+ * table there is, a table added later included, without a statement of its own:
+ *
+ * 1. The column that held the caller (a visitor, `terminal`, `workflow`, …) is renamed
+ *    `caller`, only where `caller` is still missing: a guard on `tenant` being there
+ *    would rename the column step 3 adds, on the second start.
+ * 2. The role the app queries as, `workbot_app`: no login, no table of its own, no
+ *    bypass of row-level security. The owner may become it (`role=workbot_app`).
+ * 3. Every table gets `tenant`, the customer whose deployment wrote the row, which
+ *    defaults to the connection's app.tenant; row-level security, enabled and forced
+ *    (the owner too); and one policy that shows and accepts only that tenant's rows. An
+ *    unset or empty app.tenant is null, so such a connection reads and writes nothing.
+ *    Rows already there take the owner's app.tenant when the column is added.
+ * 4. The tenant joins every natural key (NATURAL_KEYS), and memories' (visitor, text).
+ *
+ * The separation holds against the app's own queries, not against someone with the
+ * owner's credentials, who can set app.tenant or connect as the owner. Nor does it hold
+ * against SQL the app was tricked into running: the app's connection logs in as the
+ * owner and steps down, so such SQL could step back (RESET ROLE) or set app.tenant. A
+ * login of its own for workbot_app would close the first; nothing here closes the
+ * second.
+ */
+export const TENANCY: readonly string[] = [
+  `DO $$ DECLARE t text; BEGIN
+    FOREACH t IN ARRAY ARRAY['traces', 'chat_prompts', 'cache', 'cache_reads'] LOOP
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = t
+                       AND column_name = 'caller') THEN
+        EXECUTE format('ALTER TABLE %I RENAME COLUMN tenant TO caller', t);
+      END IF;
+    END LOOP;
+  END $$`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'workbot_app') THEN
+      CREATE ROLE workbot_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+    END IF;
+  END $$`,
+  `GRANT workbot_app TO current_user`,
+  // Only the work a table still needs, so a start on a set-up database takes no lock.
+  `DO $$ DECLARE t record; BEGIN
+    FOR t IN SELECT c.relname AS name, c.relrowsecurity AS enabled,
+                    c.relforcerowsecurity AS forced
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relkind = 'r' LOOP
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                     WHERE attrelid = format('%I', t.name)::regclass
+                       AND attname = 'tenant' AND NOT attisdropped) THEN
+        EXECUTE format('ALTER TABLE %I ADD COLUMN tenant text NOT NULL DEFAULT ${TENANT_SQL}', t.name);
+      END IF;
+      IF NOT t.enabled THEN
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t.name);
+      END IF;
+      IF NOT t.forced THEN
+        EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t.name);
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_policies
+                     WHERE schemaname = 'public' AND tablename = t.name
+                       AND policyname = 'tenant') THEN
+        EXECUTE format(
+          'CREATE POLICY tenant ON %I USING (tenant = ${TENANT_SQL}) WITH CHECK (tenant = ${TENANT_SQL})',
+          t.name
+        );
+      END IF;
+      -- A list of privileges is true when any is held, so each is checked.
+      IF NOT (SELECT bool_and(has_table_privilege('workbot_app', format('%I', t.name), p))
+              FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS p) THEN
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO workbot_app', t.name);
+      END IF;
+    END LOOP;
+  END $$`,
+  `GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO workbot_app`,
+  `DO $$ DECLARE k text[]; BEGIN
+    FOREACH k SLICE 1 IN ARRAY ARRAY[${NATURAL_KEYS.map(([table, columns]) => `['${table}', '${columns}']`).join(", ")}] LOOP
+      IF to_regclass(k[1]) IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM pg_constraint c
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+        WHERE c.conrelid = to_regclass(k[1]) AND c.contype = 'p' AND a.attname = 'tenant'
+      ) THEN
+        EXECUTE format('ALTER TABLE %I DROP CONSTRAINT IF EXISTS %I', k[1], k[1] || '_pkey');
+        EXECUTE format('ALTER TABLE %I ADD PRIMARY KEY (tenant, %s)', k[1], k[2]);
+      END IF;
+    END LOOP;
+  END $$`,
+  `ALTER TABLE memories DROP CONSTRAINT IF EXISTS memories_visitor_text_key`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS memories_tenant_visitor_text_idx ON memories (tenant, visitor, text)`,
+];
+
+/**
  * The database schema: the statements written by hand, then the generated entities'
- * tables (`pnpm generate`), each idempotent.
+ * tables (`pnpm generate`), each idempotent. The owner runs CHUNKS_SCHEMA and TENANCY
+ * after them (db.ts).
  */
 export const SCHEMA: readonly string[] = [...BASE_SCHEMA, ...ENTITY_TABLES];

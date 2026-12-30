@@ -4,11 +4,11 @@ import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too (`pnpm chat`).
 import { query } from "./db.ts";
-import { API_TENANT, currentTenant, UNTRACED } from "./tracing.ts";
+import { API_CALLER, currentCaller, UNTRACED } from "./tracing.ts";
 
 /**
- * A cache with a stated age, keyed by (tenant, key) in the `cache` table. The tenant is
- * the current `withTrace`'s (`currentTenant()`), so one tenant never receives another's
+ * A cache with a stated age, keyed by (caller, key) in the `cache` table. The caller is
+ * the current `withTrace`'s (`currentCaller()`), so one caller never receives another's
  * value; with none, nothing is cached. Every read is logged in `cache_reads` with its
  * outcome and the age of what it served, and `cacheSummary` reads that log back.
  */
@@ -40,22 +40,22 @@ const EntrySchema = z.object({
 });
 
 /**
- * Tenants that aren't one caller's own: `unknown` (outside any `withTrace`) and `api`
+ * Callers that aren't one caller's own: `unknown` (outside any `withTrace`) and `api`
  * (every request without a visitor cookie). Nothing is kept for them, so no caller can
  * see or plant another's copy.
  */
-const SHARED_TENANTS = new Set([UNTRACED.tenant, API_TENANT]);
+const SHARED_CALLERS = new Set([UNTRACED.caller, API_CALLER]);
 
-/** Replacements running in this process, by tenant and key: one at a time each. */
+/** Replacements running in this process, by caller and key: one at a time each. */
 const replacing = new Map<string, Promise<void>>();
 
 /**
- * The value under `key` for the current tenant. A value at most `maxAgeMs` old is a
+ * The value under `key` for the current caller. A value at most `maxAgeMs` old is a
  * hit; an older one is stale: it is returned at once and `fetch` replaces it in the
  * background, a failure logged and the old value kept. With no value, a miss: `fetch`
  * runs and its value is kept, unless it throws, which passes to the caller and keeps
  * nothing; so does a value JSON can't hold (undefined). A failed write is logged and
- * the value still returned. Under a shared tenant (`SHARED_TENANTS`), every read is a
+ * the value still returned. Under a shared caller (`SHARED_CALLERS`), every read is a
  * miss and nothing is kept. A kept value comes back `unknown`: the caller parses it.
  */
 export async function cached(
@@ -65,9 +65,9 @@ export async function cached(
 ): Promise<{ value: unknown; fetchedAt: Date; outcome: CacheOutcome }> {
   KeySchema.parse(key);
   MaxAgeSchema.parse(maxAgeMs);
-  const tenant = currentTenant();
-  if (SHARED_TENANTS.has(tenant)) {
-    const [, value] = await Promise.all([log(tenant, "miss", 0), fetch()]);
+  const caller = currentCaller();
+  if (SHARED_CALLERS.has(caller)) {
+    const [, value] = await Promise.all([log(caller, "miss", 0), fetch()]);
     return { value, fetchedAt: new Date(), outcome: "miss" };
   }
 
@@ -75,13 +75,13 @@ export async function cached(
   const [row] = await query(
     `SELECT value, fetched_at,
        greatest(0, floor(extract(epoch FROM now() - fetched_at) * 1000)) AS age_ms
-     FROM cache WHERE tenant = $1 AND key = $2`,
-    [tenant, key],
+     FROM cache WHERE caller = $1 AND key = $2`,
+    [caller, key],
   );
   if (!row) {
-    const [, value] = await Promise.all([log(tenant, "miss", 0), fetch()]);
+    const [, value] = await Promise.all([log(caller, "miss", 0), fetch()]);
     const json = toJson(key, value);
-    const fetchedAt = await store(tenant, key, json).catch((error: unknown) => {
+    const fetchedAt = await store(caller, key, json).catch((error: unknown) => {
       console.error(`cache: "${key}" can't be kept: ${error}`);
       return new Date();
     });
@@ -90,8 +90,8 @@ export async function cached(
 
   const entry = EntrySchema.parse(row);
   const outcome = entry.age_ms > maxAgeMs ? "stale" : "hit";
-  await log(tenant, outcome, entry.age_ms);
-  if (outcome === "stale") replace(tenant, key, fetch);
+  await log(caller, outcome, entry.age_ms);
+  if (outcome === "stale") replace(caller, key, fetch);
   return {
     value: JSON.parse(entry.value),
     fetchedAt: entry.fetched_at,
@@ -110,25 +110,25 @@ function toJson(key: string, value: unknown): string {
   return json;
 }
 
-/** Keeps `json` under (tenant, key), fetched now, and returns that moment. */
-async function store(tenant: string, key: string, json: string): Promise<Date> {
+/** Keeps `json` under (caller, key), fetched now, and returns that moment. */
+async function store(caller: string, key: string, json: string): Promise<Date> {
   const [row] = await query(
-    `INSERT INTO cache (tenant, key, value, fetched_at) VALUES ($1, $2, $3, now())
-     ON CONFLICT (tenant, key)
+    `INSERT INTO cache (caller, key, value, fetched_at) VALUES ($1, $2, $3, now())
+     ON CONFLICT (tenant, caller, key)
        DO UPDATE SET value = excluded.value, fetched_at = excluded.fetched_at
      RETURNING fetched_at`,
-    [tenant, key, json],
+    [caller, key, json],
   );
   return z.coerce.date().parse(row!.fetched_at);
 }
 
 /** Starts replacing a stale value without waiting; never throws. */
-function replace(tenant: string, key: string, fetch: () => Promise<unknown>) {
-  const id = JSON.stringify([tenant, key]);
+function replace(caller: string, key: string, fetch: () => Promise<unknown>) {
+  const id = JSON.stringify([caller, key]);
   if (replacing.has(id)) return;
   const done = (async () => {
     try {
-      await store(tenant, key, toJson(key, await fetch()));
+      await store(caller, key, toJson(key, await fetch()));
     } catch (error) {
       console.error(
         `cache: "${key}" can't be replaced; the old value stays: ${error}`,
@@ -148,10 +148,10 @@ export async function replacements(): Promise<void> {
   await Promise.all(replacing.values());
 }
 
-async function log(tenant: string, outcome: CacheOutcome, ageMs: number) {
+async function log(caller: string, outcome: CacheOutcome, ageMs: number) {
   await query(
-    `INSERT INTO cache_reads (tenant, outcome, age_ms) VALUES ($1, $2, $3)`,
-    [tenant, outcome, ageMs],
+    `INSERT INTO cache_reads (caller, outcome, age_ms) VALUES ($1, $2, $3)`,
+    [caller, outcome, ageMs],
   );
 }
 
@@ -185,7 +185,7 @@ const SummarySchema = z
 
 export type CacheSummary = z.output<typeof SummarySchema>;
 
-/** The reads of the last 24 hours, every tenant's. */
+/** The reads of the last 24 hours, every caller's. */
 export async function cacheSummary(): Promise<CacheSummary> {
   const [row] = await query(
     `SELECT count(*) AS reads,

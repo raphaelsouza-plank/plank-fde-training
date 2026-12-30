@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { query } from "./db";
+import { applySchema, query } from "./db";
 import { keepContact, saveDocument, type DocumentRecord } from "./documents";
 import { anthropic } from "./providers";
 import { createRequest } from "./requests";
+import { asOwner } from "./fixtures/owner";
 import { SCHEMA } from "./schema";
 import { Session } from "./session";
 import { customerTools, employeeTools } from "./tools";
@@ -381,21 +382,21 @@ describe("findContacts and find_contact", () => {
 
 describe("the migration", () => {
   it("re-keys the owner/repo#N rows to github#N once, and drops number", async () => {
-    await query("DROP TABLE tickets");
-    // The table as it was before the one shape, with a row of the old kind.
-    await query(
-      SCHEMA.find((s) => s.includes("CREATE TABLE IF NOT EXISTS tickets"))!,
-    );
-    await query(
-      `INSERT INTO tickets (id, source, number, title, body, state, assignee, labels, link, updated_at)
-       VALUES ('acme/tickets#164', 'github', 164, 'Printer jams', '', 'open', null, '[]',
-               'https://github.com/acme/tickets/issues/164', now())`,
-    );
+    await asOwner(async () => {
+      await query("DROP TABLE tickets");
+      // The table as it was before the one shape, with a row of the old kind.
+      await query(
+        SCHEMA.find((s) => s.includes("CREATE TABLE IF NOT EXISTS tickets"))!,
+      );
+      await query(
+        `INSERT INTO tickets (id, source, number, title, body, state, assignee, labels, link, updated_at)
+         VALUES ('acme/tickets#164', 'github', 164, 'Printer jams', '', 'open', null, '[]',
+                 'https://github.com/acme/tickets/issues/164', now())`,
+      );
 
-    // Twice: every statement is safe to run again.
-    for (let run = 0; run < 2; run += 1) {
-      for (const statement of SCHEMA) await query(statement);
-    }
+      // Twice: every statement is safe to run again.
+      for (let run = 0; run < 2; run += 1) await applySchema(query);
+    });
 
     expect(await query(`SELECT id, key, team, applied FROM tickets`)).toEqual([
       { id: "github#164", key: "164", team: null, applied: [] },

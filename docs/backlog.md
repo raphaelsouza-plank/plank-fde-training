@@ -1436,6 +1436,23 @@ Invariants:
 - A request refused by the budget or burst limit is never counted and never reaches a model.
 - When the budget can't be checked, a paid route refuses with 503 and is never left open.
 
+### Separate Tenants in the Database
+
+High · M · Feature
+
+1. As an admin of one customer's deployment, I see only that customer's tickets, contacts, traces, prompts, cache and records, even when another customer's deployment shares the same database, and each customer keeps its own copy of the same issue number.
+2. As the developer, I read who made a model call or a cache read in a caller column, and tenant always means the customer whose deployment wrote the row.
+3. The suite passes with the app querying as workbot_app: the owner applies the schema, and every other connection starts with -c role=workbot_app -c app.tenant=<customer> (on an embedded database, the owner steps down to the role on its one connection).
+4. Every local row carries the deployment's tenant, in every table, including the knowledge chunks and a table added later, and the tenant is part of every natural key (tickets, contacts, chunks, prompts, cache, syncs, filings, chat prompts and the generated entities) and of each ON CONFLICT target that names one.
+5. Tests show: 2 tenants on one database read only their own rows and keep separate copies of the same issue number; a write as another tenant is refused; a connection with no tenant reads and writes nothing; workbot_app owns no table and bypasses nothing; every table forces its policy; the whole schema applies twice to the same database; knowledge search sees only the tenant's chunks.
+
+Invariants:
+
+- A connection whose app.tenant is unset or empty reads and writes no row: the default and the policy use nullif(current_setting('app.tenant', true), ''), so it never counts as a tenant named "".
+- A row written as one tenant is never read, changed or deleted by another tenant's connection, and a write that names another tenant is refused.
+- workbot_app owns no table and bypasses no policy, and every table, including one added after this ticket, has row-level security enabled and forced with its one policy.
+- Applying the whole schema twice to the same database succeeds: the rename to caller runs only where caller is missing, never because a tenant column exists.
+
 ## Todo
 
 ## Backlog

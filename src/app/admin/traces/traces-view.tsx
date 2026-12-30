@@ -15,12 +15,12 @@ const TIME = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/** Characters of a tenant shown: enough to tell visitors apart, too few to act as one. */
-export const TENANT_CHARACTERS = 8;
+/** Characters of a caller shown: enough to tell visitors apart, too few to act as one. */
+export const CALLER_CHARACTERS = 8;
 
-/** A tenant as the page shows it: a visitor's id cut to its first 8 characters. */
-export function shortTenant(tenant: string): string {
-  return tenant.slice(0, TENANT_CHARACTERS);
+/** A caller as the page shows it: a visitor's id cut to its first 8 characters. */
+export function shortCaller(caller: string): string {
+  return caller.slice(0, CALLER_CHARACTERS);
 }
 
 export function dollars(value: number): string {
@@ -49,7 +49,7 @@ export function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** The traces summary: totals, spend by tenant and by prompt version, and the latest calls. */
+/** The traces summary: totals, spend by caller and by prompt version, and the latest calls. */
 export function TracesView({ summary }: { summary: TraceSummary }) {
   return (
     <>
@@ -65,28 +65,28 @@ export function TracesView({ summary }: { summary: TraceSummary }) {
         <Stat label="p95 latency" value={milliseconds(summary.p95)} />
       </dl>
 
-      <section aria-labelledby="tenants-heading" className="mt-10">
-        <h2 id="tenants-heading" className="text-lg font-medium">
-          Spend by tenant
+      <section aria-labelledby="callers-heading" className="mt-10">
+        <h2 id="callers-heading" className="text-lg font-medium">
+          Spend by caller
         </h2>
-        {summary.byTenant.length === 0 ? (
+        {summary.byCaller.length === 0 ? (
           <NoCalls />
         ) : (
           <Table className="mt-3">
             <TableHeader>
               <TableRow>
-                <TableHead>Tenant</TableHead>
+                <TableHead>Caller</TableHead>
                 <TableHead className="text-right">Calls</TableHead>
                 <TableHead className="text-right">Dollars</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {/* Keyed by position: a key is sent to the browser, and the tenant is a
+              {/* Keyed by position: a key is sent to the browser, and the caller is a
                 visitor's whole id. */}
-              {summary.byTenant.map((row, index) => (
+              {summary.byCaller.map((row, index) => (
                 <TableRow key={index}>
                   <TableCell className="font-mono">
-                    {shortTenant(row.tenant)}
+                    {shortCaller(row.caller)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {row.calls}
@@ -152,7 +152,7 @@ export function TracesView({ summary }: { summary: TraceSummary }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Time (UTC)</TableHead>
-                <TableHead>Tenant</TableHead>
+                <TableHead>Caller</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Prompt</TableHead>
                 <TableHead>Model</TableHead>
@@ -169,7 +169,7 @@ export function TracesView({ summary }: { summary: TraceSummary }) {
                 <TableRow key={index}>
                   <TableCell>{TIME.format(row.time)}</TableCell>
                   <TableCell className="font-mono">
-                    {shortTenant(row.tenant)}
+                    {shortCaller(row.caller)}
                   </TableCell>
                   <TableCell>{row.name}</TableCell>
                   <TableCell className="font-mono">{row.prompt}</TableCell>

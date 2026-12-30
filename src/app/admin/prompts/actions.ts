@@ -25,7 +25,7 @@ export type PromptFormState = {
 };
 
 /** Admin actions are traced as admin; none of them calls a model. */
-const TRACE = { tenant: "admin", name: "prompts", prompt: "none" };
+const TRACE = { caller: "admin", name: "prompts", prompt: "none" };
 
 /**
  * Server Action behind "Add a version": adds the form's `text` and `note` as the next

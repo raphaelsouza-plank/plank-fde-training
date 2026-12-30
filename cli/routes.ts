@@ -5,7 +5,7 @@
  * Runs each measured task's cases on each provider's model of each size, one call after
  * another, and prints one Markdown table: the mean score, the dollars a case and the
  * p95, read back from the traces, then the judge's bill and the run's. Every call is
- * traced under the tenant `routes`, so /admin/traces shows the run's bill. It needs
+ * traced under the caller `routes`, so /admin/traces shows the run's bill. It needs
  * ANTHROPIC_API_KEY, which also pays the judge, and DATABASE_URL; OpenAI has no
  * provider here yet, so its rows read "no key". Any other failure stops the run with
  * exit 1. It spends ANTHROPIC_API_KEY credit, about $0.39 a run: see docs/commands.md.
@@ -18,7 +18,7 @@ import {
   liveMeasure,
   measureRoutes,
   ROUTES_JUDGE,
-  ROUTES_TENANT,
+  ROUTES_CALLER,
   routesOptions,
   routesTable,
 } from "../src/lib/routes-eval.ts";
@@ -68,7 +68,7 @@ try {
       .map((row) =>
         spend(
           {
-            tenant: ROUTES_TENANT,
+            caller: ROUTES_CALLER,
             name: ROUTES_JUDGE,
             prompt: `${row.provider}/${row.size}`,
           },
@@ -79,7 +79,7 @@ try {
   const judge = judged.reduce((sum, bill) => sum + bill.dollars, 0);
   const tasks = measured.reduce((sum, row) => sum + row.measures.dollars, 0);
   stdout.write(
-    `\nThe judge: $${judge.toFixed(4)}. The run: $${(tasks + judge).toFixed(4)}, under the tenant ${ROUTES_TENANT} on /admin/traces.\n`,
+    `\nThe judge: $${judge.toFixed(4)}. The run: $${(tasks + judge).toFixed(4)}, under the caller ${ROUTES_CALLER} on /admin/traces.\n`,
   );
 } catch (error) {
   fail(`pnpm routes failed: ${(error as Error).message}`);

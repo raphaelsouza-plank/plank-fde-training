@@ -70,11 +70,11 @@ const ACTION: Golden = {
   smoke: false,
 };
 
-const TRACE = { tenant: "eval", name: "eval/case", prompt: "workbot/system@1" };
+const TRACE = { caller: "eval", name: "eval/case", prompt: "workbot/system@1" };
 
 async function traces() {
-  return query<{ tenant: string; name: string; prompt: string }>(
-    "SELECT tenant, name, prompt FROM traces ORDER BY seq",
+  return query<{ caller: string; name: string; prompt: string }>(
+    "SELECT caller, name, prompt FROM traces ORDER BY seq",
   );
 }
 

@@ -7,7 +7,7 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 
 /**
- * The second tenant, brought up from its files alone: the modules are loaded fresh under
+ * The second caller, brought up from its files alone: the modules are loaded fresh under
  * CUSTOMER=harbor-dental, as a deployment built for it reads them, and everything a
  * customer sets is checked in one go.
  */

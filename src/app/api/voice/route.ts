@@ -15,7 +15,7 @@ import { InvalidTriageError } from "@/lib/intake";
 import { type WorkRequest } from "@/lib/request-model";
 import { voiceTurn, type VoiceTurn } from "@/lib/voice";
 import { withTrace } from "@/lib/tracing";
-import { visitorTenant } from "@/lib/visitor";
+import { visitorCaller } from "@/lib/visitor";
 
 import {
   MAX_BODY_BYTES,
@@ -48,7 +48,7 @@ const headers = { "Cache-Control": "no-store" };
  */
 export async function POST(request: Request) {
   return withTrace(
-    { tenant: await visitorTenant(), name: "voice", prompt: "voice-v1" },
+    { caller: await visitorCaller(), name: "voice", prompt: "voice-v1" },
     () => post(request),
   );
 }

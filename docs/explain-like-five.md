@@ -1120,6 +1120,20 @@ loop, keeps Anthropic's kit for the explainer, and picks LangGraph for the first
 that has to stop, wait for a person and carry on, because it saves its place in the
 database WorkBot already has and can be tested without paying for a model.
 
+## Security
+
+**Separate Tenants in the Database (a locked drawer per customer).** Every row WorkBot
+keeps, in every table, now carries the name of the customer whose deployment wrote it,
+such as `fieldstone-supply` or `harbor-dental`, and the database itself hands each
+deployment only its own customer's rows. Two customers can share one database and each
+keep its own copy of issue 42, its own prompts, cache and knowledge search, and neither
+can write a row under the other's name. The app no longer queries as the database's
+owner but as a lesser account, `workbot_app`, that can't skip the lock, and a connection
+that doesn't say which customer it is sees and writes nothing. The word that used to
+mean "who made this call" (a visitor, the terminal) is now called the caller, so tenant
+always means the customer. The lock holds against the app's own questions, not against
+someone holding the owner's password.
+
 ## Not built yet
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to

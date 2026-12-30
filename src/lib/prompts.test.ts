@@ -16,9 +16,9 @@ import {
 const NAME = "test/system";
 const SEED = "You are WorkBot.";
 
-/** Tenants named like visitors: `tenant-0` … `tenant-<n-1>`. */
-const tenants = (n: number) =>
-  Array.from({ length: n }, (_, i) => `tenant-${i}`);
+/** Callers named like visitors: `caller-0` … `caller-<n-1>`. */
+const callers = (n: number) =>
+  Array.from({ length: n }, (_, i) => `caller-${i}`);
 
 beforeEach(async () => {
   await query("DELETE FROM prompts");
@@ -32,9 +32,9 @@ describe("fnv1a", () => {
     expect(fnv1a("foobar")).toBe(0xbf9cf968);
   });
 
-  it("gives every tenant a bucket from 0 to 99", () => {
-    for (const tenant of tenants(500)) {
-      const bucket = bucketOf(tenant);
+  it("gives every caller a bucket from 0 to 99", () => {
+    for (const caller of callers(500)) {
+      const bucket = bucketOf(caller);
       expect(Number.isInteger(bucket)).toBe(true);
       expect(bucket).toBeGreaterThanOrEqual(0);
       expect(bucket).toBeLessThan(100);
@@ -100,18 +100,18 @@ describe("promptOf", () => {
       share: 0,
       note: "Shorter",
     });
-    for (const tenant of tenants(200)) {
-      expect((await promptOf(NAME, tenant, SEED)).version).toBe(1);
+    for (const caller of callers(200)) {
+      expect((await promptOf(NAME, caller, SEED)).version).toBe(1);
     }
   });
 
-  it("splits 200 tenants 50/50 with more than 60 on each version", async () => {
+  it("splits 200 callers 50/50 with more than 60 on each version", async () => {
     await versions(NAME, SEED);
     await addVersion(NAME, "Version two.", "");
     await setShares(NAME, { 1: 50, 2: 50 });
     const counts = { 1: 0, 2: 0 } as Record<number, number>;
-    for (const tenant of tenants(200)) {
-      const prompt = await promptOf(NAME, tenant, SEED);
+    for (const caller of callers(200)) {
+      const prompt = await promptOf(NAME, caller, SEED);
       counts[prompt.version]! += 1;
       expect(prompt.label).toBe(`${NAME}@${prompt.version}`);
     }
@@ -120,14 +120,14 @@ describe("promptOf", () => {
     expect(counts[1]! + counts[2]!).toBe(200);
   });
 
-  it("gives the same tenant the same version on every request", async () => {
+  it("gives the same caller the same version on every request", async () => {
     await versions(NAME, SEED);
     await addVersion(NAME, "Version two.", "");
     await setShares(NAME, { 1: 50, 2: 50 });
-    for (const tenant of tenants(20)) {
-      const first = await promptOf(NAME, tenant, SEED);
+    for (const caller of callers(20)) {
+      const first = await promptOf(NAME, caller, SEED);
       for (let i = 0; i < 3; i++) {
-        expect(await promptOf(NAME, tenant, SEED)).toEqual(first);
+        expect(await promptOf(NAME, caller, SEED)).toEqual(first);
       }
     }
   });

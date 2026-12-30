@@ -22,7 +22,7 @@ import {
 import { type WorkRequest } from "@/lib/request-model";
 import { createRequest, NewRequestSchema } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
-import { visitorTenant } from "@/lib/visitor";
+import { visitorCaller } from "@/lib/visitor";
 import { customer } from "@/lib/customer";
 
 const FIELDS = ["title", "details", "team", "priority"] as const;
@@ -100,7 +100,7 @@ export async function submitDocument(
 ): Promise<UploadState> {
   return withTrace(
     {
-      tenant: await visitorTenant(),
+      caller: await visitorCaller(),
       name: "documents",
       prompt: "documents-v1",
     },

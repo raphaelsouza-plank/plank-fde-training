@@ -15,7 +15,7 @@ describe("recordTrace on a database that hangs", () => {
     vi.useFakeTimers();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const recording = recordTrace({
-      tenant: "visitor-1",
+      caller: "visitor-1",
       name: "chat",
       prompt: "chat-v1",
       model: "claude-haiku-5-5",

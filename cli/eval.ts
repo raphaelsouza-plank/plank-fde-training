@@ -13,7 +13,7 @@
  * and compares each mean with the scoreboard's last run of the same subset; `--record`
  * appends each task's line to content/eval/scoreboard.jsonl; `--report <file>` writes
  * the Markdown a pull request comment carries (src/lib/eval-gate.ts). Every call is
- * traced under the tenant `eval`. It spends
+ * traced under the caller `eval`. It spends
  * ANTHROPIC_API_KEY credit: see docs/commands.md. With the embedded `.data/pg`, don't run
  * it while `pnpm dev` has the database open.
  */
@@ -25,7 +25,7 @@ import { terminalText } from "../src/lib/chat-commands.ts";
 import { config } from "../src/lib/config.ts";
 import {
   EVAL_TASKS,
-  EVAL_TENANT,
+  EVAL_CALLER,
   evalOptions,
   JUDGE_LABEL,
   promptText,
@@ -94,7 +94,7 @@ for (const task of EVAL_TASKS) {
   );
   const results: CaseResult[] = [];
   for (const c of cases) {
-    const trace = { tenant: EVAL_TENANT, name: `eval/${c.id}`, prompt: label };
+    const trace = { caller: EVAL_CALLER, name: `eval/${c.id}`, prompt: label };
     const result = await runCase(c, model, trace, options.runs);
     results.push(result);
     stdout.write(`${clean(row(result))}\n`);

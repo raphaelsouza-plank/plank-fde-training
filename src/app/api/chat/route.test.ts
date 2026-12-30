@@ -19,6 +19,7 @@ import { traced } from "@/lib/tracing";
 
 import { POST } from "./route";
 import { ErrorResponseSchema, MAX_BODY_BYTES, MAX_MESSAGES } from "./types";
+import { asOwner } from "@/lib/fixtures/owner";
 
 /** The system prompt as the route sends it: the first message, a cache breakpoint. */
 const SYSTEM = {
@@ -783,7 +784,7 @@ describe("POST /api/chat memory", () => {
   it("answers 503 when the chat's memory note can't be read, rather than change it", async () => {
     visitor.id = ANA;
     model.current = fakeModel("text");
-    await query("DROP TABLE chat_notes");
+    await asOwner(() => query("DROP TABLE chat_notes"));
     try {
       const response = await post({ id: "chat-1", messages: [said("Hi")] });
       expect(response.status).toBe(503);
@@ -792,8 +793,8 @@ describe("POST /api/chat memory", () => {
         expect.stringContaining("memory note can't be read"),
       );
     } finally {
-      const { SCHEMA } = await import("@/lib/schema");
-      for (const statement of SCHEMA) await query(statement);
+      const { applySchema } = await import("@/lib/db");
+      await asOwner(() => applySchema(query));
     }
   });
 
@@ -1077,7 +1078,7 @@ describe("POST /api/chat prompt versions", () => {
     expect(await tracedPrompts()).toEqual(["workbot/system@1"]);
   });
 
-  it("sends the version the split gives the tenant, and traces it as workbot/system@2", async () => {
+  it("sends the version the split gives the caller, and traces it as workbot/system@2", async () => {
     visitor.id = ANA;
     await versions(SYSTEM_PROMPT_NAME, SYSTEM_PROMPT);
     await addVersion(SYSTEM_PROMPT_NAME, V2, "Shorter");
@@ -1105,7 +1106,7 @@ describe("POST /api/chat prompt versions", () => {
 
   it("answers 503 when the prompt can't be read, rather than send another", async () => {
     model.current = fakeModel("text");
-    await query("DROP TABLE prompts");
+    await asOwner(() => query("DROP TABLE prompts"));
     try {
       const response = await post({ id: "chat-1", messages: [userMessage] });
       expect(response.status).toBe(503);
@@ -1114,14 +1115,14 @@ describe("POST /api/chat prompt versions", () => {
         expect.stringContaining("system prompt can't be read"),
       );
     } finally {
-      const { SCHEMA } = await import("@/lib/schema");
-      for (const statement of SCHEMA) await query(statement);
+      const { applySchema } = await import("@/lib/db");
+      await asOwner(() => applySchema(query));
     }
   });
 });
 
 describe("POST /api/chat and the page cache", () => {
-  it("keeps a page read_url reads under the visitor's tenant, and answers with its time", async () => {
+  it("keeps a page read_url reads under the visitor's caller, and answers with its time", async () => {
     await query("DELETE FROM cache");
     visitor.id = "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
     let calls = 0;
@@ -1153,9 +1154,9 @@ describe("POST /api/chat and the page cache", () => {
     const body = await response.text();
     visitor.id = undefined;
 
-    expect(await query("SELECT tenant, key FROM cache")).toEqual([
+    expect(await query("SELECT caller, key FROM cache")).toEqual([
       {
-        tenant: "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+        caller: "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
         key: "page:https://venue.example/",
       },
     ]);
