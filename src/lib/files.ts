@@ -390,6 +390,7 @@ const FOLLOWED = new Set([
   "w:tr",
   "w:t",
   "w:delText",
+  "w:tabs",
   ...Object.keys(CHANGES),
 ]);
 
@@ -409,8 +410,12 @@ function wordText(xml: string): string {
   // The changes the text is inside, innermost last: an insertion later deleted reads
   // as a deletion.
   const changes: ("+" | "-")[] = [];
-  let reading = false;
-  let tabStops = false;
+  // A finished paragraph or row goes into the table cell it sits in, else on a line.
+  const emit = (line: string) => {
+    const cell = cells.at(-1);
+    if (cell) cell.push(line);
+    else lines.push(line);
+  };
   const add = (text: string) => {
     const last = paragraph.at(-1);
     const mark = changes.at(-1) ?? "";
@@ -421,7 +426,10 @@ function wordText(xml: string): string {
   while (at < xml.length) {
     const tag = xml.indexOf("<", at);
     if (tag === -1) break;
-    if (reading && tag > at) add(decodeEntities(xml.slice(at, tag)));
+    const inside = open.at(-1);
+    if ((inside === "w:t" || inside === "w:delText") && tag > at) {
+      add(decodeEntities(xml.slice(at, tag)));
+    }
     const end = xml.indexOf(">", tag);
     if (end === -1) throw unclosed(open.at(-1) ?? xml.slice(tag + 1, tag + 20));
     at = end + 1;
@@ -434,12 +442,10 @@ function wordText(xml: string): string {
       if (open.at(-1) !== name) continue;
       open.pop();
     }
-    if (name === "w:tabs") tabStops = !closing && !selfClosing;
-    else if (name === "w:tab" && selfClosing && !tabStops) add("\t");
+    // A tab inside <w:tabs> is a tab stop, not a tab in the text.
+    if (name === "w:tab" && selfClosing && open.at(-1) !== "w:tabs") add("\t");
     else if (name === "w:br" && selfClosing) add("\n");
-    else if (name === "w:t" || name === "w:delText") {
-      reading = !closing && !selfClosing;
-    } else if (name in CHANGES) {
+    else if (name in CHANGES) {
       // A self-closing change marks a paragraph mark or a property, not text.
       if (closing) changes.pop();
       else if (!selfClosing) changes.push(CHANGES[name]!);
@@ -450,22 +456,15 @@ function wordText(xml: string): string {
             part.mark ? `[${part.mark}${part.text}${part.mark}]` : part.text,
           )
           .join("");
-        const cell = cells.at(-1);
-        if (cell) cell.push(line);
-        else lines.push(line);
+        emit(line);
         paragraph = [];
       }
     } else if (name === "w:tc" && !selfClosing) {
       if (closing) rows.at(-1)?.push((cells.pop() ?? []).join(" ").trim());
       else cells.push([]);
     } else if (name === "w:tr" && !selfClosing) {
-      if (closing) {
-        const row = (rows.pop() ?? []).join(" | ");
-        const cell = cells.at(-1);
-        // A row of a table inside a cell joins that cell.
-        if (cell) cell.push(row);
-        else lines.push(row);
-      } else rows.push([]);
+      if (closing) emit((rows.pop() ?? []).join(" | "));
+      else rows.push([]);
     }
   }
   if (open.length > 0) throw unclosed(open.at(-1)!);

@@ -55,26 +55,35 @@ function Change({
   );
 }
 
+/** A contract's tracked changes, each as Word shows it. */
+function Changes({ value }: { value: unknown }) {
+  const changes = ChangeSchema.array().parse(value);
+  if (changes.length === 0)
+    return <span className="text-muted-foreground">None</span>;
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {changes.map((change, index) => (
+        <li key={index} className="break-words">
+          <Change {...change} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Value({ value }: { value: unknown }) {
   if (Array.isArray(value)) {
     if (value.length === 0)
       return <span className="text-muted-foreground">None</span>;
     return (
       <ul className="flex flex-col gap-0.5">
-        {value.map((item, index) => {
-          const change = ChangeSchema.safeParse(item);
-          return (
-            <li key={index} className="break-words">
-              {change.success ? (
-                <Change {...change.data} />
-              ) : item !== null && typeof item === "object" ? (
-                inline(item as Record<string, unknown>)
-              ) : (
-                plain(item)
-              )}
-            </li>
-          );
-        })}
+        {value.map((item, index) => (
+          <li key={index} className="break-words">
+            {item !== null && typeof item === "object"
+              ? inline(item as Record<string, unknown>)
+              : plain(item)}
+          </li>
+        ))}
       </ul>
     );
   }
@@ -133,7 +142,11 @@ export function DocumentFields({
               ) : null}
             </dt>
             <dd className="min-w-0">
-              <Value value={data[field]} />
+              {type === "contract" && field === "changes" ? (
+                <Changes value={data[field]} />
+              ) : (
+                <Value value={data[field]} />
+              )}
             </dd>
           </div>
         );
