@@ -1,5 +1,7 @@
 import { describe, expect, inject, it } from "vitest";
 
+import { exportSheet } from "@/lib/fixtures/sheets";
+
 const BASE_URL = inject("baseUrl");
 
 describe("GET /admin/sheets (production build)", () => {
@@ -24,17 +26,7 @@ describe("GET /admin/sheets (production build)", () => {
   });
 
   it("answers an upload over 10 MB with the action's message, not a bare 500", async () => {
-    const page = await (await fetch(`${BASE_URL}/admin/sheets`)).text();
-    const form = new FormData();
-    // The form's hidden fields, as a browser without JavaScript would post them.
-    for (const input of page.matchAll(
-      /<input type="hidden" name="(\$ACTION[^"]*)"(?: value="([^"]*)")?/g,
-    )) {
-      form.append(
-        input[1],
-        (input[2] ?? "").replaceAll("&quot;", '"').replaceAll("&amp;", "&"),
-      );
-    }
+    const form = await uploadForm();
     form.append(
       "sheet",
       new File([new Uint8Array(11 * 1024 * 1024)], "big.xlsx"),
@@ -49,4 +41,40 @@ describe("GET /admin/sheets (production build)", () => {
     expect(response.status).toBe(200);
     expect(html).toContain("big.xlsx: The workbook is over 10 MB.");
   });
+
+  it("gives each uploaded sheet its own page, linked from the list, with a question box", async () => {
+    const form = await uploadForm();
+    form.append(
+      "sheet",
+      new File([new Uint8Array(await exportSheet(30))], "orders.xlsx"),
+    );
+    await fetch(`${BASE_URL}/admin/sheets`, { method: "POST", body: form });
+
+    const list = await (await fetch(`${BASE_URL}/admin/sheets`)).text();
+    const href = list.match(/href="(\/admin\/sheets\/[0-9a-f-]{36})"/)?.[1];
+    expect(href).toBeDefined();
+    const response = await fetch(`${BASE_URL}${href}`);
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain("<title>orders.xlsx · WorkBot</title>");
+    expect(html).toContain(">Ask about it</h2>");
+    expect(html).toMatch(/<input[^>]*name="question"/);
+    expect(html).toMatch(/30(<!-- -->)? rows from (<!-- -->)?E2E Admin/);
+  });
 });
+
+/** The upload form's hidden fields, as a browser without JavaScript would post them. */
+async function uploadForm(): Promise<FormData> {
+  const page = await (await fetch(`${BASE_URL}/admin/sheets`)).text();
+  const form = new FormData();
+  for (const input of page.matchAll(
+    /<input type="hidden" name="(\$ACTION[^"]*)"(?: value="([^"]*)")?/g,
+  )) {
+    form.append(
+      input[1]!,
+      (input[2] ?? "").replaceAll("&quot;", '"').replaceAll("&amp;", "&"),
+    );
+  }
+  return form;
+}

@@ -54,6 +54,7 @@ const ACTIONS: Record<string, Record<string, Role>> = {
   "admin/locations": { addLocation: "employee" },
   "admin/prompts": { addPromptVersion: "admin", saveSplit: "admin" },
   "admin/sheets": { uploadSheet: "agent" },
+  "admin/sheets/[id]": { askSheet: "viewer" },
   "admin/settings": {
     forgetMemory: "admin",
     forgetAllMemories: "admin",
@@ -86,6 +87,7 @@ const PAGES: Record<string, Role> = {
   "admin/prompts": "viewer",
   "admin/settings": "viewer",
   "admin/sheets": "viewer",
+  "admin/sheets/[id]": "viewer",
   "admin/tickets": "viewer",
   "admin/traces": "viewer",
   "admin/users": "admin",

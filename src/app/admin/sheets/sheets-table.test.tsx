@@ -24,6 +24,9 @@ const SHEET: StoredSheet = {
 describe("SheetsTable", () => {
   it("lists each sheet with its rows, its typed columns and whether its totals reconcile", () => {
     const html = renderToStaticMarkup(<SheetsTable sheets={[SHEET]} />);
+    expect(html).toContain(
+      'href="/admin/sheets/00000000-0000-4000-8000-000000000001"',
+    );
     expect(html).toContain("orders.xlsx");
     expect(html).toContain("50,000");
     expect(html).toContain("unit_price");

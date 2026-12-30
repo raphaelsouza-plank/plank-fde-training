@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import {
   Table,
   TableBody,
@@ -46,7 +48,12 @@ export function SheetsTable({ sheets }: { sheets: StoredSheet[] }) {
         {sheets.map((sheet) => (
           <TableRow key={sheet.id} className="align-top">
             <TableCell>
-              <div className="font-medium">{sheet.name}</div>
+              <Link
+                href={`/admin/sheets/${sheet.id}`}
+                className="font-medium underline-offset-4 hover:underline"
+              >
+                {sheet.name}
+              </Link>
               <div className="text-xs text-muted-foreground">
                 {sheet.uploaded_by}, {when.format(sheet.created_at)} UTC
               </div>
