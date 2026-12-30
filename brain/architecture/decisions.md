@@ -80,6 +80,12 @@ holds the system as a whole; this note is the why.
   server before it reads or changes anything (`src/lib/protected.test.ts` lists them).
   The public chat stays open behind the same per-IP and per-browser limits; the other
   paid routes keep the hourly budget per IP besides the role.
+- **Tool Roles** carries the role into the chat: `/api/chat` serves someone signed in
+  the tools their role reaches, and answers 401 to a WorkBot key (`Bearer wbk_…`) that
+  signs no one in, mistyped, unknown or revoked, so its owner finds out instead of
+  quietly getting the public's tools. Any other `Authorization` header, such as the
+  retired shared secret an old client still sends, is ignored as before, and that
+  caller is served as the public.
 
 ## D6. Conversations stay in the browser
 

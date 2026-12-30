@@ -18,6 +18,11 @@ import {
   formatTraceEntry,
 } from "../src/lib/explainer.ts";
 
+import { asOperator } from "../src/lib/tool.ts";
+
+// The person at the keyboard holds the deployment's keys: every tool runs as an admin.
+asOperator();
+
 const DIM = "\u001b[2m";
 const UNDIM = "\u001b[22m";
 

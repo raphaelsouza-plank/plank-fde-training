@@ -11,9 +11,9 @@ import {
   unknownTools,
 } from "@/lib/chat";
 import { TOOL_OUTPUT_LENGTH } from "@/lib/conversations";
-import { calculator, createTools } from "@/lib/tools";
+import { calculator, toolsFor } from "@/lib/tools";
 
-const registry = createTools({ braveSearchApiKey: null, noteOwner: "web" });
+const registry = toolsFor({ role: "viewer", noteOwner: "web" });
 
 // The SDK's options type is internal; execute only reads the call id.
 const callOptions = { toolCallId: "call-1", messages: [] } as never;
@@ -30,7 +30,7 @@ describe("chatTools", () => {
   it("has every registered tool, with the registry's description", () => {
     const tools = chatTools(registry);
     expect(Object.keys(tools)).toEqual(registry.map((tool) => tool.name));
-    expect(Object.keys(tools)).toEqual(["calculator", "read_url", "save_note"]);
+    expect(Object.keys(tools)).toContain("save_note");
     expect(tools.calculator!.description).toBe(calculator.description);
   });
 

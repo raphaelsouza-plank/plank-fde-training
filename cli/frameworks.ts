@@ -49,6 +49,11 @@ import {
 import { listFindings, readTopics } from "../src/lib/frameworks/researcher.ts";
 import { ANTHROPIC_MODELS } from "../src/lib/providers.ts";
 
+import { asOperator } from "../src/lib/tool.ts";
+
+// The person at the keyboard holds the deployment's keys: every tool runs as an admin.
+asOperator();
+
 /** The frameworks this command can run; --only picks one. */
 const FRAMEWORKS = ["langgraph", "claude", "openai"] as const;
 type Framework = (typeof FRAMEWORKS)[number];

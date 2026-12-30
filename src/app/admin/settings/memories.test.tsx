@@ -2,23 +2,23 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "@/lib/db";
+import { SIGNED_IN } from "@/lib/fixtures/signed-in";
 import { remember } from "@/lib/memory";
 
 import { MemorySettings } from "./memories";
 
-// The request's visitor cookie, set per test.
-const visitor = vi.hoisted(() => ({ id: undefined as string | undefined }));
-vi.mock("next/headers", () => ({
-  cookies: async () => ({
-    get: (name: string) =>
-      name === "workbot_visitor" && visitor.id
-        ? { name, value: visitor.id }
-        : undefined,
-  }),
-}));
+// Who is signed in, set per test: the fixture's admin, or no one.
+const signedIn = vi.hoisted(() => ({ yes: true }));
+vi.mock("@/lib/require-user", async () => {
+  const fixture = await import("@/lib/fixtures/signed-in");
+  return {
+    ...fixture,
+    currentUser: async () => (signedIn.yes ? fixture.SIGNED_IN : null),
+  };
+});
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 
-const ANA = "0b6b4b8e-3c1f-4d2a-9e5f-7a8b9c0d1e2f";
+const ANA = `user:${SIGNED_IN.id}`;
 
 /** Renders the async server component to HTML. */
 async function render(canForget = true) {
@@ -26,13 +26,12 @@ async function render(canForget = true) {
 }
 
 beforeEach(async () => {
-  visitor.id = undefined;
+  signedIn.yes = true;
   await query("DELETE FROM memories");
 });
 
 describe("MemorySettings", () => {
   it("shows the memories without a Forget button below admin", async () => {
-    visitor.id = ANA;
     await remember(ANA, [
       { kind: "work", text: "The person works on the design team." },
     ]);
@@ -41,8 +40,7 @@ describe("MemorySettings", () => {
     expect(html).not.toContain("Forget");
   });
 
-  it("lists the visitor's memories grouped by kind, with a Forget button each and Forget all", async () => {
-    visitor.id = ANA;
+  it("lists the signed-in person's memories grouped by kind, with a Forget button each and Forget all", async () => {
     await remember(ANA, [
       { kind: "preference", text: "The person likes short answers." },
       { kind: "work", text: "The person works on the design team." },
@@ -69,12 +67,12 @@ describe("MemorySettings", () => {
     expect(html).toContain(">Forget all</button>");
   });
 
-  it("says there's nothing yet for a visitor with no memories", async () => {
-    visitor.id = ANA;
+  it("says there's nothing yet for someone with no memories", async () => {
     expect(await render()).toContain("doesn&#x27;t remember anything");
   });
 
-  it("shows nobody's memories to a request without a visitor id", async () => {
+  it("shows nobody's memories to a request without a signed-in person", async () => {
+    signedIn.yes = false;
     await remember(ANA, [{ kind: "work", text: "The person is a designer." }]);
     const html = await render();
     expect(html).not.toContain("The person is a designer.");

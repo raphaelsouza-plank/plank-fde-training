@@ -1,6 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { listMemories, MEMORY_KINDS, type Memory } from "@/lib/memory";
-import { visitorId } from "@/lib/visitor";
+import {
+  listMemories,
+  MEMORY_KINDS,
+  memoryOwner,
+  type Memory,
+} from "@/lib/memory";
+import { currentUser } from "@/lib/require-user";
 
 import { forgetAllMemories, forgetMemory } from "./actions";
 import { customer } from "@/lib/customer";
@@ -14,16 +19,16 @@ const KIND_LABEL: Record<Memory["kind"], string> = {
 };
 
 /**
- * What the chat remembers about this browser, grouped by kind, with a Forget button per
- * memory and one to forget them all. It reads the visitor's cookie, so it renders per
+ * What the chat remembers about the signed-in person, grouped by kind, with a Forget button per
+ * memory and one to forget them all. It reads who is signed in, so it renders per
  * request, inside the page's Suspense boundary. The buttons are forms that call Server
  * Functions, so they work without JavaScript, and show only for an admin, whom the
  * actions require.
  */
 export async function MemorySettings({ canForget }: { canForget: boolean }) {
-  const visitor = await visitorId();
+  const owner = memoryOwner(await currentUser(), undefined);
   // Every memory, not just the chat's newest 50, so each one can be seen and forgotten.
-  const memories = visitor ? await listMemories(visitor, { limit: null }) : [];
+  const memories = owner ? await listMemories(owner, { limit: null }) : [];
 
   if (memories.length === 0) {
     return (

@@ -16,6 +16,7 @@ import {
   type Section,
 } from "./knowledge.ts";
 import { readPolicies, searchPolicies, type Policy } from "./policies.ts";
+import { type Access } from "./sign-in.ts";
 import { tool, type Tool } from "./tool.ts";
 
 /**
@@ -78,6 +79,12 @@ export function knowledgeTools(
   /** Characters of a whole document cat returns; CAT_LIMIT unless a test sets less. */
   catLimit: number = CAT_LIMIT,
 ): Tool[] {
+  // Open to anyone when every section is one the customer lets the public read.
+  const access: Access = sections.every((section) =>
+    customerSections.includes(section),
+  )
+    ? "public"
+    : "viewer";
   const allowed = new Set<Section>(sections);
   const visible = (section: string): section is Section =>
     allowed.has(section as Section);
@@ -90,6 +97,7 @@ export function knowledgeTools(
 
   const find = tool({
     name: "find",
+    access,
     description:
       "Searches the knowledge base for passages that answer a question. Call it first " +
       `for any question about ${customer.name}: policies, how-tos, IT, pay and benefits, ` +
@@ -129,6 +137,7 @@ export function knowledgeTools(
 
   const ls = tool({
     name: "ls",
+    access,
     description:
       "Lists the knowledge base: with no path, its sections; with a section (e.g. faq), " +
       "that section's documents; with a document path (e.g. faq/when-is-payday), its " +
@@ -174,6 +183,7 @@ export function knowledgeTools(
 
   const cat = tool({
     name: "cat",
+    access,
     description:
       "Reads the knowledge base: a whole document by its path (e.g. policies/refunds), " +
       "or one heading's text with path#heading, as find and ls show them. Call it on the " +
@@ -217,6 +227,7 @@ export function knowledgeTools(
 
   const grep = tool({
     name: "grep",
+    access,
     description:
       "Finds the exact lines that match a pattern (a regular expression, case-insensitive) " +
       "in the knowledge base, or in one document, with each line's path and heading. Call " +
@@ -272,6 +283,7 @@ export const MAX_LINES = 10;
 export function searchKnowledgeBase(policies: Policy[] = readPolicies()) {
   return tool({
     name: "search_knowledge_base",
+    access: "public",
     description:
       `Searches ${customer.name}'s policies for a question's words. Returns the matching ` +
       "policies, best match first, with their slug and the lines that matched. Call " +
@@ -303,6 +315,7 @@ export function searchKnowledgeBase(policies: Policy[] = readPolicies()) {
 export function readPolicy(policies: Policy[] = readPolicies()) {
   return tool({
     name: "read_policy",
+    access: "public",
     description:
       "Reads one company policy in full, by its slug from search_knowledge_base " +
       "(e.g. travel).",

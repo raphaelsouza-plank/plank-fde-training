@@ -7,7 +7,9 @@ import { createRequest } from "./requests";
 import { asOwner } from "./fixtures/owner";
 import { SCHEMA } from "./schema";
 import { Session } from "./session";
-import { customerTools, employeeTools } from "./tools";
+import { toolsFor } from "./tools";
+
+const DANA = { role: "employee", noteOwner: "dana" } as const;
 import {
   findContacts,
   fromDocument,
@@ -352,9 +354,11 @@ describe("findContacts and find_contact", () => {
     expect(await findContacts("%")).toEqual([]);
   });
 
-  it("is offered to employees only, never in the web chat", () => {
-    expect(employeeTools("dana").map((t) => t.name)).toContain("find_contact");
-    expect(customerTools().map((t) => t.name)).not.toContain("find_contact");
+  it("is offered to signed-in people only, never to the public", () => {
+    expect(
+      toolsFor({ role: "viewer", noteOwner: "dana" }).map((t) => t.name),
+    ).toContain("find_contact");
+    expect(toolsFor(null).map((t) => t.name)).not.toContain("find_contact");
   });
 
   it("lets the terminal chat find a contact by a phone typed differently, on a scripted model", async () => {
@@ -366,7 +370,7 @@ describe("findContacts and find_contact", () => {
     }) as typeof globalThis.fetch;
     const session = new Session({
       provider: anthropic({ apiKey: "test", fetch }),
-      tools: employeeTools("dana"),
+      tools: toolsFor(DANA),
     });
 
     const text: string[] = [];

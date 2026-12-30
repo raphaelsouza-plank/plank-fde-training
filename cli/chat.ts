@@ -24,8 +24,13 @@ import {
 import { Session } from "../src/lib/session.ts";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
 import { config } from "../src/lib/config.ts";
-import { employeeTools } from "../src/lib/tools.ts";
+import { toolsFor } from "../src/lib/tools.ts";
 import { aiModel } from "../src/lib/routing.ts";
+
+import { asOperator } from "../src/lib/tool.ts";
+
+// The person at the keyboard holds the deployment's keys: every tool runs as an admin.
+asOperator();
 
 let session: Session;
 const rl = createInterface({ input: stdin, output: stdout });
@@ -62,7 +67,10 @@ try {
       temperature: flags.temperature,
       maxTokens: flags.maxTokens,
     },
-    tools: employeeTools(userInfo().username, confirmWrite),
+    tools: toolsFor(
+      { role: "admin", noteOwner: userInfo().username },
+      confirmWrite,
+    ),
   });
 } catch (error) {
   console.error(`chat: ${(error as Error).message}`);

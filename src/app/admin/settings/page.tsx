@@ -32,7 +32,8 @@ export default async function SettingsPage() {
           What {customer.assistant} remembers
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Facts the chat picked up about you, kept for this browser.
+          Facts the chat picked up about you, kept with your account on every
+          browser.
         </p>
         <Suspense
           fallback={

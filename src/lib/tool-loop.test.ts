@@ -171,6 +171,7 @@ describe("runTool", () => {
   const failing = tool({
     name: "failing",
     description: "Always fails. Call it to test.",
+    access: "public",
     input: z.object({}),
     run: () => {
       throw new Error("the service is down");
@@ -324,6 +325,7 @@ describe("anthropic: the tool loop", () => {
     const counted = tool({
       name: "calculator",
       description: "Counts runs. Call it to test.",
+      access: "public",
       input: z.object({ expression: z.string() }),
       run: () => {
         ran += 1;
@@ -614,6 +616,7 @@ describe("parallel tool calls", () => {
       tool({
         name,
         description: `Waits ${ms} ms. Call it to test.`,
+        access: "public",
         input: z.object({}),
         run: async () => {
           running += 1;

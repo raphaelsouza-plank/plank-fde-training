@@ -6,7 +6,8 @@ import { z } from "zod";
 // runs it with --conditions=react-server, under which `server-only` is an empty module).
 import { calculate } from "./calculator.ts";
 import { customerSections, knowledgeTools } from "./knowledge-tools.ts";
-import { tool, type Tool } from "./tool.ts";
+import { actingAs, tool, type Tool } from "./tool.ts";
+import { reaches, type Role } from "./sign-in.ts";
 import { config } from "./config.ts";
 import { configuredTicketTools, type Confirm } from "./github.ts";
 import { NewNoteSchema, saveNote } from "./notes.ts";
@@ -24,16 +25,17 @@ import {
 } from "./web.ts";
 
 /**
- * The tools WorkBot's model can call, and the two sets they come in: `employeeTools`
- * for the terminal and the agents, `customerTools` for the web chat. Every tool is built
- * with `tool()` from `src/lib/tool.ts`, which parses its input before it runs.
+ * The tools WorkBot's model can call, and `toolsFor`, the set a caller's role reaches.
+ * Every tool is built with `tool()` from `src/lib/tool.ts`, which checks the caller's
+ * role and parses its input before it runs.
  */
 
-export { inputSchema, tool, type Tool } from "./tool.ts";
+export { actingAs, asOperator, inputSchema, tool, type Tool } from "./tool.ts";
 export { untrusted } from "./untrusted.ts";
 
 export const calculator = tool({
   name: "calculator",
+  access: "public",
   description:
     "Evaluates an arithmetic expression exactly. Call it for any calculation, however " +
     "small: sums, differences, percentages, averages, splitting costs, converting units " +
@@ -63,6 +65,7 @@ export function span(ms: number): string {
 
 export const readUrl = tool({
   name: "read_url",
+  access: "public",
   description:
     "Reads a public web page and returns its title and text, at most " +
     `${MAX_PAGE_CHARACTERS.toLocaleString("en-US")} characters. Call it when the user ` +
@@ -102,6 +105,7 @@ export const readUrl = tool({
 export const saveNoteTool = (owner: string) =>
   tool({
     name: "save_note",
+    access: "viewer",
     description:
       "Saves a note for the user. Call it only when the user asks you to remember, note " +
       "down or save something, and never for things they did not ask to keep. Give it a " +
@@ -124,6 +128,7 @@ export function webSearch(
 ) {
   return tool({
     name: "web_search",
+    access: "employee",
     description:
       "Searches the web and returns the top results, each with a title, URL and snippet. " +
       "Call it for current events, prices, or facts that may have changed since your " +
@@ -149,27 +154,13 @@ export function webSearch(
 }
 
 /**
- * The registered tools: calculator, read_url and save_note, plus web_search when a Brave
- * Search API key is given.
- */
-export function createTools(options: {
-  braveSearchApiKey: string | null;
-  /** Who save_note saves for: the id of the person the tool loop runs for. */
-  noteOwner: string;
-}): Tool[] {
-  const tools: Tool[] = [calculator, readUrl, saveNoteTool(options.noteOwner)];
-  if (options.braveSearchApiKey)
-    tools.push(webSearch(options.braveSearchApiKey));
-  return tools;
-}
-
-/**
  * find_contact: the people WorkBot knows from GitHub and from the documents it read,
  * found by a phone however it is typed, or by name, email or company. Contacts hold
- * personal data, so only `employeeTools` offers it, never the web chat.
+ * personal data, so it is for signed-in people only, never the public.
  */
 export const findContact = tool({
   name: "find_contact",
+  access: "viewer",
   description:
     "Finds the people in the contacts kept here (GitHub logins, and the vendors, senders and " +
     "writers of the documents it read) by a phone number, typed any way, such as " +
@@ -200,27 +191,35 @@ export const findContact = tool({
   },
 });
 
-/**
- * The tools for employees, in the terminal (`pnpm chat`) and the agents: the knowledge
- * tools over every section, the calculator, read_url, save_note for `noteOwner`,
- * find_contact, web_search when BRAVE_SEARCH_API_KEY is set, and, when GITHUB_TOKEN and GITHUB_REPO
- * are (src/lib/github.ts), find_ticket, plus file_ticket and comment_on_ticket when
- * `confirm` can ask the person before each write. The web chat's set never gets them.
- */
-export function employeeTools(noteOwner: string, confirm?: Confirm): Tool[] {
-  return [
-    ...knowledgeTools(),
-    ...createTools({ braveSearchApiKey: config.braveSearchApiKey, noteOwner }),
-    findContact,
-    ...configuredTicketTools(confirm),
-  ];
-}
+/** Who the tools run for: a signed-in person's role, and whom their notes belong to. */
+export type Caller = { role: Role; noteOwner: string };
 
 /**
- * The tools for customers, in the web chat: the knowledge tools over the customer
- * sections only (faq and policies), the calculator and read_url. No notes, since the
- * web chat has no signed-in people to own them, and no web search.
+ * The tools `caller` reaches (null: someone who isn't signed in), each bound to its role
+ * (`actingAs`), so a tool the model calls anyway is still refused inside its run.
+ *
+ * - Anyone: the knowledge tools over the public sections (faq and policies), the
+ *   calculator and read_url.
+ * - A viewer and above: the knowledge tools over every section instead, save_note for
+ *   `noteOwner`, find_contact and, when GITHUB_TOKEN and GITHUB_REPO are set
+ *   (src/lib/github.ts), find_ticket.
+ * - An employee and above: web_search when BRAVE_SEARCH_API_KEY is set, and file_ticket
+ *   and comment_on_ticket when `confirm` can ask the person before each write, which
+ *   only the terminal can; the web chat passes none.
  */
-export function customerTools(): Tool[] {
-  return [...knowledgeTools(customerSections), calculator, readUrl];
+export function toolsFor(caller: Caller | null, confirm?: Confirm): Tool[] {
+  const role = caller?.role ?? null;
+  const tools: Tool[] = [
+    ...knowledgeTools(reaches(role, "viewer") ? undefined : customerSections),
+    calculator,
+    readUrl,
+    ...(caller ? [saveNoteTool(caller.noteOwner)] : []),
+    findContact,
+    ...(config.braveSearchApiKey ? [webSearch(config.braveSearchApiKey)] : []),
+    ...configuredTicketTools(confirm),
+  ];
+  return actingAs(
+    role,
+    tools.filter((entry) => reaches(role, entry.access)),
+  );
 }

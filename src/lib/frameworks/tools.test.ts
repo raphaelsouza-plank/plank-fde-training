@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runTool } from "../providers";
+import { actingAs } from "../tool";
 import {
   addressOf,
   documentAt,
@@ -12,7 +13,7 @@ import {
 // No embedder, as with no key: search goes by words, and the first search builds the index.
 const setup = () => {
   const notebook = new Notebook();
-  const tools = researchTools(notebook, null);
+  const tools = actingAs("viewer", researchTools(notebook, null));
   const named = (name: string) => tools.find((entry) => entry.name === name)!;
   return { notebook, tools, named };
 };

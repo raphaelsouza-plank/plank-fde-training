@@ -67,6 +67,7 @@ export function researchTools(
 ): Tool[] {
   const search = tool({
     name: "search",
+    access: "viewer",
     description:
       `Searches ${customer.name}'s knowledge base for passages that answer a question. Call ` +
       `it first. Returns the ${FIND_LIMIT} best passages, each with its document's ` +
@@ -96,6 +97,7 @@ export function researchTools(
 
   const readUrl = tool({
     name: "read_url",
+    access: "viewer",
     description:
       "Reads a whole document by its address, as search shows it " +
       "(knowledge://section/slug). The document comes back with its title as the " +
@@ -116,6 +118,7 @@ export function researchTools(
 
   const saveFinding = tool({
     name: "save_finding",
+    access: "viewer",
     description:
       "Saves one fact that answers part of the question, in plain words, with the " +
       "title of the document it came from as its source. Call it once per fact, after " +
@@ -137,6 +140,7 @@ export function researchTools(
 
   const writeReport = tool({
     name: "write_report",
+    access: "viewer",
     description:
       "Writes the report that answers the question, from your findings, naming each " +
       "document's title as the source of what it says. Call it once, last; calling it " +

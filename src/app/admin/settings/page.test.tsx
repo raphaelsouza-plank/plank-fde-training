@@ -44,6 +44,12 @@ describe("SettingsPage", () => {
     };
   });
 
+  it("says the memories are kept with the account, not the browser", async () => {
+    const html = await render();
+    expect(html).toContain("kept with your account on every browser");
+    expect(html).not.toContain("for this browser");
+  });
+
   it("shows the deployment of a Vercel build with links to GitHub", async () => {
     mockConfig.config = {
       customer: "fieldstone-supply",

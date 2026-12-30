@@ -6,7 +6,7 @@ import { configuredTicketTools, githubTools, signature } from "./github";
 import { withMcp } from "./mcp";
 import { createRequest } from "./requests";
 import { listTickets, pullTickets } from "./tickets";
-import { customerTools, employeeTools } from "./tools";
+import { actingAs, toolsFor } from "./tools";
 
 beforeEach(async () => {
   await query("DELETE FROM tickets");
@@ -25,7 +25,9 @@ function setUp(answer = true) {
   const asked: string[] = [];
   const confirm = async (what: string) => (asked.push(what), answer);
   const tools = Object.fromEntries(
-    githubTools(github.repo, github.connect, confirm).map((t) => [t.name, t]),
+    actingAs("employee", githubTools(github.repo, github.connect, confirm)).map(
+      (t) => [t.name, t],
+    ),
   );
   return { github, tools, asked };
 }
@@ -335,8 +337,9 @@ describe("the ticket tools", () => {
     }
   });
 
-  it("are offered only with both GITHUB_TOKEN and GITHUB_REPO, and only to the terminal", () => {
-    const names = () => employeeTools("dana").map((t) => t.name);
+  it("are offered only with both GITHUB_TOKEN and GITHUB_REPO, the writes only to the terminal and an employee", () => {
+    const employee = { role: "employee", noteOwner: "dana" } as const;
+    const names = () => toolsFor(employee).map((t) => t.name);
     vi.stubEnv("GITHUB_TOKEN", "");
     vi.stubEnv("GITHUB_REPO", "acme/tickets");
     expect(configuredTicketTools()).toEqual([]);
@@ -347,9 +350,7 @@ describe("the ticket tools", () => {
     expect(names().filter((n) => n.includes("ticket"))).toEqual([
       "find_ticket",
     ]);
-    const withConfirm = employeeTools("dana", async () => true).map(
-      (t) => t.name,
-    );
+    const withConfirm = toolsFor(employee, async () => true).map((t) => t.name);
     expect(withConfirm).toEqual(
       expect.arrayContaining([
         "find_ticket",
@@ -357,7 +358,30 @@ describe("the ticket tools", () => {
         "comment_on_ticket",
       ]),
     );
-    expect(customerTools().map((t) => t.name)).not.toContain("find_ticket");
+    // A viewer may search the tickets, but never write one, even where a write is confirmed.
+    const viewer = toolsFor(
+      { role: "viewer", noteOwner: "dana" },
+      async () => true,
+    ).map((t) => t.name);
+    expect(viewer).toContain("find_ticket");
+    expect(viewer).not.toContain("file_ticket");
+    expect(viewer).not.toContain("comment_on_ticket");
+    expect(toolsFor(null).map((t) => t.name)).not.toContain("find_ticket");
+  });
+
+  it("refuse a write for a viewer inside the run, so a model that calls one anyway writes nothing", async () => {
+    const github = fakeGitHub();
+    const [, file, comment] = actingAs(
+      "viewer",
+      githubTools(github.repo, github.connect, async () => true),
+    );
+    expect(
+      await file!.run({ title: "T", body: "B", key: "planted-1" }),
+    ).toMatch(/^Refused: file_ticket needs the employee role/);
+    expect(
+      await comment!.run({ number: 1, text: "Done.", key: "planted-2" }),
+    ).toMatch(/^Refused: comment_on_ticket needs the employee role/);
+    expect(github.calls).toEqual([]);
   });
 
   it("refuse a GITHUB_REPO that isn't owner/repo", () => {
