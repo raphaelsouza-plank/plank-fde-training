@@ -215,12 +215,14 @@ describe("docs/architecture.md", () => {
       "response cache",
       "shared rate limit",
       "transcripts",
-      "sign-in",
     ]) {
       expect(mentions(missing, capability), capability).toBe(true);
       expect(mentions(backlog, capability), capability).toBe(true);
       expect(mentions(built, capability), capability).toBe(false);
     }
+    // Sign-in is built (D24): a guard, no longer a gap.
+    expect(mentions(built, "sign-in")).toBe(true);
+    expect(mentions(missing, "sign-in")).toBe(false);
   });
   it("states each call's output cap, and its cost on its task's model, as the code sets them", () => {
     const models = section("## Models and what they cost");
