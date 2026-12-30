@@ -128,11 +128,7 @@ async function fileDocument(
     if (!(await takeChatRequest(ip, { turns: INGEST_CALLS })).allowed) {
       return { error: LIMIT_MESSAGE };
     }
-    const { request } = await ingest(
-      { kind: "file", ...accepted },
-      file.name,
-      model,
-    );
+    const { request } = await ingest(accepted.source, file.name, model);
     filed = request;
   } catch (error) {
     if (error instanceof ExtractError) {

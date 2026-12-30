@@ -153,7 +153,7 @@ async function fileSource(request: Request): Promise<Read> {
         {
           code: "too_big",
           message:
-            "The file can be 32 MB at most for a PDF, 5 MB for an image.",
+            "The file can be 32 MB at most for a PDF, 10 MB for a Word document or an Excel workbook and 5 MB for an image.",
           path: ["document"],
         },
       ],
@@ -195,7 +195,7 @@ async function fileSource(request: Request): Promise<Read> {
     };
   }
   return {
-    source: { kind: "file", ...accepted },
+    source: accepted.source,
     name: file.name || "Document",
   };
 }

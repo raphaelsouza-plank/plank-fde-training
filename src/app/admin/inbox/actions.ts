@@ -66,13 +66,14 @@ async function upload(
     };
   }
   // Every file's type comes from its bytes, never its name or the type sent with it, and
-  // all are checked before a turn is taken or a row is stored.
-  const typed: { file: File; data: Uint8Array; mediaType: MediaType }[] = [];
+  // all are checked before a turn is taken or a row is stored. Only the type is kept:
+  // each file is read again as it is stored, so 10 files' bytes are never held at once.
+  const typed: { file: File; mediaType: MediaType }[] = [];
   for (const file of files) {
     const accepted = await readUpload(file);
     if ("error" in accepted)
       return { error: `${file.name}: ${accepted.error}` };
-    typed.push({ file, ...accepted });
+    typed.push({ file, mediaType: accepted.mediaType });
   }
 
   const turns = typed.length * INGEST_CALLS;
@@ -93,12 +94,12 @@ async function upload(
 
   const received: InboxItem[] = [];
   try {
-    for (const { file, data, mediaType } of typed) {
+    for (const { file, mediaType } of typed) {
       received.push(
         await receive({
           name: file.name,
           mediaType,
-          bytes: data,
+          bytes: new Uint8Array(await file.arrayBuffer()),
           uploadedBy: INBOX_UPLOADER,
         }),
       );
