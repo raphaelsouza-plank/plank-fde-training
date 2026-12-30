@@ -27,6 +27,7 @@ import {
   ExtractError,
   fromPath,
   KIND_NAMES,
+  PATH_LABELS,
   route,
   type Source,
 } from "../src/lib/extract.ts";
@@ -105,7 +106,7 @@ try {
   const result = await extract(parts, documentSchemas[kind], model);
 
   stdout.write(
-    `${isUrl ? target : basename(target)}: ${kind} (${how}), read from ${path === "text" ? "its text" : "the file itself"}, on ${EXTRACT_MODEL}, ${result.attempts} attempt${result.attempts === 1 ? "" : "s"}.\n\n`,
+    `${isUrl ? target : basename(target)}: ${kind} (${how}), ${PATH_LABELS[path]}, on ${EXTRACT_MODEL}, ${result.attempts} attempt${result.attempts === 1 ? "" : "s"}.\n\n`,
   );
   stdout.write(`${clean(JSON.stringify(result.data, null, 2))}\n\n`);
   stdout.write("Confidence:\n");

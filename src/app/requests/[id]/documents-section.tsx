@@ -1,6 +1,6 @@
 import { DocumentFields } from "@/components/document-fields";
 import { type StoredDocument } from "@/lib/documents";
-import { type ReadPath } from "@/lib/extract";
+import { PATH_LABELS } from "@/lib/extract";
 import { customer } from "@/lib/customer";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
@@ -8,12 +8,6 @@ const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   timeStyle: "short",
   timeZone: "UTC",
 });
-
-/** How the model read a document, as the page says it. */
-const PATH_LABELS: Record<ReadPath, string> = {
-  text: "read from its text",
-  file: "read from the file itself",
-};
 
 /**
  * The Documents section of a request's page: each document the request was filed from,

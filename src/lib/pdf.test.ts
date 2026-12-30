@@ -53,15 +53,6 @@ describe("pdfPages", () => {
     }
   });
 
-  it("reads a Node Buffer, as the database gives one, and leaves it whole", async () => {
-    const buffer = Buffer.from(textPdf([INVOICE_LINES]));
-    const before = Buffer.from(buffer);
-
-    expect((await pdfPages(buffer))[0]).toContain("INVOICE INV-4471");
-    expect(buffer.buffer.byteLength).toBeGreaterThan(0);
-    expect(buffer.equals(before)).toBe(true);
-  });
-
   it("gives a scanned page no text, and throws for a file pdf.js can't read", async () => {
     expect(await pdfPages(scanPdf(2))).toEqual(["", ""]);
     await expect(

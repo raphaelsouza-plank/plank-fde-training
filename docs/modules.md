@@ -682,20 +682,20 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   `files.ts`: PDF, PNG, JPEG, WebP, Word and Excel). `content(source)` makes the message
   parts: text cut at 20,000 characters (`MAX_TEXT_CHARACTERS`), a page read with
   `fetchPage` (public addresses only, redirects checked, at most 512 KB,
-  `EXTRACT_PAGE_BYTES`) and `htmlToText` under its address, a PDF or an image as a file
-  part, whole, billed by the token (a PDF past the model's page limit fails; it isn't
-  split), and a Word document or a workbook as its text (`officeText`), cut the same way;
+  `EXTRACT_PAGE_BYTES`) and `htmlToText` under its address, a PDF as its pages' text
+  or the file (below), an image as a file part, whole, billed by the token (a PDF sent
+  whole past the model's page limit fails; it isn't split), and a Word document or a workbook as its text (`officeText`), cut the same way;
   one that can't be read throws `ExtractError`. A file over `MAX_FILE_BYTES` (5 MB for an
   image, 10 MB for Word or Excel, 32 MB for a PDF) throws `ExtractError`, and `fromPath`
   checks the size before reading.
-  `route(source, { file })` is what the paths read a document by (D26): it gives the
-  parts and the path they took, `text` or `file` (`READ_PATHS`). A PDF goes as its pages'
-  text (`pdfPages`), each under "Page N", unless it is a scan (`scanned`), its labelled
-  text passes `MAX_TEXT_CHARACTERS` (so no page is cut) or pdf.js can't read it (any
-  error: it still goes, as the file); then, or with `file: true` (to compare the two
-  paths on one document; `pnpm extract --file`), it goes as the file, byte for byte.
-  Everything else goes as `content` makes it: an image as the file, text, a page, a Word
-  document and a workbook as text. It calls no model.
+  A PDF goes as its pages' text (`pdfPages`), each under "Page N", unless it is a scan
+  (`scanned`), its labelled text passes `MAX_TEXT_CHARACTERS` (so no page is cut) or
+  pdf.js can't read it (any error: it still goes, as the file); then, or with `file:
+true` (to compare the two paths on one document; `pnpm extract --file`), it goes as the
+  file, byte for byte (D26). So every reader of a source, `classify`, `extract` and the
+  eval too, reads a PDF this way. `route(source, { file })` gives content's parts and the
+  path they took, `text` or `file` (`READ_PATHS`, worded by `PATH_LABELS`), for the paths
+  that store it. Neither calls a model.
   `fromPath(path)` reads .pdf, .png, .jpg, .jpeg and .webp as files, .html as its text,
   anything else as text. `extract(input, schema, model, { attempts, threshold })` (a
   source, or parts already made, so a page is read once) wraps the schema as `{ data,
