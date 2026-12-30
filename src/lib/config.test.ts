@@ -134,6 +134,42 @@ describe("config.databaseUrl", () => {
 
     expect(() => config.databaseUrl).toThrow("Invalid DATABASE_URL");
   });
+
+  const pooled =
+    "postgresql://owner:pw@ep-cool-name-a1b2-pooler.c-5.us-east-1.aws.neon.tech/neondb?sslmode=require";
+  const direct =
+    "postgresql://owner:pw@ep-cool-name-a1b2.c-5.us-east-1.aws.neon.tech/neondb?sslmode=require";
+
+  it("swaps a Neon pooled URL for DATABASE_URL_UNPOOLED", async () => {
+    vi.stubEnv("DATABASE_URL", pooled);
+    vi.stubEnv("DATABASE_URL_UNPOOLED", direct);
+
+    expect((await loadConfig()).databaseUrl).toBe(direct);
+  });
+
+  it("throws on a Neon pooled URL without a direct DATABASE_URL_UNPOOLED", async () => {
+    vi.stubEnv("DATABASE_URL", pooled);
+    vi.stubEnv("DATABASE_URL_UNPOOLED", undefined);
+    const config = await loadConfig();
+    expect(() => config.databaseUrl).toThrow("DATABASE_URL_UNPOOLED");
+
+    vi.stubEnv("DATABASE_URL_UNPOOLED", pooled);
+    expect(() => config.databaseUrl).toThrow("DATABASE_URL_UNPOOLED");
+  });
+
+  it.each([
+    "memory://",
+    direct,
+    "postgres://workbot@localhost:5432/workbot",
+    // -pooler elsewhere than the host's first label is no Neon pooled host.
+    "postgres://my-pooler@db.example.com/workbot",
+    "postgres://db.example.com/my-pooler.db",
+  ])("keeps %s, whatever DATABASE_URL_UNPOOLED says", async (url) => {
+    vi.stubEnv("DATABASE_URL", url);
+    vi.stubEnv("DATABASE_URL_UNPOOLED", direct.replace("ep-", "ep-other-"));
+
+    expect((await loadConfig()).databaseUrl).toBe(url);
+  });
 });
 
 describe("config.posthogKey", () => {
