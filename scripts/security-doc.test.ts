@@ -1,7 +1,15 @@
 // Keeps docs/security.md true to the repository: every file, route, decision and test
 // it names exists, its roles are the code's, its retention windows are the defaults',
 // and it holds no secret or personal detail (D24).
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -13,8 +21,11 @@ const doc = read("docs/security.md");
 /** A file path in backticks: folders and an extension, or a dotfile such as `.env.example`. */
 const FILE =
   /`(\.?[\w-]+(?:\/[\w.-]+)*\.(?:ts|tsx|md|json|jsonc|toml|yml)|\.env\.example)`/g;
-/** An API route in backticks, with or without a method: `/api/chat`, `POST /api/requests`. */
-const ROUTE = /`(?:GET |POST )?(\/api\/[\w/-]*\w)\/?`/g;
+/**
+ * An API route in backticks: `/api/chat` (its route.ts), `POST /api/requests` (a route.ts
+ * that exports POST), or `/api/admin/` (a folder of routes).
+ */
+const ROUTE = /`(?:(GET|POST) )?(\/api\/[\w/-]*\w)(\/)?`/g;
 const DECISION = /\bD(\d+)\b/g;
 /** A test's name, quoted in the doc; one ending in "…" is the start of the name. */
 const TEST_NAME = /"([a-z][^"]{15,}?)(…)?"/g;
@@ -25,31 +36,61 @@ const decisions = new Set(
   ),
 );
 
-/** What `text` names that doesn't exist: a file, a route, a decision or a test's name. */
+/** The titles of a test file's tests: `it(` or `test(`, in any quotes. */
+const titlesOf = (file: string) =>
+  [
+    ...read(file).matchAll(
+      /\b(?:it|test)\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g,
+    ),
+  ].map(([, , title]) => title!);
+
+/** Whether the route `text` names is there, with the method it names. */
+function routeExists(
+  method: string | undefined,
+  route: string,
+  folder: boolean,
+) {
+  if (folder) return existsSync(`src/app${route}`);
+  const file = `src/app${route}/route.ts`;
+  if (!existsSync(file)) return false;
+  return (
+    !method ||
+    new RegExp(
+      `export (?:async function ${method}\\b|const \\{[^}]*\\b${method}\\b)`,
+    ).test(read(file))
+  );
+}
+
+/**
+ * What `text` names that doesn't exist: a file, a route, a decision, or a test's name
+ * missing from the test file named last before it.
+ */
 function missing(text: string): string[] {
-  const files = [...text.matchAll(FILE)].map(([, file]) => file);
-  const titles = files
-    .filter((file) => /\.test\.tsx?$/.test(file) && existsSync(file))
-    .flatMap((file) =>
-      [...read(file).matchAll(/\bit\(\s*"((?:[^"\\]|\\.)*)"/g)].map(
-        ([, t]) => t,
-      ),
-    );
+  const files = [...text.matchAll(FILE)];
+  const testFileBefore = (index: number) =>
+    files.findLast(
+      ([, file], i) => /\.test\.tsx?$/.test(file!) && files[i]!.index! < index,
+    )?.[1];
   return [
-    ...files.filter((file) => !existsSync(file)),
+    ...files.map(([, file]) => file!).filter((file) => !existsSync(file)),
     ...[...text.matchAll(ROUTE)]
-      .map(([, route]) => route)
-      .filter((route) => !existsSync(`src/app${route}`)),
+      .filter(
+        ([, method, route, folder]) => !routeExists(method, route!, !!folder),
+      )
+      .map(([named]) => named.slice(1, -1)),
     ...[...text.matchAll(DECISION)]
       .map(([, n]) => n)
-      .filter((n) => !decisions.has(n))
+      .filter((n) => !decisions.has(n!))
       .map((n) => `D${n}`),
     ...[...text.matchAll(TEST_NAME)]
-      .filter(([, name, cut]) =>
-        cut
-          ? !titles.some((title) => title.startsWith(name))
-          : !titles.includes(name),
-      )
+      .filter((match) => {
+        const [, name, cut] = match;
+        const file = testFileBefore(match.index!);
+        const titles = file && existsSync(file) ? titlesOf(file) : [];
+        return cut
+          ? !titles.some((title) => title.startsWith(name!))
+          : !titles.includes(name!);
+      })
       .map(([quoted]) => quoted),
   ];
 }
@@ -81,22 +122,46 @@ describe("docs/security.md", () => {
     expect(missing(doc)).toEqual([]);
   });
 
-  it("catches a file, a route, a decision or a test's name that is gone", () => {
+  it("catches a file, a route, a method, a decision or a test's name that is gone", () => {
     expect(
       missing(
         [
           "`src/lib/gone.ts`",
           "`/api/gone`",
+          "`/api/gone/`",
+          "`POST /api/health`",
           "D999",
           '`src/lib/tools.test.ts` "refuses a run below the tool\'s role, gone…"',
+          // A real name, but of a test in another file than the one named before it.
+          '`src/lib/tenancy.test.ts` "refuses a run below the tool\'s role…"',
         ].join(" "),
       ),
     ).toEqual([
       "src/lib/gone.ts",
       "/api/gone",
+      "/api/gone/",
+      "POST /api/health",
       "D999",
       '"refuses a run below the tool\'s role, gone…"',
+      '"refuses a run below the tool\'s role…"',
     ]);
+  });
+
+  it("reads test titles from it( and test(, in any quotes", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "security-doc-"));
+    const file = path.join(dir, "x.test.ts");
+    writeFileSync(
+      file,
+      "it('one single-quoted test', () => {});\ntest(`one template test`, () => {});\n",
+    );
+    try {
+      expect(titlesOf(file)).toEqual([
+        "one single-quoted test",
+        "one template test",
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 
   it("gives a row to someone not signed in and to each role, in the code's order", () => {
