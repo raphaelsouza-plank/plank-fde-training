@@ -49,10 +49,10 @@ export const calculator = tool({
   run: ({ expression }) => String(calculate(expression)),
 });
 
-/** How long read_url keeps a page before fetching it again, from the settings: an hour by default. */
 /** The cache key read_url keeps a page under, for the caller of the current trace. */
 export const pageKey = (url: string) => `page:${url}`;
 
+/** How long read_url keeps a page before fetching it again, from the settings: an hour by default. */
 const PAGE_MAX_AGE_MS = resolve(DEFAULTS, customer.settings, {
   routes: null,
 }).pageMaxAgeMs;
