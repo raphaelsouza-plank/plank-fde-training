@@ -46,18 +46,19 @@ export async function askSheet(
 ): Promise<QuestionState> {
   const user = await requireUser("viewer");
   const raw = formData.get("question");
-  const parsed = QuestionSchema.safeParse(typeof raw === "string" ? raw : "");
   const question = typeof raw === "string" ? raw : "";
-  if (!parsed.success) {
-    return { question, answer: null, error: parsed.error.issues[0]!.message };
-  }
+  const fail = (error: string): QuestionState => ({
+    question,
+    answer: null,
+    error,
+  });
+  const parsed = QuestionSchema.safeParse(question);
+  if (!parsed.success) return fail(parsed.error.issues[0]!.message);
   try {
     const sheet = await loadSheet(sheetId);
-    if (!sheet) {
-      return { question, answer: null, error: "This sheet is gone." };
-    }
+    if (!sheet) return fail("This sheet is gone.");
     if (!(await takeChatRequest(clientIp(await headers()))).allowed) {
-      return { question, answer: null, error: LIMIT_MESSAGE };
+      return fail(LIMIT_MESSAGE);
     }
     const answer = await withTrace(
       {
@@ -71,10 +72,6 @@ export async function askSheet(
     return { question: parsed.data, answer, error: null };
   } catch (error) {
     console.error(`askSheet: ${error}`);
-    return {
-      question,
-      answer: null,
-      error: `${customer.assistant} couldn't answer. Try again.`,
-    };
+    return fail(`${customer.assistant} couldn't answer. Try again.`);
   }
 }

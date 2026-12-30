@@ -51,13 +51,8 @@ export type Sandbox = {
 /** The table every question queries. */
 export const TABLE = "sheet";
 
-const DUCKDB_TYPES: Record<ColumnType, string> = {
-  DOUBLE: "DOUBLE",
-  DATE: "DATE",
-  TIMESTAMP: "TIMESTAMP",
-  BOOLEAN: "BOOLEAN",
-  VARCHAR: "VARCHAR",
-};
+/** DuckDB's reserved words, read once: they are the same in every database. */
+let reserved: Set<string> | undefined;
 
 export async function withSandbox<T>(
   sheet: Sheet,
@@ -77,10 +72,11 @@ export async function withSandbox<T>(
       // After the load, which needs none of it: no file, no setting changed again.
       await setup.run("SET enable_external_access = false");
       await setup.run("SET lock_configuration = true");
-      const reserved = await reservedWords(setup);
+      reserved ??= await reservedWords(setup);
+      const words = reserved;
       return await fn({
         query: (sql) => runQuery(instance, sql),
-        identifier: (name) => (reserved.has(name) ? `"${name}"` : name),
+        identifier: (name) => (words.has(name) ? `"${name}"` : name),
       });
     } finally {
       setup.disconnectSync();
@@ -92,7 +88,7 @@ export async function withSandbox<T>(
 
 async function load(connection: DuckDBConnection, sheet: Sheet) {
   const columns = sheet.columns
-    .map((column) => `"${column.name}" ${DUCKDB_TYPES[column.type]}`)
+    .map((column) => `"${column.name}" ${column.type}`)
     .join(", ");
   await connection.run(`CREATE TABLE ${TABLE} (${columns})`);
   const appender = await connection.createAppender(TABLE);

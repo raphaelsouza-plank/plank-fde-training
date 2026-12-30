@@ -1,10 +1,10 @@
 import "server-only";
 
-import { tool as aiTool, type LanguageModel } from "ai";
+import type { LanguageModel } from "ai";
 import { z } from "zod";
 
 import { runAgent, type AgentLimits, type Stopped } from "./agent.ts";
-import { runTool } from "./providers.ts";
+import { chatTools } from "./chat.ts";
 import type { Sheet, Value } from "./sheets.ts";
 import {
   MAX_QUERY_ROWS,
@@ -52,46 +52,42 @@ export async function ask(
 ): Promise<SheetAnswer> {
   return withSandbox(sheet, async (sandbox) => {
     const queries: QueryResult[] = [];
-    // runAgent runs one call at a time and reports it right after: `ran` is that call's.
-    let ran: QueryResult | undefined;
     const query = tool({
       name: "query",
       description: `Runs one SELECT statement on the table ${TABLE} and returns its columns and up to ${MAX_QUERY_ROWS} rows, with more: true when more matched. Use it for every figure in your answer: aggregate in SQL (count, sum, avg, group by) rather than reading rows.`,
       access: "viewer",
       input: QueryInput,
-      run: async ({ sql }) => {
-        ran = await sandbox.query(sql);
-        return JSON.stringify(ran);
-      },
+      run: async ({ sql }) => JSON.stringify(await sandbox.query(sql)),
     });
     const result = await runAgent({
       model,
       system: systemPrompt(sheet, sandbox),
       task: question,
-      tools: {
-        query: aiTool({
-          description: query.description,
-          inputSchema: QueryInput,
-          execute: async (input: unknown) => {
-            const call = await runTool([query], "query", input);
-            // A refusal the model reads (its role is below the tool's) is still a result.
-            if (call.isError) throw new Error(call.result);
-            return call.result;
-          },
-        }),
-      },
+      tools: chatTools([query]),
       limits,
       on: {
-        tool: (call) => {
+        // Every call, as it ran: the sandbox's result, or why it never reached it.
+        tool: (call) =>
           queries.push(
-            ran ?? { sql: sqlOf(call.input), ok: false, error: call.result },
-          );
-          ran = undefined;
-        },
+            (!call.failed && parsed(call.result)) || {
+              sql: sqlOf(call.input),
+              ok: false,
+              error: call.result,
+            },
+          ),
       },
     });
     return { answer: result.answer, stopped: result.stopped, queries };
   });
+}
+
+/** The sandbox's QueryResult, from the tool's JSON; null for a refusal in words. */
+function parsed(result: string): QueryResult | null {
+  try {
+    return JSON.parse(result) as QueryResult;
+  } catch {
+    return null;
+  }
 }
 
 /** The SQL a call asked for, as far as it can be read from input the tool refused. */

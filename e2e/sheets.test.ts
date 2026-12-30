@@ -54,13 +54,14 @@ describe("GET /admin/sheets (production build)", () => {
     const href = list.match(/href="(\/admin\/sheets\/[0-9a-f-]{36})"/)?.[1];
     expect(href).toBeDefined();
     const response = await fetch(`${BASE_URL}${href}`);
-    const html = await response.text();
+    // The text as a reader sees it, without React's separators between its parts.
+    const html = (await response.text()).replaceAll("<!-- -->", "");
 
     expect(response.status).toBe(200);
     expect(html).toContain("<title>orders.xlsx · WorkBot</title>");
     expect(html).toContain(">Ask about it</h2>");
     expect(html).toMatch(/<input[^>]*name="question"/);
-    expect(html).toMatch(/30(<!-- -->)? rows from (<!-- -->)?E2E Admin/);
+    expect(html).toContain("30 rows from E2E Admin.");
   });
 });
 

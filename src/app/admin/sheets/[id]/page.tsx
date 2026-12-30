@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 
 import { permits } from "@/lib/auth";
 import { pageMetadata } from "@/lib/metadata";
@@ -16,14 +16,13 @@ import { SheetQuestion } from "./sheet-question";
 /** A question runs the agent loop, which stops itself at 60 seconds. */
 export const maxDuration = 120;
 
-async function findSheet(
-  params: Promise<{ id: string }>,
-): Promise<StoredSheet> {
+/** The sheet for this id, read once per request for the metadata and the page. */
+const findSheet = cache(async (id: string): Promise<StoredSheet> => {
   await connection();
-  const sheet = await getSheet((await params).id);
+  const sheet = await getSheet(id);
   if (!sheet) notFound();
   return sheet;
-}
+});
 
 /** The title names the sheet only for a signed-in caller, who may read it. */
 export async function generateMetadata({
@@ -34,7 +33,7 @@ export async function generateMetadata({
   if (!permits(await currentUser(), "viewer")) {
     return pageMetadata({ title: "Sheet", description, path });
   }
-  const sheet = await findSheet(params);
+  const sheet = await findSheet((await params).id);
   return pageMetadata({ title: sheet.name, description, path });
 }
 
@@ -64,7 +63,7 @@ export default async function SheetPage({
 }
 
 async function SheetDetails({ params }: { params: Promise<{ id: string }> }) {
-  const sheet = await findSheet(params);
+  const sheet = await findSheet((await params).id);
   return (
     <>
       <h1 className="mt-4 text-2xl font-semibold tracking-tight">
