@@ -14,8 +14,7 @@ import {
   takeChatRequest,
 } from "@/lib/chat-access";
 import { INGEST_CALLS } from "@/lib/documents";
-import { type MediaType } from "@/lib/extract";
-import { ACCEPTED_LIST, acceptFile, MAX_UPLOAD_BYTES } from "@/lib/files";
+import { ACCEPTED_LIST, type MediaType, readUpload } from "@/lib/files";
 import {
   deleteItem,
   getItem,
@@ -68,18 +67,12 @@ async function upload(
   }
   // Every file's type comes from its bytes, never its name or the type sent with it, and
   // all are checked before a turn is taken or a row is stored.
-  const typed: { file: File; bytes: Uint8Array; mediaType: MediaType }[] = [];
+  const typed: { file: File; data: Uint8Array; mediaType: MediaType }[] = [];
   for (const file of files) {
-    if (file.size > MAX_UPLOAD_BYTES) {
-      return {
-        error: `${file.name} is over ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`,
-      };
-    }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const accepted = acceptFile(bytes);
+    const accepted = await readUpload(file);
     if ("error" in accepted)
       return { error: `${file.name}: ${accepted.error}` };
-    typed.push({ file, bytes, mediaType: accepted.mediaType });
+    typed.push({ file, ...accepted });
   }
 
   const turns = typed.length * INGEST_CALLS;
@@ -100,12 +93,12 @@ async function upload(
 
   const received: InboxItem[] = [];
   try {
-    for (const { file, bytes, mediaType } of typed) {
+    for (const { file, data, mediaType } of typed) {
       received.push(
         await receive({
           name: file.name,
           mediaType,
-          bytes,
+          bytes: data,
           uploadedBy: INBOX_UPLOADER,
         }),
       );

@@ -9,8 +9,8 @@ import {
   type ChatQuota,
 } from "@/lib/chat-access";
 import { ingest, INGEST_CALLS, type StoredDocument } from "@/lib/documents";
-import { ExtractError, MAX_FILE_BYTES, type Source } from "@/lib/extract";
-import { acceptFile } from "@/lib/files";
+import { ExtractError, type Source } from "@/lib/extract";
+import { MAX_UPLOAD_BYTES, readUpload } from "@/lib/files";
 import { readBody } from "@/lib/http";
 import { type WorkRequest } from "@/lib/request-model";
 import { checkUrl, ReadPageError } from "@/lib/web";
@@ -30,7 +30,7 @@ export const maxDuration = 120;
 const headers = { "Cache-Control": "no-store" };
 
 /** The largest multipart body: the largest file, plus room for the form's framing. */
-const MAX_MULTIPART_BYTES = Math.max(...Object.values(MAX_FILE_BYTES)) + 64_000;
+const MAX_MULTIPART_BYTES = MAX_UPLOAD_BYTES + 64_000;
 
 type Issue = { code: string; message: string; path: PropertyKey[] };
 
@@ -186,8 +186,7 @@ async function fileSource(request: Request): Promise<Read> {
     };
   }
   // The type comes from the bytes, never from the file's name or the type sent with it.
-  const data = new Uint8Array(await file.arrayBuffer());
-  const accepted = acceptFile(data);
+  const accepted = await readUpload(file);
   if ("error" in accepted) {
     return {
       issues: [
@@ -196,7 +195,7 @@ async function fileSource(request: Request): Promise<Read> {
     };
   }
   return {
-    source: { kind: "file", data, mediaType: accepted.mediaType },
+    source: { kind: "file", ...accepted },
     name: file.name || "Document",
   };
 }

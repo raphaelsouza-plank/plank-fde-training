@@ -12,6 +12,7 @@ import {
   MAX_UNPACKED_BYTES,
   OfficeFileError,
   officeText,
+  readUpload,
   XLSX,
 } from "@/lib/files";
 import { docx, xlsx, zip } from "@/lib/fixtures/zip";
@@ -131,6 +132,57 @@ describe("acceptFile", () => {
   });
 });
 
+describe("acceptance of a Word document or a workbook", () => {
+  it("refuses one whose directory reads but whose text can't be unpacked, or past 16 MB, before any turn", () => {
+    const corrupt = zip([
+      {
+        name: "word/document.xml",
+        data: "x",
+        packed: bytes(0xff, 0xff, 0xff),
+      },
+    ]);
+    expect(formatOf(corrupt)).toBe(DOCX);
+    expect(acceptFile(corrupt)).toEqual({
+      error:
+        "The file looks like a Word document (.docx) but can't be read: The part word/document.xml can't be unpacked.",
+    });
+    const bomb = zip([
+      {
+        name: "xl/workbook.xml",
+        data: "<workbook/>",
+      },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        data: new Uint8Array(MAX_UNPACKED_BYTES + 1).fill(0x20),
+        claimedSize: 10,
+      },
+    ]);
+    expect(acceptFile(bomb)).toEqual({
+      error:
+        "The file looks like an Excel workbook (.xlsx) but can't be read: The file unpacks to more than 16 MB of text.",
+    });
+  });
+});
+
+describe("readUpload", () => {
+  it("refuses a file over 32 MB without reading it, and reads the rest by their bytes", async () => {
+    const huge = new File([new Uint8Array(1)], "big.pdf");
+    Object.defineProperty(huge, "size", { value: 32 * 1024 * 1024 + 1 });
+    huge.arrayBuffer = () => {
+      throw new Error("read");
+    };
+    expect(await readUpload(huge)).toEqual({
+      error: "The file is over 32 MB.",
+    });
+    expect(
+      await readUpload(new File([PDF], "scan.png", { type: "image/png" })),
+    ).toEqual({
+      data: PDF,
+      mediaType: "application/pdf",
+    });
+  });
+});
+
 describe("officeText", () => {
   it("reads a Word document's paragraphs, one per line, with tabs, breaks and entities", () => {
     const document = zip([
@@ -141,12 +193,12 @@ describe("officeText", () => {
           '<w:p><w:r><w:t xml:space="preserve">Invoice </w:t></w:r><w:r><w:t>INV-4471</w:t></w:r></w:p>' +
           "<w:p><w:r><w:t>Total</w:t><w:tab/><w:t>$1,551.35</w:t></w:r></w:p>" +
           "<w:p/>" +
-          "<w:p><w:r><w:t>Acme &amp; Sons &#8211; Net 30</w:t><w:br/><w:t>Paid</w:t></w:r></w:p>" +
+          "<w:p><w:r><w:t>Acme &amp; Sons &#8211; Net 30</w:t><w:br/><w:t>Paid &#99999999;</w:t></w:r></w:p>" +
           "</w:body></w:document>",
       },
     ]);
     expect(officeText(document, DOCX)).toBe(
-      "Invoice INV-4471\nTotal\t$1,551.35\n\nAcme & Sons – Net 30\nPaid",
+      "Invoice INV-4471\nTotal\t$1,551.35\n\nAcme & Sons – Net 30\nPaid &#99999999;",
     );
   });
 

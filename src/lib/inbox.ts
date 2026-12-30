@@ -4,7 +4,8 @@ import { z } from "zod";
 
 import { query } from "@/lib/db";
 import { DOCUMENT_KINDS } from "@/lib/document-model";
-import { MEDIA_TYPES, type MediaType, type Source } from "@/lib/extract";
+import { type Source } from "@/lib/extract";
+import { MEDIA_TYPES, type MediaType } from "@/lib/files";
 
 /**
  * The inbox: documents the document-approval workflow reads, reviews and files, in the

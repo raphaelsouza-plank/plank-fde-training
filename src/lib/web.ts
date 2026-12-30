@@ -243,7 +243,8 @@ const ENTITIES: Record<string, string> = {
   rsaquo: "›",
 };
 
-function decodeEntities(text: string): string {
+/** HTML or XML text with its named and numeric entities decoded; an invalid one is kept. */
+export function decodeEntities(text: string): string {
   return text.replace(
     /&(#x[\da-f]+|#\d+|[a-z]+);/gi,
     (entity, name: string) => {

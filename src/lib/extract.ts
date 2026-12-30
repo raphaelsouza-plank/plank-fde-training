@@ -15,16 +15,13 @@ import { z } from "zod";
 
 import { DOCUMENT_KINDS, type DocumentKind } from "./document-model.ts";
 import {
-  ACCEPTED,
-  type Accepted,
   DOCX,
   MAX_FILE_BYTES,
+  type MediaType,
   OfficeFileError,
   officeText,
   XLSX,
 } from "./files.ts";
-
-export { MAX_FILE_BYTES };
 import { fetchPage, htmlToText, type FetchPageOptions } from "./web.ts";
 
 /**
@@ -37,14 +34,6 @@ import { fetchPage, htmlToText, type FetchPageOptions } from "./web.ts";
  * the answer doesn't match the schema, its raw text goes back as the assistant's own
  * message, followed by the reason, so the model corrects it instead of starting again.
  */
-
-/**
- * The kinds of file the assistant reads, decided from their bytes (src/lib/files.ts): a PDF or
- * an image, which a model reads whole, and a Word document or an Excel workbook, whose
- * text is unpacked and read as text (D25).
- */
-export const MEDIA_TYPES = ACCEPTED;
-export type MediaType = Accepted;
 
 /** A document to read: its text, a public web page, or a file's bytes. */
 export type Source =
@@ -101,27 +90,21 @@ export async function content(
     case "file":
       checkSize(source.data.byteLength, source.mediaType);
       if (source.mediaType === DOCX || source.mediaType === XLSX) {
-        return [
-          {
-            type: "text",
-            text: cut(officeTextOrThrow(source.data, source.mediaType)),
-          },
-        ];
+        // A Word document or a workbook is read as its text (D25).
+        try {
+          return [
+            {
+              type: "text",
+              text: cut(officeText(source.data, source.mediaType)),
+            },
+          ];
+        } catch (error) {
+          if (error instanceof OfficeFileError)
+            throw new ExtractError(error.message);
+          throw error;
+        }
       }
       return [{ type: "file", data: source.data, mediaType: source.mediaType }];
-  }
-}
-
-/** A Word document's or a workbook's text; a file that can't be read is an ExtractError. */
-function officeTextOrThrow(
-  data: Uint8Array,
-  mediaType: typeof DOCX | typeof XLSX,
-): string {
-  try {
-    return officeText(data, mediaType);
-  } catch (error) {
-    if (error instanceof OfficeFileError) throw new ExtractError(error.message);
-    throw error;
   }
 }
 

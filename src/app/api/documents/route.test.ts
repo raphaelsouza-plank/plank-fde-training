@@ -308,6 +308,28 @@ describe("POST /api/documents", () => {
     expect(stored).toEqual({ count: 0 });
   });
 
+  it("answers 400 for a Word document whose text can't be unpacked, before the model or the budget", async () => {
+    const broken = zip([
+      {
+        name: "word/document.xml",
+        data: "x",
+        packed: new Uint8Array([0xff, 0xff]),
+      },
+    ]);
+    const response = await postFile(new File([broken], "invoice.docx"));
+
+    expect(response.status).toBe(400);
+    const body = ErrorResponseSchema.parse(await response.json());
+    expect(body.issues[0]!.message).toMatch(
+      /^The file looks like a Word document \(\.docx\) but can't be read/,
+    );
+    expect(model.prompts).toHaveLength(0);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(turns).toEqual({ count: 0 });
+  });
+
   it("files from a caller with no Authorization header, on a deployment too", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("VERCEL_ENV", "production");

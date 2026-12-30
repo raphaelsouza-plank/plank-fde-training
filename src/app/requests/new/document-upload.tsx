@@ -4,8 +4,7 @@ import { FileUpload } from "@/components/file-upload";
 
 import { submitDocument } from "./actions";
 
-/** The files WorkBot reads whole: the media types in src/lib/extract.ts. */
-// Only a hint for the file picker: the server reads each file's type from its bytes.
+/** A hint for the file picker, MEDIA_TYPES in src/lib/files.ts; the server reads each file's type from its bytes. */
 const DOCUMENT_TYPES = ".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx";
 
 /**

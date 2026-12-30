@@ -4,7 +4,7 @@
  */
 import { crc32, deflateRawSync } from "node:zlib";
 
-export type Part = {
+type Part = {
   name: string;
   data: string | Uint8Array;
   /** 8 deflates (the default), 0 stores, anything else is written as is. */

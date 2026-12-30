@@ -491,7 +491,8 @@ holds the system as a whole; this note is the why.
 - **Price:** a workbook arrives as cells, rows and sheets in order, without
   formatting, merged cells, pictures, charts or comments, and a formula as its last
   saved value; a long one is cut at 20,000 characters, so later sheets can be lost.
-  A zip64 archive (over 4 GB, or 65,535 parts) is refused. Every upload is read into
+  A Word document or a workbook is unpacked twice, at upload to check that it reads and
+  again when its text is read. A zip64 archive (over 4 GB, or 65,535 parts) is refused. Every upload is read into
   memory, up to 32 MB a file, before its type is known.
 - **Revisit:** when a customer sends presentations, the older Office formats or
   workbooks whose meaning is in their layout.

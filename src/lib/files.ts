@@ -1,11 +1,13 @@
 /**
  * What a file is, from its bytes alone: a PDF, PNG, JPEG or WebP by its signature, and a
  * zip by the names of its parts, read from the archive's central directory without
- * unpacking a part (D25). Every upload path asks `acceptFile`, so a file's name and the
- * type its sender claims never decide how it is read. A Word document's or a workbook's
- * text is unpacked later, by `officeText`, from only the parts that hold it.
+ * unpacking a part (D25). Every upload path reads a file with `readUpload`, so its name
+ * and the type its sender claims never decide how it is read. A Word document's or a
+ * workbook's text comes from `officeText`, which unpacks only the parts that hold it.
  */
 import { inflateRawSync } from "node:zlib";
+
+import { decodeEntities } from "./web.ts";
 
 /** The office formats read as text: a Word document and an Excel workbook. */
 export const DOCX =
@@ -16,21 +18,26 @@ const PPTX =
   "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const ZIP = "application/zip";
 
-/** Every format formatOf names: the accepted ones, and two it names only to refuse. */
-export const FORMATS = [
+/** The formats an upload may be, in the order a message lists them (D25). */
+export const MEDIA_TYPES = [
   "application/pdf",
   "image/png",
   "image/jpeg",
   "image/webp",
   DOCX,
   XLSX,
-  PPTX,
-  ZIP,
 ] as const;
-export type Format = (typeof FORMATS)[number];
+export type MediaType = (typeof MEDIA_TYPES)[number];
+
+/** What an upload may be, for a message: MEDIA_TYPES in words. */
+export const ACCEPTED_LIST =
+  "a PDF, a PNG, JPEG or WebP image, a Word document (.docx) or an Excel workbook (.xlsx)";
+
+/** Every format formatOf names: the accepted ones, and two it names only to refuse. */
+type Format = MediaType | typeof PPTX | typeof ZIP;
 
 /** What each format is called in a message. */
-export const FORMAT_NAMES: Record<Format, string> = {
+const FORMAT_NAMES: Record<Format, string> = {
   "application/pdf": "a PDF",
   "image/png": "a PNG image",
   "image/jpeg": "a JPEG image",
@@ -49,7 +56,7 @@ const startsWith = (bytes: Uint8Array, signature: number[], at = 0) =>
   signature.every((byte, i) => bytes[at + i] === byte);
 
 /**
- * The format of `bytes`, or null when it is none of FORMATS. It never throws: a
+ * The format of `bytes`, or null when it is none formatOf names. It never throws: a
  * truncated file, or one that starts with the zip signature but holds no readable
  * central directory, is null.
  */
@@ -74,22 +81,11 @@ export function formatOf(bytes: Uint8Array): Format | null {
   return ZIP;
 }
 
-/** The formats an upload may be, in the order a message lists them. */
-export const ACCEPTED = [
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  DOCX,
-  XLSX,
-] as const satisfies readonly Format[];
-export type Accepted = (typeof ACCEPTED)[number];
-
 /**
  * The largest file of each kind: Anthropic takes an image of up to 5 MB and a request of
  * up to 32 MB, and a Word document or a workbook is read for its text, capped at 10 MB.
  */
-export const MAX_FILE_BYTES: Record<Accepted, number> = {
+export const MAX_FILE_BYTES: Record<MediaType, number> = {
   "application/pdf": 32 * 1024 * 1024,
   "image/png": 5 * 1024 * 1024,
   "image/jpeg": 5 * 1024 * 1024,
@@ -101,34 +97,63 @@ export const MAX_FILE_BYTES: Record<Accepted, number> = {
 /** The largest upload of any kind, checked before a byte is read. */
 export const MAX_UPLOAD_BYTES = Math.max(...Object.values(MAX_FILE_BYTES));
 
-/** What an upload may be, for a message. */
-export const ACCEPTED_LIST =
-  "a PDF, a PNG, JPEG or WebP image, a Word document (.docx) or an Excel workbook (.xlsx)";
+const isMediaType = (format: Format | null): format is MediaType =>
+  (MEDIA_TYPES as readonly (Format | null)[]).includes(format);
+
+/** "A Word document (.docx)": a format's name at the start of a sentence. */
+const named = (format: Format) =>
+  `${FORMAT_NAMES[format][0]!.toUpperCase()}${FORMAT_NAMES[format].slice(1)}`;
 
 /**
  * An upload's format from its bytes, or the sentence that refuses it: what the file is,
- * when formatOf can tell, and what is accepted; or its size, when it is over its kind's
- * limit.
+ * when formatOf can tell, and what is accepted; its size, when it is over its kind's
+ * limit; or why a Word document or a workbook can't be read, since its text is unpacked
+ * here, so a broken or oversized one is refused before any turn is taken.
  */
 export function acceptFile(
   bytes: Uint8Array,
-): { mediaType: Accepted } | { error: string } {
+): { mediaType: MediaType } | { error: string } {
   const format = formatOf(bytes);
-  if (!format || !(ACCEPTED as readonly Format[]).includes(format)) {
+  if (!isMediaType(format)) {
     const what = format
       ? `This one is ${FORMAT_NAMES[format]}`
       : "This one is none of them";
     return { error: `Upload ${ACCEPTED_LIST}. ${what}.` };
   }
-  const mediaType = format as Accepted;
-  const limit = MAX_FILE_BYTES[mediaType];
+  const limit = MAX_FILE_BYTES[format];
   if (bytes.byteLength > limit) {
-    const name = FORMAT_NAMES[mediaType];
     return {
-      error: `${name[0]!.toUpperCase()}${name.slice(1)} can be ${limit / 1024 / 1024} MB at most.`,
+      error: `${named(format)} can be ${limit / 1024 / 1024} MB at most.`,
     };
   }
-  return { mediaType };
+  if (format === DOCX || format === XLSX) {
+    try {
+      officeText(bytes, format);
+    } catch (error) {
+      if (!(error instanceof OfficeFileError)) throw error;
+      return {
+        error: `The file looks like ${FORMAT_NAMES[format]} but can't be read: ${error.message}`,
+      };
+    }
+  }
+  return { mediaType: format };
+}
+
+/**
+ * An uploaded file's bytes and format, or the sentence that refuses it: over
+ * MAX_UPLOAD_BYTES before a byte is read, then acceptFile.
+ */
+export async function readUpload(
+  file: File,
+): Promise<{ data: Uint8Array; mediaType: MediaType } | { error: string }> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return { error: `The file is over ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.` };
+  }
+  const data = new Uint8Array(await file.arrayBuffer());
+  const accepted = acceptFile(data);
+  return "error" in accepted
+    ? accepted
+    : { data, mediaType: accepted.mediaType };
 }
 
 /** One part of a zip, as its central directory lists it. */
@@ -215,10 +240,11 @@ export function officeText(
   if (!entries)
     throw new OfficeFileError("The file isn't a readable zip archive.");
   let budget = MAX_UNPACKED_BYTES;
+  const decoder = new TextDecoder();
   const unpack = (entry: Entry): string => {
     const xml = inflate(bytes, entry, budget);
     budget -= xml.byteLength;
-    return new TextDecoder().decode(xml);
+    return decoder.decode(xml);
   };
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
   if (format === DOCX) {
@@ -279,29 +305,13 @@ function inflate(bytes: Uint8Array, entry: Entry, budget: number): Uint8Array {
   }
 }
 
-const ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-};
+/** A Word document's text runs, and a workbook's (matchAll copies them, so sharing is safe). */
+const WORD_RUN = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g;
+const CELL_RUN = /<t(?:\s[^>]*)?>([^<]*)<\/t>/g;
 
-/** XML text with its entities decoded. */
-const decode = (text: string) =>
-  text.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (whole, name: string) =>
-    name.startsWith("#x") || name.startsWith("#X")
-      ? String.fromCodePoint(parseInt(name.slice(2), 16))
-      : name.startsWith("#")
-        ? String.fromCodePoint(Number(name.slice(1)))
-        : (ENTITIES[name] ?? whole),
-  );
-
-/** The text runs inside `xml`'s `<tag>` elements, joined. */
-const runs = (xml: string, tag: string) =>
-  [...xml.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`, "g"))]
-    .map(([, text]) => decode(text!))
-    .join("");
+/** The text of every run `pattern` matches in `xml`, decoded and joined. */
+const runs = (xml: string, pattern: RegExp) =>
+  [...xml.matchAll(pattern)].map(([, text]) => decodeEntities(text!)).join("");
 
 /** A Word document's paragraphs, one per line, with its tabs and line breaks. */
 function wordText(xml: string): string {
@@ -311,7 +321,7 @@ function wordText(xml: string): string {
         paragraph
           .replace(/<w:tab\/>/g, "<w:t>\t</w:t>")
           .replace(/<w:br\/>/g, "<w:t>\n</w:t>"),
-        "w:t",
+        WORD_RUN,
       ),
     )
     .join("\n")
@@ -321,7 +331,7 @@ function wordText(xml: string): string {
 /** A workbook's shared strings, in order. */
 function sharedStrings(xml: string): string[] {
   return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(([, item]) =>
-    runs(item!, "t"),
+    runs(item!, CELL_RUN),
   );
 }
 
@@ -332,8 +342,10 @@ function sheetText(xml: string, shared: string[]): string {
       [...row.matchAll(/<c(\s[^>]*)?(?:\/>|>([\s\S]*?)<\/c>)/g)]
         .map(([, attributes = "", inner = ""]) => {
           const type = /\st="(\w+)"/.exec(attributes)?.[1];
-          if (type === "inlineStr") return runs(inner, "t");
-          const value = decode(/<v>([^<]*)<\/v>/.exec(inner)?.[1] ?? "");
+          if (type === "inlineStr") return runs(inner, CELL_RUN);
+          const value = decodeEntities(
+            /<v>([^<]*)<\/v>/.exec(inner)?.[1] ?? "",
+          );
           return type === "s" ? (shared[Number(value)] ?? "") : value;
         })
         .join("\t"),
