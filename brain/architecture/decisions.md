@@ -56,7 +56,7 @@ holds the system as a whole; this note is the why.
   `ROUTES=chat=anthropic/large`, after `pnpm eval` shows the gain is worth about 20
   times the spend ([src/lib/eval.ts](../../src/lib/eval.ts)).
 
-## D5. A shared access key and an hourly budget per IP (key removed)
+## D5. A shared access key and an hourly budget per IP (fully reversed)
 
 - **Decision:** the paid routes need `Authorization: Bearer <CHAT_API_SECRET>`, and each
   client IP gets 10 requests an hour, counted in `chat_requests`
@@ -73,6 +73,9 @@ holds the system as a whole; this note is the why.
   that calls a model, and the chat keeps its burst limit per browser. Until sign-in
   exists the routes are open to anyone, and the writes that call no model (requests,
   prompts, ticket sync, the generated entities) have no limit at all.
+- **Fully reversed** by D24: the boundary is sign-in, roles inside the tools and rows
+  per tenant, recorded in [docs/security.md](../../docs/security.md). The hourly budget
+  per IP and the chat's burst per browser stay as spending limits, not as access.
 - **Fully reversed** by Sign-In, Roles And Keys: a person or a service signs in with a
   key of its own, kept only as its sha256 hash, as a bearer or traded at `/sign-in` for a
   7-day session ([src/lib/auth.ts](../../src/lib/auth.ts)). Each holds one role, viewer,
@@ -444,3 +447,33 @@ holds the system as a whole; this note is the why.
   these five holds personal data that should go.
 - **To reverse:** `git revert` the Data Retention squash commit. The `bytes` column stays
   nullable, and an original already deleted can't be brought back.
+
+## D24. The boundary is in code, below the model, and written down
+
+- **Decision:** what a caller may do is decided by code the model can't talk its way
+  past: a role per key or session, checked by every page, Server Action and route
+  ([src/lib/auth.ts](../../src/lib/auth.ts),
+  [src/lib/require-user.ts](../../src/lib/require-user.ts)); a role on every tool,
+  checked again when it runs ([src/lib/tool.ts](../../src/lib/tool.ts)); and every row
+  under row-level security per tenant ([src/lib/db.ts](../../src/lib/db.ts)). Ticket
+  writes need a person's yes in the terminal. Secrets are sealed or hashed, traces keep
+  numbers and a redacted error, and old data goes on a schedule (D23). What is left to
+  the model, whether it follows an instruction planted in what it reads, is measured by
+  `pnpm eval --task security`. All of it, who can do what, what is stored and for how
+  long, and what isn't built, is one page,
+  [docs/security.md](../../docs/security.md), whose every path a test checks
+  (`scripts/security-doc.test.ts`).
+- **Ticket:** Security Note.
+- **Turned down:** relying on the system prompt to refuse what a role may not do, which
+  a planted instruction can undo; one shared key (D5); and leaving the rules spread over
+  the decisions, where no one can see them on one page.
+- **Price:** the page is a second copy of what the code says, kept true by hand; the
+  test catches a path or a decision that is gone, not a sentence that has gone wrong.
+  The agent role is offered the ticket writes in the terminal, so there only the
+  model's judgment and the confirmation stand between a planted instruction and a
+  write.
+- **Revisit:** when a role needs a power no other role has, when limits move from the
+  IP to the person, or when a customer asks for a security review.
+- **To reverse:** delete `docs/security.md` and its test; the boundary itself is
+  reversed by reversing D5's successors (sign-in, tool roles, tenants), each in its own
+  decision.
