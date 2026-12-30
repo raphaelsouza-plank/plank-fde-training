@@ -387,3 +387,19 @@ export async function listSheets(): Promise<StoredSheet[]> {
   );
   return rows.map((row) => StoredSheetSchema.parse(row));
 }
+
+/** The sheet `id` as stored, without its file; null when there is none (or it expired). */
+export async function getSheet(id: string): Promise<StoredSheet | null> {
+  if (!z.uuid().safeParse(id).success) return null;
+  const [row] = await query(`SELECT ${COLUMNS} FROM sheets WHERE id = $1`, [
+    id,
+  ]);
+  return row ? StoredSheetSchema.parse(row) : null;
+}
+
+/** The sheet `id` read again from its stored file; null when there is none. */
+export async function loadSheet(id: string): Promise<Sheet | null> {
+  if (!z.uuid().safeParse(id).success) return null;
+  const [row] = await query(`SELECT bytes FROM sheets WHERE id = $1`, [id]);
+  return row ? readSheet(new Uint8Array(row.bytes as Uint8Array)) : null;
+}
