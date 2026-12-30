@@ -95,6 +95,18 @@ export const BASE_SCHEMA: readonly string[] = [
     seq bigint GENERATED ALWAYS AS IDENTITY
   )`,
   `CREATE INDEX IF NOT EXISTS documents_request_id_idx ON documents (request_id, created_at)`,
+  // Spreadsheets an agent uploaded on /admin/sheets (src/lib/sheets.ts): the file, its
+  // columns (name, header, type) and its Total row's check, kept for retention.sheets days.
+  `CREATE TABLE IF NOT EXISTS sheets (
+    id uuid PRIMARY KEY,
+    name text NOT NULL,
+    bytes bytea NOT NULL,
+    uploaded_by text NOT NULL,
+    row_count integer NOT NULL,
+    columns jsonb NOT NULL,
+    totals jsonb,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
   // Documents waiting to be read, reviewed and filed by the document-approval workflow
   // (src/lib/inbox.ts, src/inngest/document-approval.ts): the file's bytes, where the
   // workflow is (status), what it read, and the request the document became. Each step

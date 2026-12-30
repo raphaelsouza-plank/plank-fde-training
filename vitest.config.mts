@@ -27,6 +27,10 @@ export default defineConfig({
           setupFiles: ["./vitest.setup.ts"],
           // A throwaway in-memory database per test run, never .data/pg or a server.
           env: { DATABASE_URL: "memory://" },
+          // How long the 50,000-row sheet may take to read, in CPU time: a second on a
+          // developer's machine, three on CI's 2-core runner, where ExcelJS alone takes
+          // about 1.2 s (src/lib/sheets.test.ts).
+          provide: { sheetReadBudgetMs: process.env.CI ? 3000 : 1000 },
         },
       },
       {

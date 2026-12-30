@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
       // Vercel caps request bodies at 4.5 MB whatever this says (and has no ffmpeg).
       bodySizeLimit: "50mb",
     },
+    // src/proxy.ts buffers every request body, 10 MB by default, and cuts a longer one
+    // short, so an upload near its file's cap failed with a bare 500 instead of the
+    // action's message. Buffer as much as a Server Action may take.
+    proxyClientMaxBodySize: "50mb",
   },
   partialPrefetching: true,
   // PGlite loads its WebAssembly from its own files at run time; bundled, it cannot

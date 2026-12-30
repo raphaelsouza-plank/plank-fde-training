@@ -287,13 +287,32 @@ export function officeText(
     .join("\n\n");
 }
 
-/** One part's bytes, unpacked into at most `budget` bytes. */
-function inflate(bytes: Uint8Array, entry: Entry, budget: number): Uint8Array {
-  if (entry.size > budget) {
-    throw new OfficeFileError(
-      `The file unpacks to more than ${MAX_UNPACKED_BYTES / 1024 / 1024} MB of text.`,
-    );
+/**
+ * Throws OfficeFileError unless every part of the zip unpacks, within `limit` bytes in
+ * all: for a reader such as ExcelJS, which would unpack the whole archive with no limit.
+ */
+export function checkUnpacked(bytes: Uint8Array, limit: number): void {
+  const entries = zipEntries(bytes);
+  if (!entries)
+    throw new OfficeFileError("The file isn't a readable zip archive.");
+  let budget = limit;
+  for (const entry of entries) {
+    budget -= inflate(bytes, entry, budget, limit).byteLength;
   }
+}
+
+/** One part's bytes, unpacked into at most `budget` of the file's `limit` bytes. */
+function inflate(
+  bytes: Uint8Array,
+  entry: Entry,
+  budget: number,
+  limit = MAX_UNPACKED_BYTES,
+): Uint8Array {
+  const over = () =>
+    new OfficeFileError(
+      `The file unpacks to more than ${limit / 1024 / 1024} MB of text.`,
+    );
+  if (entry.size > budget) throw over();
   const at = entry.headerOffset;
   if (at + 30 > bytes.length || u32(bytes, at) !== 0x04034b50) {
     throw new OfficeFileError(`The part ${entry.name} can't be found.`);
@@ -313,11 +332,9 @@ function inflate(bytes: Uint8Array, entry: Entry, budget: number): Uint8Array {
     // The listed size can lie: the cap is the remaining budget, whatever it claims.
     return inflateRawSync(data, { maxOutputLength: budget });
   } catch (error) {
-    throw new OfficeFileError(
-      error instanceof RangeError
-        ? `The file unpacks to more than ${MAX_UNPACKED_BYTES / 1024 / 1024} MB of text.`
-        : `The part ${entry.name} can't be unpacked.`,
-    );
+    throw error instanceof RangeError
+      ? over()
+      : new OfficeFileError(`The part ${entry.name} can't be unpacked.`);
   }
 }
 

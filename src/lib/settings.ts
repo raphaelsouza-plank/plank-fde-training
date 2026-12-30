@@ -78,6 +78,7 @@ export const SettingsSchema = z.strictObject({
     cacheReads: DaysSchema,
     syncLog: DaysSchema,
     documents: DaysSchema,
+    sheets: DaysSchema,
   }),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
@@ -123,6 +124,7 @@ export const OverridesSchema = z.strictObject({
       cacheReads: shorter("cacheReads"),
       syncLog: shorter("syncLog"),
       documents: shorter("documents"),
+      sheets: shorter("sheets"),
     })
     .optional(),
 });

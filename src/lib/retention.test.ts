@@ -12,8 +12,10 @@ import {
   type InboxUpdate,
 } from "./inbox";
 import { createRequest } from "./requests";
+import { exportSheet } from "./fixtures/sheets";
 import { purge } from "./retention";
 import { DEFAULTS } from "./settings";
+import { storeSheet } from "./sheets";
 
 // Rows are written straight into each table with a chosen time, as far past or short of
 // its window as a test needs; a second deployment sharing the database is stood in for
@@ -74,6 +76,7 @@ const NONE = {
   syncLog: 0,
   sessions: 0,
   documents: 0,
+  sheets: 0,
 };
 
 beforeEach(async () => {
@@ -84,6 +87,7 @@ beforeEach(async () => {
     "sessions",
     "inbox",
     "requests",
+    "sheets",
   ]) {
     await query(`DELETE FROM ${table}`);
   }
@@ -185,6 +189,23 @@ describe("purge", () => {
     }
   });
 
+  it("deletes a sheet, its file, columns and totals, 30 days after it was uploaded, and keeps a newer one", async () => {
+    for (const days of [WINDOWS.sheets + 1, WINDOWS.sheets - 1]) {
+      const { id } = await storeSheet({
+        name: "orders.xlsx",
+        bytes: await exportSheet(2),
+        uploadedBy: "Agent",
+      });
+      await query(`UPDATE sheets SET created_at = $1 WHERE id = $2`, [
+        ago(days),
+        id,
+      ]);
+    }
+    expect((await purge(WINDOWS)).sheets).toBe(1);
+    expect(await count("sheets")).toBe(1);
+    expect((await purge(WINDOWS)).sheets).toBe(0);
+  });
+
   it("deletes nothing on a second run straight after the first", async () => {
     await trace(ago(WINDOWS.traces + 1));
     await cacheRead(ago(WINDOWS.cacheReads + 1));
@@ -227,9 +248,14 @@ describe("purge", () => {
       .map((row) => row.name)
       .filter(
         (name) =>
-          !["traces", "cache_reads", "sync_log", "sessions", "inbox"].includes(
-            name,
-          ),
+          ![
+            "traces",
+            "cache_reads",
+            "sync_log",
+            "sessions",
+            "inbox",
+            "sheets",
+          ].includes(name),
       );
     // An old row in every other table that has a time to be old by.
     await createRequest({

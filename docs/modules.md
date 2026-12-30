@@ -681,7 +681,7 @@ text }`; a record whose other fields still carry a change mark (`CHANGE_MARK`, [
   terms in a footnote needs those parts read too. The XML is scanned with `indexOf`, linear in its length, never
   a backtracking regex. A file over
   the cap, or a part it can't unpack, throws `OfficeFileError`. Formulas give their saved
-  values; formatting, pictures, comments and charts are not read
+  values; formatting, pictures, comments and charts are not read. `checkUnpacked(bytes, limit)` unpacks every part of a zip within `limit` bytes in all, or throws `OfficeFileError`, for a reader such as ExcelJS that unpacks a whole archive with no limit
 - `src/lib/pdf.ts`: a PDF's text, for route (D26). `pdfPages(bytes)` gives each page's
   text, in order, through pdf.js (the `unpdf` package); pdf.js takes over (empties) the
   buffer it is handed, so it gets a copy (`new Uint8Array`, since a Buffer's `slice()`
@@ -837,12 +837,43 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `waitForEvent` step fails inngest 4's event validation in `@inngest/test` 1.0.0, so a
   test replaces the step tool itself through `transformCtx` (with `mockCtx`); a stub that
   holds its answer back shows the run paused at review
+- `src/lib/sheets.ts`: spreadsheets loaded into the database. `readSheet(bytes)` reads
+  the first worksheet of an Excel workbook on ExcelJS, once the file is one by its bytes
+  (`formatOf`), within `MAX_FILE_BYTES` (10 MB) and unpacking to at most
+  `MAX_SHEET_UNPACKED_BYTES` (64 MB) in all (`checkUnpacked` in `files.ts`), since ExcelJS
+  unpacks with no limit of its own. The header is the widest of the top `HEADER_ROWS` (10) rows whose cells are all distinct text (the first among equals), so a title above it, in one cell or merged across the top (whose cells all read as its one value), is passed over; a sheet spanning more than `MAX_SHEET_ROWS` (100,000) rows is refused before its rows are read, since ExcelJS builds every row asked for and one cell far down would cost a million empty ones; a header over `MAX_HEADER_LENGTH` (200) characters or wider than `MAX_SHEET_COLUMNS` (1,000) columns is refused too, since every sheet's columns are shown to everyone who opens the list; a merged cell reads as the cell it was merged from, a formula as its saved result, rich text and a link as their text, and an
+  empty string as no value. Each header becomes a SQL column name (`columnName`: "Unit
+  price" is unit_price, a leading digit gets an underscore) and each column one type
+  every value fits: DOUBLE, DATE (every date at midnight UTC), TIMESTAMP, BOOLEAN, or
+  VARCHAR when they disagree or the column is empty. A last row whose first cell reads
+  Total is taken out of the data, and each of its numeric figures compared with its
+  column's sum, both rounded to the most decimals any of their values is written with
+  (up to 10), so binary rounding never shows and any real difference, a cent on a
+  trillion included, is reported (`Totals`: reconciled, or each figure's difference).
+  What it can't read throws `SheetError` with the reason: no header in the top 10 rows,
+  two headers making one name, a formula with no saved result, an error value, a value
+  past the header's columns, a Total figure under a column that isn't a number column.
+  Types come from the values alone, which is exact for an export; a sheet typed by hand
+  (dates as serial numbers, units in the header) isn't cleaned, and a cleaning plan a
+  model would propose from the header and a sample isn't built. The 50,000-row export
+  reads in about half a second of CPU on a developer's Mac, nearly all of it ExcelJS's
+  load; on CI's 2-core runner the same read took 1.35 s, so its test allows a second on
+  a developer's machine and three when `CI` is set (`provide` in `vitest.config.mts`).
+  ExcelJS's streaming reader would cost about 40% less but skips merged cells. `storeSheet` reads, then
+  keeps the file, its columns, row count and totals in `sheets`, binding the JSON as text
+  with a cast (`$n::text::jsonb`): the postgres driver encodes a JSON string a second
+  time, so on Postgres the columns would read back as a string, while PGlite doesn't, so
+  the tests can't see it. `listSheets` gives the 100 newest, without their files.
+  /admin/sheets lists them to a viewer and takes one upload at a time from an agent or
+  above (`uploadSheet`, refused unread over 10 MB); retention deletes a sheet 30 days
+  after its upload
 - `src/lib/retention.ts`: `purge(retention)`, what the nightly retention job deletes,
   in one statement (one round trip, one snapshot): traces, cache reads and sync log
   entries older than their window, every session past its expiry (by
   `sessions_expires_at_idx`), and the original (the bytes) of each document whose run
   ended (`ENDED_STATUSES` in `inbox.ts`: stored, rejected, expired or failed) longer ago
-  than its window, by `updated_at`, the row, its record and its request kept. A document
+  than its window, by `updated_at`, the row, its record and its request kept, and each
+  sheet (`sheets`, file, columns and totals) uploaded longer ago than its window. A document
   still in its run keeps its original however old. It touches no other table, deletes
   only the deployment's own tenant's rows (the app queries as workbot_app), and returns
   how many rows each part changed; a second run straight after deletes nothing. The
