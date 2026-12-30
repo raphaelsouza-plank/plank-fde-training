@@ -858,7 +858,11 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   past the header's columns, a Total figure under a column that isn't a number column.
   Types come from the values alone, which is exact for an export; a sheet typed by hand
   (dates as serial numbers, units in the header) isn't cleaned, and a cleaning plan a
-  model would propose from the header and a sample isn't built. `storeSheet` reads, then
+  model would propose from the header and a sample isn't built. The 50,000-row export
+  reads in about half a second of CPU on a developer's Mac, nearly all of it ExcelJS's
+  load; on CI's 2-core runner the same read took 1.35 s, so its test allows a second on
+  a developer's machine and three when `CI` is set (`provide` in `vitest.config.mts`).
+  ExcelJS's streaming reader would cost about 40% less but skips merged cells. `storeSheet` reads, then
   keeps the file, its columns, row count and totals in `sheets`, binding the JSON as text
   with a cast (`$n::text::jsonb`): the postgres driver encodes a JSON string a second
   time, so on Postgres the columns would read back as a string, while PGlite doesn't, so

@@ -1,6 +1,6 @@
 import { deflateRawSync } from "node:zlib";
 
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 
 import { query } from "./db";
 import { MAX_FILE_BYTES, XLSX } from "./files";
@@ -15,6 +15,12 @@ import {
   SheetError,
   storeSheet,
 } from "./sheets";
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    sheetReadBudgetMs: number;
+  }
+}
 
 const refused = async (bytes: Uint8Array, message: string | RegExp) => {
   const error = await readSheet(bytes).then(
@@ -182,8 +188,9 @@ describe("readSheet", () => {
     }, 60_000);
 
     // The time is this thread's CPU time, the work of reading itself: the suite runs
-    // its files in parallel threads, so the wall clock would also count waiting for a CPU
-    // (about half a second either way on an idle machine).
+    // its files in parallel threads, so the wall clock would also count waiting for a
+    // CPU. The budget is a second on a developer's machine (about half of it is used)
+    // and three on CI's slower runner (vitest.config.mts).
     it("reads it in under a second, with its columns typed and its totals reconciled", async () => {
       const started = process.threadCpuUsage();
       const sheet: Sheet = await readSheet(bytes);
@@ -204,7 +211,7 @@ describe("readSheet", () => {
         "unit_price",
         "quantity",
       ]);
-      expect(elapsed).toBeLessThan(1000);
+      expect(elapsed).toBeLessThan(inject("sheetReadBudgetMs"));
     });
   });
 
