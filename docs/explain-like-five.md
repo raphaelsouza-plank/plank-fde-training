@@ -1150,3 +1150,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Detect Files by Their Bytes (checking the label against what is inside the box).** WorkBot will decide what a file is from its contents, not its name, so a PDF renamed `.png` is still read as a PDF, and a text file renamed `.docx` is turned away before any model is asked. It will also take Word documents and Excel workbooks of up to 10 MB, reading their text, while a PowerPoint or anything else gets a message listing what it accepts.

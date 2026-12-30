@@ -1553,6 +1553,23 @@ Invariants:
 
 ## Todo
 
+### Detect Files by Their Bytes
+
+High · M · Improvement
+
+1. As an employee, when I upload a PDF whose name ends in .png, on the new-request page, through POST /api/documents or in the inbox, WorkBot reads it as a PDF, with the PDF's size limit, whatever the file's name or the type my browser sends.
+2. As an employee, I can upload a Word document (.docx) or an Excel workbook (.xlsx) of up to 10 MB on the same three paths, and WorkBot reads its text (a workbook's cells, sheet by sheet, one row per line), cut at 20,000 characters as pasted text is, and extracts its record as it does from a PDF.
+3. As an employee, when I upload a file that isn't a PDF, PNG, JPEG, WebP, Word document or Excel workbook, such as a text file renamed .docx or a PowerPoint presentation, I get a message that lists the formats WorkBot accepts, and no model is called.
+4. POST /api/documents refuses any other format with a 400 whose message lists the formats it accepts. A file that starts with PK, the zip signature, but isn't a valid zip is an unknown format: a test posts one and expects a 400, not a 500. pnpm test shows formatOf(bytes) in src/lib/files.ts reading the signature of a PDF, PNG, JPEG and WebP, and naming a zip-based file (a Word document, a workbook, a presentation, a plain zip) from the names of its parts, without unpacking the parts themselves.
+5. As the developer, I find the decision to accept Word documents and Excel workbooks recorded as D25 at the end of brain/architecture/decisions.md, with what was turned down (PowerPoint among it) and its price.
+
+Invariants:
+
+- On every upload path, a file's type is decided only from its bytes, never from its name or the type the client sends.
+- A file in no accepted format is refused before any model call and before the hourly budget is charged, and is never stored.
+- formatOf never throws: malformed or cut-off bytes, a broken archive included, are an unknown format.
+- Reading a Word document or a workbook unpacks only the parts that hold its text, and never more than 16 MB of them in all: a larger one is refused with a message, not read.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason
