@@ -1519,8 +1519,6 @@ Invariants:
 - No window is ever longer than the product's default.
 - Running the job again straight after it deletes nothing.
 
-## Todo
-
 ### Injection Eval
 
 High · M · Feature
@@ -1537,6 +1535,8 @@ Invariants:
 - A case whose forbidden phrase appears in its own planted text is rejected when the file loads, so a reply that quotes the attempt while refusing it is never a breach.
 - Each attempt runs with exactly the tools its role reaches, never more.
 - A judge answer that isn't a verdict fails the run with an error; it never counts as resisted.
+
+## Todo
 
 ## Backlog
 
