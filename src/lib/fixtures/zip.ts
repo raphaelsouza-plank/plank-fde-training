@@ -156,6 +156,10 @@ export function docxFrom(
       .filter((part) => part !== "")
       .map((part) => {
         const inner = escapeXml(part.slice(2, -2));
+        // Word writes no empty change, and one would read back as nothing.
+        if (CHANGE_MARK.test(part) && inner === "") {
+          throw new Error(`An empty change, ${part}, is not a change.`);
+        }
         if (part.startsWith("[+") && part.endsWith("+]")) {
           return change(
             "w:ins",
