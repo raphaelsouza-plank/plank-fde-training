@@ -22,4 +22,31 @@ describe("GET /admin/sheets (production build)", () => {
 
     expect(nav).toMatch(/href="\/admin\/sheets"/);
   });
+
+  it("answers an upload over 10 MB with the action's message, not a bare 500", async () => {
+    const page = await (await fetch(`${BASE_URL}/admin/sheets`)).text();
+    const form = new FormData();
+    // The form's hidden fields, as a browser without JavaScript would post them.
+    for (const input of page.matchAll(
+      /<input type="hidden" name="(\$ACTION[^"]*)"(?: value="([^"]*)")?/g,
+    )) {
+      form.append(
+        input[1],
+        (input[2] ?? "").replaceAll("&quot;", '"').replaceAll("&amp;", "&"),
+      );
+    }
+    form.append(
+      "sheet",
+      new File([new Uint8Array(11 * 1024 * 1024)], "big.xlsx"),
+    );
+
+    const response = await fetch(`${BASE_URL}/admin/sheets`, {
+      method: "POST",
+      body: form,
+    });
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain("big.xlsx: The workbook is over 10 MB.");
+  });
 });
