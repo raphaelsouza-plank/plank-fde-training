@@ -406,12 +406,13 @@ function wordText(xml: string): string {
   const open: string[] = [];
   const rows: string[][] = [];
   const cells: string[][] = [];
-  let paragraph: { mark: "" | "+" | "-"; text: string }[] = [];
+  // Each part of a paragraph is plain text (change 0) or the text of one change.
+  let paragraph: { mark: "" | "+" | "-"; change: number; text: string }[] = [];
   // The changes the text is inside, innermost last: an insertion later deleted reads
   // as a deletion.
-  const changes: ("+" | "-")[] = [];
-  // Set when a change opens or closes, so two changes side by side stay two.
-  let boundary = false;
+  // Each change has its own id, so two changes side by side stay two.
+  const changes: { mark: "+" | "-"; id: number }[] = [];
+  let opened = 0;
   // A finished paragraph or row goes into the table cell it sits in, else on a line.
   const emit = (line: string) => {
     const cell = cells.at(-1);
@@ -420,10 +421,9 @@ function wordText(xml: string): string {
   };
   const add = (text: string) => {
     const last = paragraph.at(-1);
-    const mark = changes.at(-1) ?? "";
-    if (last && last.mark === mark && !boundary) last.text += text;
-    else paragraph.push({ mark, text });
-    boundary = false;
+    const { mark, id: change } = changes.at(-1) ?? { mark: "", id: 0 };
+    if (last && last.change === change) last.text += text;
+    else paragraph.push({ mark, change, text });
   };
   let at = 0;
   while (at < xml.length) {
@@ -451,8 +451,8 @@ function wordText(xml: string): string {
     else if (name in CHANGES) {
       // A self-closing change marks a paragraph mark or a property, not text.
       if (closing) changes.pop();
-      else if (!selfClosing) changes.push(CHANGES[name]!);
-      if (!selfClosing) boundary = true;
+      else if (!selfClosing)
+        changes.push({ mark: CHANGES[name]!, id: ++opened });
     } else if (name === "w:p") {
       if (closing || selfClosing) {
         const line = paragraph
