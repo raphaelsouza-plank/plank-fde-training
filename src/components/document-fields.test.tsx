@@ -148,6 +148,19 @@ describe("fieldLabel", () => {
     expect(contract).toContain("Name: Acme Supplies Co. · Role: Supplier");
   });
 
+  it("still shows a contract whose changes are not a list of changes, as plain text", () => {
+    const contract = renderToStaticMarkup(
+      <DocumentFields
+        type="contract"
+        data={{ title: "Supply Agreement", changes: "Delaware to California" }}
+        confidence={{}}
+        review={[]}
+      />,
+    );
+    expect(contract).toContain("Delaware to California");
+    expect(contract).not.toMatch(/<(ins|del)\b/);
+  });
+
   it("reads a field's name as words", () => {
     expect(fieldLabel("issueDate")).toBe("Issue date");
     expect(fieldLabel("vendor")).toBe("Vendor");

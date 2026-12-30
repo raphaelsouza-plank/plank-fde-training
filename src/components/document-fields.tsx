@@ -57,7 +57,10 @@ function Change({
 
 /** A contract's tracked changes, each as Word shows it. */
 function Changes({ value }: { value: unknown }) {
-  const changes = ChangeSchema.array().parse(value);
+  const parsed = ChangeSchema.array().safeParse(value);
+  // A record that is not a list of changes still shows, as any other value.
+  if (!parsed.success) return <Value value={value} />;
+  const changes = parsed.data;
   if (changes.length === 0)
     return <span className="text-muted-foreground">None</span>;
   return (
