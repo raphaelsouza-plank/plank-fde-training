@@ -362,7 +362,7 @@ disconnect`
   (15 steps, $0.10 and one minute at most by default), each tool call run by the loop
   and its result appended as one tool message per step. A throwing tool or an invalid
   call (unknown tool, rejected input) comes back to the model as an error result, never
-  an exception. It ends on a text answer or the `done` tool (both `stopped: "answered"`),
+  an exception. It ends on a text answer or the `done` tool, when it is given one (both `stopped: "answered"`),
   or on a limit: cost from `priceOf` (`src/lib/providers.ts`) times each call's usage, and
   one deadline set at the start that every model call and tool gets, so none outlives it
   (a run stopped by a limit still hands back its messages; a reply cut off or empty is
@@ -866,7 +866,36 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the tests can't see it. `listSheets` gives the 100 newest, without their files.
   /admin/sheets lists them to a viewer and takes one upload at a time from an agent or
   above (`uploadSheet`, refused unread over 10 MB); retention deletes a sheet 30 days
-  after its upload
+  after its upload. `getSheet(id)` gives one without its file, and `loadSheet(id)` reads
+  its file again, for a question on its page (/admin/sheets/[id])
+- `src/lib/sql-sandbox.ts`: `withSandbox(sheet, fn)`, an in-memory DuckDB
+  (`@duckdb/node-api`, pinned) holding one table, `sheet`, filled through DuckDB's
+  appender, then closed when `fn` ends or throws. After the load it turns off file and
+  network access (`enable_external_access`) and locks its settings
+  (`lock_configuration`), so a query can read no file, attach no database and turn
+  access back on; extensions neither install nor load by themselves, and memory is
+  capped at 256 MB. `query(sql)` gets a connection of its own, so the 5-second timer
+  (`QUERY_TIMEOUT_MS`) interrupts that query alone; it takes exactly one statement, of
+  type SELECT (DuckDB's own parse, not a pattern), reads at most `MAX_QUERY_ROWS` (50)
+  and says when there were more (`more`), and answers a `QueryResult`: the columns and
+  rows, or why it was refused or stopped. `identifier(name)` quotes a name only when it
+  is one of DuckDB's reserved words (`"order"`). The database is rebuilt for every
+  question: `loadSheet` reads the 50,000-row export again in about half a second, and
+  the appender loads it in about 40 ms, against several seconds of the model's turns. A
+  cache would save that, but it would bring eviction and closing a database while one
+  of its queries runs, so there is none
+- `src/lib/sheet-questions.ts`: `ask(sheet, question, model)`, an agent (`runAgent`,
+  with no done tool, so a text answer ends it, under its default 15 steps, 0.10 dollars
+  and 60 seconds) with one tool, `query`, which runs a SELECT in the sheet's sandbox. The
+  tool requires the viewer role, checked on every run (`tool()`), so the caller runs it
+  under `runAs(role)`. The system prompt names each column as SQL needs it (a reserved
+  word quoted), its type and its header, and three sample rows marked as data
+  (`untrusted`), never more of the table: the model sees only what its queries return.
+  It returns the answer (null when a limit stopped it) and every query the agent tried,
+  in order: its rows, or why it was refused (a role refusal, an invalid input or the
+  sandbox's refusal included), read from the loop's `tool` events so none is dropped.
+  The page's `askSheet` action counts one turn of the chat's hourly budget per IP and
+  runs it on the `analyze` route
 - `src/lib/retention.ts`: `purge(retention)`, what the nightly retention job deletes,
   in one statement (one round trip, one snapshot): traces, cache reads and sync log
   entries older than their window, every session past its expiry (by
