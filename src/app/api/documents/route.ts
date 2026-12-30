@@ -10,7 +10,7 @@ import {
 } from "@/lib/chat-access";
 import { ingest, INGEST_CALLS, type StoredDocument } from "@/lib/documents";
 import { ExtractError, type Source } from "@/lib/extract";
-import { MAX_UPLOAD_BYTES, readUpload } from "@/lib/files";
+import { MAX_UPLOAD_BYTES, readUpload, SIZE_LIMITS } from "@/lib/files";
 import { readBody } from "@/lib/http";
 import { type WorkRequest } from "@/lib/request-model";
 import { checkUrl, ReadPageError } from "@/lib/web";
@@ -152,8 +152,7 @@ async function fileSource(request: Request): Promise<Read> {
       issues: [
         {
           code: "too_big",
-          message:
-            "The file can be 32 MB at most for a PDF, 10 MB for a Word document or an Excel workbook and 5 MB for an image.",
+          message: SIZE_LIMITS,
           path: ["document"],
         },
       ],

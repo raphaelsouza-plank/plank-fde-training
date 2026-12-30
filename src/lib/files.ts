@@ -98,6 +98,12 @@ export const MAX_FILE_BYTES: Record<MediaType, number> = {
 /** The largest upload of any kind, checked before a byte is read. */
 export const MAX_UPLOAD_BYTES = Math.max(...Object.values(MAX_FILE_BYTES));
 
+/** Each kind's limit, for a message: MAX_FILE_BYTES in words. */
+export const SIZE_LIMITS = (() => {
+  const mb = (type: MediaType) => MAX_FILE_BYTES[type] / 1024 / 1024;
+  return `The file can be ${mb("application/pdf")} MB at most for a PDF, ${mb(DOCX)} MB for a Word document or an Excel workbook and ${mb("image/png")} MB for an image.`;
+})();
+
 const isMediaType = (format: Format | null): format is MediaType =>
   (MEDIA_TYPES as readonly (Format | null)[]).includes(format);
 
@@ -143,7 +149,8 @@ export function acceptFile(
 /**
  * An uploaded file's format and the source to read it from, or the sentence that refuses
  * it: over MAX_UPLOAD_BYTES before a byte is read, then acceptFile. A Word document or a
- * workbook comes as the text acceptFile already unpacked, so it is never read twice.
+ * workbook comes as the text acceptFile already unpacked, so a path that reads it at once
+ * never unpacks it again (the inbox stores the bytes, and its run unpacks them later).
  */
 export async function readUpload(
   file: File,
@@ -313,6 +320,9 @@ function inflate(bytes: Uint8Array, entry: Entry, budget: number): Uint8Array {
   }
 }
 
+const unclosed = (tag: string) =>
+  new OfficeFileError(`A <${tag}> is never closed.`);
+
 /**
  * Each `<tag …>…</tag>` or `<tag …/>` in `xml`, in order: its attributes and what it
  * holds. A linear scan with indexOf, never a backtracking regex, so a crafted part costs
@@ -333,15 +343,14 @@ function* elements(
       continue;
     }
     const end = xml.indexOf(">", at);
-    if (end === -1) throw new OfficeFileError(`A <${tag}> is never closed.`);
+    if (end === -1) throw unclosed(tag);
     if (xml[end - 1] === "/") {
       yield { attributes: xml.slice(at + open.length, end - 1), inner: "" };
       at = end + 1;
       continue;
     }
     const closing = xml.indexOf(close, end + 1);
-    if (closing === -1)
-      throw new OfficeFileError(`A <${tag}> is never closed.`);
+    if (closing === -1) throw unclosed(tag);
     yield {
       attributes: xml.slice(at + open.length, end),
       inner: xml.slice(end + 1, closing),
