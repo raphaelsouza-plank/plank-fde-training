@@ -30,6 +30,13 @@ const HEADER_ROWS = 10;
  */
 export const MAX_SHEET_ROWS = 100_000;
 
+/**
+ * The most columns a sheet may have, and the longest a header may be: every sheet's
+ * columns are shown to everyone who opens the list, so one sheet can't make it heavy.
+ */
+export const MAX_SHEET_COLUMNS = 1_000;
+export const MAX_HEADER_LENGTH = 200;
+
 const COLUMN_TYPES = [
   "DOUBLE",
   "DATE",
@@ -129,6 +136,16 @@ function fromWorksheet(worksheet: ExcelJS.Worksheet): Sheet {
     );
   }
   const width = header.cells.length;
+  if (width > MAX_SHEET_COLUMNS) {
+    throw new SheetError(
+      `The header has ${width} columns, more than ${MAX_SHEET_COLUMNS}.`,
+    );
+  }
+  if (header.cells.some((text) => text.length > MAX_HEADER_LENGTH)) {
+    throw new SheetError(
+      `A header is longer than ${MAX_HEADER_LENGTH} characters.`,
+    );
+  }
   const columns = header.cells.map((text) => ({
     name: columnName(text),
     header: text,

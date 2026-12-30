@@ -9,6 +9,8 @@ import { zip } from "./fixtures/zip";
 import {
   columnName,
   listSheets,
+  MAX_HEADER_LENGTH,
+  MAX_SHEET_COLUMNS,
   MAX_SHEET_ROWS,
   MAX_SHEET_UNPACKED_BYTES,
   readSheet,
@@ -70,6 +72,31 @@ describe("readSheet", () => {
       "Amount",
     ]);
     expect(sheet.rows).toEqual([["North", "Ana", 120]]);
+  });
+
+  it("refuses a header over 200 characters or over 1,000 columns", async () => {
+    const long = await workbook((worksheet) => {
+      worksheet.addRow(["Order", "x".repeat(MAX_HEADER_LENGTH + 1)]);
+    });
+    await expect(readSheet(long)).rejects.toThrow(
+      new SheetError(
+        `A header is longer than ${MAX_HEADER_LENGTH} characters.`,
+      ),
+    );
+    const longest = await workbook((worksheet) => {
+      worksheet.addRow(["Order", "x".repeat(MAX_HEADER_LENGTH)]);
+    });
+    await expect(readSheet(longest)).resolves.toBeDefined();
+    const wide = await workbook((worksheet) => {
+      worksheet.addRow(
+        Array.from({ length: MAX_SHEET_COLUMNS + 1 }, (_, i) => `c${i}`),
+      );
+    });
+    await expect(readSheet(wide)).rejects.toThrow(
+      new SheetError(
+        `The header has ${MAX_SHEET_COLUMNS + 1} columns, more than ${MAX_SHEET_COLUMNS}.`,
+      ),
+    );
   });
 
   it("refuses a sheet that spans more than 100,000 rows, however few it fills", async () => {
