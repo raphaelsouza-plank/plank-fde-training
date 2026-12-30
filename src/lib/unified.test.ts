@@ -131,6 +131,7 @@ describe("a document's contact", () => {
       data: INVOICE,
       confidence: {},
       review: [],
+      path: "file",
     });
     expect(await contacts()).toEqual([]);
 

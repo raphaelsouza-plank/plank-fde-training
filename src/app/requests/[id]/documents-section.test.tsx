@@ -26,6 +26,7 @@ const DOCUMENT: StoredDocument = {
   },
   confidence: { vendor: 1, terms: 0.3 },
   review: ["terms"],
+  path: "text",
   createdAt: new Date("2026-12-16T13:40:00Z"),
 };
 
@@ -42,6 +43,21 @@ describe("DocumentsSection", () => {
     expect(html).toContain("1,551.35");
     expect(html.match(/>Check</g)).toHaveLength(1);
     expect(html).toMatch(/Terms<span[^>]*title="WorkBot is 30% sure"/);
+  });
+
+  it("says how each document was read: from its text, from the file itself, or not at all before paths", () => {
+    const html = renderToStaticMarkup(
+      <DocumentsSection
+        documents={[
+          DOCUMENT,
+          { ...DOCUMENT, id: `${DOCUMENT.id.slice(0, -1)}3`, path: "file" },
+          { ...DOCUMENT, id: `${DOCUMENT.id.slice(0, -1)}4`, path: null },
+        ]}
+      />,
+    );
+    expect(html).toContain("read from its text on");
+    expect(html).toContain("read from the file itself on");
+    expect(html.match(/· read </g)).toHaveLength(1);
   });
 
   it("shows nothing for a request with no documents", () => {

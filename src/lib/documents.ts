@@ -14,7 +14,13 @@ import {
   type JobPosting,
   type Letter,
 } from "@/lib/document-model";
-import { classify, content, extract, type Source } from "@/lib/extract";
+import {
+  classify,
+  extract,
+  READ_PATHS,
+  route,
+  type Source,
+} from "@/lib/extract";
 import {
   DETAILS_MAX_LENGTH,
   TITLE_MAX_LENGTH,
@@ -211,13 +217,15 @@ export const StoredDocumentSchema = z.object({
   data: z.record(z.string(), z.unknown()),
   confidence: z.record(z.string(), z.number()),
   review: z.array(z.string()),
+  /** How the model read it (route): null for a document stored before paths. */
+  path: z.enum(READ_PATHS).nullable(),
   createdAt: z.coerce.date(),
 });
 export type StoredDocument = z.infer<typeof StoredDocumentSchema>;
 
 export type NewDocument = Omit<StoredDocument, "id" | "createdAt">;
 
-const COLUMNS = `id, request_id AS "requestId", type, name, data, confidence, review, created_at AS "createdAt"`;
+const COLUMNS = `id, request_id AS "requestId", type, name, data, confidence, review, path, created_at AS "createdAt"`;
 
 /** The longest name kept for a document. */
 export const NAME_MAX_LENGTH = 200;
@@ -257,8 +265,8 @@ export async function saveDocument(
     document.review,
   );
   const rows = await query(
-    `INSERT INTO documents (id, request_id, type, name, data, confidence, review)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO documents (id, request_id, type, name, data, confidence, review, path)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      RETURNING ${COLUMNS}`,
     [
       crypto.randomUUID(),
@@ -268,6 +276,7 @@ export async function saveDocument(
       data,
       document.confidence,
       review,
+      document.path,
     ],
   );
   return StoredDocumentSchema.parse(rows[0]);
@@ -358,9 +367,9 @@ function toDocuments(caller: string, rows: Row[]): StoredDocument[] {
 export const INGEST_CALLS = 2;
 
 /**
- * A document in, a request out: reads the source once, classifies it, extracts it with
- * its kind's schema, files the request toRequest makes and saves the record under
- * `name`. Throws ExtractError when the model can't give a kind or a record, and
+ * A document in, a request out: routes the source once (route: a PDF as its pages' text
+ * or as the file), classifies it, extracts it with its kind's schema, files the request
+ * toRequest makes and saves the record under `name`, with the path it was read by. Throws ExtractError when the model can't give a kind or a record, and
  * ReadPageError for a page that can't be read; nothing is stored then.
  */
 export async function ingest(
@@ -368,7 +377,7 @@ export async function ingest(
   name: string,
   model: LanguageModel,
 ): Promise<{ request: WorkRequest; document: StoredDocument }> {
-  const parts = await content(source);
+  const { path, parts } = await route(source);
   const type: DocumentKind = await classify(parts, model);
   const result = await extract(parts, documentSchemas[type], model);
   const record = { type, data: result.data } as DocumentRecord;
@@ -380,6 +389,7 @@ export async function ingest(
     data: result.data as Record<string, unknown>,
     confidence: result.confidence,
     review: result.review,
+    path,
   });
   await keepContact(document);
   return { request, document };

@@ -1,5 +1,6 @@
 import { DocumentFields } from "@/components/document-fields";
 import { type StoredDocument } from "@/lib/documents";
+import { type ReadPath } from "@/lib/extract";
 import { customer } from "@/lib/customer";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
@@ -8,9 +9,15 @@ const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
+/** How the model read a document, as the page says it. */
+const PATH_LABELS: Record<ReadPath, string> = {
+  text: "read from its text",
+  file: "read from the file itself",
+};
+
 /**
  * The Documents section of a request's page: each document the request was filed from,
- * with its name, when WorkBot read it and its record field by field (DocumentFields),
+ * with its name, how and when the assistant read it and its record field by field (DocumentFields),
  * the doubtful fields marked Check. Nothing when the request has no documents.
  */
 export function DocumentsSection({
@@ -38,7 +45,7 @@ export function DocumentsSection({
               <span className="font-medium break-words text-foreground">
                 {document.name}
               </span>{" "}
-              · read{" "}
+              · {document.path ? `${PATH_LABELS[document.path]} on` : "read"}{" "}
               <time dateTime={document.createdAt.toISOString()}>
                 {DATE_FORMAT.format(document.createdAt)} UTC
               </time>

@@ -479,6 +479,9 @@ export const TENANCY: readonly string[] = [
   END $$`,
   `ALTER TABLE memories DROP CONSTRAINT IF EXISTS memories_visitor_text_key`,
   `CREATE UNIQUE INDEX IF NOT EXISTS memories_tenant_visitor_text_idx ON memories (tenant, visitor, text)`,
+  // How the model read a document (route in extract.ts): its text or the file itself.
+  // Null for one stored before the two paths.
+  `ALTER TABLE documents ADD COLUMN IF NOT EXISTS path text CHECK (path IN ('text', 'file'))`,
 ];
 
 /**

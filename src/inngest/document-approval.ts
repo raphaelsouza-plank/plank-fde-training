@@ -10,7 +10,7 @@ import {
   withRules,
   type DocumentRecord,
 } from "@/lib/documents";
-import { classify, content, extract } from "@/lib/extract";
+import { classify, extract, route } from "@/lib/extract";
 import { fileOf, getItem, updateItem } from "@/lib/inbox";
 import { notify } from "@/lib/notify";
 import { type Team } from "@/lib/request-model";
@@ -136,7 +136,7 @@ export const documentApproval = inngest.createFunction(
       const file = await fileOf(id);
       if (!file) throw missing(id);
       const found = await withTrace(WORKFLOW("classify-v1"), async () =>
-        classify(await content(file), modelFor("triage")),
+        classify((await route(file)).parts, modelFor("triage")),
       );
       await updateItem(id, { kind: found });
       return found;
@@ -145,12 +145,10 @@ export const documentApproval = inngest.createFunction(
     const extracted = await step.run("extract", async () => {
       const file = await fileOf(id);
       if (!file) throw missing(id);
+      // Routed again, as classify was: the same bytes take the same path.
+      const { path, parts } = await route(file);
       const result = await withTrace(WORKFLOW("extract-v1"), async () =>
-        extract(
-          await content(file),
-          documentSchemas[kind],
-          modelFor("extract"),
-        ),
+        extract(parts, documentSchemas[kind], modelFor("extract")),
       );
       // The kind's rules first, so a flagged invoice waits for a person's review.
       const { data: record, review } = withRules(
@@ -165,7 +163,7 @@ export const documentApproval = inngest.createFunction(
         review,
       });
       // The record, not the row: the engine keeps every step's result.
-      return { record, confidence: result.confidence, review };
+      return { record, confidence: result.confidence, review, path };
     });
 
     let record = extracted.record;
@@ -234,6 +232,8 @@ export const documentApproval = inngest.createFunction(
         data: record,
         confidence: extracted.confidence,
         review: extracted.review,
+        // A run that read its file before the two paths remembers no path: unknown.
+        path: extracted.path ?? null,
       });
       // The record as stored, after its rules: a Date doesn't survive serialization.
       return { type: saved.type, data: saved.data };

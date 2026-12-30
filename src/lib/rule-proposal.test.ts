@@ -330,6 +330,7 @@ describe("dryRun on contacts and invoices", () => {
       data: { vendor: "Lumen Supply", currency: "USD", total: 1200 },
       confidence: {},
       review: [],
+      path: "file",
     });
     const { rule } = checkProposal(`rule flag-over-1000 on invoice
   when total over 1000
