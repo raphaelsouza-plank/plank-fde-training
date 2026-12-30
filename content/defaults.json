@@ -15,6 +15,7 @@
     "traces": 90,
     "cacheReads": 30,
     "syncLog": 30,
-    "documents": 30
+    "documents": 30,
+    "sheets": 30
   }
 }

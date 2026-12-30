@@ -9,13 +9,15 @@ const PARTS = {
   syncLog: "sync_log",
   sessions: "sessions",
   documents: "documents",
+  sheets: "sheets",
 } as const;
 
 /**
  * Deletes what has outlived its retention window (`retention` in the settings, in days):
  * traces, cache reads and sync log entries by their time, every session past its
  * expiry, and the original of each document whose run ended (`ENDED_STATUSES`) longer
- * ago than its window, keeping the row, its record and its request. A document still
+ * ago than its window, keeping the row, its record and its request, and each uploaded
+ * sheet (file, columns, totals) older than its window. A document still
  * in its run keeps its original, however old. The app queries as workbot_app for one
  * tenant (src/lib/db.ts), so only that tenant's rows go. One statement, so one round
  * trip and one snapshot; each part takes only what is past its window, so a second run
@@ -34,7 +36,8 @@ export async function purge(
        documents AS (
          UPDATE inbox SET bytes = NULL
          WHERE bytes IS NOT NULL AND status = ANY($5) AND ${older("updated_at", 4)}
-         RETURNING 1)
+         RETURNING 1),
+       sheets AS (DELETE FROM sheets WHERE ${older("created_at", 6)} RETURNING 1)
      SELECT ${Object.entries(PARTS)
        .map(
          ([name, part]) => `(SELECT count(*)::int FROM ${part}) AS "${name}"`,
@@ -46,6 +49,7 @@ export async function purge(
       retention.syncLog,
       retention.documents,
       [...ENDED_STATUSES],
+      retention.sheets,
     ],
   );
   return counts!;
