@@ -29,7 +29,8 @@ comes from those documents, the code and the tickets, each linked.
   it (11), faq (11) and people (10). Each names an owner (finance, people, security, legal,
   operations or it) who keeps it current ([content/knowledge/AGENTS.md](../../content/knowledge/AGENTS.md)).
   Which surface reads which sections is in [WorkBot](../product/workbot.md).
-- **What it sends in:** invoices, emails, letters and filled forms, and job postings, read
+- **What it sends in:** invoices, emails, letters and filled forms, job postings, and
+  contracts (Word ones with their tracked changes), read
   into one schema each ([src/lib/document-model.ts](../../src/lib/document-model.ts)), and
   recordings of a problem, read as notes on frames ([src/lib/recordings.ts](../../src/lib/recordings.ts)).
   The 19 documents of the extraction eval are its samples

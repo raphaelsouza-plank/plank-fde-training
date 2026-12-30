@@ -146,7 +146,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   credit (90 frames are 12 image calls, plus 1 for the timeline and 1 for the answer): ask
   before running it. Only the pictures are read; the audio isn't transcribed, which would
   need a hosted speech-to-text provider. Needs ffmpeg and ffprobe (`brew install ffmpeg`)
-- `pnpm extract <file or url> [--as invoice|email|letter|job] [--file]`: a document's record in the
+- `pnpm extract <file or url> [--as invoice|email|letter|job|contract] [--file]`: a document's record in the
   terminal (`cli/extract.ts`): a PDF as its pages' text, or whole when it is a scan, its
   text passes 20,000 characters or pdf.js can't read it (`route`, D26), and `--file` to
   send a PDF whole whatever its text and compare the two paths; an image read whole,

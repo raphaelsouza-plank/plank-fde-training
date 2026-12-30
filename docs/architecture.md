@@ -153,7 +153,7 @@ everything else finishes inside its request.
 
 1. **Uploaded.** An admin uploads up to 10 PDFs or images on /admin/inbox, which takes 2 turns of the IP's hourly budget per file, one per model call its run makes (so at most 5 files an hour). Each file becomes an `inbox` row (bytes included), and one `document/received` event per file goes to Inngest. If the send fails, the rows are deleted and the page shows the error.
 2. **Read.** Inngest calls `/api/inngest` once per step:
-   - `classify` picks the kind (invoice, email, letter, job posting);
+   - `classify` picks the kind (invoice, email, letter, job posting, contract);
    - `extract` fills the kind's schema on the small model, with a confidence from 0 to 1 per field. A reply that doesn't fit the schema is sent back with the reason, 3 attempts at most.
 3. **Doubtful extraction.** A field under 0.8, or one without a score, goes on the review list. When the list isn't empty:
    - The row turns `awaiting_review`, and `<team>-reviewers` get a message in the outbox naming the fields to check.
