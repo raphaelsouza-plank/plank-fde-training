@@ -496,9 +496,12 @@ holds the system as a whole; this note is the why.
   unpacked at upload is the text the model reads. A zip64 archive (over 4 GB, or 65,535 parts) is refused. Every upload is read into
   memory, up to 32 MB a file, before its type is known.
   The unpack cap was 16 MB until the pen test showed a 23 KB file unpacking to 16 MB
-  of XML took about 0.4 s of CPU before it was refused, at no turn; at 4 MB a crafted
-  file costs about 0.1 s, and a workbook whose text parts pass 4 MB is refused, though
-  the model would only read its first 20,000 characters.
+  of XML took about 0.4 s of CPU before it was refused, at no turn. Its re-run found
+  0.1 s still spent reading 4 MB of empty elements, so reading now stops after 100,000
+  elements and shared strings are read only as a cell names one: a crafted file costs
+  about 20 ms. A workbook whose text parts pass 4 MB is still refused, though the model
+  would only read its first 20,000 characters, and a document with more than 100,000
+  empty elements before its text is read as empty.
 - **Revisit:** when a customer sends presentations, the older Office formats or
   workbooks whose meaning is in their layout.
 - **To reverse:** `git revert` the Detect Files by Their Bytes squash commit; the inbox

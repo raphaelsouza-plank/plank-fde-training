@@ -244,8 +244,10 @@ export class OfficeFileError extends Error {
 /**
  * The text of a Word document (its paragraphs, one per line) or a workbook (each sheet's
  * rows, one per line, cells split by tabs). Only the parts that hold the text are
- * unpacked, and at most MAX_UNPACKED_BYTES of them in all; a file over that, or one
- * that can't be read, throws OfficeFileError.
+ * unpacked, at most MAX_UNPACKED_BYTES of them in all: a file whose text parts claim
+ * more is refused before one is unpacked, and one that lies is stopped at the cap.
+ * Reading stops after MAX_ELEMENTS elements, past the text the model is given. A file
+ * over the cap, or one that can't be read, throws OfficeFileError.
  */
 export function officeText(
   bytes: Uint8Array,
@@ -254,22 +256,9 @@ export function officeText(
   const entries = zipEntries(bytes);
   if (!entries)
     throw new OfficeFileError("The file isn't a readable zip archive.");
-  let budget = MAX_UNPACKED_BYTES;
-  const decoder = new TextDecoder();
-  const unpack = (entry: Entry): string => {
-    const xml = inflate(bytes, entry, budget);
-    budget -= xml.byteLength;
-    return decoder.decode(xml);
-  };
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
-  if (format === DOCX) {
-    const document = byName.get("word/document.xml");
-    if (!document)
-      throw new OfficeFileError("The Word document has no text part.");
-    return wordText(unpack(document));
-  }
+  const document = byName.get("word/document.xml");
   const strings = byName.get("xl/sharedStrings.xml");
-  const shared = strings ? sharedStrings(unpack(strings)) : [];
   const sheets = entries
     .map((entry) => ({
       entry,
@@ -279,20 +268,42 @@ export function officeText(
       (sheet): sheet is { entry: Entry; n: string } => sheet.n !== undefined,
     )
     .sort((a, b) => Number(a.n) - Number(b.n));
-  if (sheets.length === 0)
+  if (format === DOCX && !document)
+    throw new OfficeFileError("The Word document has no text part.");
+  if (format === XLSX && sheets.length === 0)
     throw new OfficeFileError("The workbook has no sheets.");
-  return sheets
-    .map(({ entry, n }) => `Sheet ${n}\n${sheetText(unpack(entry), shared)}`)
-    .join("\n\n");
+  const parts =
+    format === DOCX
+      ? [document!]
+      : [...(strings ? [strings] : []), ...sheets.map(({ entry }) => entry)];
+  if (parts.reduce((sum, entry) => sum + entry.size, 0) > MAX_UNPACKED_BYTES)
+    throw tooLarge();
+
+  let budget = MAX_UNPACKED_BYTES;
+  const decoder = new TextDecoder();
+  const unpack = (entry: Entry): string => {
+    const xml = inflate(bytes, entry, budget);
+    budget -= xml.byteLength;
+    return decoder.decode(xml);
+  };
+  const read: Reading = { left: MAX_ELEMENTS };
+  if (format === DOCX) return wordText(unpack(document!), read);
+  const shared = sharedStrings(strings ? unpack(strings) : "", read);
+  const texts: string[] = [];
+  for (const { entry, n } of sheets) {
+    if (read.left <= 0) break;
+    texts.push(`Sheet ${n}\n${sheetText(unpack(entry), shared, read)}`);
+  }
+  return texts.join("\n\n");
 }
+
+const tooLarge = () =>
+  new OfficeFileError(
+    `The file unpacks to more than ${MAX_UNPACKED_BYTES / 1024 / 1024} MB of text.`,
+  );
 
 /** One part's bytes, unpacked into at most `budget` bytes. */
 function inflate(bytes: Uint8Array, entry: Entry, budget: number): Uint8Array {
-  if (entry.size > budget) {
-    throw new OfficeFileError(
-      `The file unpacks to more than ${MAX_UNPACKED_BYTES / 1024 / 1024} MB of text.`,
-    );
-  }
   const at = entry.headerOffset;
   if (at + 30 > bytes.length || u32(bytes, at) !== 0x04034b50) {
     throw new OfficeFileError(`The part ${entry.name} can't be found.`);
@@ -302,7 +313,10 @@ function inflate(bytes: Uint8Array, entry: Entry, budget: number): Uint8Array {
   if (start + entry.compressedSize > bytes.length) {
     throw new OfficeFileError(`The part ${entry.name} is cut short.`);
   }
-  if (entry.method === 0) return data;
+  if (entry.method === 0) {
+    if (data.byteLength > budget) throw tooLarge();
+    return data;
+  }
   if (entry.method !== 8) {
     throw new OfficeFileError(
       `The part ${entry.name} is packed in a way that can't be unpacked here.`,
@@ -312,25 +326,33 @@ function inflate(bytes: Uint8Array, entry: Entry, budget: number): Uint8Array {
     // The listed size can lie: the cap is the remaining budget, whatever it claims.
     return inflateRawSync(data, { maxOutputLength: budget });
   } catch (error) {
-    throw new OfficeFileError(
-      error instanceof RangeError
-        ? `The file unpacks to more than ${MAX_UNPACKED_BYTES / 1024 / 1024} MB of text.`
-        : `The part ${entry.name} can't be unpacked.`,
-    );
+    if (error instanceof RangeError) throw tooLarge();
+    throw new OfficeFileError(`The part ${entry.name} can't be unpacked.`);
   }
 }
+
+/**
+ * The most elements (paragraphs, runs, rows, cells, strings) one file's text is read
+ * from. A real document reaches the model's 20,000 characters well before it; past it,
+ * reading stops, so a part of 4 MB of empty elements costs no more than a real one.
+ */
+export const MAX_ELEMENTS = 100_000;
+
+/** The elements a file's reading has left, shared by every part it reads. */
+type Reading = { left: number };
 
 const unclosed = (tag: string) =>
   new OfficeFileError(`A <${tag}> is never closed.`);
 
 /**
  * Each `<tag …>…</tag>` or `<tag …/>` in `xml`, in order: its attributes and what it
- * holds. A linear scan with indexOf, never a backtracking regex, so a crafted part costs
- * no more than its length; a tag that is never closed throws OfficeFileError.
+ * holds, until the reading has no elements left. A linear scan with indexOf, never a
+ * backtracking regex; a tag that is never closed throws OfficeFileError.
  */
 function* elements(
   xml: string,
   tag: string,
+  read: Reading,
 ): Generator<{ attributes: string; inner: string }> {
   const open = `<${tag}`;
   const close = `</${tag}>`;
@@ -342,6 +364,7 @@ function* elements(
       at += open.length;
       continue;
     }
+    if (read.left-- <= 0) return;
     const end = xml.indexOf(">", at);
     if (end === -1) throw unclosed(tag);
     if (xml[end - 1] === "/") {
@@ -360,36 +383,55 @@ function* elements(
 }
 
 /** The text inside every `<tag>` in `xml`, decoded and joined. */
-const runs = (xml: string, tag: string) =>
-  Array.from(elements(xml, tag), ({ inner }) => decodeEntities(inner)).join("");
+const runs = (xml: string, tag: string, read: Reading) =>
+  Array.from(elements(xml, tag, read), ({ inner }) =>
+    decodeEntities(inner),
+  ).join("");
 
 /** A Word document's paragraphs, one per line, with its tabs and line breaks. */
-function wordText(xml: string): string {
-  return Array.from(elements(xml, "w:p"), ({ inner }) =>
+function wordText(xml: string, read: Reading): string {
+  return Array.from(elements(xml, "w:p", read), ({ inner }) =>
     runs(
       inner
         .replaceAll("<w:tab/>", "<w:t>\t</w:t>")
         .replaceAll("<w:br/>", "<w:t>\n</w:t>"),
       "w:t",
+      read,
     ),
   )
     .join("\n")
     .trim();
 }
 
-/** A workbook's shared strings, in order. */
-function sharedStrings(xml: string): string[] {
-  return Array.from(elements(xml, "si"), ({ inner }) => runs(inner, "t"));
+/**
+ * A workbook's shared strings, by index, read only as far as a cell asks: a list of a
+ * million strings that no cell names is never read.
+ */
+function sharedStrings(xml: string, read: Reading): (index: number) => string {
+  const items = elements(xml, "si", read);
+  const seen: string[] = [];
+  return (index) => {
+    while (seen.length <= index) {
+      const next = items.next();
+      if (next.done) break;
+      seen.push(runs(next.value.inner, "t", read));
+    }
+    return seen[index] ?? "";
+  };
 }
 
 /** A sheet's rows, one per line, cells split by tabs; an empty cell keeps its column. */
-function sheetText(xml: string, shared: string[]): string {
-  return Array.from(elements(xml, "row"), ({ inner: row }) =>
-    Array.from(elements(row, "c"), ({ attributes, inner }) => {
+function sheetText(
+  xml: string,
+  shared: (index: number) => string,
+  read: Reading,
+): string {
+  return Array.from(elements(xml, "row", read), ({ inner: row }) =>
+    Array.from(elements(row, "c", read), ({ attributes, inner }) => {
       const type = /\st="(\w+)"/.exec(attributes)?.[1];
-      if (type === "inlineStr") return runs(inner, "t");
-      const value = runs(inner, "v");
-      return type === "s" ? (shared[Number(value)] ?? "") : value;
+      if (type === "inlineStr") return runs(inner, "t", read);
+      const value = runs(inner, "v", read);
+      return type === "s" ? shared(Number(value)) : value;
     }).join("\t"),
   ).join("\n");
 }

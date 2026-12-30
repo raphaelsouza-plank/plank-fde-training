@@ -662,11 +662,15 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   from `web.ts`. `officeText(bytes, format)` unpacks (node:zlib's
   `inflateRawSync`) only the text parts, `word/document.xml`, or `xl/sharedStrings.xml`
   and each `xl/worksheets/sheetN.xml` in number order, at most `MAX_UNPACKED_BYTES`
-  (4 MB) in all, whatever size the archive claims; a document's paragraphs come one per
-  line, a workbook's rows one per line under "Sheet N", cells split by tabs, an empty
-  cell keeping its column. The XML is scanned with `indexOf`, linear in its length, never
-  a backtracking regex. A file over
-  the cap, or a part it can't unpack, throws `OfficeFileError`. Formulas give their saved
+  (4 MB) in all: a file whose text parts claim more is refused before one is unpacked,
+  and one that lies is stopped at the cap, stored parts included. A document's paragraphs
+  come one per line, a workbook's rows one per line under "Sheet N", cells split by tabs,
+  an empty cell keeping its column. The XML is scanned with `indexOf`, never a
+  backtracking regex, and reading stops after `MAX_ELEMENTS` (100,000) paragraphs, runs,
+  rows, cells and strings in all, well past the 20,000 characters the model is given;
+  shared strings are read only as far as a cell names one. So a crafted 4 MB part costs
+  about as much as a real one (about 20 ms, most of it unpacking). A file over the cap,
+  or a part it can't unpack, throws `OfficeFileError`. Formulas give their saved
   values; formatting, pictures, comments and charts are not read
 - `src/lib/extract.ts`: a document into a record. A `Source` is `{ kind: "text", text }`,
   `{ kind: "url", url }` or `{ kind: "file", data, mediaType }` (`MEDIA_TYPES` in

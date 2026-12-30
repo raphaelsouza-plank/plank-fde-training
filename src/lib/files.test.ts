@@ -9,6 +9,7 @@ import {
   DOCX,
   formatOf,
   MAX_FILE_BYTES,
+  MAX_ELEMENTS,
   MAX_UNPACKED_BYTES,
   OfficeFileError,
   officeText,
@@ -302,6 +303,68 @@ describe("officeText", () => {
       },
     ]);
     expect(() => officeText(honest, DOCX)).toThrow(/more than 4 MB/);
+  });
+
+  it("refuses a file whose text parts claim more than 4 MB together, before unpacking one", () => {
+    const half = MAX_UNPACKED_BYTES / 2 + 1;
+    const workbook = zip([
+      { name: "xl/workbook.xml", data: "<workbook/>" },
+      ...[1, 2].map((n) => ({
+        name: `xl/worksheets/sheet${n}.xml`,
+        data: "x",
+        // Unpacking either would fail otherwise: the refusal comes first.
+        packed: bytes(0xff, 0xff, 0xff),
+        claimedSize: half,
+      })),
+    ]);
+    expect(() => officeText(workbook, XLSX)).toThrow(
+      new OfficeFileError("The file unpacks to more than 4 MB of text."),
+    );
+  });
+
+  it("holds a stored part to the 4 MB left, whatever size it claims", () => {
+    const workbook = zip([
+      { name: "xl/workbook.xml", data: "<workbook/>" },
+      {
+        name: "xl/sharedStrings.xml",
+        data: new Uint8Array(MAX_UNPACKED_BYTES - 5).fill(0x20),
+        claimedSize: 1,
+      },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        data: "<row></row>",
+        method: 0,
+        claimedSize: 1,
+      },
+    ]);
+    expect(() => officeText(workbook, XLSX)).toThrow(/more than 4 MB/);
+  });
+
+  it(`stops reading after ${MAX_ELEMENTS.toLocaleString("en")} elements, past the text the model is given`, () => {
+    // Each paragraph is two elements, <w:p> and <w:t>.
+    const document = docx(Array<string>(MAX_ELEMENTS).fill("x"));
+    const read = officeText(document, DOCX);
+    expect(read.split("\n")).toHaveLength(MAX_ELEMENTS / 2);
+    expect(read.length).toBeGreaterThan(MAX_TEXT_CHARACTERS);
+    const empty = text(`<w:p>${"<w:t/>".repeat(600_000)}</w:p>`);
+    const started = Date.now();
+    expect(
+      officeText(zip([{ name: "word/document.xml", data: empty }]), DOCX),
+    ).toBe("");
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("reads a workbook's shared strings only as far as a cell asks", () => {
+    const workbook = zip([
+      { name: "xl/workbook.xml", data: "<workbook/>" },
+      // The second string is never closed, and no cell names it.
+      { name: "xl/sharedStrings.xml", data: "<sst><si><t>Acme</t></si><si>" },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        data: '<row><c t="s"><v>0</v></c><c t="s"><v>x</v></c></row>',
+      },
+    ]);
+    expect(officeText(workbook, XLSX)).toBe("Sheet 1\nAcme\t");
   });
 
   it("throws OfficeFileError for a part it can't unpack, or a document with no text part", () => {
