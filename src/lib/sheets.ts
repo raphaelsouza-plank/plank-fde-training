@@ -24,6 +24,12 @@ export const MAX_SHEET_UNPACKED_BYTES = 64 * 1024 * 1024;
 /** How many top rows are searched for the header. */
 const HEADER_ROWS = 10;
 
+/**
+ * The most rows a sheet may span. ExcelJS builds every row and cell the reader asks
+ * for, so a small file with one cell far down would otherwise cost a million empty rows.
+ */
+export const MAX_SHEET_ROWS = 100_000;
+
 const COLUMN_TYPES = [
   "DOUBLE",
   "DATE",
@@ -101,12 +107,21 @@ export async function readSheet(bytes: Uint8Array): Promise<Sheet> {
 }
 
 function fromWorksheet(worksheet: ExcelJS.Worksheet): Sheet {
+  if (worksheet.rowCount > MAX_SHEET_ROWS) {
+    throw new SheetError(
+      `The sheet spans ${worksheet.rowCount} rows, more than ${MAX_SHEET_ROWS}.`,
+    );
+  }
+  // The widest row of distinct text wins (the first among equals), so a title above
+  // the header, in one cell or merged across it, is passed over.
   const top = Math.min(HEADER_ROWS, worksheet.rowCount);
   let header: { at: number; cells: string[] } | undefined;
-  for (let at = 1; at <= top && !header; at++) {
+  for (let at = 1; at <= top; at++) {
     const row = worksheet.getRow(at);
     const cells = values(row, row.cellCount);
-    if (isHeader(cells)) header = { at, cells: cells as string[] };
+    if (isHeader(cells) && cells.length > (header?.cells.length ?? 0)) {
+      header = { at, cells: cells as string[] };
+    }
   }
   if (!header) {
     throw new SheetError(

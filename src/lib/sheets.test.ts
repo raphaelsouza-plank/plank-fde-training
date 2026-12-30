@@ -9,6 +9,7 @@ import { zip } from "./fixtures/zip";
 import {
   columnName,
   listSheets,
+  MAX_SHEET_ROWS,
   MAX_SHEET_UNPACKED_BYTES,
   readSheet,
   type Sheet,
@@ -53,6 +54,34 @@ describe("readSheet", () => {
       ["North", "Bolts", 10],
       ["North", "Nuts", 20],
     ]);
+  });
+
+  it("passes over a title typed in one unmerged cell above the header", async () => {
+    const sheet = await readSheet(
+      await workbook((worksheet) => {
+        worksheet.addRow(["Q1 sales"]);
+        worksheet.addRow(["Region", "Rep", "Amount"]);
+        worksheet.addRow(["North", "Ana", 120]);
+      }),
+    );
+    expect(sheet.columns.map((column) => column.header)).toEqual([
+      "Region",
+      "Rep",
+      "Amount",
+    ]);
+    expect(sheet.rows).toEqual([["North", "Ana", 120]]);
+  });
+
+  it("refuses a sheet that spans more than 100,000 rows, however few it fills", async () => {
+    const bytes = await workbook((worksheet) => {
+      worksheet.addRow(["Order", "Amount"]);
+      worksheet.getCell(`A${MAX_SHEET_ROWS + 1}`).value = "Late";
+    });
+    await expect(readSheet(bytes)).rejects.toThrow(
+      new SheetError(
+        `The sheet spans ${MAX_SHEET_ROWS + 1} rows, more than ${MAX_SHEET_ROWS}.`,
+      ),
+    );
   });
 
   it("gives each column one type its values all fit, and a name ready for SQL", async () => {
