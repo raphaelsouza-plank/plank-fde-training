@@ -97,8 +97,11 @@ describe("acceptFile", () => {
   it("accepts a PDF, an image, a Word document and a workbook, by their bytes", () => {
     expect(acceptFile(PDF)).toEqual({ mediaType: "application/pdf" });
     expect(acceptFile(WEBP)).toEqual({ mediaType: "image/webp" });
-    expect(acceptFile(docx(["Hi"]))).toEqual({ mediaType: DOCX });
-    expect(acceptFile(xlsx([[["Hi"]]]))).toEqual({ mediaType: XLSX });
+    expect(acceptFile(docx(["Hi"]))).toEqual({ mediaType: DOCX, text: "Hi" });
+    expect(acceptFile(xlsx([[["Hi"]]]))).toEqual({
+      mediaType: XLSX,
+      text: "Sheet 1\nHi",
+    });
   });
 
   it("refuses anything else with the formats it accepts, naming what it is when it can", () => {
@@ -177,8 +180,13 @@ describe("readUpload", () => {
     expect(
       await readUpload(new File([PDF], "scan.png", { type: "image/png" })),
     ).toEqual({
-      data: PDF,
       mediaType: "application/pdf",
+      source: { kind: "file", data: PDF, mediaType: "application/pdf" },
+    });
+    // A Word document comes as the text acceptance already unpacked.
+    expect(await readUpload(new File([docx(["Hello"])], "a.pdf"))).toEqual({
+      mediaType: DOCX,
+      source: { kind: "text", text: "Hello" },
     });
   });
 });
@@ -226,6 +234,41 @@ describe("officeText", () => {
       },
     ]);
     expect(officeText(many, XLSX)).toBe("Sheet 2\n2\n\nSheet 10\nten");
+  });
+
+  it("keeps an empty styled cell's column: it never swallows the cell after it", () => {
+    const workbook = zip([
+      { name: "xl/workbook.xml", data: "<workbook/>" },
+      { name: "xl/sharedStrings.xml", data: "<sst><si><t>Acme</t></si></sst>" },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        data: '<sheetData><row r="1"><c r="A1" s="1"/><c r="B1" t="s"><v>0</v></c><cols/><c r="C1"><v>7</v></c></row></sheetData>',
+      },
+    ]);
+    expect(officeText(workbook, XLSX)).toBe("Sheet 1\n\tAcme\t7");
+  });
+
+  it("refuses a tag that is never closed at once, in time linear in the part's size", () => {
+    const unclosed = (tag: string) =>
+      new TextEncoder().encode(`<${tag}>`.repeat(2_000_000));
+    const started = Date.now();
+    expect(() =>
+      officeText(
+        zip([{ name: "word/document.xml", data: unclosed("w:p") }]),
+        DOCX,
+      ),
+    ).toThrow(new OfficeFileError("A <w:p> is never closed."));
+    expect(() =>
+      officeText(
+        zip([
+          { name: "xl/workbook.xml", data: "<workbook/>" },
+          { name: "xl/worksheets/sheet1.xml", data: unclosed("row") },
+        ]),
+        XLSX,
+      ),
+    ).toThrow("A <row> is never closed.");
+    // The regexes this replaced took hours on 2,000,000 openers.
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it("unpacks only the text parts: a broken picture beside them is never read", () => {

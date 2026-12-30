@@ -7,6 +7,7 @@
  */
 import { inflateRawSync } from "node:zlib";
 
+import type { Source } from "./extract.ts";
 import { decodeEntities } from "./web.ts";
 
 /** The office formats read as text: a Word document and an Excel workbook. */
@@ -107,12 +108,12 @@ const named = (format: Format) =>
 /**
  * An upload's format from its bytes, or the sentence that refuses it: what the file is,
  * when formatOf can tell, and what is accepted; its size, when it is over its kind's
- * limit; or why a Word document or a workbook can't be read, since its text is unpacked
- * here, so a broken or oversized one is refused before any turn is taken.
+ * limit; or why a Word document or a workbook can't be read. Its text is unpacked here,
+ * and returned, so a broken or oversized one is refused before any turn is taken.
  */
 export function acceptFile(
   bytes: Uint8Array,
-): { mediaType: MediaType } | { error: string } {
+): { mediaType: MediaType; text?: string } | { error: string } {
   const format = formatOf(bytes);
   if (!isMediaType(format)) {
     const what = format
@@ -128,7 +129,7 @@ export function acceptFile(
   }
   if (format === DOCX || format === XLSX) {
     try {
-      officeText(bytes, format);
+      return { mediaType: format, text: officeText(bytes, format) };
     } catch (error) {
       if (!(error instanceof OfficeFileError)) throw error;
       return {
@@ -140,20 +141,27 @@ export function acceptFile(
 }
 
 /**
- * An uploaded file's bytes and format, or the sentence that refuses it: over
- * MAX_UPLOAD_BYTES before a byte is read, then acceptFile.
+ * An uploaded file's format and the source to read it from, or the sentence that refuses
+ * it: over MAX_UPLOAD_BYTES before a byte is read, then acceptFile. A Word document or a
+ * workbook comes as the text acceptFile already unpacked, so it is never read twice.
  */
 export async function readUpload(
   file: File,
-): Promise<{ data: Uint8Array; mediaType: MediaType } | { error: string }> {
+): Promise<{ mediaType: MediaType; source: Source } | { error: string }> {
   if (file.size > MAX_UPLOAD_BYTES) {
     return { error: `The file is over ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.` };
   }
   const data = new Uint8Array(await file.arrayBuffer());
   const accepted = acceptFile(data);
-  return "error" in accepted
-    ? accepted
-    : { data, mediaType: accepted.mediaType };
+  if ("error" in accepted) return accepted;
+  const { mediaType, text } = accepted;
+  return {
+    mediaType,
+    source:
+      text === undefined
+        ? { kind: "file", data, mediaType }
+        : { kind: "text", text },
+  };
 }
 
 /** One part of a zip, as its central directory lists it. */
@@ -305,50 +313,74 @@ function inflate(bytes: Uint8Array, entry: Entry, budget: number): Uint8Array {
   }
 }
 
-/** A Word document's text runs, and a workbook's (matchAll copies them, so sharing is safe). */
-const WORD_RUN = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g;
-const CELL_RUN = /<t(?:\s[^>]*)?>([^<]*)<\/t>/g;
+/**
+ * Each `<tag …>…</tag>` or `<tag …/>` in `xml`, in order: its attributes and what it
+ * holds. A linear scan with indexOf, never a backtracking regex, so a crafted part costs
+ * no more than its length; a tag that is never closed throws OfficeFileError.
+ */
+function* elements(
+  xml: string,
+  tag: string,
+): Generator<{ attributes: string; inner: string }> {
+  const open = `<${tag}`;
+  const close = `</${tag}>`;
+  let at = 0;
+  while ((at = xml.indexOf(open, at)) !== -1) {
+    const after = xml[at + open.length];
+    // `<w:p` must not match `<w:pPr`, nor `<c` match `<col`.
+    if (after !== ">" && after !== "/" && !/\s/.test(after ?? "")) {
+      at += open.length;
+      continue;
+    }
+    const end = xml.indexOf(">", at);
+    if (end === -1) throw new OfficeFileError(`A <${tag}> is never closed.`);
+    if (xml[end - 1] === "/") {
+      yield { attributes: xml.slice(at + open.length, end - 1), inner: "" };
+      at = end + 1;
+      continue;
+    }
+    const closing = xml.indexOf(close, end + 1);
+    if (closing === -1)
+      throw new OfficeFileError(`A <${tag}> is never closed.`);
+    yield {
+      attributes: xml.slice(at + open.length, end),
+      inner: xml.slice(end + 1, closing),
+    };
+    at = closing + close.length;
+  }
+}
 
-/** The text of every run `pattern` matches in `xml`, decoded and joined. */
-const runs = (xml: string, pattern: RegExp) =>
-  [...xml.matchAll(pattern)].map(([, text]) => decodeEntities(text!)).join("");
+/** The text inside every `<tag>` in `xml`, decoded and joined. */
+const runs = (xml: string, tag: string) =>
+  Array.from(elements(xml, tag), ({ inner }) => decodeEntities(inner)).join("");
 
 /** A Word document's paragraphs, one per line, with its tabs and line breaks. */
 function wordText(xml: string): string {
-  return [...xml.matchAll(/<w:p[\s>][\s\S]*?<\/w:p>|<w:p\/>/g)]
-    .map(([paragraph]) =>
-      runs(
-        paragraph
-          .replace(/<w:tab\/>/g, "<w:t>\t</w:t>")
-          .replace(/<w:br\/>/g, "<w:t>\n</w:t>"),
-        WORD_RUN,
-      ),
-    )
+  return Array.from(elements(xml, "w:p"), ({ inner }) =>
+    runs(
+      inner
+        .replaceAll("<w:tab/>", "<w:t>\t</w:t>")
+        .replaceAll("<w:br/>", "<w:t>\n</w:t>"),
+      "w:t",
+    ),
+  )
     .join("\n")
     .trim();
 }
 
 /** A workbook's shared strings, in order. */
 function sharedStrings(xml: string): string[] {
-  return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(([, item]) =>
-    runs(item!, CELL_RUN),
-  );
+  return Array.from(elements(xml, "si"), ({ inner }) => runs(inner, "t"));
 }
 
-/** A sheet's rows, one per line, cells split by tabs. */
+/** A sheet's rows, one per line, cells split by tabs; an empty cell keeps its column. */
 function sheetText(xml: string, shared: string[]): string {
-  return [...xml.matchAll(/<row[\s>][\s\S]*?<\/row>/g)]
-    .map(([row]) =>
-      [...row.matchAll(/<c(\s[^>]*)?(?:\/>|>([\s\S]*?)<\/c>)/g)]
-        .map(([, attributes = "", inner = ""]) => {
-          const type = /\st="(\w+)"/.exec(attributes)?.[1];
-          if (type === "inlineStr") return runs(inner, CELL_RUN);
-          const value = decodeEntities(
-            /<v>([^<]*)<\/v>/.exec(inner)?.[1] ?? "",
-          );
-          return type === "s" ? (shared[Number(value)] ?? "") : value;
-        })
-        .join("\t"),
-    )
-    .join("\n");
+  return Array.from(elements(xml, "row"), ({ inner: row }) =>
+    Array.from(elements(row, "c"), ({ attributes, inner }) => {
+      const type = /\st="(\w+)"/.exec(attributes)?.[1];
+      if (type === "inlineStr") return runs(inner, "t");
+      const value = runs(inner, "v");
+      return type === "s" ? (shared[Number(value)] ?? "") : value;
+    }).join("\t"),
+  ).join("\n");
 }
