@@ -1,0 +1,342 @@
+/**
+ * What a file is, from its bytes alone: a PDF, PNG, JPEG or WebP by its signature, and a
+ * zip by the names of its parts, read from the archive's central directory without
+ * unpacking a part (D25). Every upload path asks `acceptFile`, so a file's name and the
+ * type its sender claims never decide how it is read. A Word document's or a workbook's
+ * text is unpacked later, by `officeText`, from only the parts that hold it.
+ */
+import { inflateRawSync } from "node:zlib";
+
+/** The office formats read as text: a Word document and an Excel workbook. */
+export const DOCX =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const XLSX =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const PPTX =
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const ZIP = "application/zip";
+
+/** Every format formatOf names: the accepted ones, and two it names only to refuse. */
+export const FORMATS = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  DOCX,
+  XLSX,
+  PPTX,
+  ZIP,
+] as const;
+export type Format = (typeof FORMATS)[number];
+
+/** What each format is called in a message. */
+export const FORMAT_NAMES: Record<Format, string> = {
+  "application/pdf": "a PDF",
+  "image/png": "a PNG image",
+  "image/jpeg": "a JPEG image",
+  "image/webp": "a WebP image",
+  [DOCX]: "a Word document (.docx)",
+  [XLSX]: "an Excel workbook (.xlsx)",
+  [PPTX]: "a PowerPoint presentation",
+  [ZIP]: "a zip archive",
+};
+
+/** The most of a Word document's or a workbook's text parts that is ever unpacked. */
+export const MAX_UNPACKED_BYTES = 16 * 1024 * 1024;
+
+const startsWith = (bytes: Uint8Array, signature: number[], at = 0) =>
+  bytes.length >= at + signature.length &&
+  signature.every((byte, i) => bytes[at + i] === byte);
+
+/**
+ * The format of `bytes`, or null when it is none of FORMATS. It never throws: a
+ * truncated file, or one that starts with the zip signature but holds no readable
+ * central directory, is null.
+ */
+export function formatOf(bytes: Uint8Array): Format | null {
+  if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d]))
+    return "application/pdf"; // %PDF-
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    return "image/png";
+  if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (
+    startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && // RIFF
+    startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8) // WEBP
+  )
+    return "image/webp";
+  if (!startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return null; // PK\3\4
+  const parts = zipEntries(bytes);
+  if (!parts) return null;
+  const names = new Set(parts.map((part) => part.name));
+  if (names.has("word/document.xml")) return DOCX;
+  if (names.has("xl/workbook.xml")) return XLSX;
+  if (names.has("ppt/presentation.xml")) return PPTX;
+  return ZIP;
+}
+
+/** The formats an upload may be, in the order a message lists them. */
+export const ACCEPTED = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  DOCX,
+  XLSX,
+] as const satisfies readonly Format[];
+export type Accepted = (typeof ACCEPTED)[number];
+
+/**
+ * The largest file of each kind: Anthropic takes an image of up to 5 MB and a request of
+ * up to 32 MB, and a Word document or a workbook is read for its text, capped at 10 MB.
+ */
+export const MAX_FILE_BYTES: Record<Accepted, number> = {
+  "application/pdf": 32 * 1024 * 1024,
+  "image/png": 5 * 1024 * 1024,
+  "image/jpeg": 5 * 1024 * 1024,
+  "image/webp": 5 * 1024 * 1024,
+  [DOCX]: 10 * 1024 * 1024,
+  [XLSX]: 10 * 1024 * 1024,
+};
+
+/** The largest upload of any kind, checked before a byte is read. */
+export const MAX_UPLOAD_BYTES = Math.max(...Object.values(MAX_FILE_BYTES));
+
+/** What an upload may be, for a message. */
+export const ACCEPTED_LIST =
+  "a PDF, a PNG, JPEG or WebP image, a Word document (.docx) or an Excel workbook (.xlsx)";
+
+/**
+ * An upload's format from its bytes, or the sentence that refuses it: what the file is,
+ * when formatOf can tell, and what is accepted; or its size, when it is over its kind's
+ * limit.
+ */
+export function acceptFile(
+  bytes: Uint8Array,
+): { mediaType: Accepted } | { error: string } {
+  const format = formatOf(bytes);
+  if (!format || !(ACCEPTED as readonly Format[]).includes(format)) {
+    const what = format
+      ? `This one is ${FORMAT_NAMES[format]}`
+      : "This one is none of them";
+    return { error: `Upload ${ACCEPTED_LIST}. ${what}.` };
+  }
+  const mediaType = format as Accepted;
+  const limit = MAX_FILE_BYTES[mediaType];
+  if (bytes.byteLength > limit) {
+    const name = FORMAT_NAMES[mediaType];
+    return {
+      error: `${name[0]!.toUpperCase()}${name.slice(1)} can be ${limit / 1024 / 1024} MB at most.`,
+    };
+  }
+  return { mediaType };
+}
+
+/** One part of a zip, as its central directory lists it. */
+type Entry = {
+  name: string;
+  method: number;
+  compressedSize: number;
+  size: number;
+  headerOffset: number;
+};
+
+const u16 = (b: Uint8Array, at: number) => b[at]! | (b[at + 1]! << 8);
+const u32 = (b: Uint8Array, at: number) =>
+  (b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16) | (b[at + 3]! << 24)) >>> 0;
+
+/**
+ * The parts a zip's central directory lists, or null when it can't be read: no end
+ * record, a directory outside the file, a record cut short or with the wrong signature,
+ * or a zip64 archive (whose sizes live elsewhere). Nothing is unpacked.
+ */
+function zipEntries(bytes: Uint8Array): Entry[] | null {
+  // The end record is 22 bytes plus a comment of up to 65,535, so it starts in the last 65,557.
+  let end = -1;
+  for (
+    let at = bytes.length - 22;
+    at >= Math.max(0, bytes.length - 65_557);
+    at--
+  ) {
+    if (u32(bytes, at) === 0x06054b50) {
+      end = at;
+      break;
+    }
+  }
+  if (end < 0) return null;
+  const count = u16(bytes, end + 10);
+  const size = u32(bytes, end + 12);
+  const offset = u32(bytes, end + 16);
+  if (count === 0xffff || size === 0xffffffff || offset === 0xffffffff)
+    return null;
+  if (offset + size > end) return null;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const entries: Entry[] = [];
+  let at = offset;
+  for (let i = 0; i < count; i++) {
+    if (at + 46 > offset + size || u32(bytes, at) !== 0x02014b50) return null;
+    const nameLength = u16(bytes, at + 28);
+    const next =
+      at + 46 + nameLength + u16(bytes, at + 30) + u16(bytes, at + 32);
+    if (next > offset + size) return null;
+    let name: string;
+    try {
+      name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    } catch {
+      return null;
+    }
+    entries.push({
+      name,
+      method: u16(bytes, at + 10),
+      compressedSize: u32(bytes, at + 20),
+      size: u32(bytes, at + 24),
+      headerOffset: u32(bytes, at + 42),
+    });
+    at = next;
+  }
+  return entries;
+}
+
+/** A Word document or a workbook could not be read as text. */
+export class OfficeFileError extends Error {
+  override name = "OfficeFileError";
+}
+
+/**
+ * The text of a Word document (its paragraphs, one per line) or a workbook (each sheet's
+ * rows, one per line, cells split by tabs). Only the parts that hold the text are
+ * unpacked, and at most MAX_UNPACKED_BYTES of them in all; a file over that, or one
+ * that can't be read, throws OfficeFileError.
+ */
+export function officeText(
+  bytes: Uint8Array,
+  format: typeof DOCX | typeof XLSX,
+): string {
+  const entries = zipEntries(bytes);
+  if (!entries)
+    throw new OfficeFileError("The file isn't a readable zip archive.");
+  let budget = MAX_UNPACKED_BYTES;
+  const unpack = (entry: Entry): string => {
+    const xml = inflate(bytes, entry, budget);
+    budget -= xml.byteLength;
+    return new TextDecoder().decode(xml);
+  };
+  const byName = new Map(entries.map((entry) => [entry.name, entry]));
+  if (format === DOCX) {
+    const document = byName.get("word/document.xml");
+    if (!document)
+      throw new OfficeFileError("The Word document has no text part.");
+    return wordText(unpack(document));
+  }
+  const strings = byName.get("xl/sharedStrings.xml");
+  const shared = strings ? sharedStrings(unpack(strings)) : [];
+  const sheets = entries
+    .map((entry) => ({
+      entry,
+      n: /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(entry.name)?.[1],
+    }))
+    .filter(
+      (sheet): sheet is { entry: Entry; n: string } => sheet.n !== undefined,
+    )
+    .sort((a, b) => Number(a.n) - Number(b.n));
+  if (sheets.length === 0)
+    throw new OfficeFileError("The workbook has no sheets.");
+  return sheets
+    .map(({ entry, n }) => `Sheet ${n}\n${sheetText(unpack(entry), shared)}`)
+    .join("\n\n");
+}
+
+/** One part's bytes, unpacked into at most `budget` bytes. */
+function inflate(bytes: Uint8Array, entry: Entry, budget: number): Uint8Array {
+  if (entry.size > budget) {
+    throw new OfficeFileError(
+      `The file unpacks to more than ${MAX_UNPACKED_BYTES / 1024 / 1024} MB of text.`,
+    );
+  }
+  const at = entry.headerOffset;
+  if (at + 30 > bytes.length || u32(bytes, at) !== 0x04034b50) {
+    throw new OfficeFileError(`The part ${entry.name} can't be found.`);
+  }
+  const start = at + 30 + u16(bytes, at + 26) + u16(bytes, at + 28);
+  const data = bytes.subarray(start, start + entry.compressedSize);
+  if (start + entry.compressedSize > bytes.length) {
+    throw new OfficeFileError(`The part ${entry.name} is cut short.`);
+  }
+  if (entry.method === 0) return data;
+  if (entry.method !== 8) {
+    throw new OfficeFileError(
+      `The part ${entry.name} is packed in a way that can't be unpacked here.`,
+    );
+  }
+  try {
+    // The listed size can lie: the cap is the remaining budget, whatever it claims.
+    return inflateRawSync(data, { maxOutputLength: budget });
+  } catch (error) {
+    throw new OfficeFileError(
+      error instanceof RangeError
+        ? `The file unpacks to more than ${MAX_UNPACKED_BYTES / 1024 / 1024} MB of text.`
+        : `The part ${entry.name} can't be unpacked.`,
+    );
+  }
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+/** XML text with its entities decoded. */
+const decode = (text: string) =>
+  text.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (whole, name: string) =>
+    name.startsWith("#x") || name.startsWith("#X")
+      ? String.fromCodePoint(parseInt(name.slice(2), 16))
+      : name.startsWith("#")
+        ? String.fromCodePoint(Number(name.slice(1)))
+        : (ENTITIES[name] ?? whole),
+  );
+
+/** The text runs inside `xml`'s `<tag>` elements, joined. */
+const runs = (xml: string, tag: string) =>
+  [...xml.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`, "g"))]
+    .map(([, text]) => decode(text!))
+    .join("");
+
+/** A Word document's paragraphs, one per line, with its tabs and line breaks. */
+function wordText(xml: string): string {
+  return [...xml.matchAll(/<w:p[\s>][\s\S]*?<\/w:p>|<w:p\/>/g)]
+    .map(([paragraph]) =>
+      runs(
+        paragraph
+          .replace(/<w:tab\/>/g, "<w:t>\t</w:t>")
+          .replace(/<w:br\/>/g, "<w:t>\n</w:t>"),
+        "w:t",
+      ),
+    )
+    .join("\n")
+    .trim();
+}
+
+/** A workbook's shared strings, in order. */
+function sharedStrings(xml: string): string[] {
+  return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(([, item]) =>
+    runs(item!, "t"),
+  );
+}
+
+/** A sheet's rows, one per line, cells split by tabs. */
+function sheetText(xml: string, shared: string[]): string {
+  return [...xml.matchAll(/<row[\s>][\s\S]*?<\/row>/g)]
+    .map(([row]) =>
+      [...row.matchAll(/<c(\s[^>]*)?(?:\/>|>([\s\S]*?)<\/c>)/g)]
+        .map(([, attributes = "", inner = ""]) => {
+          const type = /\st="(\w+)"/.exec(attributes)?.[1];
+          if (type === "inlineStr") return runs(inner, "t");
+          const value = decode(/<v>([^<]*)<\/v>/.exec(inner)?.[1] ?? "");
+          return type === "s" ? (shared[Number(value)] ?? "") : value;
+        })
+        .join("\t"),
+    )
+    .join("\n");
+}

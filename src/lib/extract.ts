@@ -14,6 +14,17 @@ import {
 import { z } from "zod";
 
 import { DOCUMENT_KINDS, type DocumentKind } from "./document-model.ts";
+import {
+  ACCEPTED,
+  type Accepted,
+  DOCX,
+  MAX_FILE_BYTES,
+  OfficeFileError,
+  officeText,
+  XLSX,
+} from "./files.ts";
+
+export { MAX_FILE_BYTES };
 import { fetchPage, htmlToText, type FetchPageOptions } from "./web.ts";
 
 /**
@@ -27,14 +38,13 @@ import { fetchPage, htmlToText, type FetchPageOptions } from "./web.ts";
  * message, followed by the reason, so the model corrects it instead of starting again.
  */
 
-/** The kinds of file a model reads whole: a PDF, or an image. */
-export const MEDIA_TYPES = [
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-] as const;
-export type MediaType = (typeof MEDIA_TYPES)[number];
+/**
+ * The kinds of file the assistant reads, decided from their bytes (src/lib/files.ts): a PDF or
+ * an image, which a model reads whole, and a Word document or an Excel workbook, whose
+ * text is unpacked and read as text (D25).
+ */
+export const MEDIA_TYPES = ACCEPTED;
+export type MediaType = Accepted;
 
 /** A document to read: its text, a public web page, or a file's bytes. */
 export type Source =
@@ -49,16 +59,6 @@ export type Part = TextPart | FilePart;
 export const MAX_TEXT_CHARACTERS = 20_000;
 /** The most of a web page that is read (web.ts's own MAX_PAGE_BYTES is larger). */
 export const EXTRACT_PAGE_BYTES = 512 * 1024;
-/**
- * The largest file sent whole: Anthropic takes an image of up to 5 MB and a request of up
- * to 32 MB, so a bigger file is refused before it is read or uploaded.
- */
-export const MAX_FILE_BYTES: Record<MediaType, number> = {
-  "application/pdf": 32 * 1024 * 1024,
-  "image/png": 5 * 1024 * 1024,
-  "image/jpeg": 5 * 1024 * 1024,
-  "image/webp": 5 * 1024 * 1024,
-};
 /** Tries before extract gives up: the first, and two corrections. */
 export const EXTRACT_ATTEMPTS = 3;
 /** Fields the model is less sure of than this are listed for a person to check. */
@@ -100,7 +100,28 @@ export async function content(
     }
     case "file":
       checkSize(source.data.byteLength, source.mediaType);
+      if (source.mediaType === DOCX || source.mediaType === XLSX) {
+        return [
+          {
+            type: "text",
+            text: cut(officeTextOrThrow(source.data, source.mediaType)),
+          },
+        ];
+      }
       return [{ type: "file", data: source.data, mediaType: source.mediaType }];
+  }
+}
+
+/** A Word document's or a workbook's text; a file that can't be read is an ExtractError. */
+function officeTextOrThrow(
+  data: Uint8Array,
+  mediaType: typeof DOCX | typeof XLSX,
+): string {
+  try {
+    return officeText(data, mediaType);
+  } catch (error) {
+    if (error instanceof OfficeFileError) throw new ExtractError(error.message);
+    throw error;
   }
 }
 
