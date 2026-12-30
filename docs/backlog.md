@@ -1616,8 +1616,6 @@ Invariants:
 - Every column's type fits every one of its values; a column whose values disagree is VARCHAR, never a guess.
 - A Total that differs from the sum of its column is never reported as reconciled: the sheet shows the difference.
 
-## Todo
-
 ### Questions Answered with SQL
 
 High · M · Feature
@@ -1633,6 +1631,8 @@ Invariants:
 - A query never returns more than 50 rows and never runs past 5 seconds, and a question never runs past the agent loop's step, cost and time limits.
 - Every query the agent tried appears in the answer, with its SQL and either its rows or the reason it was refused or stopped; none is dropped.
 - The model is given the columns and three sample rows, never more of the table than its queries return.
+
+## Todo
 
 ## Backlog
 
