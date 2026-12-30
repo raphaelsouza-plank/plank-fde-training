@@ -410,6 +410,8 @@ function wordText(xml: string): string {
   // The changes the text is inside, innermost last: an insertion later deleted reads
   // as a deletion.
   const changes: ("+" | "-")[] = [];
+  // Set when a change opens or closes, so two changes side by side stay two.
+  let boundary = false;
   // A finished paragraph or row goes into the table cell it sits in, else on a line.
   const emit = (line: string) => {
     const cell = cells.at(-1);
@@ -419,8 +421,9 @@ function wordText(xml: string): string {
   const add = (text: string) => {
     const last = paragraph.at(-1);
     const mark = changes.at(-1) ?? "";
-    if (last && last.mark === mark) last.text += text;
+    if (last && last.mark === mark && !boundary) last.text += text;
     else paragraph.push({ mark, text });
+    boundary = false;
   };
   let at = 0;
   while (at < xml.length) {
@@ -449,6 +452,7 @@ function wordText(xml: string): string {
       // A self-closing change marks a paragraph mark or a property, not text.
       if (closing) changes.pop();
       else if (!selfClosing) changes.push(CHANGES[name]!);
+      if (!selfClosing) boundary = true;
     } else if (name === "w:p") {
       if (closing || selfClosing) {
         const line = paragraph

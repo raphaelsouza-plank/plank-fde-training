@@ -673,7 +673,7 @@ text }`; a record whose other fields still carry a change mark (`CHANGE_MARK`, [
   a table row on a line with its cells split by " | " (a cell's paragraphs joined by
   spaces), tabs and line breaks kept, and each tracked change in its place in the
   sentence, an insertion (`w:ins`, `w:moveTo`) as [+60+] and a deletion (`w:del`,
-  `w:moveFrom`) as [-30-], consecutive runs under one change written as one, an insertion
+  `w:moveFrom`) as [-30-], consecutive runs under one change written as one (two changes side by side stay two), an insertion
   later deleted as a deletion. Text comes only from `w:t` and `w:delText`, so tab stops,
   a changed paragraph mark and a field's code are not read, and a change, a paragraph,
   a cell or a row never closed throws. It reads `word/document.xml` only: headers,

@@ -389,10 +389,20 @@ describe("docxText", () => {
       "Supplier | Acme Supplies Co.",
       "",
       "Tom said: [+“yes” & ‘no’+]",
+      "Two changes side by side: [+a+][+b+] and [-x-][-y-].",
     ];
     const document = docxFrom(paragraphs, "A. Reviewer");
     expect(formatOf(document)).toBe(DOCX);
     expect(docxText(document).split("\n")).toEqual(paragraphs);
+  });
+
+  it("builds no empty change, which would read back as nothing", () => {
+    expect(() => docxFrom(["Law: [++]"], "A. Reviewer")).toThrow(
+      "An empty change, [++], is not a change.",
+    );
+    expect(() => docxFrom(["Law: [--]"], "A. Reviewer")).toThrow(
+      "An empty change, [--], is not a change.",
+    );
   });
 
   it("reads an insertion later deleted as a deletion, and moves as changes", () => {
