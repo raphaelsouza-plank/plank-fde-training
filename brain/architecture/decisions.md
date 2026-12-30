@@ -513,7 +513,8 @@ holds the system as a whole; this note is the why.
   A PDF's pages are read with pdf.js, through the `unpdf` package (`pdfPages`,
   `src/lib/pdf.ts`); when they average 50 letters and digits a page or more (`scanned`)
   and their text, labelled "Page 1", "Page 2", fits in 20,000 characters, the PDF goes as
-  that text. A scan, a longer PDF, one pdf.js can't read and an image go as the file.
+  that text. Reading stops past 20,000 characters, and a PDF over 100 pages isn't read
+  as text at all, so an untrusted PDF's parsing is bounded. A scan, a longer PDF, one pdf.js can't read and an image go as the file.
   The path is stored on the document and shown on the request page ("read from its text"
   or "read from the file itself"); `pnpm extract --file` forces the file, to compare the
   two on one document.

@@ -671,8 +671,11 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
 - `src/lib/pdf.ts`: a PDF's text, for route (D26). `pdfPages(bytes)` gives each page's
   text, in order, through pdf.js (the `unpdf` package); pdf.js takes over (empties) the
   buffer it is handed, so it gets a copy (`new Uint8Array`, since a Buffer's `slice()`
-  is a view of the same memory) and the caller keeps the file. It throws whatever pdf.js
-  throws for a file it can't read. `scanned(pages)` is true when the pages average fewer
+  is a view of the same memory) and the caller keeps the file. It reads one page at a
+  time and stops once the text passes the characters asked for (content asks for
+  `MAX_TEXT_CHARACTERS`: what comes after would go as the file anyway), and it throws for
+  a PDF over `MAX_PDF_PAGES` (100) before reading any text, and whatever pdf.js throws
+  for a file it can't read, so an untrusted PDF costs at most 100 pages of parsing. `scanned(pages)` is true when the pages average fewer
   than `SCANNED_BELOW` (50) letters and digits of any script (spaces and punctuation
   don't count), and for no pages. A heuristic: 100 sent a short typed document down the
   scan path; a sparse typed page below 50 goes as the file, which costs more and loses

@@ -5,7 +5,7 @@ import { MAX_TEXT_CHARACTERS, route } from "@/lib/extract";
 import { DOCX } from "@/lib/files";
 import { docx } from "@/lib/fixtures/zip";
 import { scanPdf, textPdf } from "@/lib/fixtures/pdf";
-import { pdfPages, SCANNED_BELOW, scanned } from "@/lib/pdf";
+import { MAX_PDF_PAGES, pdfPages, SCANNED_BELOW, scanned } from "@/lib/pdf";
 
 // The real pdf.js, watched: which buffer each call is handed.
 vi.mock("unpdf", async (importOriginal) => {
@@ -58,6 +58,36 @@ describe("pdfPages", () => {
     await expect(
       pdfPages(new TextEncoder().encode("%PDF-1.7 broken")),
     ).rejects.toThrow();
+  });
+});
+
+describe("pdfPages' limits", () => {
+  const long = textPdf(
+    Array.from({ length: 30 }, () =>
+      Array.from({ length: 40 }, () => "Line of typed invoice text here"),
+    ),
+  );
+
+  it("stops reading pages once their text passes the characters asked for", async () => {
+    expect(await pdfPages(long)).toHaveLength(30);
+    const read = await pdfPages(long, MAX_TEXT_CHARACTERS);
+    expect(read.length).toBeLessThan(30);
+    expect(read.join("").length).toBeGreaterThan(MAX_TEXT_CHARACTERS);
+  });
+
+  it(`throws for a PDF over ${MAX_PDF_PAGES} pages before reading its text, and route sends it as the file`, async () => {
+    const pages = Array.from(
+      { length: MAX_PDF_PAGES + 1 },
+      () => INVOICE_LINES,
+    );
+    const data = textPdf(pages);
+    await expect(pdfPages(data)).rejects.toThrow(
+      `The PDF has ${MAX_PDF_PAGES + 1} pages.`,
+    );
+    expect(
+      (await route({ kind: "file", data, mediaType: "application/pdf" })).path,
+    ).toBe("file");
+    expect(await pdfPages(textPdf(pages.slice(1)))).toHaveLength(MAX_PDF_PAGES);
   });
 });
 

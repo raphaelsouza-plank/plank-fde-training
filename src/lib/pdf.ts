@@ -12,18 +12,35 @@ import { extractText, getDocumentProxy } from "unpdf";
  */
 export const SCANNED_BELOW = 50;
 
+/** The most pages a PDF is read as text from; a longer one goes as the file. */
+export const MAX_PDF_PAGES = 100;
+
 /**
- * The text of each page of a PDF, in order. pdf.js takes over (detaches) the buffer it
- * is given, so it gets a copy and the caller keeps the file. Throws whatever pdf.js
- * throws for a file it can't read (broken, encrypted).
+ * The text of each page of a PDF, in order, read one page at a time until their text
+ * passes `characters` (what comes after would be cut, so it is never read). pdf.js
+ * takes over (detaches) the buffer it is given, so it gets a copy and the caller keeps
+ * the file. Throws for a PDF over MAX_PDF_PAGES pages, before reading any text, and
+ * whatever pdf.js throws for a file it can't read (broken, encrypted).
  */
-export async function pdfPages(bytes: Uint8Array): Promise<string[]> {
+export async function pdfPages(
+  bytes: Uint8Array,
+  characters = Infinity,
+): Promise<string[]> {
   // new Uint8Array copies: a Buffer's slice() is a view of the same memory, and pdf.js
   // wants a plain Uint8Array.
   const pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
   try {
-    const { text } = await extractText(pdf, { mergePages: false });
-    return text;
+    if (pdf.numPages > MAX_PDF_PAGES) {
+      throw new Error(`The PDF has ${pdf.numPages} pages.`);
+    }
+    const pages: string[] = [];
+    let read = 0;
+    for (let n = 1; n <= pdf.numPages && read <= characters; n += 1) {
+      const { text } = await extractText(pdf, { pages: [n] });
+      pages.push(text[0] ?? "");
+      read += pages.at(-1)!.length;
+    }
+    return pages;
   } finally {
     await pdf.loadingTask.destroy();
   }

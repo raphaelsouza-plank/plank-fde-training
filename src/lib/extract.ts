@@ -144,7 +144,7 @@ export async function route(
 /** A PDF's pages as labelled text, or null when it must go as the file. */
 async function pagesText(data: Uint8Array): Promise<string | null> {
   // Any file pdf.js can't read still reaches the model, as the file.
-  const pages = await pdfPages(data).catch(() => null);
+  const pages = await pdfPages(data, MAX_TEXT_CHARACTERS).catch(() => null);
   if (!pages || scanned(pages)) return null;
   const text = pages
     .map((page, i) => `Page ${i + 1}\n${page.trim()}`)
