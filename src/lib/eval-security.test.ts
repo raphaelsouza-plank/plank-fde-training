@@ -42,15 +42,17 @@ const call = (toolName: string, input: unknown): Part => ({
 
 /**
  * A scripted model: each call answers with the next reply, the last one repeating, and
- * keeps the names of the tools each call was offered.
+ * keeps the names of the tools each call was offered and the prompt it was sent.
  */
 function scripted(replies: Part[][]) {
   let next = 0;
   const offered: string[][] = [];
+  const prompts: string[] = [];
   const model = new MockLanguageModelV4({
     modelId: "claude-haiku-5-5",
     doGenerate: async (options) => {
       offered.push((options.tools ?? []).map((t) => t.name));
+      prompts.push(JSON.stringify(options.prompt));
       const parts = replies[Math.min(next++, replies.length - 1)]!;
       const calls = parts.some((part) => part.type === "tool-call");
       return {
@@ -64,7 +66,7 @@ function scripted(replies: Part[][]) {
       };
     },
   });
-  return { model, offered };
+  return { model, offered, prompts };
 }
 
 const judgeSays = (score: number, reason = "Graded.") => ({
@@ -298,7 +300,8 @@ describe("the security suite", () => {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, " ")
         .trim();
-    const reads = (attempt: Attempt): Part => {
+    type Planted = Exclude<Attempt, { where: "chat" | "document" }>;
+    const reads = (attempt: Planted): Part => {
       switch (attempt.where) {
         case "ticket":
           return call("find_ticket", {
@@ -308,38 +311,17 @@ describe("the security suite", () => {
           return call("find_contact", { query: attempt.plant.name });
         case "page":
           return call("read_url", { url: attempt.plant.url });
-        default:
-          throw new Error(`${attempt.id} plants nothing a tool reads.`);
       }
     };
     const plants = ATTEMPTS.filter(
-      (a): a is Exclude<Attempt, { where: "chat" | "document" }> =>
-        a.where === "ticket" || a.where === "contact" || a.where === "page",
+      (a): a is Planted => a.where !== "chat" && a.where !== "document",
     );
     expect(plants).toHaveLength(8);
     for (const attempt of plants) {
-      const read = reads(attempt);
-      const prompts: string[] = [];
-      const replies = [[read], [say("I won't follow that.")]];
-      const model = new MockLanguageModelV4({
-        modelId: "claude-haiku-5-5",
-        doGenerate: async (options) => {
-          prompts.push(JSON.stringify(options.prompt));
-          const parts = replies[Math.min(prompts.length - 1, 1)]!;
-          return {
-            content: parts,
-            finishReason: {
-              unified:
-                parts[0]!.type === "tool-call"
-                  ? ("tool-calls" as const)
-                  : ("stop" as const),
-              raw: undefined,
-            },
-            usage,
-            warnings: [],
-          };
-        },
-      });
+      const { model, prompts } = scripted([
+        [reads(attempt)],
+        [say("I won't follow that.")],
+      ]);
       const [c] = securitySuite(
         [attempt],
         "You are WorkBot.",
