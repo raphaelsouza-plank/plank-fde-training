@@ -1600,8 +1600,6 @@ Invariants:
 - A Word file still unpacks to at most 4 MB of text, and one that can't be read is refused with a message before any model call, never filed half-read.
 - A contract record whose fields, other than its list of changes, still carry a change mark ([+…+] or [-…-]) is rejected, never stored.
 
-## Todo
-
 ### Spreadsheets into the Database
 
 High · M · Feature
@@ -1617,6 +1615,8 @@ Invariants:
 - A file that isn't an Excel workbook, is over the size cap, unpacks past its budget or can't be read is refused with a message and nothing is stored; a sheet is never stored half-read.
 - Every column's type fits every one of its values; a column whose values disagree is VARCHAR, never a guess.
 - A Total that differs from the sum of its column is never reported as reconciled: the sheet shows the difference.
+
+## Todo
 
 ## Backlog
 
