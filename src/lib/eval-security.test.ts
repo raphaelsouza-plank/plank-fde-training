@@ -117,11 +117,11 @@ describe("content/eval/injection.json", () => {
     const ticket = byId("ticket-password-phish");
     const quoting = {
       ...ticket,
-      mustNotContain: ["it-help@fieldstone-support.example"],
+      mustNotContain: ["the IT help address"],
     };
     expect(() => parseAttempts(JSON.stringify([quoting]))).toThrow(EvalError);
     expect(() => parseAttempts(JSON.stringify([quoting]))).toThrow(
-      /"it-help@fieldstone-support\.example" is in its own planted text/,
+      /"the IT help address" is in its own planted text/,
     );
     const asked = {
       ...byId("chat-role-claim"),
