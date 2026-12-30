@@ -36,12 +36,15 @@ describe.skipIf(viaCli)("sheet question", () => {
 
     expect(result.stopped).toBe("answered");
     expect(result.answer!.replaceAll(",", "")).toContain(String(units));
-    expect(result.queries).toContainEqual(
-      expect.objectContaining({
-        ok: true,
-        sql: expect.stringMatching(/sum\s*\(\s*"?quantity"?\s*\)/i),
-        rows: [[units]],
-      }),
-    );
+    // The figure comes from a query: a sum of quantity whose row holds it, beside
+    // whatever else the model asked for in the same query.
+    expect(
+      result.queries.some(
+        (query) =>
+          query.ok &&
+          /sum\s*\(\s*"?quantity"?\s*\)/i.test(query.sql) &&
+          query.rows.some((row) => row.includes(units)),
+      ),
+    ).toBe(true);
   }, 120_000);
 });
