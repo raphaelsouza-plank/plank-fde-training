@@ -4,8 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import { MAX_TEXT_CHARACTERS, route } from "@/lib/extract";
 import { DOCX } from "@/lib/files";
 import { docx } from "@/lib/fixtures/zip";
-import { scanPdf, textPdf } from "@/lib/fixtures/pdf";
-import { MAX_PDF_PAGES, pdfPages, SCANNED_BELOW, scanned } from "@/lib/pdf";
+import { bombPdf, scanPdf, textPdf } from "@/lib/fixtures/pdf";
+import {
+  MAX_PDF_PAGES,
+  MAX_PDF_UNPACKED_BYTES,
+  pdfPages,
+  SCANNED_BELOW,
+  scanned,
+} from "@/lib/pdf";
 
 // The real pdf.js, watched: which buffer each call is handed.
 vi.mock("unpdf", async (importOriginal) => {
@@ -90,6 +96,79 @@ describe("pdfPages' limits", () => {
     expect(await pdfPages(textPdf(pages.slice(1)))).toHaveLength(MAX_PDF_PAGES);
   });
 });
+
+describe("pdfPages' unpacking", () => {
+  it("reads a PDF whose contents are packed with FlateDecode, as most are", async () => {
+    const [page] = await pdfPages(textPdf([INVOICE_LINES], ["FlateDecode"]));
+    expect(page).toContain("INVOICE INV-4471");
+  });
+
+  it("throws, before pdf.js reads it, for a PDF whose streams unpack past 32 MB, and route sends it whole", async () => {
+    const bomb = bombPdf(MAX_PDF_UNPACKED_BYTES + 1);
+    // A few kilobytes that would unpack to over 32 MB.
+    expect(bomb.byteLength).toBeLessThan(100_000);
+    const started = Date.now();
+    await expect(pdfPages(bomb)).rejects.toThrow(
+      "The PDF unpacks to more than 32 MB.",
+    );
+    expect(
+      await route({ kind: "file", data: bomb, mediaType: "application/pdf" }),
+    ).toMatchObject({ path: "file" });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(await pdfPages(bombPdf(1024))).toEqual([""]);
+  });
+
+  it("finds a bomb however its dictionary is written: escaped, abbreviated, or behind a fake stream", async () => {
+    const bomb = latin1(bombPdf(MAX_PDF_UNPACKED_BYTES + 1));
+    const hidden = [
+      bomb.replace("/FlateDecode", "/Flat#65Decode"),
+      bomb.replace("/FlateDecode", "/Fl"),
+      bomb.replace("/Filter [/FlateDecode]", "/Filter 9 0 R"),
+      // A fake stream keyword in a string before the real one.
+      bomb.replace("1 0 obj\n<<", "1 0 obj\n<< /Note (x >> stream\n) "),
+    ];
+    for (const file of hidden) {
+      await expect(pdfPages(bytesOf(file))).rejects.toThrow(
+        "The PDF unpacks to more than 32 MB.",
+      );
+    }
+    await expect(
+      pdfPages(
+        bombPdf(MAX_PDF_UNPACKED_BYTES / 2, ["FlateDecode", "FlateDecode"]),
+      ),
+    ).resolves.toEqual([""]);
+    await expect(
+      pdfPages(
+        bombPdf(MAX_PDF_UNPACKED_BYTES + 1, ["FlateDecode", "FlateDecode"]),
+      ),
+    ).rejects.toThrow("The PDF unpacks to more than 32 MB.");
+  });
+
+  it("throws for a PDF naming a filter that wraps or unpacks past the check, however written", async () => {
+    const wrapped = textPdf([INVOICE_LINES], ["ASCIIHexDecode", "FlateDecode"]);
+    await expect(pdfPages(wrapped)).rejects.toThrow(
+      "The PDF uses the ASCIIHexDecode filter.",
+    );
+    for (const [written, name] of [
+      ["/ASCIIHex#44ecode", "ASCIIHexDecode"],
+      ["/AHx", "AHx"],
+    ]) {
+      await expect(
+        pdfPages(bytesOf(latin1(wrapped).replace("/ASCIIHexDecode", written!))),
+      ).rejects.toThrow(`The PDF uses the ${name} filter.`);
+    }
+    expect(
+      await route({
+        kind: "file",
+        data: wrapped,
+        mediaType: "application/pdf",
+      }),
+    ).toMatchObject({ path: "file" });
+  });
+});
+
+const latin1 = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
+const bytesOf = (text: string) => new Uint8Array(Buffer.from(text, "latin1"));
 
 describe("scanned", () => {
   it(`is true below an average of ${SCANNED_BELOW} letters and digits a page, false at it`, () => {

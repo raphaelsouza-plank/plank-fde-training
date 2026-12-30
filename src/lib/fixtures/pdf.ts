@@ -1,23 +1,38 @@
 /**
  * Builds PDFs for tests: real objects, a cross-reference table and a trailer, so pdf.js
  * reads them as it reads a real file. A typed page draws its lines in Helvetica; a
- * scanned page only paints a picture-like grey block, with no text at all.
+ * scanned page only paints a picture-like grey block, with no text at all. Contents are
+ * written as they are, or packed with FlateDecode (`filters`), as most PDFs are.
  */
+import { deflateSync } from "node:zlib";
 
-type Page = { lines: string[] } | { scan: true };
+type Page = { lines: string[] } | { scan: true } | { zeros: number };
 
-/** A PDF of typed pages, each given as its lines. */
-export const textPdf = (pages: string[][]) =>
-  pdf(pages.map((lines) => ({ lines })));
+/** A PDF of typed pages, each given as its lines, its contents packed by `filters`. */
+export const textPdf = (pages: string[][], filters: Filter[] = []) =>
+  pdf(
+    pages.map((lines) => ({ lines })),
+    filters,
+  );
 
 /** A PDF of `count` scanned pages: no text layer. */
 export const scanPdf = (count: number) =>
   pdf(Array.from({ length: count }, () => ({ scan: true as const })));
 
+/**
+ * A PDF whose one page's contents unpack to `size` zero bytes, packed by `filters`: a
+ * small file, a huge read.
+ */
+export const bombPdf = (size: number, filters: Filter[] = ["FlateDecode"]) =>
+  pdf([{ zeros: size }], filters);
+
+type Filter = "FlateDecode" | "ASCIIHexDecode";
+
 const escape = (text: string) => text.replace(/[\\()]/g, (c) => `\\${c}`);
 
 function stream(page: Page): string {
   if ("scan" in page) return "0.6 g 36 36 540 720 re f";
+  if ("zeros" in page) return "";
   return [
     "BT /F1 11 Tf 14 TL 72 740 Td",
     ...page.lines.map((line) => `(${escape(line)}) Tj T*`),
@@ -25,7 +40,22 @@ function stream(page: Page): string {
   ].join("\n");
 }
 
-function pdf(pages: Page[]): Uint8Array<ArrayBuffer> {
+/** The contents packed by each filter, the last one listed first applied (as PDF reads them). */
+function pack(page: Page, filters: Filter[]): Buffer {
+  let data =
+    "zeros" in page
+      ? Buffer.alloc(page.zeros)
+      : Buffer.from(stream(page), "latin1");
+  for (const filter of [...filters].reverse()) {
+    data =
+      filter === "FlateDecode"
+        ? deflateSync(data)
+        : Buffer.from(`${data.toString("hex")}>`, "latin1");
+  }
+  return data;
+}
+
+function pdf(pages: Page[], filters: Filter[] = []): Uint8Array<ArrayBuffer> {
   // 1 catalog, 2 pages, 3 font, then a page object and its contents for each page.
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -33,10 +63,14 @@ function pdf(pages: Page[]): Uint8Array<ArrayBuffer> {
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ];
   for (const [i, page] of pages.entries()) {
-    const body = stream(page);
+    const body = pack(page, filters).toString("latin1");
+    const filter =
+      filters.length === 0
+        ? ""
+        : ` /Filter [${filters.map((name) => `/${name}`).join(" ")}]`;
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + i * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
-      `<< /Length ${Buffer.byteLength(body, "latin1")} >>\nstream\n${body}\nendstream`,
+      `<< /Length ${body.length}${filter} >>\nstream\n${body}\nendstream`,
     );
   }
   let out = "%PDF-1.4\n";

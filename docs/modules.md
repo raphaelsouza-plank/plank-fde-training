@@ -673,9 +673,16 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   buffer it is handed, so it gets a copy (`new Uint8Array`, since a Buffer's `slice()`
   is a view of the same memory) and the caller keeps the file. It reads one page at a
   time and stops once the text passes the characters asked for (content asks for
-  `MAX_TEXT_CHARACTERS`: what comes after would go as the file anyway), and it throws for
-  a PDF over `MAX_PDF_PAGES` (100) before reading any text, and whatever pdf.js throws
-  for a file it can't read, so an untrusted PDF costs at most 100 pages of parsing. `scanned(pages)` is true when the pages average fewer
+  `MAX_TEXT_CHARACTERS`: what comes after would go as the file anyway). Before pdf.js
+  sees a PDF, `checkStreams` throws for one naming a filter that wraps a stream or
+  unpacks past its measure (ASCIIHex, ASCII85, LZW, RunLength, Brotli, by name or
+  abbreviation, `#` escapes decoded) or whose Flate streams unpack past
+  `MAX_PDF_UNPACKED_BYTES` (32 MB) in all: pdf.js unpacks with no limit, so a 3 MB PDF of
+  packed zeros took 3 GB. It reads no dictionary: it unpacks, with zlib's own cap, any
+  data with a Flate header where pdf.js could start a stream (the line after a `stream`
+  keyword), and checks each unpacked stream the same way (an object stream's names,
+  Flate packed twice). It also throws for a PDF over `MAX_PDF_PAGES` (100) before reading
+  any text, and whatever pdf.js throws for a file it can't read. `scanned(pages)` is true when the pages average fewer
   than `SCANNED_BELOW` (50) letters and digits of any script (spaces and punctuation
   don't count), and for no pages. A heuristic: 100 sent a short typed document down the
   scan path; a sparse typed page below 50 goes as the file, which costs more and loses
