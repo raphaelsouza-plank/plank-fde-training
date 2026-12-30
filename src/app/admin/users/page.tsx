@@ -1,8 +1,15 @@
 import { listUsers } from "@/lib/auth";
+import { connectedByUser } from "@/lib/credentials";
 import { pageMetadata } from "@/lib/metadata";
 import { requireUser } from "@/lib/require-user";
+import { utcMinute as when } from "@/lib/utils";
 
-import { AddKeyButton, AddUserForm, RevokeButton } from "./user-forms";
+import {
+  AddKeyButton,
+  AddUserForm,
+  RevokeButton,
+  RevokeGithubButton,
+} from "./user-forms";
 
 export const metadata = pageMetadata({
   title: "Users",
@@ -11,16 +18,18 @@ export const metadata = pageMetadata({
   path: "/admin/users",
 });
 
-const when = (date: Date) => date.toISOString().slice(0, 16).replace("T", " ");
-
 /**
  * Who may sign in, admins only: add a person or a service with a role, issue a key
  * beside the ones they hold, and revoke a key, which ends its sessions at once. A key
- * shows once, when it is issued; the list shows only when each was made or revoked.
+ * shows once, when it is issued; the list shows only when each was made or revoked,
+ * and since when a person has had a GitHub token connected, which an admin can revoke.
  */
 export default async function UsersPage() {
   await requireUser("admin");
-  const users = await listUsers();
+  const [users, tokens] = await Promise.all([
+    listUsers(),
+    connectedByUser("github"),
+  ]);
 
   return (
     <main>
@@ -53,6 +62,15 @@ export default async function UsersPage() {
                   {key.revoked_at ? null : <RevokeButton keyId={key.id} />}
                 </li>
               ))}
+              {tokens.has(user.id) ? (
+                <li className="flex flex-wrap items-center gap-3">
+                  <span className="text-muted-foreground">
+                    GitHub token connected{" "}
+                    {when(tokens.get(user.id)!.created_at)}
+                  </span>
+                  <RevokeGithubButton user={user.id} />
+                </li>
+              ) : null}
             </ul>
           </li>
         ))}

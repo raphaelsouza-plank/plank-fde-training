@@ -86,6 +86,17 @@ describe("parseChatArgs", () => {
     expect(() => parseChatArgs(["--verbose"])).toThrow();
     expect(() => parseChatArgs(["--temperature="])).toThrow(/temperature/);
   });
+
+  it("reads --as, the user whose own GitHub token the ticket writes use, and refuses one that isn't a user id", () => {
+    const id = "00000000-0000-4000-8000-0000000000ad";
+    expect(parseChatArgs(["--as", id])).toEqual({
+      provider: "anthropic",
+      as: id,
+    });
+    expect(() => parseChatArgs(["--as", "ana"])).toThrow(
+      /--as needs a user id/,
+    );
+  });
 });
 
 describe("ChatCommands", () => {

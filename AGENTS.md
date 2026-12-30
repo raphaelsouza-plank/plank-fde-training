@@ -116,7 +116,9 @@ Import with the `@/` alias (`@/lib/utils`), not long relative paths.
   GitHub's MCP server. `toolsFor` offers find_ticket from a viewer up, and the writes
   only to an employee or above with a confirmation step, which only the terminal has,
   so the web chat never writes a ticket. `GITHUB_TOKEN` and `GITHUB_REPO` are read only in
-  `src/lib/config.ts`; without both, no ticket tool is offered (D20).
+  `src/lib/config.ts`; without `GITHUB_REPO`, no ticket tool is offered, and a write
+  uses the own sealed token of the person `pnpm chat --as` names, else `GITHUB_TOKEN`
+  (D20).
 - **Data: one copy in one shape.** A new source of tickets or contacts gets a `from…`
   mapper in `src/lib/unified.ts` and is stored only through `upsertTicket` or
   `upsertContact`, which run the rules and keep the newest version. Tools read the

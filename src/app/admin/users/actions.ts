@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { type FormActionState } from "@/components/use-form-action";
 import { createUser, issueKey, NewUserSchema, revokeKey } from "@/lib/auth";
+import { revokeCredential } from "@/lib/credentials";
 import { requireUser } from "@/lib/require-user";
 
 /**
@@ -65,4 +66,18 @@ export async function revoke(
   }
   refresh();
   return { error: null, saved: "Revoked: its sessions have ended." };
+}
+
+/** Revokes a person's GitHub token: it is never used again. */
+export async function revokeGithub(
+  _state: FormActionState,
+  formData: FormData,
+): Promise<FormActionState> {
+  await requireUser("admin");
+  const userId = z.uuid().safeParse(formData.get("user"));
+  if (!userId.success || !(await revokeCredential(userId.data, "github"))) {
+    return { error: "That person has no GitHub token connected." };
+  }
+  refresh();
+  return { error: null, saved: "Revoked their GitHub token." };
 }

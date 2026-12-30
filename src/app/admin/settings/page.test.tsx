@@ -14,6 +14,9 @@ const mockConfig = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/config", () => mockConfig);
 
+import { query } from "@/lib/db";
+import { SIGNED_IN } from "@/lib/fixtures/signed-in";
+
 import SettingsPage from "./page";
 
 // Signed in as an admin: src/lib/protected.test.ts checks the refusals.
@@ -48,6 +51,28 @@ describe("SettingsPage", () => {
     const html = await render();
     expect(html).toContain("kept with your account on every browser");
     expect(html).not.toContain("for this browser");
+  });
+
+  it("shows whether the person's GitHub token is connected and since when, never the token", async () => {
+    await query("DELETE FROM users");
+    expect(await render()).toContain("No token connected.");
+
+    await query(
+      `INSERT INTO users (id, name, kind, role) VALUES ($1, $2, $3, $4)`,
+      [SIGNED_IN.id, SIGNED_IN.name, SIGNED_IN.kind, SIGNED_IN.role],
+    );
+    await query(
+      `INSERT INTO credentials (id, user_id, service, fingerprint, sealed, created_at)
+       VALUES ($1, $2, 'github', '0123456789abcdef', 'c2VhbGVk', '2026-12-29T09:30:00Z')`,
+      [crypto.randomUUID(), SIGNED_IN.id],
+    );
+    const html = await render();
+    expect(html).toContain("Connected since 2026-12-29 09:30 UTC");
+    expect(html).toContain("Disconnect");
+    expect(html).not.toContain("c2VhbGVk");
+    expect(html).toContain(SIGNED_IN.id);
+    // The field is never filled back in.
+    expect(html).toMatch(/<input[^>]*type="password"(?![^>]*value=)/);
   });
 
   it("shows the deployment of a Vercel build with links to GitHub", async () => {

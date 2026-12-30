@@ -1486,6 +1486,23 @@ Invariants:
 - The ticket write tools are never offered to or run for a role below employee (D20), and the tools that read personal data are never offered to the public.
 - The chat's role comes only from the caller's key or session on the server, never from the request body.
 
+### Sealed Tokens And Redacted Traces
+
+High · M · Feature
+
+1. As a signed-in person, I can connect my own GitHub token on /admin/settings, see that it is connected and since when (never the token itself), and disconnect it; a ticket filed or commented on from the terminal as me (pnpm chat --as with my user id) then goes to GitHub with my token, and without one it uses the deployment's own token.
+2. As an admin, I can connect a token for a person with pnpm users connect, and revoke anyone's token from /admin/users or the terminal; a revoked token is never used again.
+3. As the developer, I can rotate the key that seals tokens: with the new key set and the old one kept as the previous key, every stored token still opens, and one command reseals them all under the new key, after which the old key can be removed.
+4. As an admin reading a trace, an error that held an email, a phone number, a card number, a US Social Security number or a key or token shows a label in its place, while an invoice or order number that isn't a valid card number stays as written.
+5. pnpm test shows a token stored only as AES-256-GCM ciphertext with its key's fingerprint, the plaintext found nowhere in the database, a token opening for its own user only, a reseal moving it to the new key, a trace's error carrying labels where the personal data was, and SECRETS_KEY and SECRETS_KEY_PREVIOUS read only in src/lib/config.ts and listed in .env.example.
+
+Invariants:
+
+- A token is never stored, logged, traced or shown back in clear: only its sealed form is kept.
+- A sealed token opens only under the key whose fingerprint it carries, the current or the previous one; with no such key, or a damaged token, the call fails with a clear message and never falls back to another token.
+- One person's token is used only for that person's own requests, never for someone else, a visitor or the background sync.
+- Every trace error is redacted before it is stored.
+
 ## Todo
 
 ## Backlog

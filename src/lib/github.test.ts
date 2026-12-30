@@ -337,15 +337,17 @@ describe("the ticket tools", () => {
     }
   });
 
-  it("are offered only with both GITHUB_TOKEN and GITHUB_REPO, the writes only to the terminal and an employee", () => {
+  it("are offered wherever GITHUB_REPO is set, the writes only to the terminal and an employee", () => {
     const employee = { role: "employee", noteOwner: "dana" } as const;
     const names = () => toolsFor(employee).map((t) => t.name);
-    vi.stubEnv("GITHUB_TOKEN", "");
-    vi.stubEnv("GITHUB_REPO", "acme/tickets");
+    vi.stubEnv("GITHUB_TOKEN", "fake-token");
+    vi.stubEnv("GITHUB_REPO", "");
     expect(configuredTicketTools()).toEqual([]);
     expect(names()).not.toContain("find_ticket");
 
-    vi.stubEnv("GITHUB_TOKEN", "fake-token");
+    // No GITHUB_TOKEN is needed to offer them: a write uses the person's own token.
+    vi.stubEnv("GITHUB_TOKEN", "");
+    vi.stubEnv("GITHUB_REPO", "acme/tickets");
     // With no one to confirm a write, only the search is offered.
     expect(names().filter((n) => n.includes("ticket"))).toEqual([
       "find_ticket",

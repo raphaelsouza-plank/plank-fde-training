@@ -5,6 +5,7 @@ import { z } from "zod";
 // Relative `.ts` imports, not `@/`, so plain Node can load this module too (`pnpm chat`
 // runs it with --conditions=react-server, under which `server-only` is an empty module).
 import { config } from "./config.ts";
+import { openCredential } from "./credentials.ts";
 import { connectMcp, remote, withMcp, type Mcp } from "./mcp.ts";
 import {
   findTickets,
@@ -31,7 +32,8 @@ import { customer } from "./customer.ts";
 
 /**
  * The customer's ticketing system, GitHub issues, reached through GitHub's own remote
- * MCP server with GITHUB_TOKEN (docs/integrations.md). The model never sees GitHub's
+ * MCP server with GITHUB_TOKEN, or a person's own token where the terminal acts for
+ * them (`githubToken`, docs/integrations.md). The model never sees GitHub's
  * issue tools: it gets 3 of WorkBot's own. find_ticket reads the copy in Postgres;
  * file_ticket and comment_on_ticket write through the server, once per key, each
  * write ending with a line that names WorkBot and the key. No tool closes, reassigns or
@@ -332,11 +334,38 @@ function report(verb: string, key: string, result: Once): string {
   return `${verb} #${result.number} under ${key}${when}: ${result.link}`;
 }
 
-/** The ticket tools when GITHUB_TOKEN and GITHUB_REPO are set; none otherwise. */
-export function configuredTicketTools(confirm?: Confirm): Tool[] {
-  const github = config.github;
-  if (!github) return [];
-  return githubTools(github, () => githubConnect(github.token), confirm);
+/**
+ * The token a write for `userId` uses: the one they connected (src/lib/credentials.ts),
+ * else GITHUB_TOKEN. With neither it throws; a connected token that can't be opened
+ * throws too, rather than fall back to another.
+ */
+export async function githubToken(userId?: string): Promise<string> {
+  const own = userId ? await openCredential(userId, "github") : null;
+  const token = own ?? config.github?.token;
+  if (!token) {
+    throw new Error(
+      "No GitHub token: connect one on /admin/settings or with pnpm users connect, or set GITHUB_TOKEN.",
+    );
+  }
+  return token;
+}
+
+/**
+ * The ticket tools wherever GITHUB_REPO is set, none otherwise. find_ticket reads the
+ * copy; a write connects with `githubToken(userId)`, the token of the person the
+ * terminal acts for, opened only when the write is made.
+ */
+export function configuredTicketTools(
+  confirm?: Confirm,
+  userId?: string,
+): Tool[] {
+  const repo = config.githubRepo;
+  if (!repo) return [];
+  return githubTools(
+    repo,
+    async () => githubConnect(await githubToken(userId)),
+    confirm,
+  );
 }
 
 /**

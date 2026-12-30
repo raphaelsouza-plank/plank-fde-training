@@ -1,10 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { connected, openCredential } from "@/lib/credentials";
 import { query } from "@/lib/db";
 import { SIGNED_IN } from "@/lib/fixtures/signed-in";
 import { listMemories, remember } from "@/lib/memory";
 
-import { forgetAllMemories, forgetMemory } from "./actions";
+import {
+  connectGithub,
+  disconnectGithub,
+  forgetAllMemories,
+  forgetMemory,
+} from "./actions";
 
 // Signed in as an admin: src/lib/protected.test.ts checks the refusals.
 vi.mock("@/lib/require-user", () => import("@/lib/fixtures/signed-in"));
@@ -64,5 +70,51 @@ describe("forgetAllMemories", () => {
     expect(await listMemories(ADMIN)).toEqual([]);
     expect(await texts(VISITOR)).toEqual(["The person is an engineer."]);
     expect(refresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the GitHub token on /admin/settings", () => {
+  const TOKEN = "github_pat_11ADMINADMIN0123456789abcdefghij";
+  const tokenForm = (token: string) => {
+    const data = new FormData();
+    data.set("token", token);
+    return data;
+  };
+
+  beforeEach(async () => {
+    vi.stubEnv("SECRETS_KEY", Buffer.alloc(32, 3).toString("base64"));
+    await query("DELETE FROM users");
+    await query(
+      `INSERT INTO users (id, name, kind, role) VALUES ($1, $2, $3, $4)`,
+      [SIGNED_IN.id, SIGNED_IN.name, SIGNED_IN.kind, SIGNED_IN.role],
+    );
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("connects the signed-in person's own token, sealed, and disconnects it", async () => {
+    const answer = await connectGithub({ error: null }, tokenForm(TOKEN));
+    expect(answer).toEqual({
+      error: null,
+      saved: "Connected: only its sealed form is kept.",
+    });
+    expect(JSON.stringify(answer)).not.toContain(TOKEN);
+    expect(await openCredential(SIGNED_IN.id, "github")).toBe(TOKEN);
+    expect(await connected(SIGNED_IN.id, "github")).not.toBeNull();
+
+    await disconnectGithub();
+    expect(await connected(SIGNED_IN.id, "github")).toBeNull();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("refuses a malformed token, or one with no SECRETS_KEY to seal it, never echoing it back", async () => {
+    const short = await connectGithub({ error: null }, tokenForm("abc"));
+    expect(short.error).toMatch(/20 to 255 characters/);
+    expect(short.values).toBeUndefined();
+
+    vi.stubEnv("SECRETS_KEY", "");
+    const unsealed = await connectGithub({ error: null }, tokenForm(TOKEN));
+    expect(unsealed.error).toMatch(/no SECRETS_KEY/);
+    expect(JSON.stringify(unsealed)).not.toContain(TOKEN);
+    expect(await connected(SIGNED_IN.id, "github")).toBeNull();
   });
 });

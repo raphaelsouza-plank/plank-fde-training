@@ -270,13 +270,18 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   About $0.005 a run on Sonnet, at most 2 calls of 1,000 output tokens, about $0.03: ask
   before running it
 - `pnpm users list | add "<name>" --role viewer|employee|agent|admin [--service] | key
-<user id> | revoke <key id>`: who may sign in (`cli/users.ts`,
+<user id> | revoke <key id> | connect <user id> | disconnect <user id> | reseal`: who may sign in (`cli/users.ts`,
   `src/lib/users-command.ts`), in the database `DATABASE_URL` names (or `.data/pg`). `add`
   makes a person (or, with `--service`, a service) with one role and prints its first
   key; `key` prints another key beside the ones the user holds; `revoke` ends a key and
   every session it started. A key is printed once and only its sha256 hash is stored, so
   copy it then. It is how the first admin is made, since `/admin/users` needs one; a bad
-  command prints the usage and stores nothing. It calls no paid API
+  command prints the usage and stores nothing. `connect` reads a person's GitHub token
+  from standard input (`pnpm users connect <user id> < token.txt`) and keeps it sealed
+  under SECRETS_KEY; `disconnect` revokes it, and `list` shows since when each person
+  has one. To rotate SECRETS_KEY, set the new key, keep the old one as
+  SECRETS_KEY_PREVIOUS, run `reseal` (it prints how many tokens moved), then remove the
+  old key. It calls no paid API
 - `pnpm inngest`: Inngest's dev server (`inngest-cli`, its binary fetched by its install
   script, allowed under `allowBuilds` in `pnpm-workspace.yaml`), pointed at
   `http://localhost:3000/api/inngest`: run it beside `pnpm dev`, and its dashboard at
@@ -326,7 +331,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   `anthropic()` in `src/lib/providers.ts`, with WorkBot's system prompt from
   `src/lib/system-prompt.ts` (needs `ANTHROPIC_API_KEY` in `.env.local`). Put
   `--provider claude` first to go through the Claude CLI on your own subscription
-- `pnpm chat [--provider anthropic|ollama|claude] [--model <id>] [--effort <level>] [--temperature <n>] [--max-tokens <n>]`:
+- `pnpm chat [--provider anthropic|ollama|claude] [--model <id>] [--effort <level>] [--temperature <n>] [--max-tokens <n>] [--as <user id>]`:
   WorkBot in the terminal (`cli/chat.ts`), a conversation with the system prompt that
   can switch models mid-way. `/help` lists its commands (`/model`, `/system`, `/cost`,
   `/exit`), and `/research <question>` runs the research chain in `src/lib/research.ts`
@@ -345,7 +350,9 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   knowledge tools over all 5 sections, the calculator, `read_url`, `save_note` and, with a
   Brave key, `web_search`; each call shows dimmed, as it happens. Notes go to the app's database (`DATABASE_URL`, or
   `.data/pg`), owned by your username; with the embedded `.data/pg`, don't run `pnpm chat`
-  while `pnpm dev` has it open
+  while `pnpm dev` has it open. With `--as <user id>`, a ticket it files or comments on
+  goes to GitHub with that person's own token when they connected one, else with
+  GITHUB_TOKEN; an id no user has stops it before it starts
 
 Before every commit run `pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e`. CI
 runs the same four steps in that order, with `pnpm test scripts` after the unit tests, so

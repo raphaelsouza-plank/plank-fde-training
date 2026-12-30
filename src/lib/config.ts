@@ -48,6 +48,22 @@ function optional(value: string | undefined): string | null {
 }
 
 /**
+ * A 32-byte key given as base64 (`openssl rand -base64 32`), or null when unset; any
+ * other length is an error that names the variable.
+ */
+function secretKey(name: string): Buffer | null {
+  const value = optional(process.env[name]);
+  if (!value) return null;
+  const key = Buffer.from(value, "base64");
+  if (key.length !== 32) {
+    throw new Error(
+      `${name} must be 32 bytes in base64 (make one with openssl rand -base64 32); it is ${key.length}.`,
+    );
+  }
+  return key;
+}
+
+/**
  * Details of the running deployment. Vercel sets these system variables on every
  * build; elsewhere (local dev, CI) they are null.
  */
@@ -196,6 +212,20 @@ export const config = {
     const apiKey = optional(process.env.ANTHROPIC_API_KEY);
     if (!apiKey) throw new Error("This Agent SDK run needs ANTHROPIC_API_KEY.");
     return { ...sdkProcessEnv(), ANTHROPIC_API_KEY: apiKey };
+  },
+  /**
+   * The key that seals the tokens people connect (src/lib/secrets.ts), or null: without
+   * it, no token can be connected or opened.
+   */
+  get secretsKey(): Buffer | null {
+    return secretKey("SECRETS_KEY");
+  },
+  /**
+   * The key SECRETS_KEY replaced, kept during a rotation so the tokens sealed under it
+   * still open until `pnpm users reseal` moves them to the new key; null when unset.
+   */
+  get secretsKeyPrevious(): Buffer | null {
+    return secretKey("SECRETS_KEY_PREVIOUS");
   },
   /**
    * The Voyage AI API key, or null: without it, knowledge search has no embedder and
