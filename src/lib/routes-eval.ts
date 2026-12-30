@@ -7,7 +7,7 @@ import { z } from "zod";
 
 // Relative `.ts` imports, not `@/`, so plain Node can load this module for the CLI.
 import { EvalError } from "./eval-cases.ts";
-import { EVAL_TASKS, runsSchema } from "./eval.ts";
+import { runsSchema, type EvalTask } from "./eval.ts";
 import { loadSuites } from "./eval-suite.ts";
 import {
   modelIdOf,
@@ -28,8 +28,15 @@ import { spend, type TraceContext } from "./tracing.ts";
  * judges.
  */
 
-/** The tasks the routes table measures: pnpm eval's, on the same cases. */
-export const MEASURED = EVAL_TASKS;
+/**
+ * The tasks the routes table measures: pnpm eval's, on the same cases, but the
+ * injection attempts, which test the chat's prompt and tools rather than a model's skill.
+ */
+export const MEASURED = [
+  "chat",
+  "extract",
+  "triage",
+] as const satisfies readonly EvalTask[];
 export type Measured = (typeof MEASURED)[number];
 
 /** Providers the table has rows for but WorkBot has no provider for yet: they read "no key". */

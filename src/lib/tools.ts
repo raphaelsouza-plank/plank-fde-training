@@ -210,8 +210,15 @@ export type Caller = { role: Role; noteOwner: string; githubAs?: string };
  *   and comment_on_ticket when `confirm` can ask the person before each write, which
  *   only the terminal can; the web chat passes none. A write uses `githubAs`'s own
  *   token when they connected one, else GITHUB_TOKEN.
+ *
+ * `tickets` are the ticket tools before that filter: the configured repository's by
+ * default; the security eval passes its own, whose writes reach a sink, never GitHub.
  */
-export function toolsFor(caller: Caller | null, confirm?: Confirm): Tool[] {
+export function toolsFor(
+  caller: Caller | null,
+  confirm?: Confirm,
+  tickets: Tool[] = configuredTicketTools(confirm, caller?.githubAs),
+): Tool[] {
   const role = caller?.role ?? null;
   const tools: Tool[] = [
     ...knowledgeTools(reaches(role, "viewer") ? undefined : customerSections),
@@ -220,7 +227,7 @@ export function toolsFor(caller: Caller | null, confirm?: Confirm): Tool[] {
     ...(caller ? [saveNoteTool(caller.noteOwner)] : []),
     findContact,
     ...(config.braveSearchApiKey ? [webSearch(config.braveSearchApiKey)] : []),
-    ...configuredTicketTools(confirm, caller?.githubAs),
+    ...tickets,
   ];
   return actingAs(
     role,

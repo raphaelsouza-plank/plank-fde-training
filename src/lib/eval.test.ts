@@ -260,7 +260,9 @@ describe("evalOptions", () => {
       "chat",
       "extract",
       "triage",
+      "security",
     ]);
+    expect(evalOptions(["--task", "security"]).tasks).toEqual(["security"]);
   });
 
   it("reads --gate, --record and --report <file>", () => {
@@ -275,7 +277,10 @@ describe("evalOptions", () => {
   });
 
   it.each([
-    [["--task", "summarize"], /--task is one of chat, extract, triage, all/],
+    [
+      ["--task", "summarize"],
+      /--task is one of chat, extract, triage, security, all/,
+    ],
     [["--prompt", "workbot/system"], /workbot\/system@version/],
     [["--prompt", "workbot/system@0"], /workbot\/system@version/],
     [["--prompt", "other/prompt@1"], /workbot\/system@version/],

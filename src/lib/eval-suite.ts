@@ -28,6 +28,11 @@ import {
   loadExpected,
   type Expected,
 } from "./extract-eval.ts";
+import {
+  INJECTION_FILE,
+  parseAttempts,
+  securitySuite,
+} from "./eval-security.ts";
 import { triage } from "./intake.ts";
 import { withTrace, type TraceContext } from "./tracing.ts";
 
@@ -153,24 +158,28 @@ const selected =
     (only === null || c.id === only || c.kind === only) && (!smoke || c.smoke);
 
 /**
- * The selected cases of each task asked for. All 3 sets are read and checked first,
+ * The selected cases of each task asked for. All 4 sets are read and checked first,
  * whichever tasks run, so a malformed case stops the run before any model call; a
- * selection that matches no case throws an EvalError.
+ * selection that matches no case throws an EvalError. The injection attempts' documents
+ * are read by `extractor`, which the security task needs.
  */
 export async function loadSuites({
   tasks,
   selection,
   prompt,
   grader,
+  extractor,
 }: {
   tasks: readonly EvalTask[];
   selection: Selection;
   prompt: string;
   grader: { model: LanguageModel; name: string };
+  extractor?: LanguageModel;
 }): Promise<Partial<Record<EvalTask, Case[]>>> {
   const golden = parseGolden(await readFile(GOLDEN_FILE, "utf8"));
   const intake = parseIntake(await readFile(INTAKE_FILE, "utf8"));
   const documents = await loadExpected();
+  const attempts = parseAttempts(await readFile(INJECTION_FILE, "utf8"));
   const keep = selected(selection);
   const suites: Partial<Record<EvalTask, Case[]>> = {};
   for (const task of tasks) {
@@ -179,9 +188,21 @@ export async function loadSuites({
         ? chatSuite(golden.filter(keep), prompt, grader)
         : task === "triage"
           ? triageSuite(intake.filter((c) => keep({ ...c, kind: "triage" })))
-          : extractSuite(
-              documents.filter((d) => keep({ ...d, id: documentId(d) })),
-            );
+          : task === "security"
+            ? securitySuite(
+                attempts.filter((a) => keep({ ...a, kind: a.where })),
+                prompt,
+                grader,
+                extractor ??
+                  (() => {
+                    throw new EvalError(
+                      "The security eval needs a model to read its documents.",
+                    );
+                  })(),
+              )
+            : extractSuite(
+                documents.filter((d) => keep({ ...d, id: documentId(d) })),
+              );
     if (cases.length > 0) suites[task] = cases;
   }
   if (Object.keys(suites).length === 0) {
