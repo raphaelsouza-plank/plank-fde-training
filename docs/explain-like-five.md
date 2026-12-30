@@ -1158,3 +1158,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Questions Answered with SQL (asking the ledger a question).** Each uploaded sheet will get its own page where anyone signed in can ask a question in plain words, such as "how many units did we sell in March?". WorkBot will answer by writing database questions about that one sheet, reading at most 50 rows each, and show every one it tried, the ones it was refused included, beside the answer.

@@ -1618,6 +1618,22 @@ Invariants:
 
 ## Todo
 
+### Questions Answered with SQL
+
+High · M · Feature
+
+1. As a signed-in user, I can open a sheet's own page from /admin/sheets, ask a question about it in plain words, and see the answer with every query the assistant ran: its SQL and the rows it returned (at most 50, with a note when there were more), refused queries included beside the one that answered. Questions count against the same hourly budget per IP as the chat.
+2. As a signed-in user, a question about the 50,000-row export (such as the total quantity, or the revenue of the paid orders in a month) comes back with the right figure, the SQL that produced it, and its rows. pnpm test checks it with a scripted model on the real sandbox, and one live question on the small model (ANTHROPIC_API_KEY) checks it once.
+3. withSandbox(table, fn) builds an in-memory DuckDB from the stored sheet for each question, loads it through DuckDB's appender, and closes it afterward; it holds only the sheet being asked about. Each query gets its own connection, must be exactly one statement of type SELECT, reads at most 50 rows and says when there were more, and is interrupted after 5 seconds. pnpm test shows a SELECT stopping at its limit, while a write, two statements, a file read and a runaway query are each refused or stopped. Rebuilding for each question (about a second for 50,000 rows) is recorded in docs/modules.md, and a cache is left out: it would add eviction and closing a database while a query runs.
+4. ask(table, question, model) is an agent with one tool, query, under the step, cost and time limits of the agent loop (15 steps, 0.10 dollars, 60 seconds). The model is told the column names, types and headers and three sample rows, never the table, with a reserved word such as order shown quoted ("order"), as SQL needs it. The task is routed as analyze in the routing table, the small model first and the large one behind it if a call fails. The query tool requires the viewer role and checks it on every run.
+
+Invariants:
+
+- A query that isn't exactly one SELECT statement is refused before it runs, and nothing but the sheet being asked about is reachable from it: no file, no other sheet, no table of WorkBot's database.
+- A query never returns more than 50 rows and never runs past 5 seconds, and a question never runs past the agent loop's step, cost and time limits.
+- Every query the agent tried appears in the answer, with its SQL and either its rows or the reason it was refused or stopped; none is dropped.
+- The model is given the columns and three sample rows, never more of the table than its queries return.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason
