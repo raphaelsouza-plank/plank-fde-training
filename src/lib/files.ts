@@ -401,6 +401,22 @@ const FOLLOWED = new Set([
  * mark is written as one change. A paragraph inside a table cell joins its cell, the
  * cell's paragraphs split by spaces. A followed tag never closed throws OfficeFileError.
  */
+/**
+ * Where the tag that starts at `tag` ends, or -1: the first ">" outside a quoted
+ * attribute value, so an author named "x/>" can't close a change early.
+ */
+function tagEnd(xml: string, tag: number): number {
+  let quote = "";
+  for (let at = tag + 1; at < xml.length; at++) {
+    const char = xml[at];
+    if (quote) {
+      if (char === quote) quote = "";
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === ">") return at;
+  }
+  return -1;
+}
+
 function wordText(xml: string): string {
   const lines: string[] = [];
   const open: string[] = [];
@@ -433,7 +449,7 @@ function wordText(xml: string): string {
     if ((inside === "w:t" || inside === "w:delText") && tag > at) {
       add(decodeEntities(xml.slice(at, tag)));
     }
-    const end = xml.indexOf(">", tag);
+    const end = tagEnd(xml, tag);
     if (end === -1) throw unclosed(open.at(-1) ?? xml.slice(tag + 1, tag + 20));
     at = end + 1;
     // Word writes no CDATA, comment or DOCTYPE in a document; one would hide tags as

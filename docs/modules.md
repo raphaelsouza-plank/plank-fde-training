@@ -676,7 +676,7 @@ text }`; a record whose other fields still carry a change mark (`CHANGE_MARK`, [
   `w:moveFrom`) as [-30-], consecutive runs under one change written as one (two changes side by side stay two), an insertion
   later deleted as a deletion. Text comes only from `w:t` and `w:delText`, so tab stops,
   a changed paragraph mark and a field's code are not read, and a change, a paragraph,
-  a cell or a row never closed throws, and so does a CDATA section, a comment or a DOCTYPE (Word writes none) or a paragraph whose own text already holds [+, +], [- or -], which would pass for a change. It reads `word/document.xml` only: headers,
+  a cell or a row never closed throws, and so does a CDATA section, a comment or a DOCTYPE (Word writes none) or a paragraph whose own text already holds [+, +], [- or -], which would pass for a change. A tag ends at the first `>` outside a quoted attribute value, so an attribute can't close a change early. It reads `word/document.xml` only: headers,
   footers, footnotes, endnotes and comments are not in the text, so a contract that keeps
   terms in a footnote needs those parts read too. The XML is scanned with `indexOf`, linear in its length, never
   a backtracking regex. A file over

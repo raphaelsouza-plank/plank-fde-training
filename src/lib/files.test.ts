@@ -426,6 +426,18 @@ describe("docxText", () => {
     ).toBe("Fees [5%] + (net) - tax [a-b]");
   });
 
+  it("reads a > inside an attribute value as part of the value, so no change is hidden and no text invented", () => {
+    expect(
+      docxText(
+        wordBody(
+          '<w:p><w:r><w:t>a </w:t></w:r><w:ins w:author="x/>"><w:r><w:t>new</w:t></w:r></w:ins>' +
+            "<w:del w:author='y/>'><w:r><w:delText>old</w:delText></w:r></w:del>" +
+            '<w:r><w:t w:a=">invented">real</w:t></w:r></w:p>',
+        ),
+      ),
+    ).toBe("a [+new+][-old-]real");
+  });
+
   it("builds no empty change, which would read back as nothing", () => {
     expect(() => docxFrom(["Law: [++]"], "A. Reviewer")).toThrow(
       "An empty change, [++], is not a change.",
