@@ -9,13 +9,8 @@ import {
   type ChatQuota,
 } from "@/lib/chat-access";
 import { ingest, INGEST_CALLS, type StoredDocument } from "@/lib/documents";
-import {
-  ExtractError,
-  MAX_FILE_BYTES,
-  MEDIA_TYPES,
-  type MediaType,
-  type Source,
-} from "@/lib/extract";
+import { ExtractError, MAX_FILE_BYTES, type Source } from "@/lib/extract";
+import { acceptFile } from "@/lib/files";
 import { readBody } from "@/lib/http";
 import { type WorkRequest } from "@/lib/request-model";
 import { checkUrl, ReadPageError } from "@/lib/web";
@@ -43,8 +38,9 @@ type Issue = { code: string; message: string; path: PropertyKey[] };
  * File a request from a document: POST /api/documents
  *
  * Takes the document one of two ways, told apart by one check: a multipart/form-data
- * body is a file under `document` (a PDF, PNG, JPEG or WebP, whose type is checked before
- * a byte is read, 5 MB at most for an image and 32 MB for a PDF); anything else is JSON,
+ * body is a file under `document` (a PDF, PNG, JPEG, WebP, Word document or Excel
+ * workbook, its type read from its bytes, never from its name or the type sent with it;
+ * 5 MB at most for an image, 10 MB for Word or Excel and 32 MB for a PDF); anything else is JSON,
  * `{ text }` or `{ url }`, a public http or https page (checked with checkUrl).
  * `ingest` classifies it, extracts its record, files the request `toRequest` makes and
  * keeps the record. Answers 201 with `{ request, document }`, and records
@@ -189,36 +185,18 @@ async function fileSource(request: Request): Promise<Read> {
       ],
     };
   }
-  const mediaType = file.type.split(";")[0]!.trim().toLowerCase();
-  if (!(MEDIA_TYPES as readonly string[]).includes(mediaType)) {
+  // The type comes from the bytes, never from the file's name or the type sent with it.
+  const data = new Uint8Array(await file.arrayBuffer());
+  const accepted = acceptFile(data);
+  if ("error" in accepted) {
     return {
       issues: [
-        {
-          code: "invalid_value",
-          message: `The file must be a PDF, PNG, JPEG or WebP, not ${mediaType || "an unknown type"}.`,
-          path: ["document"],
-        },
-      ],
-    };
-  }
-  const limit = MAX_FILE_BYTES[mediaType as MediaType];
-  if (file.size > limit) {
-    return {
-      issues: [
-        {
-          code: "too_big",
-          message: `A ${mediaType} file can be ${limit / 1024 / 1024} MB at most.`,
-          path: ["document"],
-        },
+        { code: "invalid_value", message: accepted.error, path: ["document"] },
       ],
     };
   }
   return {
-    source: {
-      kind: "file",
-      data: new Uint8Array(await file.arrayBuffer()),
-      mediaType: mediaType as MediaType,
-    },
+    source: { kind: "file", data, mediaType: accepted.mediaType },
     name: file.name || "Document",
   };
 }

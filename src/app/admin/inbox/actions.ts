@@ -14,7 +14,8 @@ import {
   takeChatRequest,
 } from "@/lib/chat-access";
 import { INGEST_CALLS } from "@/lib/documents";
-import { MAX_FILE_BYTES, MEDIA_TYPES, type MediaType } from "@/lib/extract";
+import { type MediaType } from "@/lib/extract";
+import { ACCEPTED_LIST, acceptFile, MAX_UPLOAD_BYTES } from "@/lib/files";
 import {
   deleteItem,
   getItem,
@@ -58,28 +59,27 @@ async function upload(
     .getAll("documents")
     .filter((file): file is File => file instanceof File && file.size > 0);
   if (files.length === 0) {
-    return { error: "Choose PDFs or images of the documents." };
+    return { error: `Choose the documents: ${ACCEPTED_LIST}.` };
   }
   if (files.length > MAX_UPLOAD_FILES) {
     return {
       error: `Choose at most ${MAX_UPLOAD_FILES} files at once, not ${files.length}.`,
     };
   }
-  const typed: { file: File; mediaType: MediaType }[] = [];
+  // Every file's type comes from its bytes, never its name or the type sent with it, and
+  // all are checked before a turn is taken or a row is stored.
+  const typed: { file: File; bytes: Uint8Array; mediaType: MediaType }[] = [];
   for (const file of files) {
-    const mediaType = file.type.split(";")[0]!.trim().toLowerCase();
-    if (!(MEDIA_TYPES as readonly string[]).includes(mediaType)) {
+    if (file.size > MAX_UPLOAD_BYTES) {
       return {
-        error: `${file.name} isn't a PDF or a PNG, JPEG or WebP image.`,
+        error: `${file.name} is over ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`,
       };
     }
-    const limit = MAX_FILE_BYTES[mediaType as MediaType];
-    if (file.size > limit) {
-      return {
-        error: `${file.name} is over ${limit / 1024 / 1024} MB.`,
-      };
-    }
-    typed.push({ file, mediaType: mediaType as MediaType });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const accepted = acceptFile(bytes);
+    if ("error" in accepted)
+      return { error: `${file.name}: ${accepted.error}` };
+    typed.push({ file, bytes, mediaType: accepted.mediaType });
   }
 
   const turns = typed.length * INGEST_CALLS;
@@ -100,12 +100,12 @@ async function upload(
 
   const received: InboxItem[] = [];
   try {
-    for (const { file, mediaType } of typed) {
+    for (const { file, bytes, mediaType } of typed) {
       received.push(
         await receive({
           name: file.name,
           mediaType,
-          bytes: new Uint8Array(await file.arrayBuffer()),
+          bytes,
           uploadedBy: INBOX_UPLOADER,
         }),
       );

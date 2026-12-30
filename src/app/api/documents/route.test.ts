@@ -4,6 +4,8 @@ import { track } from "@/lib/analytics";
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
 import { listDocuments } from "@/lib/documents";
+import { ACCEPTED_LIST, DOCX } from "@/lib/files";
+import { docx, zip } from "@/lib/fixtures/zip";
 import { listRequests } from "@/lib/requests";
 
 import { maxDuration, POST } from "./route";
@@ -239,6 +241,71 @@ describe("POST /api/documents", () => {
     );
     expect(missing.issues[0]!.path).toEqual(["document"]);
     expect(model.prompts).toHaveLength(0);
+  });
+
+  it("reads a PDF named .png and sent as image/png as a PDF, by its bytes", async () => {
+    const response = await postFile(
+      new File(["%PDF-1.7 fake"], "invoice-6.png", { type: "image/png" }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(JSON.stringify(model.prompts[0])).toContain(
+      '"mediaType":"application/pdf"',
+    );
+  });
+
+  it("files a request from a Word document, whose text reaches the model", async () => {
+    const response = await postFile(
+      new File(
+        [docx(["Invoice INV-4471 from Acme Supplies Co."])],
+        "invoice.pdf",
+        {
+          type: "application/pdf",
+        },
+      ),
+    );
+
+    expect(response.status).toBe(201);
+    const prompt = JSON.stringify(model.prompts[0]);
+    expect(prompt).toContain("Invoice INV-4471 from Acme Supplies Co.");
+    expect(prompt).not.toContain('"type":"file"');
+  });
+
+  it("answers 400 listing the accepted formats for text named .docx, a presentation or a broken zip, before the model or the budget", async () => {
+    const pptx = zip([{ name: "ppt/presentation.xml", data: "<p/>" }]);
+    const cases: [File, string][] = [
+      [
+        new File(["just some notes"], "notes.docx", { type: DOCX }),
+        "This one is none of them.",
+      ],
+      [new File([pptx], "deck.pptx"), "This one is a PowerPoint presentation."],
+      // PK\3\4 and nothing a zip reader can read: an unknown format, not a 500.
+      [
+        new File(["PK\u0003\u0004 broken archive"], "broken.docx", {
+          type: DOCX,
+        }),
+        "This one is none of them.",
+      ],
+    ];
+    for (const [file, what] of cases) {
+      const response = await postFile(file);
+      expect(response.status).toBe(400);
+      const body = ErrorResponseSchema.parse(await response.json());
+      expect(body.issues[0]).toMatchObject({
+        code: "invalid_value",
+        path: ["document"],
+        message: `Upload ${ACCEPTED_LIST}. ${what}`,
+      });
+    }
+    expect(model.prompts).toHaveLength(0);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(turns).toEqual({ count: 0 });
+    const [stored] = await query(
+      "SELECT count(*)::int AS count FROM documents",
+    );
+    expect(stored).toEqual({ count: 0 });
   });
 
   it("files from a caller with no Authorization header, on a deployment too", async () => {
