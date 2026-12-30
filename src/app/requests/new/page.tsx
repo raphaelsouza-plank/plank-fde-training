@@ -39,8 +39,9 @@ export default async function NewRequestPage() {
               Have an invoice, an email or a letter?
             </h2>
             <p className="mt-1 mb-3 text-sm text-muted-foreground">
-              Give {customer.assistant} a PDF or a picture of it, and it files
-              the request for you, with what it read under Documents.
+              Give {customer.assistant} a PDF, a picture, a Word document or an
+              Excel workbook of it, and it files the request for you, with what
+              it read under Documents.
             </p>
             <DocumentUpload />
           </section>

@@ -469,3 +469,38 @@ holds the system as a whole; this note is the why.
 - **To reverse:** delete `docs/security.md` and its test; the boundary itself is
   reversed by reversing D5's successors (sign-in, tool roles, tenants), each in its own
   decision.
+
+## D25. A file is what its bytes say, and Word and Excel are read as text
+
+- **Decision:** every upload path (the new-request page, `POST /api/documents`, the
+  inbox) decides a file's type from its bytes with `formatOf` (`src/lib/files.ts`),
+  never from its name or the type the browser sends. Beside a PDF and a PNG, JPEG or
+  WebP image, it accepts a Word document (.docx) and an Excel workbook (.xlsx) of up
+  to 10 MB, which it reads as text: a hand-written reader lists a zip's parts from its
+  central directory, and node:zlib unpacks only the parts that hold the text, at most
+  4 MB of them. That text is cut at 20,000 characters, as pasted text is. Anything
+  else, a broken archive included, is refused with a message that lists the formats,
+  before a model call or a turn of the budget.
+- **Ticket:** Detect Files by Their Bytes.
+- **Turned down:** trusting the name or the browser's type, which lets a renamed file
+  reach the model as what it isn't; PowerPoint (.pptx), whose text sits in shapes
+  across many slide parts and means little without the slides; the older .doc and
+  .xls, which aren't zips; a zip library (a dependency, for the little of a zip
+  this needs); and sending the office file to the model whole, which Anthropic doesn't
+  read.
+- **Price:** a workbook arrives as cells, rows and sheets in order, without
+  formatting, merged cells, pictures, charts or comments, and a formula as its last
+  saved value; a long one is cut at 20,000 characters, so later sheets can be lost.
+  A Word document or a workbook in the inbox is unpacked twice, at upload to check that
+  it reads and again when its run reads the stored file; on the other paths the text
+  unpacked at upload is the text the model reads. A zip64 archive (over 4 GB, or 65,535 parts) is refused. Every upload is read into
+  memory, up to 32 MB a file, before its type is known.
+  The unpack cap was 16 MB until the pen test showed a 23 KB file unpacking to 16 MB
+  of XML took about 0.4 s of CPU before it was refused, at no turn; at 4 MB a crafted
+  file costs about 0.1 s, and a workbook whose text parts pass 4 MB is refused, though
+  the model would only read its first 20,000 characters.
+- **Revisit:** when a customer sends presentations, the older Office formats or
+  workbooks whose meaning is in their layout.
+- **To reverse:** `git revert` the Detect Files by Their Bytes squash commit; the inbox
+  stores the type as plain text, so no migration is needed, though a stored Word or
+  Excel row then can't be read again.

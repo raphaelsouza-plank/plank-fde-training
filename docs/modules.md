@@ -642,15 +642,43 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   `structuredOutputMode: "auto"`. Dates are strings the model writes as YYYY-MM-DD, with
   no schema constraint, since only the model can read "October 1, 2026". An invoice has
   its vendor's name, and the `vendorEmail` and `vendorPhone` it prints, or null
+- `src/lib/files.ts`: what an uploaded file is, from its bytes alone (D25).
+  `formatOf(bytes)` reads the signature of a PDF (`%PDF-`), PNG, JPEG and WebP, and names
+  a zip (`PK\3\4`) from the part names in its central directory, unpacking nothing: a
+  Word document (`word/document.xml`), an Excel workbook (`xl/workbook.xml`), a
+  PowerPoint presentation (`ppt/presentation.xml`) or a plain zip. It never throws:
+  anything else, a truncated file, a zip64 archive or one whose directory can't be read
+  is null. `readUpload(file)` is what every upload path calls (the new-request page,
+  `POST /api/documents`, the inbox): over `MAX_UPLOAD_BYTES` (32 MB) it refuses the file
+  unread, then `acceptFile(bytes)` gives one of `MEDIA_TYPES` (a PDF, an image, a Word
+  document or a workbook) within its `MAX_FILE_BYTES`, or a sentence that lists
+  `ACCEPTED_LIST` and says what the file is; a presentation or a plain zip is refused. A
+  Word document or a workbook has its text unpacked there too, so one that can't be read
+  (a broken part, a tag never closed, over 4 MB) is refused before a turn is taken or a
+  row stored, and its text is what `readUpload` returns as the source to read (a PDF or an
+  image comes as a file source). The paths check every file before either; the inbox
+  keeps only each file's type and reads its bytes again as it stores it, so 10 files are
+  never held at once. Text entities are decoded with `decodeEntities`
+  from `web.ts`. `officeText(bytes, format)` unpacks (node:zlib's
+  `inflateRawSync`) only the text parts, `word/document.xml`, or `xl/sharedStrings.xml`
+  and each `xl/worksheets/sheetN.xml` in number order, at most `MAX_UNPACKED_BYTES`
+  (4 MB) in all, whatever size the archive claims; a document's paragraphs come one per
+  line, a workbook's rows one per line under "Sheet N", cells split by tabs, an empty
+  cell keeping its column. The XML is scanned with `indexOf`, linear in its length, never
+  a backtracking regex. A file over
+  the cap, or a part it can't unpack, throws `OfficeFileError`. Formulas give their saved
+  values; formatting, pictures, comments and charts are not read
 - `src/lib/extract.ts`: a document into a record. A `Source` is `{ kind: "text", text }`,
-  `{ kind: "url", url }` or `{ kind: "file", data, mediaType }` (`MEDIA_TYPES`: PDF, PNG,
-  JPEG, WebP). `content(source)` makes the message parts: text cut at 20,000 characters
-  (`MAX_TEXT_CHARACTERS`), a page read with `fetchPage` (public addresses only, redirects
-  checked, at most 512 KB, `EXTRACT_PAGE_BYTES`) and `htmlToText` under its address, a
-  file as a file part, whole, billed by the token (a PDF past the model's page limit
-  fails; it isn't split). A file over `MAX_FILE_BYTES` (5 MB for an image, 32 MB for a
-  PDF, Anthropic's limits) throws `ExtractError`, and `fromPath` checks the size before
-  reading.
+  `{ kind: "url", url }` or `{ kind: "file", data, mediaType }` (`MEDIA_TYPES` in
+  `files.ts`: PDF, PNG, JPEG, WebP, Word and Excel). `content(source)` makes the message
+  parts: text cut at 20,000 characters (`MAX_TEXT_CHARACTERS`), a page read with
+  `fetchPage` (public addresses only, redirects checked, at most 512 KB,
+  `EXTRACT_PAGE_BYTES`) and `htmlToText` under its address, a PDF or an image as a file
+  part, whole, billed by the token (a PDF past the model's page limit fails; it isn't
+  split), and a Word document or a workbook as its text (`officeText`), cut the same way;
+  one that can't be read throws `ExtractError`. A file over `MAX_FILE_BYTES` (5 MB for an
+  image, 10 MB for Word or Excel, 32 MB for a PDF) throws `ExtractError`, and `fromPath`
+  checks the size before reading.
   `fromPath(path)` reads .pdf, .png, .jpg, .jpeg and .webp as files, .html as its text,
   anything else as text. `extract(input, schema, model, { attempts, threshold })` (a
   source, or parts already made, so a page is read once) wraps the schema as `{ data,
@@ -693,11 +721,11 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   reads them back, leaving out a row that doesn't parse. Two model calls (`INGEST_CALLS`), so each filing costs 2 of the IP's
   hourly turns. `POST /api/documents` takes JSON `{ text }` or `{ url }` (public http(s),
   checked with `checkUrl`), or a multipart file under `document` (one check tells them
-  apart), within the hourly budget, and answers 201 with `{ request, document }`. On the
+  apart; the file's type from its bytes, `readUpload`, else a 400 listing the formats), within the hourly budget, and answers 201 with `{ request, document }`. On the
   new-request page, "File it from a document" (a `FileUpload` from
   `src/components/file-upload.tsx`, which "Attach a recording" uses too, wrapped in
-  `DocumentUpload`) calls `submitDocument`, which checks the file's type and size
-  before reading it, takes the 2 turns, ingests it and redirects to the request. A failure to record
+  `DocumentUpload`) calls `submitDocument`, which refuses a file over 32 MB unread,
+  decides its type from its bytes (`readUpload`), takes the 2 turns, ingests it and redirects to the request. A failure to record
   analytics never fails a filed request; the request's page shows the record under Documents with
   `DocumentFields`, a Check badge on each field to review. The page and the route allow
   120 seconds
@@ -777,8 +805,9 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   a file source), `getItem`, `updateItem` (jsonb bound as values), `deleteItem`,
   `listInbox` (newest first, or one status) and `waitingSince(hours)` (rows awaiting
   review for that long). `/admin/inbox` (`src/app/admin/inbox/`) is its page: an upload
-  of up to 10 PDFs or images at once (a `FileUpload`), whose action `uploadDocuments`
-  checks the files, takes `INGEST_CALLS` (2) turns of the IP's hourly budget per file,
+  of up to 10 PDFs, images, Word documents or workbooks at once (a `FileUpload`), whose
+  action `uploadDocuments` checks every file's bytes (`readUpload`; one refused refuses
+  them all), takes `INGEST_CALLS` (2) turns of the IP's hourly budget per file,
   one per model call its run makes, as `/api/documents` does (refused, taking and
   keeping nothing, when fewer are left or they can't be read, so at most 5 files an
   hour; the turns stay spent if the send fails), keeps each file

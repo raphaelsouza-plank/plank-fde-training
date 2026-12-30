@@ -4,8 +4,8 @@ import { FileUpload } from "@/components/file-upload";
 
 import { uploadDocuments } from "./actions";
 
-/** The files WorkBot reads whole: the media types in src/lib/extract.ts. */
-const DOCUMENT_TYPES = ".pdf,image/png,image/jpeg,image/webp";
+/** A hint for the file picker, MEDIA_TYPES in src/lib/files.ts; the server reads each file's type from its bytes. */
+const DOCUMENT_TYPES = ".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx";
 
 /** The inbox's upload: up to 10 documents at once. */
 export function InboxUpload() {

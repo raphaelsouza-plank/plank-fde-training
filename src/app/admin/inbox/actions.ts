@@ -14,7 +14,7 @@ import {
   takeChatRequest,
 } from "@/lib/chat-access";
 import { INGEST_CALLS } from "@/lib/documents";
-import { MAX_FILE_BYTES, MEDIA_TYPES, type MediaType } from "@/lib/extract";
+import { ACCEPTED_LIST, type MediaType, readUpload } from "@/lib/files";
 import {
   deleteItem,
   getItem,
@@ -58,28 +58,22 @@ async function upload(
     .getAll("documents")
     .filter((file): file is File => file instanceof File && file.size > 0);
   if (files.length === 0) {
-    return { error: "Choose PDFs or images of the documents." };
+    return { error: `Choose the documents: ${ACCEPTED_LIST}.` };
   }
   if (files.length > MAX_UPLOAD_FILES) {
     return {
       error: `Choose at most ${MAX_UPLOAD_FILES} files at once, not ${files.length}.`,
     };
   }
+  // Every file's type comes from its bytes, never its name or the type sent with it, and
+  // all are checked before a turn is taken or a row is stored. Only the type is kept:
+  // each file is read again as it is stored, so 10 files' bytes are never held at once.
   const typed: { file: File; mediaType: MediaType }[] = [];
   for (const file of files) {
-    const mediaType = file.type.split(";")[0]!.trim().toLowerCase();
-    if (!(MEDIA_TYPES as readonly string[]).includes(mediaType)) {
-      return {
-        error: `${file.name} isn't a PDF or a PNG, JPEG or WebP image.`,
-      };
-    }
-    const limit = MAX_FILE_BYTES[mediaType as MediaType];
-    if (file.size > limit) {
-      return {
-        error: `${file.name} is over ${limit / 1024 / 1024} MB.`,
-      };
-    }
-    typed.push({ file, mediaType: mediaType as MediaType });
+    const accepted = await readUpload(file);
+    if ("error" in accepted)
+      return { error: `${file.name}: ${accepted.error}` };
+    typed.push({ file, mediaType: accepted.mediaType });
   }
 
   const turns = typed.length * INGEST_CALLS;

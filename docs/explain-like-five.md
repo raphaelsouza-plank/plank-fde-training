@@ -726,6 +726,8 @@ press "Run the reminders now", it nudges the reviewers of anything waiting over 
 checks in with the team of any request open over a week. Nothing actually sends those
 messages by mail or chat yet.
 
+**Detect Files by Their Bytes (checking the label against what is inside the box).** When you upload a document, on the new-request page, through the documents API or in the inbox, WorkBot now looks at what the file really is, not at its name or what your browser says: a PDF renamed `invoice.png` is still read as a PDF, with a PDF's 32 MB limit. It now also takes Word documents and Excel workbooks of up to 10 MB and reads their text, a workbook sheet by sheet with one row per line, cut at 20,000 characters as pasted text is, then files the request just as it does from a PDF. Anything else, such as a text file renamed `.docx`, a PowerPoint deck or a damaged zip, gets a message listing what WorkBot accepts, before any model is asked or any of your hourly turns is spent. A Word or Excel file that is broken inside, or would unpack to more than 4 MB, is turned away the same way. The `pnpm extract` command in the terminal still goes by a file's name. This is on its own branch and not merged yet.
+
 ## How it fits together
 
 **Architecture Document (a map of the building).** One page, `docs/architecture.md`, now

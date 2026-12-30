@@ -14,6 +14,14 @@ import {
 import { z } from "zod";
 
 import { DOCUMENT_KINDS, type DocumentKind } from "./document-model.ts";
+import {
+  DOCX,
+  MAX_FILE_BYTES,
+  type MediaType,
+  OfficeFileError,
+  officeText,
+  XLSX,
+} from "./files.ts";
 import { fetchPage, htmlToText, type FetchPageOptions } from "./web.ts";
 
 /**
@@ -26,15 +34,6 @@ import { fetchPage, htmlToText, type FetchPageOptions } from "./web.ts";
  * the answer doesn't match the schema, its raw text goes back as the assistant's own
  * message, followed by the reason, so the model corrects it instead of starting again.
  */
-
-/** The kinds of file a model reads whole: a PDF, or an image. */
-export const MEDIA_TYPES = [
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-] as const;
-export type MediaType = (typeof MEDIA_TYPES)[number];
 
 /** A document to read: its text, a public web page, or a file's bytes. */
 export type Source =
@@ -49,16 +48,6 @@ export type Part = TextPart | FilePart;
 export const MAX_TEXT_CHARACTERS = 20_000;
 /** The most of a web page that is read (web.ts's own MAX_PAGE_BYTES is larger). */
 export const EXTRACT_PAGE_BYTES = 512 * 1024;
-/**
- * The largest file sent whole: Anthropic takes an image of up to 5 MB and a request of up
- * to 32 MB, so a bigger file is refused before it is read or uploaded.
- */
-export const MAX_FILE_BYTES: Record<MediaType, number> = {
-  "application/pdf": 32 * 1024 * 1024,
-  "image/png": 5 * 1024 * 1024,
-  "image/jpeg": 5 * 1024 * 1024,
-  "image/webp": 5 * 1024 * 1024,
-};
 /** Tries before extract gives up: the first, and two corrections. */
 export const EXTRACT_ATTEMPTS = 3;
 /** Fields the model is less sure of than this are listed for a person to check. */
@@ -100,6 +89,21 @@ export async function content(
     }
     case "file":
       checkSize(source.data.byteLength, source.mediaType);
+      if (source.mediaType === DOCX || source.mediaType === XLSX) {
+        // A Word document or a workbook is read as its text (D25).
+        try {
+          return [
+            {
+              type: "text",
+              text: cut(officeText(source.data, source.mediaType)),
+            },
+          ];
+        } catch (error) {
+          if (error instanceof OfficeFileError)
+            throw new ExtractError(error.message);
+          throw error;
+        }
+      }
       return [{ type: "file", data: source.data, mediaType: source.mediaType }];
   }
 }

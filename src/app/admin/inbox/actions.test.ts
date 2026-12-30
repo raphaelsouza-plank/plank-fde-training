@@ -1,3 +1,5 @@
+import { ACCEPTED_LIST, DOCX, XLSX } from "@/lib/files";
+import { docx, xlsx } from "@/lib/fixtures/zip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
@@ -86,6 +88,41 @@ describe("uploadDocuments", () => {
     );
   });
 
+  it("keeps each file under the type its bytes show, whatever its name or the type sent", async () => {
+    const state = await upload([
+      new File(["%PDF-1.7 scan"], "scan.png", { type: "image/png" }),
+      new File([docx(["Invoice"])], "invoice.pdf", { type: "application/pdf" }),
+      new File([xlsx([[["Total", "12"]]])], "totals.bin"),
+    ]);
+
+    expect(state).toEqual({ error: null });
+    const types = Object.fromEntries(
+      (await listInbox()).map((item) => [item.name, item.mediaType]),
+    );
+    expect(types).toEqual({
+      "scan.png": "application/pdf",
+      "invoice.pdf": DOCX,
+      "totals.bin": XLSX,
+    });
+  });
+
+  it("refuses the whole upload when one file is text named .docx, or a broken zip, before a turn or a row", async () => {
+    for (const bad of [
+      new File(["just notes"], "notes.docx", { type: DOCX }),
+      new File(["PK\u0003\u0004 broken"], "broken.xlsx", { type: XLSX }),
+    ]) {
+      expect((await upload([pdf("a.pdf"), bad])).error).toBe(
+        `${bad.name}: Upload ${ACCEPTED_LIST}. This one is none of them.`,
+      );
+    }
+    expect(await listInbox()).toEqual([]);
+    expect(engine.sent).toEqual([]);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(turns).toEqual({ count: 0 });
+  });
+
   it("keeps no rows and shows the error when the events can't be sent", async () => {
     engine.fail = new Error("connect ECONNREFUSED 127.0.0.1:8288");
 
@@ -159,10 +196,10 @@ describe("uploadDocuments", () => {
 
     const text = new File(["hi"], "notes.txt", { type: "text/plain" });
     expect((await upload([pdf("a.pdf"), text])).error).toBe(
-      "notes.txt isn't a PDF or a PNG, JPEG or WebP image.",
+      `notes.txt: Upload ${ACCEPTED_LIST}. This one is none of them.`,
     );
     expect((await upload([])).error).toBe(
-      "Choose PDFs or images of the documents.",
+      `Choose the documents: ${ACCEPTED_LIST}.`,
     );
     expect(await listInbox()).toEqual([]);
     expect(engine.sent).toEqual([]);

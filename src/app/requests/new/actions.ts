@@ -14,12 +14,8 @@ import {
   takeChatRequest,
 } from "@/lib/chat-access";
 import { ingest, INGEST_CALLS } from "@/lib/documents";
-import {
-  ExtractError,
-  MAX_FILE_BYTES,
-  MEDIA_TYPES,
-  type MediaType,
-} from "@/lib/extract";
+import { ExtractError } from "@/lib/extract";
+import { ACCEPTED_LIST, readUpload } from "@/lib/files";
 import { type WorkRequest } from "@/lib/request-model";
 import { createRequest, NewRequestSchema } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
@@ -90,7 +86,8 @@ const LIMIT_MESSAGE = `Filing a document takes ${INGEST_CALLS} of your ${CHAT_RE
 /**
  * Server Action behind "File it from a document" (DocumentUpload, through
  * useActionState), for an employee or above. It reads the file under
- * `document`, checks its type (a PDF, PNG, JPEG or WebP) and size before reading a byte, takes the 2 hourly turns the 2 model calls
+ * `document`, decides its type from its bytes and checks its size (readUpload: a PDF, an
+ * image, a Word document or a workbook, refused over 32 MB before it is read), takes the 2 hourly turns the 2 model calls
  * cost, and ingests it on the small model: classified, extracted, filed as the request
  * toRequest makes, with the record kept under Documents. Then it records
  * request_submitted with `channel: "document"` and redirects to the new request. Any
@@ -117,20 +114,11 @@ async function fileDocument(
 ): Promise<UploadState> {
   const file = formData.get("document");
   if (!(file instanceof File) || file.size === 0) {
-    return { error: "Choose a PDF or an image of the document." };
+    return { error: `Choose the document: ${ACCEPTED_LIST}.` };
   }
-  const mediaType = file.type.split(";")[0]!.trim().toLowerCase();
-  if (!(MEDIA_TYPES as readonly string[]).includes(mediaType)) {
-    return {
-      error: `${customer.assistant} reads a PDF or a PNG, JPEG or WebP image. Choose one of those.`,
-    };
-  }
-  const limit = MAX_FILE_BYTES[mediaType as MediaType];
-  if (file.size > limit) {
-    return {
-      error: `That file is over ${limit / 1024 / 1024} MB. Choose a smaller one.`,
-    };
-  }
+  // The type comes from the bytes, never from the file's name or the type sent with it.
+  const accepted = await readUpload(file);
+  if ("error" in accepted) return { error: accepted.error };
 
   let filed: WorkRequest;
   try {
@@ -140,15 +128,7 @@ async function fileDocument(
     if (!(await takeChatRequest(ip, { turns: INGEST_CALLS })).allowed) {
       return { error: LIMIT_MESSAGE };
     }
-    const { request } = await ingest(
-      {
-        kind: "file",
-        data: new Uint8Array(await file.arrayBuffer()),
-        mediaType: mediaType as MediaType,
-      },
-      file.name,
-      model,
-    );
+    const { request } = await ingest(accepted.source, file.name, model);
     filed = request;
   } catch (error) {
     if (error instanceof ExtractError) {

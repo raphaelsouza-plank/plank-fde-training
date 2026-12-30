@@ -1,3 +1,5 @@
+import { ACCEPTED_LIST, DOCX } from "@/lib/files";
+import { xlsx } from "@/lib/fixtures/zip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
@@ -41,6 +43,7 @@ vi.mock("next/headers", () => ({
 // The real ingest and database; only the model is the SDK's fake, answering in turn.
 const model = vi.hoisted(() => ({
   replies: [] as unknown[],
+  prompts: [] as unknown[],
   calls: 0,
   unavailable: false,
 }));
@@ -54,8 +57,9 @@ vi.mock("@/lib/routing", async (importOriginal) => {
         throw new actual.ModelError("The web chat needs ANTHROPIC_API_KEY.");
       }
       return new MockLanguageModelV4({
-        doGenerate: async () => {
+        doGenerate: async ({ prompt }) => {
           model.calls += 1;
+          model.prompts.push(prompt);
           return {
             content: [
               { type: "text", text: JSON.stringify(model.replies.shift()) },
@@ -95,6 +99,7 @@ beforeEach(async () => {
   await query("DELETE FROM chat_requests");
   model.replies = [];
   model.calls = 0;
+  model.prompts = [];
   vi.mocked(track).mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -326,13 +331,80 @@ describe("submitDocument", () => {
     });
   });
 
-  it("refuses another type of file before reading it or calling the model", async () => {
+  it("reads a PDF named .png and sent as image/png as a PDF, and a workbook named .pdf as its cells", async () => {
+    const invoice = () => [
+      { kind: "invoice" },
+      {
+        data: INVOICE,
+        confidence: Object.keys(INVOICE).map((field) => ({
+          field,
+          score: 0.95,
+        })),
+      },
+    ];
+    model.replies = invoice();
+    await submitDocument(
+      { error: null },
+      documentForm(
+        new File(["%PDF-1.7 fake"], "scan.png", { type: "image/png" }),
+      ),
+    ).catch(() => {});
+    expect(JSON.stringify(model.prompts[0])).toContain(
+      '"mediaType":"application/pdf"',
+    );
+
+    model.replies = invoice();
+    await submitDocument(
+      { error: null },
+      documentForm(
+        new File(
+          [
+            xlsx([
+              [
+                ["Vendor", "Total"],
+                ["Acme Supplies Co.", "1551.35"],
+              ],
+            ]),
+          ],
+          "sheet.pdf",
+          {
+            type: "application/pdf",
+          },
+        ),
+      ),
+    ).catch(() => {});
+    expect(JSON.stringify(model.prompts[2])).toContain(
+      "Acme Supplies Co.\\t1551.35",
+    );
+    expect(await listRequests()).toHaveLength(2);
+  });
+
+  it("refuses a text file named .docx before a turn, a model call or a stored request", async () => {
+    const state = await submitDocument(
+      { error: null },
+      documentForm(new File(["just notes"], "notes.docx", { type: DOCX })),
+    );
+
+    expect(state.error).toBe(
+      `Upload ${ACCEPTED_LIST}. This one is none of them.`,
+    );
+    expect(model.calls).toBe(0);
+    const [turns] = await query(
+      "SELECT count(*)::int AS count FROM chat_requests",
+    );
+    expect(turns).toEqual({ count: 0 });
+    expect(await listRequests()).toEqual([]);
+  });
+
+  it("refuses another type of file before a turn or a model call", async () => {
     const state = await submitDocument(
       { error: null },
       documentForm(new File(["hi"], "notes.txt", { type: "text/plain" })),
     );
 
-    expect(state.error).toMatch(/PDF or a PNG, JPEG or WebP image/);
+    expect(state.error).toBe(
+      `Upload ${ACCEPTED_LIST}. This one is none of them.`,
+    );
     expect(model.calls).toBe(0);
     expect(await listRequests()).toEqual([]);
   });
@@ -340,7 +412,7 @@ describe("submitDocument", () => {
   it("asks for a file when none was chosen", async () => {
     const state = await submitDocument({ error: null }, documentForm(null));
 
-    expect(state.error).toBe("Choose a PDF or an image of the document.");
+    expect(state.error).toBe(`Choose the document: ${ACCEPTED_LIST}.`);
   });
 
   it("answers with an error and stores nothing when the model can't read the document", async () => {

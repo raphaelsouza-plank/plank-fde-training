@@ -30,9 +30,10 @@ export default async function InboxPage() {
     <main>
       <h1 className="text-2xl font-semibold tracking-tight">Inbox</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Upload up to 10 PDFs or images at once. {customer.assistant} reads each
-        one, files it when it&apos;s sure of every field, and asks a reviewer
-        when it isn&apos;t. A web page goes through the documents API instead.
+        Upload up to 10 PDFs, images, Word documents or Excel workbooks at once.{" "}
+        {customer.assistant} reads each one, files it when it&apos;s sure of
+        every field, and asks a reviewer when it isn&apos;t. A web page goes
+        through the documents API instead.
       </p>
       {permits(user, "employee") ? (
         <div className="mt-6">
