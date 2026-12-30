@@ -25,11 +25,13 @@ export const MAX_PDF_PAGES = 100;
 export const MAX_PDF_UNPACKED_BYTES = 32 * 1024 * 1024;
 
 /**
- * Filters, by name and pdf.js's abbreviation, that wrap a stream (so a Flate bomb inside
- * goes unmeasured) or unpack it past what checkStreams measures. Modern PDFs rarely use
- * them; a PDF naming one goes as the file.
+ * Names that hide a stream's real bytes from checkStreams: filters, by name and pdf.js's
+ * abbreviation, that wrap a stream (so a Flate bomb inside goes unmeasured) or unpack it
+ * past what it measures, and Encrypt, since pdf.js opens a PDF encrypted with no password
+ * and unpacks what it decrypts. Modern PDFs rarely use them; a PDF naming one goes as
+ * the file.
  */
-const UNCHECKED_FILTERS = new Set([
+const UNMEASURED = new Set([
   "ASCIIHexDecode",
   "AHx",
   "ASCII85Decode",
@@ -39,6 +41,7 @@ const UNCHECKED_FILTERS = new Set([
   "RunLengthDecode",
   "RL",
   "BrotliDecode",
+  "Encrypt",
 ]);
 
 /** The stream keyword as pdf.js reads it: a token after a dictionary, not inside a word. */
@@ -47,8 +50,8 @@ const STREAM_KEYWORD = /(?<=[\s\0>])stream(?![^\s\0()<>[\]{}/%])/g;
 const NAME = /\/([^\s\0()<>[\]{}/%]+)/g;
 
 /**
- * Throws unless the PDF is safe to hand pdf.js: it names no filter in UNCHECKED_FILTERS
- * (#xx escapes decoded) and its Flate streams unpack within MAX_PDF_UNPACKED_BYTES in
+ * Throws unless the PDF is safe to hand pdf.js: it names nothing in UNMEASURED (#xx
+ * escapes decoded) and its Flate streams unpack within MAX_PDF_UNPACKED_BYTES in
  * all. No dictionary is read, so no way of writing one hides a stream: wherever pdf.js
  * could start a stream's data (the line after a stream keyword), data with the header
  * pdf.js reads as Flate is unpacked with zlib's own cap. Each unpacked stream is checked
@@ -66,8 +69,12 @@ function checkStreams(bytes: Uint8Array): void {
       const name = written!.replace(/#([0-9A-Fa-f]{2})/g, (_, hex: string) =>
         String.fromCharCode(parseInt(hex, 16)),
       );
-      if (UNCHECKED_FILTERS.has(name)) {
-        throw new Error(`The PDF uses the ${name} filter.`);
+      if (UNMEASURED.has(name)) {
+        throw new Error(
+          name === "Encrypt"
+            ? "The PDF is encrypted."
+            : `The PDF uses the ${name} filter.`,
+        );
       }
     }
     for (const match of text.matchAll(STREAM_KEYWORD)) {

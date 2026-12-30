@@ -165,6 +165,29 @@ describe("pdfPages' unpacking", () => {
       }),
     ).toMatchObject({ path: "file" });
   });
+
+  it("throws for an encrypted PDF, whose streams it can't measure, however written", async () => {
+    // pdf.js opens a PDF encrypted with no password and unpacks what it decrypts.
+    const typed = latin1(textPdf([INVOICE_LINES]));
+    for (const key of ["/Encrypt", "/Encr#79pt"]) {
+      const encrypted = bytesOf(
+        typed.replace("trailer\n<<", `trailer\n<< ${key} 99 0 R`),
+      );
+      await expect(pdfPages(encrypted)).rejects.toThrow(
+        "The PDF is encrypted.",
+      );
+      expect(
+        await route({
+          kind: "file",
+          data: encrypted,
+          mediaType: "application/pdf",
+        }),
+      ).toMatchObject({
+        path: "file",
+        parts: [{ type: "file", data: encrypted }],
+      });
+    }
+  });
 });
 
 const latin1 = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
