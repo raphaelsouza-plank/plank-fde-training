@@ -1152,3 +1152,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Two Paths for a PDF (reading the typed letter, photographing the handwritten one).** A PDF with typed text will be read from its words, page by page, which costs less than sending the whole file; a scan, a picture, or a PDF with more than 20,000 characters of text will still be sent as the file itself. Each request page will say which way its document was read.

@@ -1570,6 +1570,23 @@ Invariants:
 
 ## Todo
 
+### Two Paths for a PDF
+
+High · M · Feature
+
+1. As an employee, when I file a request from a typed PDF, on the new-request page, through the documents API or in the inbox, WorkBot reads it from its text, page by page as Page 1, Page 2, and the request page says "read from its text"; a scan of the same invoice is read from the file itself, the request page says "read from the file itself", and both are filed with the same fields.
+2. As an employee, an image, a scanned PDF (its pages average fewer than 50 letters and digits), a PDF whose text passes 20,000 characters or a PDF whose text can't be read is read from the file itself, so no page is lost, and its request page says so.
+3. As the developer, I can force any document down the file path, so I can compare the two paths on one document.
+4. pnpm test shows pdfPages returning each page's text through pdf.js (the unpdf package) while the caller's buffer stays whole, scanned true for pages averaging 49 letters and digits and false at 50, and route sending a text PDF as labelled pages and a scan, an image or an unreadable PDF as the file.
+5. The decision is recorded at the end of brain/architecture/decisions.md (D26): the unpdf dependency, the 50 threshold and why 100 was too high, a scan with an OCR text layer going as that text, and its price: the router averages a document's pages, so a typed cover on scanned pages sends the whole file as text and loses the scans (splitting by page or region is left out).
+
+Invariants:
+
+- Routing never loses a document: a PDF pdf.js can't read (broken, encrypted, or one that makes it throw) goes as the file, never as an error.
+- pdfPages never changes or takes over the caller's bytes: the file sent or stored after routing is byte for byte the one uploaded.
+- The path stored on a document is the path its content was actually read by, and forcing the file always sends the file, whatever its text.
+- Routing makes no model call and charges no turn: an ingest still makes at most INGEST_CALLS model calls (more only for extract's corrections).
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason
