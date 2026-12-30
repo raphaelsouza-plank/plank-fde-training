@@ -1585,8 +1585,6 @@ Invariants:
 - The path stored on a document is the path its content was actually read by, and forcing the file always sends the file, whatever its text.
 - Routing makes no model call and charges no turn: an ingest still makes at most INGEST_CALLS model calls (more only for extract's corrections).
 
-## Todo
-
 ### Word Contracts and Tracked Changes
 
 High · M · Feature
@@ -1601,6 +1599,8 @@ Invariants:
 - Reading a Word document never loses or invents text: every inserted and deleted run appears exactly once, in its place, and a paragraph built by docxFrom reads back unchanged, whatever its changes.
 - A Word file still unpacks to at most 4 MB of text, and one that can't be read is refused with a message before any model call, never filed half-read.
 - A contract record whose fields, other than its list of changes, still carry a change mark ([+…+] or [-…-]) is rejected, never stored.
+
+## Todo
 
 ## Backlog
 
