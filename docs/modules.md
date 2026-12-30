@@ -652,7 +652,7 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   document or a workbook) within its `MAX_FILE_BYTES`, or a sentence that lists
   `ACCEPTED_LIST` and says what the file is; a presentation or a plain zip is refused. A
   Word document or a workbook has its text unpacked there too, so one that can't be read
-  (a broken part, a tag never closed, over 16 MB) is refused before a turn is taken or a
+  (a broken part, a tag never closed, over 4 MB) is refused before a turn is taken or a
   row stored, and its text is what `readUpload` returns as the source to read (a PDF or an
   image comes as a file source). The paths check every file before either; the inbox
   keeps only each file's type and reads its bytes again as it stores it, so 10 files are
@@ -660,7 +660,7 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   from `web.ts`. `officeText(bytes, format)` unpacks (node:zlib's
   `inflateRawSync`) only the text parts, `word/document.xml`, or `xl/sharedStrings.xml`
   and each `xl/worksheets/sheetN.xml` in number order, at most `MAX_UNPACKED_BYTES`
-  (16 MB) in all, whatever size the archive claims; a document's paragraphs come one per
+  (4 MB) in all, whatever size the archive claims; a document's paragraphs come one per
   line, a workbook's rows one per line under "Sheet N", cells split by tabs, an empty
   cell keeping its column. The XML is scanned with `indexOf`, linear in its length, never
   a backtracking regex. A file over

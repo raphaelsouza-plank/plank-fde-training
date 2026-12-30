@@ -1566,7 +1566,7 @@ Invariants:
 - On every upload path, a file's type is decided only from its bytes, never from its name or the type the client sends.
 - A file in no accepted format is refused before any model call and before the hourly budget is charged, and is never stored.
 - formatOf never throws: malformed or cut-off bytes, a broken archive included, are an unknown format.
-- Reading a Word document or a workbook unpacks only the parts that hold its text, and never more than 16 MB of them in all: a larger one is refused with a message, not read.
+- Reading a Word document or a workbook unpacks only the parts that hold its text, and never more than 4 MB of them in all: a larger one is refused with a message, not read.
 
 ## Todo
 

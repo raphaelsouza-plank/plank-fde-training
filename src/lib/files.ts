@@ -50,7 +50,7 @@ const FORMAT_NAMES: Record<Format, string> = {
 };
 
 /** The most of a Word document's or a workbook's text parts that is ever unpacked. */
-export const MAX_UNPACKED_BYTES = 16 * 1024 * 1024;
+export const MAX_UNPACKED_BYTES = 4 * 1024 * 1024;
 
 const startsWith = (bytes: Uint8Array, signature: number[], at = 0) =>
   bytes.length >= at + signature.length &&

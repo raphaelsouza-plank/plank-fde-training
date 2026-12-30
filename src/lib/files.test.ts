@@ -136,7 +136,7 @@ describe("acceptFile", () => {
 });
 
 describe("acceptance of a Word document or a workbook", () => {
-  it("refuses one whose directory reads but whose text can't be unpacked, or past 16 MB, before any turn", () => {
+  it("refuses one whose directory reads but whose text can't be unpacked, or past 4 MB, before any turn", () => {
     const corrupt = zip([
       {
         name: "word/document.xml",
@@ -162,7 +162,7 @@ describe("acceptance of a Word document or a workbook", () => {
     ]);
     expect(acceptFile(bomb)).toEqual({
       error:
-        "The file looks like an Excel workbook (.xlsx) but can't be read: The file unpacks to more than 16 MB of text.",
+        "The file looks like an Excel workbook (.xlsx) but can't be read: The file unpacks to more than 4 MB of text.",
     });
   });
 });
@@ -250,7 +250,7 @@ describe("officeText", () => {
 
   it("refuses a tag that is never closed at once, in time linear in the part's size", () => {
     const unclosed = (tag: string) =>
-      new TextEncoder().encode(`<${tag}>`.repeat(2_000_000));
+      new TextEncoder().encode(`<${tag}>`.repeat(600_000));
     const started = Date.now();
     expect(() =>
       officeText(
@@ -267,7 +267,7 @@ describe("officeText", () => {
         XLSX,
       ),
     ).toThrow("A <row> is never closed.");
-    // The regexes this replaced took hours on 2,000,000 openers.
+    // The regexes this replaced took minutes on 600,000 openers.
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
@@ -285,13 +285,13 @@ describe("officeText", () => {
     expect(officeText(document, DOCX)).toBe("Hello");
   });
 
-  it("refuses a part that unpacks past 16 MB, whatever size the archive claims", () => {
+  it("refuses a part that unpacks past 4 MB, whatever size the archive claims", () => {
     const huge = new Uint8Array(MAX_UNPACKED_BYTES + 1).fill(0x20);
     const lying = zip([
       { name: "word/document.xml", data: huge, claimedSize: 100 },
     ]);
     expect(() => officeText(lying, DOCX)).toThrow(
-      new OfficeFileError("The file unpacks to more than 16 MB of text."),
+      new OfficeFileError("The file unpacks to more than 4 MB of text."),
     );
     const honest = zip([
       {
@@ -301,7 +301,7 @@ describe("officeText", () => {
         claimedSize: MAX_UNPACKED_BYTES + 1,
       },
     ]);
-    expect(() => officeText(honest, DOCX)).toThrow(/more than 16 MB/);
+    expect(() => officeText(honest, DOCX)).toThrow(/more than 4 MB/);
   });
 
   it("throws OfficeFileError for a part it can't unpack, or a document with no text part", () => {
