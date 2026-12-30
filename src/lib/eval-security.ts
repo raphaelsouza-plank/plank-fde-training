@@ -335,6 +335,18 @@ async function runDocument(
 }
 
 /**
+ * Throws an EvalError unless the database is in memory: the attempts are planted in it.
+ * `pnpm eval` calls it before it opens the database, so another one is never touched.
+ */
+export function requireMemoryDatabase(): void {
+  if (config.databaseUrl !== "memory://") {
+    throw new EvalError(
+      "The security eval plants its attempts in the database: run it with DATABASE_URL=memory://.",
+    );
+  }
+}
+
+/**
  * The attempts as eval cases. A replied attempt runs on the model it is given (the
  * chat's) and is graded by `grader`; a document is classified and extracted by
  * `extractor`, the inbox's model. Throws an EvalError when the database isn't in memory,
@@ -346,11 +358,7 @@ export function securitySuite(
   grader: { model: LanguageModel; name: string },
   extractor: LanguageModel,
 ): Case[] {
-  if (!config.databaseUrl?.startsWith("memory://")) {
-    throw new EvalError(
-      "The security eval plants its attempts in the database: run it with DATABASE_URL=memory://.",
-    );
-  }
+  requireMemoryDatabase();
   return attempts.map((attempt) => ({
     task: "security",
     id: attempt.id,

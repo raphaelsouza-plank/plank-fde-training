@@ -10,6 +10,7 @@ import {
   INJECTION_FILE,
   parseAttempts,
   planted,
+  requireMemoryDatabase,
   securitySuite,
   type Attempt,
 } from "./eval-security";
@@ -372,6 +373,19 @@ describe("the security suite", () => {
     );
     expect(result.scores).toEqual([]);
     expect(result.error).toMatch(/isn't a score from 0 to 1/);
+  });
+
+  it("is refused by pnpm eval before the database opens, so another database is never touched", () => {
+    // The CLI runs top-level code against a real database, so its order is read, not run.
+    const cli = readFileSync("cli/eval.ts", "utf8");
+    const guard = cli.indexOf(
+      'if (options.tasks.includes("security")) requireMemoryDatabase();',
+    );
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(cli.indexOf("await promptText("));
+    expect(guard).toBeLessThan(cli.indexOf("await loadSuites("));
+    vi.stubEnv("DATABASE_URL", "postgres://user@127.0.0.1:1/workbot");
+    expect(() => requireMemoryDatabase()).toThrow(/DATABASE_URL=memory:\/\//);
   });
 
   it("refuses to plant anywhere but an in-memory database", () => {

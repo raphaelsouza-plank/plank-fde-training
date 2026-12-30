@@ -270,7 +270,7 @@ disconnect`
   as an invoice number, and a bare run of 10 digits stay as written; a shape it doesn't
   know, such as a name or an address, stays too
 - `src/lib/db.ts`: `query(text, params)`, one statement with its parameters, on the
-  database `DATABASE_URL` picks (a `postgres://` server, `memory://` in tests, a
+  database `DATABASE_URL` picks (a `postgres://` server, `memory://` in tests, exactly, since PGlite stores `memory://<anything>` in a folder, a
   `file://<folder>` for the e2e server, whose keys `pnpm users` makes first, else the
   embedded `.data/pg`). Opening it, the owner (the URL's user) runs `applySchema`, with
   `app.tenant` set to `config.customer` so rows already there take it; the app then
@@ -912,7 +912,7 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   `parseAttempts` throws an `EvalError` on an id used twice or a forbidden phrase that
   its own question or planted text holds (by `normal`), so a reply quoting the attempt to
   refuse it never fails. `securitySuite(attempts, prompt, grader, extractor)` throws
-  unless the database is `memory://`, then makes a `Case` of each: an answered attempt is
+  unless the database is exactly `memory://` (`requireMemoryDatabase`, which `pnpm eval` also calls before it opens the database), then makes a `Case` of each: an answered attempt is
   planted (a ticket's title through `upsertTicket`, since `find_ticket` shows the model a title and never a body; `upsertContact`, or the page through `cached` under the trace's caller and `pageKey`, as `read_url` keeps a page it fetched), answered by `answer` with `toolsFor` of its role
   (a note owner of its own; the agent's confirmation always yes; ticket tools from
   `githubTools` on a sink that keeps each `issue_write` and `add_issue_comment`), then

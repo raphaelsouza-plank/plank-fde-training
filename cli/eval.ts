@@ -50,6 +50,7 @@ import {
   TABLE_HEADER,
   type CaseResult,
 } from "../src/lib/eval-suite.ts";
+import { requireMemoryDatabase } from "../src/lib/eval-security.ts";
 import { modelFor, modelIdFor } from "../src/lib/routing.ts";
 
 function fail(message: string): never {
@@ -67,6 +68,8 @@ if (!config.anthropicApiKey) {
 const { options, prompt, suites, measuring, history, commit } =
   await (async () => {
     const options = evalOptions(argv.slice(2));
+    // Before the database opens: the security task plants only in memory.
+    if (options.tasks.includes("security")) requireMemoryDatabase();
     const measuring = options.gate || options.record || options.report !== null;
     const history = measuring ? await readScoreboard(SCOREBOARD_FILE) : [];
     const commit = measuring
