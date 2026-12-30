@@ -270,7 +270,9 @@ disconnect`
   as an invoice number, and a bare run of 10 digits stay as written; a shape it doesn't
   know, such as a name or an address, stays too
 - `src/lib/db.ts`: `query(text, params)`, one statement with its parameters, on the
-  database `DATABASE_URL` picks (a `postgres://` server, `memory://` in tests, exactly, since PGlite stores `memory://<anything>` in a folder, a
+  database `DATABASE_URL` picks (a `postgres://` server, or, when that is a Neon pooled URL
+  (`-pooler` in the host), `DATABASE_URL_UNPOOLED`, since PgBouncer refuses the
+  `app.tenant` startup option; `config.databaseUrl` throws when that is unset, `memory://` in tests, exactly, since PGlite stores `memory://<anything>` in a folder, a
   `file://<folder>` for the e2e server, whose keys `pnpm users` makes first, else the
   embedded `.data/pg`). Opening it, the owner (the URL's user) runs `applySchema`, with
   `app.tenant` set to `config.customer` so rows already there take it; the app then

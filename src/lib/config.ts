@@ -89,6 +89,12 @@ export type Deployment = ReturnType<typeof readDeployment>;
  * server, `memory://` exactly for a throwaway in-memory database (tests: with anything
  * after it, PGlite would store a database in a folder of that name), or null when
  * DATABASE_URL is unset, for the embedded database in `.data/pg`.
+ *
+ * A Neon pooled URL (its host has `-pooler`, as Vercel's Neon integration sets
+ * DATABASE_URL) goes through PgBouncer, which refuses the `app.tenant` startup option
+ * every connection needs (src/lib/db.ts), so it is swapped for DATABASE_URL_UNPOOLED,
+ * which the integration sets beside it. Only then: DATABASE_URL_UNPOOLED never replaces
+ * another URL, such as the tests' `memory://`.
  */
 function readDatabaseUrl(): string | null {
   const value = optional(process.env.DATABASE_URL);
@@ -97,7 +103,21 @@ function readDatabaseUrl(): string | null {
       "Invalid DATABASE_URL. Expected a postgres:// or postgresql:// URL, memory://, or file://<folder>.",
     );
   }
+  if (value && isNeonPooled(value)) {
+    const unpooled = optional(process.env.DATABASE_URL_UNPOOLED);
+    if (!unpooled || isNeonPooled(unpooled)) {
+      throw new Error(
+        "DATABASE_URL is a Neon pooled URL, which refuses the app.tenant startup option. Set DATABASE_URL_UNPOOLED to the direct URL (without -pooler in the host).",
+      );
+    }
+    return unpooled;
+  }
   return value;
+}
+
+/** True for a Neon pooled URL: its host's first label ends in `-pooler`. */
+function isNeonPooled(url: string): boolean {
+  return /^postgres(ql)?:\/\/([^@/]*@)?[^./@]+-pooler\./.test(url);
 }
 
 export const LLM_PROVIDERS = ["anthropic", "claude-cli"] as const;
