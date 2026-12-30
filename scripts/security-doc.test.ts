@@ -1,15 +1,7 @@
 // Keeps docs/security.md true to the repository: every file, route, decision and test
 // it names exists, its roles are the code's, its retention windows are the defaults',
 // and it holds no secret or personal detail (D24).
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
@@ -36,12 +28,10 @@ const decisions = new Set(
   ),
 );
 
-/** The titles of a test file's tests: `it(` or `test(`, in any quotes. */
-const titlesOf = (file: string) =>
+/** The titles of the tests in a test file's source: `it(` or `test(`, in any quotes. */
+const titlesIn = (source: string) =>
   [
-    ...read(file).matchAll(
-      /\b(?:it|test)\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g,
-    ),
+    ...source.matchAll(/\b(?:it|test)\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g),
   ].map(([, , title]) => title!);
 
 /** Whether the route `text` names is there, with the method it names. */
@@ -53,6 +43,7 @@ function routeExists(
   if (folder) return existsSync(`src/app${route}`);
   const file = `src/app${route}/route.ts`;
   if (!existsSync(file)) return false;
+  // A handler is a function, or one of the pair an entity route destructures.
   return (
     !method ||
     new RegExp(
@@ -68,9 +59,13 @@ function routeExists(
 function missing(text: string): string[] {
   const files = [...text.matchAll(FILE)];
   const testFileBefore = (index: number) =>
-    files.findLast(
-      ([, file], i) => /\.test\.tsx?$/.test(file!) && files[i]!.index! < index,
-    )?.[1];
+    files.findLast((m) => /\.test\.tsx?$/.test(m[1]!) && m.index! < index)?.[1];
+  const titles = new Map<string, string[]>();
+  const titlesOf = (file: string) => {
+    if (!titles.has(file))
+      titles.set(file, existsSync(file) ? titlesIn(read(file)) : []);
+    return titles.get(file)!;
+  };
   return [
     ...files.map(([, file]) => file!).filter((file) => !existsSync(file)),
     ...[...text.matchAll(ROUTE)]
@@ -86,10 +81,10 @@ function missing(text: string): string[] {
       .filter((match) => {
         const [, name, cut] = match;
         const file = testFileBefore(match.index!);
-        const titles = file && existsSync(file) ? titlesOf(file) : [];
+        const named = file ? titlesOf(file) : [];
         return cut
-          ? !titles.some((title) => title.startsWith(name!))
-          : !titles.includes(name!);
+          ? !named.some((title) => title.startsWith(name!))
+          : !named.includes(name!);
       })
       .map(([quoted]) => quoted),
   ];
@@ -148,20 +143,11 @@ describe("docs/security.md", () => {
   });
 
   it("reads test titles from it( and test(, in any quotes", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "security-doc-"));
-    const file = path.join(dir, "x.test.ts");
-    writeFileSync(
-      file,
-      "it('one single-quoted test', () => {});\ntest(`one template test`, () => {});\n",
-    );
-    try {
-      expect(titlesOf(file)).toEqual([
-        "one single-quoted test",
-        "one template test",
-      ]);
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
+    expect(
+      titlesIn(
+        "it('one single-quoted test', () => {});\ntest(`one template test`, () => {});\n",
+      ),
+    ).toEqual(["one single-quoted test", "one template test"]);
   });
 
   it("gives a row to someone not signed in and to each role, in the code's order", () => {
