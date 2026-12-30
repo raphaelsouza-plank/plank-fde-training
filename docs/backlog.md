@@ -1602,6 +1602,22 @@ Invariants:
 
 ## Todo
 
+### Spreadsheets into the Database
+
+High · M · Feature
+
+1. As an agent, I can upload an Excel workbook on /admin/sheets and see it listed with its rows, its columns each with a name ready for SQL (Unit price becomes unit_price) and one type (DOUBLE, DATE, TIMESTAMP or BOOLEAN when every value agrees, VARCHAR otherwise), and its totals: either the totals reconcile, or the sheet says by how much each figure does not. Anyone signed in sees the list; only an agent or an admin gets the upload.
+2. As an agent, a sheet is read from its first worksheet as a person would read it: the header is the first of the top rows whose cells are all distinct text, so a merged title above it is passed over; a merged cell reads as the cell it was merged from; a formula reads as its result; and a last row labeled Total is taken out of the data and each of its numeric figures compared with the sum of its column.
+3. WorkBot reads the 50,000-row export in under a second, with its columns typed and its totals reconciled. readSheet infers the types in code from every value, which is exact for an export like this one. The limit is recorded in docs/modules.md: a sheet typed by hand may store dates as serial numbers or put unit labels in the header, and a model-proposed cleaning plan for such a sheet is left out of this build.
+4. The sheets table keeps the file, the columns and the totals for 30 days, then the nightly retention job deletes them. JSON is bound as text with a cast, $n::text::jsonb, so on Postgres and on PGlite alike the columns read back once, as a list, never as a JSON string.
+
+Invariants:
+
+- Only a signed-in agent or admin can upload a sheet; any other request is refused before the file is read, and nothing is stored.
+- A file that isn't an Excel workbook, is over the size cap, unpacks past its budget or can't be read is refused with a message and nothing is stored; a sheet is never stored half-read.
+- Every column's type fits every one of its values; a column whose values disagree is VARCHAR, never a guess.
+- A Total that differs from the sum of its column is never reported as reconciled: the sheet shows the difference.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

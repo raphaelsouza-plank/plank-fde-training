@@ -1154,5 +1154,7 @@ someone holding the owner's password.
 
 ## Not built yet
 
+**Spreadsheets into the Database (reading the ledger line by line).** An agent will be able to upload an Excel workbook on a new page, `/admin/sheets`, and WorkBot will read it the way a person would: past a merged title, a formula as its result, every column given one type and a name ready for a database. It will check the Total row against the sum of each column, and say by how much any figure is off. A 50,000-row export should be read in under a second, and each sheet kept for 30 days.
+
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
