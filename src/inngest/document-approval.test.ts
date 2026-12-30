@@ -6,6 +6,7 @@ import { query } from "@/lib/db";
 import { listDocuments } from "@/lib/documents";
 import { getItem, receive } from "@/lib/inbox";
 import { listNotifications } from "@/lib/notify";
+import { textPdf } from "@/lib/fixtures/pdf";
 import { getRequest, listRequests } from "@/lib/requests";
 
 import {
@@ -49,12 +50,14 @@ const sure = Object.fromEntries(
   Object.keys(INVOICE).map((field) => [field, 0.95]),
 );
 
-/** A PDF in the inbox, sent by Dana. */
-async function received() {
+/** A PDF in the inbox, sent by Dana: one pdf.js can't read, unless `bytes` are given. */
+async function received(
+  bytes: Uint8Array = new TextEncoder().encode("%PDF-1.7 fake invoice"),
+) {
   return receive({
     name: "invoice-6.pdf",
     mediaType: "application/pdf",
-    bytes: new TextEncoder().encode("%PDF-1.7 fake invoice"),
+    bytes,
     uploadedBy: "dana@acme.example",
   });
 }
@@ -115,8 +118,10 @@ describe("document-approval", () => {
       requestId: request!.id,
       record: INVOICE,
     });
+    // The extract step is mocked as a run from before the two paths remembers it, with
+    // no path: the document's path is unknown, not guessed.
     expect(await listDocuments(request!.id)).toMatchObject([
-      { name: "invoice-6.pdf", type: "invoice", data: INVOICE },
+      { name: "invoice-6.pdf", type: "invoice", data: INVOICE, path: null },
     ]);
     expect(await listNotifications("dana@acme.example")).toMatchObject([
       {
@@ -332,6 +337,65 @@ describe("document-approval", () => {
     expect(await getRequest(row!.requestId!)).toMatchObject({
       team: "finance",
     });
+    expect(await listDocuments(row!.requestId!)).toMatchObject([
+      { path: "file" },
+    ]);
+  });
+
+  it("reads a typed PDF from its text in both steps, and stores that path", async () => {
+    const replies = [
+      { kind: "invoice" },
+      {
+        data: INVOICE,
+        confidence: Object.keys(INVOICE).map((field) => ({
+          field,
+          score: 0.95,
+        })),
+      },
+    ];
+    const prompts: string[] = [];
+    model.current = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) => {
+        prompts.push(JSON.stringify(prompt));
+        return {
+          content: [{ type: "text", text: JSON.stringify(replies.shift()) }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage: {
+            inputTokens: {
+              total: 10,
+              noCache: 10,
+              cacheRead: undefined,
+              cacheWrite: undefined,
+            },
+            outputTokens: { total: 20, text: 20, reasoning: undefined },
+          },
+          warnings: [],
+        };
+      },
+    });
+    const item = await received(
+      textPdf([
+        [
+          "INVOICE INV-4471 from Acme Supplies Co.",
+          "Issued 2026-12-01, due 2026-12-31, Net 30",
+          "Total USD 1,551.35",
+        ],
+      ]),
+    );
+    const t = new InngestTestEngine({ function: documentApproval });
+
+    await t.execute({ events: receivedEvent(item.id) });
+
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) {
+      expect(prompt).toContain("Page 1\\nINVOICE INV-4471");
+      expect(prompt).not.toContain('"type":"file"');
+    }
+    const row = await getItem(item.id);
+    expect(row).toMatchObject({ status: "stored" });
+    expect(await listDocuments(row!.requestId!)).toMatchObject([
+      { path: "text", data: INVOICE },
+    ]);
   });
 });
 

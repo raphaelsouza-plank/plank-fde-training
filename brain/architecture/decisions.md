@@ -504,3 +504,43 @@ holds the system as a whole; this note is the why.
 - **To reverse:** `git revert` the Detect Files by Their Bytes squash commit; the inbox
   stores the type as plain text, so no migration is needed, though a stored Word or
   Excel row then can't be read again.
+
+## D26. A PDF with text goes as its text, a scan as the file
+
+- **Decision:** before a document is classified and extracted, `route` (`src/lib/extract.ts`)
+  decides how the model reads it, on every path that files one (the new-request page,
+  `POST /api/documents`, through `ingest`, and the inbox's document-approval workflow).
+  A PDF's pages are read with pdf.js, through the `unpdf` package (`pdfPages`,
+  `src/lib/pdf.ts`); when they average 50 letters and digits a page or more (`scanned`)
+  and their text, labelled "Page 1", "Page 2", fits in 20,000 characters, the PDF goes as
+  that text. Reading stops past 20,000 characters, and a PDF isn't read as text at all
+  when it has over 100 pages, is encrypted, its Flate streams unpack past 32 MB, or it
+  names a filter that wraps a stream or unpacks past that measure (ASCIIHex, ASCII85, LZW, RunLength,
+  Brotli): pdf.js unpacks with no limit, so a 3 MB PDF of packed zeros took 3 GB. A scan, a longer PDF, one pdf.js can't read and an image go as the file.
+  The path is stored on the document and shown on the request page ("read from its text"
+  or "read from the file itself"); `pnpm extract --file` forces the file, to compare the
+  two on one document.
+- **Ticket:** Two Paths for a PDF.
+- **Why:** a PDF sent whole is billed as page images and text together; its text alone
+  costs a fraction of that and reads the same when the PDF was typed.
+- **Turned down:** 100 letters a page, which sent a short typed test document down the
+  scan path; cutting a long PDF's text at 20,000 characters, which would lose its later
+  pages; sending every PDF as text, which reads nothing of a scan; and a hand-written
+  PDF reader, since PDF text needs fonts, encodings and compressed streams.
+- **Price:** a dependency, `unpdf` (pdf.js), which takes over the buffer it is handed, so
+  it reads a copy of each PDF. 50 is a heuristic: a sparse typed page below it goes as
+  the file, which costs more and loses nothing. A scan with a text layer from OCR passes
+  and goes as that text, as good as the OCR was. The router averages a document's pages,
+  so a typed cover on top of scanned pages can send the whole file as text and lose the
+  scans; splitting a document by page or region is left out. A PDF is parsed once more
+  at each read (the inbox's two steps each route it). A PDF using one of the five
+  refused filters, or encrypted (even with no password), goes as the file, which costs
+  more and loses nothing. The image decoders (JPEG, JPEG 2000, JBIG2, CCITT) are not
+  measured: pdf.js skips images when it reads text, but one named on a font or a page's
+  contents would be decoded, so a crafted PDF can still make pdf.js hold the picture it
+  describes in memory. And the check bounds memory, not time: one content stream drawn
+  by many pages is interpreted once for each (10 pages sharing a 30 MB stream took 20 s).
+  Running pdf.js in a process of its own with a time limit is the fix left for later.
+- **Revisit:** when scans with typed covers arrive, or OCR layers prove poor.
+- **To reverse:** `git revert` the Two Paths for a PDF squash commit and remove `unpdf`;
+  the `documents.path` column stays, unused (the schema is only ever appended to).

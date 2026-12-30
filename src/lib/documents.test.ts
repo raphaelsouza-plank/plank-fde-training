@@ -12,6 +12,7 @@ import {
   withRules,
 } from "./documents";
 import { ExtractError } from "./extract";
+import { scanPdf, textPdf } from "./fixtures/pdf";
 import { createRequest, getRequest, listRequests } from "./requests";
 
 // The unit project runs against an in-memory database; every test starts empty.
@@ -30,12 +31,17 @@ const usage = {
   outputTokens: { total: 20, text: 20, reasoning: undefined },
 };
 
-/** A test model that answers each call with the next reply, as JSON, and counts the calls. */
+/**
+ * A test model that answers each call with the next reply, as JSON, counts the calls
+ * and keeps each call's prompt, as JSON.
+ */
 function scripted(...replies: unknown[]) {
   let calls = 0;
+  const prompts: string[] = [];
   const model = new MockLanguageModelV4({
-    doGenerate: async () => {
+    doGenerate: async ({ prompt }) => {
       calls += 1;
+      prompts.push(JSON.stringify(prompt));
       return {
         content: [{ type: "text", text: JSON.stringify(replies.shift()) }],
         finishReason: { unified: "stop", raw: undefined },
@@ -44,7 +50,7 @@ function scripted(...replies: unknown[]) {
       };
     },
   });
-  return { model, calls: () => calls };
+  return { model, calls: () => calls, prompts };
 }
 
 const INVOICE: Invoice = {
@@ -232,6 +238,7 @@ describe("syncContacts", () => {
         data: EMAIL,
         confidence: {},
         review: [],
+        path: "file",
       });
     }
 
@@ -262,6 +269,7 @@ describe("saveDocument and listDocuments", () => {
       data: INVOICE,
       confidence: { vendor: 1, total: 0.6 },
       review: ["total"],
+      path: "file",
     });
     await saveDocument({
       requestId: request.id,
@@ -270,6 +278,7 @@ describe("saveDocument and listDocuments", () => {
       data: EMAIL,
       confidence: {},
       review: [],
+      path: "file",
     });
 
     const documents = await listDocuments(request.id);
@@ -300,6 +309,7 @@ describe("saveDocument and listDocuments", () => {
       data: INVOICE,
       confidence: {},
       review: [],
+      path: "file",
     });
     await query(
       `INSERT INTO documents (id, request_id, type, name, data, confidence, review)
@@ -352,6 +362,80 @@ describe("ingest", () => {
       review: ["tax"],
     });
     expect(await listDocuments(request.id)).toEqual([document]);
+  });
+
+  it("files a typed PDF from its text and a scan of the same invoice from the file, with the same fields", async () => {
+    const answers = () =>
+      scripted(
+        { kind: "invoice" },
+        {
+          data: INVOICE,
+          confidence: Object.keys(INVOICE).map((field) => ({
+            field,
+            score: 0.95,
+          })),
+        },
+      );
+    const typed = answers();
+    const scan = answers();
+
+    const fromText = await ingest(
+      {
+        kind: "file",
+        data: textPdf([
+          [
+            "INVOICE INV-4471 from Acme Supplies Co.",
+            "Issued 2026-12-01, due 2026-12-31, Net 30",
+            "Total USD 1,551.35",
+          ],
+        ]),
+        mediaType: "application/pdf",
+      },
+      "invoice-typed.pdf",
+      typed.model,
+    );
+    const fromFile = await ingest(
+      { kind: "file", data: scanPdf(1), mediaType: "application/pdf" },
+      "invoice-scan.pdf",
+      scan.model,
+    );
+
+    // Both routed, classified and extracted in 2 calls each, no more.
+    expect([typed.calls(), scan.calls()]).toEqual([2, 2]);
+    for (const prompt of typed.prompts) {
+      expect(prompt).toContain("Page 1\\nINVOICE INV-4471");
+      expect(prompt).not.toContain('"type":"file"');
+    }
+    for (const prompt of scan.prompts) {
+      expect(prompt).toContain('"mediaType":"application/pdf"');
+      expect(prompt).not.toContain("Page 1");
+    }
+    expect(fromText.document).toMatchObject({ path: "text", data: INVOICE });
+    expect(fromFile.document).toMatchObject({ path: "file", data: INVOICE });
+    expect(fromFile.request.title).toBe(fromText.request.title);
+    expect(await listDocuments(fromText.request.id)).toEqual([
+      fromText.document,
+    ]);
+  });
+
+  it("files a PDF pdf.js can't read from the file, never failing on it", async () => {
+    const { model, prompts } = scripted(
+      { kind: "invoice" },
+      { data: INVOICE, confidence: [] },
+    );
+
+    const { document } = await ingest(
+      {
+        kind: "file",
+        data: new TextEncoder().encode("%PDF-1.7 broken invoice"),
+        mediaType: "application/pdf",
+      },
+      "broken.pdf",
+      model,
+    );
+
+    expect(document.path).toBe("file");
+    expect(prompts[0]).toContain('"mediaType":"application/pdf"');
   });
 
   it("stores nothing when the model can't say what the document is", async () => {

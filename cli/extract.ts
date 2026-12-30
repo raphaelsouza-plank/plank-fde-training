@@ -1,12 +1,13 @@
 /**
- * A document's record in the terminal: `pnpm extract <file or url> [--as invoice|email|letter|job]`.
+ * A document's record in the terminal: `pnpm extract <file or url> [--as invoice|email|letter|job] [--file]`.
  *
- * Reads a file (a PDF or an image whole, HTML as its text, anything else as text) or a
- * public web page, and has claude-haiku-5-5 fill in the document model's schema for its
- * kind. Without --as it first classifies the document (one more call). Prints the kind,
- * the record as JSON, the confidence in each field and the fields to check, those under
- * 0.8. Each call spends ANTHROPIC_API_KEY credit, and a PDF or an image is billed whole,
- * by the token.
+ * Reads a file or a public web page as route does: a PDF as its pages' text, or whole
+ * when it is a scan; an image whole; HTML and anything else as text. --file sends a PDF
+ * whole whatever its text, to compare the two paths on one document. claude-haiku-5-5
+ * fills in the document model's schema for its kind; without --as it first classifies
+ * the document (one more call). Prints the kind, the path, the record as JSON, the
+ * confidence in each field and the fields to check, those under 0.8. Each call spends
+ * ANTHROPIC_API_KEY credit, and a PDF or an image sent whole is billed by the token.
  */
 import { statSync } from "node:fs";
 import { basename } from "node:path";
@@ -22,11 +23,12 @@ import {
 } from "../src/lib/document-model.ts";
 import {
   classify,
-  content,
   extract,
   ExtractError,
   fromPath,
   KIND_NAMES,
+  PATH_LABELS,
+  route,
   type Source,
 } from "../src/lib/extract.ts";
 import { ReadPageError } from "../src/lib/web.ts";
@@ -35,7 +37,7 @@ import { modelFor, modelIdFor } from "../src/lib/routing.ts";
 const EXTRACT_MODEL = modelIdFor("extract");
 
 const USAGE =
-  "Usage: pnpm extract <file or url> [--as invoice|email|letter|job]\n";
+  "Usage: pnpm extract <file or url> [--as invoice|email|letter|job] [--file]\n";
 
 /** A regular file, not a directory: `fromPath` can only read a file. */
 const isFile = (path: string) =>
@@ -89,7 +91,9 @@ try {
     ? { kind: "url", url: target }
     : await fromPath(target);
   // Read once: a page is fetched here, and both calls get the same parts.
-  const parts = await content(source);
+  const { path, parts } = await route(source, {
+    file: args.includes("--file"),
+  });
   let kind: DocumentKind;
   let how: string;
   if (as) {
@@ -102,7 +106,7 @@ try {
   const result = await extract(parts, documentSchemas[kind], model);
 
   stdout.write(
-    `${isUrl ? target : basename(target)}: ${kind} (${how}), on ${EXTRACT_MODEL}, ${result.attempts} attempt${result.attempts === 1 ? "" : "s"}.\n\n`,
+    `${isUrl ? target : basename(target)}: ${kind} (${how}), ${PATH_LABELS[path]}, on ${EXTRACT_MODEL}, ${result.attempts} attempt${result.attempts === 1 ? "" : "s"}.\n\n`,
   );
   stdout.write(`${clean(JSON.stringify(result.data, null, 2))}\n\n`);
   stdout.write("Confidence:\n");

@@ -668,17 +668,46 @@ from, to, text }` per stretch of time, merging consecutive frames that show the 
   a backtracking regex. A file over
   the cap, or a part it can't unpack, throws `OfficeFileError`. Formulas give their saved
   values; formatting, pictures, comments and charts are not read
+- `src/lib/pdf.ts`: a PDF's text, for route (D26). `pdfPages(bytes)` gives each page's
+  text, in order, through pdf.js (the `unpdf` package); pdf.js takes over (empties) the
+  buffer it is handed, so it gets a copy (`new Uint8Array`, since a Buffer's `slice()`
+  is a view of the same memory) and the caller keeps the file. It reads one page at a
+  time and stops once the text passes the characters asked for (content asks for
+  `MAX_TEXT_CHARACTERS`: what comes after would go as the file anyway). Before pdf.js
+  sees a PDF, `checkStreams` throws for one naming a filter that wraps a stream or
+  unpacks past its measure (ASCIIHex, ASCII85, LZW, RunLength, Brotli, by name or
+  abbreviation, `#` escapes decoded), for an encrypted one (pdf.js opens a PDF encrypted
+  with no password and unpacks what it decrypts), or for one whose Flate streams unpack
+  past `MAX_PDF_UNPACKED_BYTES` (32 MB) in all: pdf.js unpacks with no limit, so a 3 MB
+  PDF of packed zeros took 3 GB. It reads no dictionary: it unpacks, with zlib's own cap,
+  any data with a Flate header where pdf.js could start a stream (the line after a
+  `stream` keyword), and checks each unpacked stream the same way (an object stream's
+  names, Flate packed twice). It bounds memory, not time: a stream drawn by many pages
+  is interpreted once for each. It also throws for a PDF over `MAX_PDF_PAGES` (100) before reading
+  any text, and whatever pdf.js throws for a file it can't read. `scanned(pages)` is true when the pages average fewer
+  than `SCANNED_BELOW` (50) letters and digits of any script (spaces and punctuation
+  don't count), and for no pages. A heuristic: 100 sent a short typed document down the
+  scan path; a sparse typed page below 50 goes as the file, which costs more and loses
+  nothing. It averages, so a typed cover on scanned pages passes
 - `src/lib/extract.ts`: a document into a record. A `Source` is `{ kind: "text", text }`,
   `{ kind: "url", url }` or `{ kind: "file", data, mediaType }` (`MEDIA_TYPES` in
   `files.ts`: PDF, PNG, JPEG, WebP, Word and Excel). `content(source)` makes the message
   parts: text cut at 20,000 characters (`MAX_TEXT_CHARACTERS`), a page read with
   `fetchPage` (public addresses only, redirects checked, at most 512 KB,
-  `EXTRACT_PAGE_BYTES`) and `htmlToText` under its address, a PDF or an image as a file
-  part, whole, billed by the token (a PDF past the model's page limit fails; it isn't
-  split), and a Word document or a workbook as its text (`officeText`), cut the same way;
+  `EXTRACT_PAGE_BYTES`) and `htmlToText` under its address, a PDF as its pages' text
+  or the file (below), an image as a file part, whole, billed by the token (a PDF sent
+  whole past the model's page limit fails; it isn't split), and a Word document or a workbook as its text (`officeText`), cut the same way;
   one that can't be read throws `ExtractError`. A file over `MAX_FILE_BYTES` (5 MB for an
   image, 10 MB for Word or Excel, 32 MB for a PDF) throws `ExtractError`, and `fromPath`
   checks the size before reading.
+  A PDF goes as its pages' text (`pdfPages`), each under "Page N", unless it is a scan
+  (`scanned`), its labelled text passes `MAX_TEXT_CHARACTERS` (so no page is cut) or
+  pdf.js can't read it (any error: it still goes, as the file); then, or with `file:
+true` (to compare the two paths on one document; `pnpm extract --file`), it goes as the
+  file, byte for byte (D26). So every reader of a source, `classify`, `extract` and the
+  eval too, reads a PDF this way. `route(source, { file })` gives content's parts and the
+  path they took, `text` or `file` (`READ_PATHS`, worded by `PATH_LABELS`), for the paths
+  that store it. Neither calls a model.
   `fromPath(path)` reads .pdf, .png, .jpg, .jpeg and .webp as files, .html as its text,
   anything else as text. `extract(input, schema, model, { attempts, threshold })` (a
   source, or parts already made, so a page is read once) wraps the schema as `{ data,
@@ -709,9 +738,10 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   complaint or a question goes to support, any other email to operations, with its
   urgency as the priority; a letter, a form or a job posting goes to operations; the
   title is cut to 120 characters and the details to 2,000. `ingest(source, name, model)`
-  reads the source once, classifies it, extracts it, files the request and keeps the
-  record with `saveDocument` in the `documents` table (request, type, name, time, and
-  data, confidence and review as jsonb, bound as the values themselves), after
+  routes the source once (`route`), classifies it, extracts it, files the request and
+  keeps the record with `saveDocument` in the `documents` table (request, type, name,
+  time, the path it was read by, `text` or `file`, null for one stored before paths,
+  and data, confidence and review as jsonb, bound as the values themselves), after
   `withRules(type, data, review)`: an invoice the rules flag (over 5,000, for the finance
   lead) gets `flags` and "flags" on its review list, once; the document-approval
   workflow runs it at extraction too, so the flag waits for a person in the inbox.
@@ -727,7 +757,8 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   `DocumentUpload`) calls `submitDocument`, which refuses a file over 32 MB unread,
   decides its type from its bytes (`readUpload`), takes the 2 turns, ingests it and redirects to the request. A failure to record
   analytics never fails a filed request; the request's page shows the record under Documents with
-  `DocumentFields`, a Check badge on each field to review. The page and the route allow
+  `DocumentFields`, a Check badge on each field to review, and says how it was read:
+  "read from its text" or "read from the file itself". The page and the route allow
   120 seconds
 - `src/inngest/`: durable workflows on Inngest. `client.ts` is the client (`id:
 "workbot"`), with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` from `config`: with no
@@ -741,7 +772,8 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   (the decision, approved or rejected, and the corrected fields) and
   `reminders/requested` (with `watch/requested` and `tickets/sync-requested`, which name nothing). `document-approval.ts` is the workflow (`retries: 3`, per step):
   the steps `classify` and `extract` (on the small model, the bytes read from the inbox
-  row), then, when fields need review, `waitForEvent("review", { event: documentReviewed,
+  row and routed in each, `route`: the same bytes take the same path; `extract` returns
+  the path, which `attach` stores, null for a run remembered from before paths), then, when fields need review, `waitForEvent("review", { event: documentReviewed,
 match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the row
   awaits review, and `<team>-reviewers` are told which fields to check), so a review
   sent at once is never missed: no answer runs `expire`, a rejection `reject`, and an

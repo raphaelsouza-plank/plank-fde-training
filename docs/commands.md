@@ -146,9 +146,12 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   credit (90 frames are 12 image calls, plus 1 for the timeline and 1 for the answer): ask
   before running it. Only the pictures are read; the audio isn't transcribed, which would
   need a hosted speech-to-text provider. Needs ffmpeg and ffprobe (`brew install ffmpeg`)
-- `pnpm extract <file or url> [--as invoice|email|letter|job]`: a document's record in the
-  terminal (`cli/extract.ts`): a PDF or an image read whole, HTML as its text, anything
-  else as text, or a public web page; claude-haiku-5-5 fills in the kind's schema
+- `pnpm extract <file or url> [--as invoice|email|letter|job] [--file]`: a document's record in the
+  terminal (`cli/extract.ts`): a PDF as its pages' text, or whole when it is a scan, its
+  text passes 20,000 characters or pdf.js can't read it (`route`, D26), and `--file` to
+  send a PDF whole whatever its text and compare the two paths; an image read whole,
+  HTML as its text, anything else as text, or a public web page; it prints which path
+  the document took; claude-haiku-5-5 fills in the kind's schema
   (`src/lib/document-model.ts`), classifying the document first without --as (one more
   call). Prints the kind and how it was chosen, the record as JSON, the confidence in
   each field and the fields to check (under 0.8). It spends ANTHROPIC_API_KEY credit, a

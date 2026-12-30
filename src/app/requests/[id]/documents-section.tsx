@@ -1,5 +1,6 @@
 import { DocumentFields } from "@/components/document-fields";
 import { type StoredDocument } from "@/lib/documents";
+import { PATH_LABELS } from "@/lib/extract";
 import { customer } from "@/lib/customer";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
@@ -10,7 +11,7 @@ const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
 
 /**
  * The Documents section of a request's page: each document the request was filed from,
- * with its name, when WorkBot read it and its record field by field (DocumentFields),
+ * with its name, how and when the assistant read it and its record field by field (DocumentFields),
  * the doubtful fields marked Check. Nothing when the request has no documents.
  */
 export function DocumentsSection({
@@ -38,7 +39,7 @@ export function DocumentsSection({
               <span className="font-medium break-words text-foreground">
                 {document.name}
               </span>{" "}
-              · read{" "}
+              · {document.path ? `${PATH_LABELS[document.path]} on` : "read"}{" "}
               <time dateTime={document.createdAt.toISOString()}>
                 {DATE_FORMAT.format(document.createdAt)} UTC
               </time>

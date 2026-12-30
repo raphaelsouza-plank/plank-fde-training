@@ -22,6 +22,7 @@ import {
   officeText,
   XLSX,
 } from "./files.ts";
+import { pdfPages, scanned } from "./pdf.ts";
 import { fetchPage, htmlToText, type FetchPageOptions } from "./web.ts";
 
 /**
@@ -69,12 +70,15 @@ function cut(text: string): string {
 /**
  * A source as message parts. Text is cut at MAX_TEXT_CHARACTERS. A page is read with
  * fetchPage (public addresses only, every redirect checked, at most EXTRACT_PAGE_BYTES) and
- * htmlToText, under its address. A file goes in whole as a file part: a model reads a
- * PDF or an image itself, billed by the token, so a long PDF costs more than its text.
+ * htmlToText, under its address. A PDF with text goes as its pages' text, each under
+ * "Page N" (D26); a scan (scanned), a PDF whose text passes MAX_TEXT_CHARACTERS (so no
+ * page is cut) or one pdf.js can't read goes in whole as a file part, as an image does:
+ * a model reads it itself, billed by the token. `file: true` sends a PDF whole whatever
+ * its text, to compare the two paths on one document.
  */
 export async function content(
   source: Source,
-  options: { page?: FetchPageOptions } = {},
+  options: { file?: boolean; page?: FetchPageOptions } = {},
 ): Promise<Part[]> {
   switch (source.kind) {
     case "text":
@@ -104,8 +108,48 @@ export async function content(
           throw error;
         }
       }
+      if (source.mediaType === "application/pdf" && !options.file) {
+        const text = await pagesText(source.data);
+        if (text !== null) return [{ type: "text", text }];
+      }
       return [{ type: "file", data: source.data, mediaType: source.mediaType }];
   }
+}
+
+/** How a document reached the model: as text (its own, or its pages'), or as the file. */
+export const READ_PATHS = ["text", "file"] as const;
+export type ReadPath = (typeof READ_PATHS)[number];
+
+/** How each path reads on a page or in the terminal. */
+export const PATH_LABELS: Record<ReadPath, string> = {
+  text: "read from its text",
+  file: "read from the file itself",
+};
+
+/**
+ * A source as content() makes its parts, and the path they took (D26): `file` when the
+ * model gets the file itself, `text` otherwise. No model is called.
+ */
+export async function route(
+  source: Source,
+  options: { file?: boolean; page?: FetchPageOptions } = {},
+): Promise<{ path: ReadPath; parts: Part[] }> {
+  const parts = await content(source, options);
+  return {
+    path: parts.some((part) => part.type === "file") ? "file" : "text",
+    parts,
+  };
+}
+
+/** A PDF's pages as labelled text, or null when it must go as the file. */
+async function pagesText(data: Uint8Array): Promise<string | null> {
+  // Any file pdf.js can't read still reaches the model, as the file.
+  const pages = await pdfPages(data, MAX_TEXT_CHARACTERS).catch(() => null);
+  if (!pages || scanned(pages)) return null;
+  const text = pages
+    .map((page, i) => `Page ${i + 1}\n${page.trim()}`)
+    .join("\n\n");
+  return text.length > MAX_TEXT_CHARACTERS ? null : text;
 }
 
 /** Throws ExtractError for a file too large to send whole. */
