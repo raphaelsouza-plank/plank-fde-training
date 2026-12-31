@@ -1664,8 +1664,6 @@ Invariants:
 - A caller with no person (no session and no visitor cookie) reads and stores nothing on the server.
 - Every stored message carries one channel from a fixed list (web, sms, whatsapp, imessage, slack); a message with any other channel is refused before it is stored.
 
-## Todo
-
 ### One Person Across Channels
 
 High · M · Feature
@@ -1682,6 +1680,8 @@ Invariants:
 - A code links at most one address, once, within 10 minutes of being made; a used, expired or unknown code changes no channel row.
 - An address that has not linked gets only its own conversation and the tools for customers; it never reads or writes another person's conversation.
 - Every channel row names a channel from the fixed list (web, sms, whatsapp, imessage, slack) and a checked address (a phone number in E.164 form, a Slack user id); anything else is refused before it is stored.
+
+## Todo
 
 ## Backlog
 

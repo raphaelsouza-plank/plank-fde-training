@@ -561,6 +561,8 @@ one, which is left open, not merged, until they are done.
 
 **One Turn for Every Channel (one notebook, whichever door you came in by).** WorkBot now keeps each chat's conversation on its own server, not only in your browser, with every message marked by the door it came through: the web, SMS, WhatsApp, iMessage or Slack. When you ask on the web, it answers with the whole conversation, so a question you asked on your phone counts too, and a message your browser has but the server hasn't saved yet is never lost. Opening a chat shows the server's copy, with a small "via WhatsApp" under each message that came another way. Only the web chat exists so far; the other channels come in later parts. A conversation is deleted 90 days after its last message, and "Forget all" in the settings deletes it with the memories, though only an admin sees that button for now.
 
+**One Person Across Channels (a ticket that says it's you).** Under the chat on `/chat`, "Continue on your phone" shows a code of 8 characters, with no 0, O, 1 or I to mix up, and buttons that open WhatsApp or your text messages with "link" and the code already typed. Send it and your phone joins that same conversation, so the next question you text is answered with everything you said on the web. A code works once and for 10 minutes; a wrong, used or old one links nothing and says so. Employees get a code for Slack on their settings page, and a signed-in person keeps the tools of their role on the phone, while anyone else gets the ones for customers. A number that never sends a code is a stranger with a conversation of its own. Nothing receives texts or Slack messages yet: the part that answers them is ready, and the connections to WhatsApp, SMS and Slack come later.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -1164,5 +1166,3 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**One Person Across Channels (a ticket that says it's you).** You will be able to pick up a web chat on your phone: the chat page shows an 8-letter code, and sending "link" and that code by WhatsApp or SMS, or from Slack for employees, carries the same conversation over, for 10 minutes and once only. A number that never sends a code stays a stranger with a conversation of its own.
