@@ -1,4 +1,4 @@
-import { safeValidateUIMessages, type UIMessage } from "ai";
+import { safeValidateUIMessages, type ToolSet, type UIMessage } from "ai";
 import { after } from "next/server";
 
 import { replacements } from "@/lib/cache";
@@ -24,6 +24,7 @@ import { withTrace } from "@/lib/tracing";
 import {
   GetRequestSchema,
   MAX_BODY_BYTES,
+  OPENED_MESSAGES,
   PostRequestSchema,
   type ErrorResponse,
   type GetResponse,
@@ -182,22 +183,20 @@ export async function POST(request: Request) {
   }
   countChatBurst(visitor, ip);
 
-  // The conversation the turn answers: with a person, the server's copy when there is
-  // one, then each browser message it doesn't have (a turn whose save hasn't landed), so
+  // The conversation the turn answers, read beside the prompt and the note: with a
+  // person, the server's copy when there is one, checked as the browser's messages are,
+  // then each browser message it doesn't have (a turn whose save hasn't landed), so
   // turns taken on another channel are part of the answer; without one, the browser's.
-  let conversation = messages.data;
-  let caller;
-  try {
-    let stored;
-    [stored, caller] = await Promise.all([
-      owner ? loadConversation(owner, input.data.id) : null,
-      visitorCaller(),
-    ]);
-    if (stored) conversation = merge(stored, messages.data);
-  } catch (error) {
-    console.error(`/api/chat: the conversation can't be read: ${error}`);
-    return unavailable();
-  }
+  const caller = await visitorCaller();
+  const conversation = (async () => {
+    const stored = owner ? await loadConversation(owner, input.data.id) : null;
+    if (!stored || !(await usable(stored, tools))) return messages.data;
+    return merge(
+      stored,
+      messages.data,
+      input.data.trigger === "regenerate-message",
+    );
+  })();
 
   // The system prompt's version for this caller (an A/B split set at /admin/prompts),
   // the person's memory note as the chat began, and the conversation trimmed to the
@@ -234,26 +233,30 @@ export async function POST(request: Request) {
         const message = await reply;
         // No reply (the client left, or no model answered): a failed turn saves nothing.
         if (!message || !textOf(message)) return;
-        try {
-          await saveConversation(owner, input.data.id, [
-            ...conversation.map((each) => marked(each, "web")),
+        // The conversation with its reply, and what the exchange taught WorkBot: neither
+        // waits for the other, and each failure is logged on its own.
+        await Promise.all([
+          saveConversation(owner, input.data.id, [
+            ...turn.conversation.map((each) => marked(each, "web")),
             marked(message, "web"),
-          ]);
-        } catch (error) {
-          console.error(`/api/chat: the conversation can't be saved: ${error}`);
-        }
-        try {
-          await rememberExchange({
+          ]).catch((error) =>
+            console.error(
+              `/api/chat: the conversation can't be saved: ${error}`,
+            ),
+          ),
+          rememberExchange({
             visitor: owner,
             model: modelFor("extract"),
             exchange: {
-              user: textOf(conversation.findLast((m) => m.role === "user")),
+              user: textOf(
+                turn.conversation.findLast((m) => m.role === "user"),
+              ),
               assistant: textOf(message),
             },
-          });
-        } catch (error) {
-          console.error(`/api/chat: the memories can't be updated: ${error}`);
-        }
+          }).catch((error) =>
+            console.error(`/api/chat: the memories can't be updated: ${error}`),
+          ),
+        ]);
       });
     }
 
@@ -268,8 +271,9 @@ export async function POST(request: Request) {
 /**
  * The server's copy of a chat: GET /api/chat?id=<chat id>
  *
- * Answers `{ messages }`, the conversation as every channel left it, each message with
- * the channel it came by, for the chat page to open. Only the conversation's person gets
+ * Answers `{ messages }`, the newest OPENED_MESSAGES of the conversation as every channel
+ * left it, each with the channel it came by, for the chat page to open (fewer than
+ * MAX_MESSAGES, so the chat can send them back with a new question). Only the conversation's person gets
  * it, the person read on the server (the signed-in user, else the browser's visitor
  * cookie): someone else's id, an unknown one, or a caller with no person all get a 404,
  * so an id never shows whether it exists. A WorkBot key that signs no one in is a 401.
@@ -298,7 +302,24 @@ export async function GET(request: Request) {
       { status: 404, headers },
     );
   }
-  return Response.json({ messages } as GetResponse, { headers });
+  return Response.json(
+    { messages: messages.slice(-OPENED_MESSAGES) } as GetResponse,
+    { headers },
+  );
+}
+
+/**
+ * Whether a stored conversation may reach the model: valid UI messages for the caller's
+ * tools (`safeValidateUIMessages`) naming no tool the caller lacks, as the browser's
+ * are. One that isn't is logged and left out, and the browser's copy stands.
+ */
+async function usable(stored: UIMessage[], tools: ToolSet): Promise<boolean> {
+  const valid = await safeValidateUIMessages({ messages: stored, tools });
+  if (valid.success && unknownTools(stored, tools).length === 0) return true;
+  console.error(
+    "/api/chat: the stored conversation isn't usable by this caller; the browser's stands.",
+  );
+  return false;
 }
 
 /** A message's text, its text parts joined. */

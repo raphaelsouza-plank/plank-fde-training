@@ -1598,4 +1598,78 @@ describe("the conversation the server keeps", () => {
     expect(missing.status).toBe(400);
     ErrorResponseSchema.parse(await missing.json());
   });
+
+  it("on a regenerate, answers without the reply the browser dropped, and keeps only the new one", async () => {
+    visitor.id = ANA;
+    await saveConversation(ANA, "chat-r", [
+      message("m1", "user", "Write a haiku", "web"),
+      message("a1", "assistant", "An old haiku.", "web"),
+    ]);
+    const reply = fakeModel("text");
+    model.current = reply;
+
+    const response = await post({
+      id: "chat-r",
+      trigger: "regenerate-message",
+      messages: [message("m1", "user", "Write a haiku")],
+    });
+    await finish(response);
+
+    expect(sent(reply)).toEqual(["user: Write a haiku"]);
+    const stored = (await loadConversation(ANA, "chat-r"))!;
+    expect(stored.map((each) => each.id)).toEqual(["m1", stored[1]!.id]);
+    expect(stored[1]!.id).not.toBe("a1");
+  });
+
+  it("leaves out a stored conversation that names a tool the caller lacks, and answers the browser's", async () => {
+    visitor.id = ANA;
+    await saveConversation(ANA, "chat-t", [
+      message("m1", "user", "Hi", "web"),
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-comment_ticket",
+            toolCallId: "call-9",
+            state: "output-available",
+            input: { id: 1, text: "planted" },
+            output: "done",
+          },
+        ],
+        metadata: { channel: "slack" },
+      } as UIMessage,
+    ]);
+    const reply = fakeModel("text");
+    model.current = reply;
+
+    const response = await post({
+      id: "chat-t",
+      messages: [message("m2", "user", "Hello")],
+    });
+    await finish(response);
+
+    expect(sent(reply)).toEqual(["user: Hello"]);
+  });
+
+  it("refuses a chat id over 200 characters, and gives the page only the newest 40 messages", async () => {
+    const long = await post({
+      id: "x".repeat(201),
+      messages: [message("m1", "user", "Hi")],
+    });
+    expect(long.status).toBe(400);
+
+    visitor.id = ANA;
+    await saveConversation(
+      ANA,
+      "chat-l",
+      Array.from({ length: 60 }, (_, i) =>
+        message(`m${i}`, "user", `Question ${i}`, "web"),
+      ),
+    );
+    const body = GetResponseSchema.parse(await (await get("chat-l")).json());
+    expect(body.messages.map((each) => each.id)).toEqual(
+      Array.from({ length: 40 }, (_, i) => `m${i + 20}`),
+    );
+  });
 });
