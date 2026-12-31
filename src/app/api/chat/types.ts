@@ -13,8 +13,11 @@ export const MAX_BODY_BYTES = 200_000;
  * its messages. The messages themselves are checked by `safeValidateUIMessages`, which
  * knows the shapes of the parts, tool parts included.
  */
+/** A chat's id: the key its conversation is kept under, so it is bounded. */
+const ChatIdSchema = z.string().trim().min(1, "The chat needs an id.").max(200);
+
 export const PostRequestSchema = z.object({
-  id: z.string().trim().min(1, "The chat needs an id.").max(200),
+  id: ChatIdSchema,
   /** useChat's: a regenerate replaces the reply the browser dropped (`merge`). */
   trigger: z.enum(["submit-message", "regenerate-message"]).optional(),
   messages: z
@@ -27,7 +30,7 @@ export type PostRequest = z.infer<typeof PostRequestSchema>;
 
 /** GET /api/chat?id=…: the conversation the server keeps for that chat. */
 export const GetRequestSchema = z.object({
-  id: z.string().trim().min(1, "The chat needs an id.").max(200),
+  id: ChatIdSchema,
 });
 
 /** The newest messages GET gives, so a conversation opened and sent stays under MAX_MESSAGES. */

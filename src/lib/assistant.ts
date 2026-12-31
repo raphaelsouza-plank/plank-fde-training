@@ -27,8 +27,6 @@ export type Turn = {
   system: string;
   label: string;
   memoryNote: string;
-  /** The conversation as it stands, whole: what the channel keeps once it is answered. */
-  conversation: UIMessage[];
   /** The conversation trimmed to the context budget: what the model reads. */
   messages: UIMessage[];
   summary: string | null;
@@ -48,8 +46,8 @@ export class TurnUnavailable extends Error {
 export async function prepare(options: {
   model: LanguageModel;
   tools: ToolSet;
-  /** The conversation, or its read: awaited beside the prompt and the note. */
-  messages: UIMessage[] | Promise<UIMessage[]>;
+  /** The conversation's read: awaited beside the prompt and the note. */
+  messages: Promise<UIMessage[]>;
   chatId: string;
   /** Who the traces and the prompt's A/B split count the call for. */
   caller: string;
@@ -72,7 +70,7 @@ export async function prepare(options: {
           unreadable("memory note"),
         )
       : "",
-    Promise.resolve(options.messages).catch(unreadable("conversation")),
+    options.messages.catch(unreadable("conversation")),
   ]);
   if (prompt === null || note === null || conversation === null) {
     throw new TurnUnavailable(
@@ -104,7 +102,6 @@ export async function prepare(options: {
     system: prompt.text,
     label: prompt.label,
     memoryNote: note,
-    conversation,
     messages: history.messages,
     summary: history.summary?.text ?? null,
   };

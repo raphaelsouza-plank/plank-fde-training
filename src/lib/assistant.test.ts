@@ -49,7 +49,7 @@ describe("prepare and answer", () => {
     const turn = await prepare({
       model,
       tools: {},
-      messages: [question],
+      messages: Promise.resolve([question]),
       chatId: "chat-1",
       caller: "api",
       owner: VISITOR,
@@ -81,7 +81,7 @@ describe("prepare and answer", () => {
     const turn = await prepare({
       model,
       tools: {},
-      messages: [question],
+      messages: Promise.resolve([question]),
       chatId: "chat-2",
       caller: "api",
       owner: undefined,

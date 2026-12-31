@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { Message } from "@/components/message";
+import { isMessage } from "@/lib/conversations";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MODEL_UNAVAILABLE } from "@/lib/chat-errors";
@@ -66,17 +67,12 @@ async function loadServerCopy(id: string): Promise<UIMessage[] | null> {
     if (!response.ok) return null;
     const body: unknown = await response.json();
     const messages = (body as { messages?: unknown } | null)?.messages;
-    // The shape useChat needs, checked rather than taken on trust.
-    const fits =
-      Array.isArray(messages) &&
+    // The shape useChat needs, checked as a stored conversation is (`isMessage`).
+    return Array.isArray(messages) &&
       messages.length > 0 &&
-      messages.every(
-        (message) =>
-          typeof message?.id === "string" &&
-          ["system", "user", "assistant"].includes(message?.role) &&
-          Array.isArray(message?.parts),
-      );
-    return fits ? (messages as UIMessage[]) : null;
+      messages.every(isMessage)
+      ? messages
+      : null;
   } catch {
     return null;
   }
@@ -169,10 +165,11 @@ export const Chat = memo(function Chat({
     let open = true;
     loadServerCopy(id).then((stored) => {
       if (!open || !stored || !ready.current) return;
-      const ids = new Set(stored.map((message) => message.id));
       setMessages((current) => {
         const newest = current.at(-1);
-        return !newest || ids.has(newest.id) ? stored : current;
+        return !newest || stored.some((message) => message.id === newest.id)
+          ? stored
+          : current;
       });
     });
     return () => {

@@ -1,10 +1,10 @@
-import { safeValidateUIMessages, type ToolSet, type UIMessage } from "ai";
+import { type UIMessage } from "ai";
 import { after } from "next/server";
 
 import { replacements } from "@/lib/cache";
 import { claimsKey, userOf } from "@/lib/auth";
 import { prepare, stream, TurnUnavailable } from "@/lib/assistant";
-import { chatTools, unknownTools, webTools } from "@/lib/chat";
+import { chatTools, checkMessages, webTools } from "@/lib/chat";
 import {
   CHAT_BURST,
   CHAT_REQUESTS_PER_HOUR,
@@ -113,13 +113,10 @@ export async function POST(request: Request) {
   const tools = chatTools(
     webTools(user && { role: user.role, noteOwner: memoryOwner(user) }),
   );
-  const messages = await safeValidateUIMessages({
-    messages: input.data.messages,
-    tools,
-  });
-  if (!messages.success) {
+  const checked = await checkMessages(input.data.messages, tools);
+  if ("invalid" in checked) {
     // The SDK's message can quote the input; it goes to the server log, not the caller.
-    console.warn(`/api/chat: invalid messages: ${messages.error.message}`);
+    console.warn(`/api/chat: invalid messages: ${checked.invalid}`);
     return invalid([
       {
         code: "invalid_messages",
@@ -128,20 +125,19 @@ export async function POST(request: Request) {
       },
     ]);
   }
-
-  const unknown = unknownTools(messages.data, tools);
-  if (unknown.length > 0) {
+  if ("unknown" in checked) {
     return invalid([
       {
         code: "unknown_tool",
         // Names come from the request: cut short, so a huge one can't swell the answer.
-        message: `The web chat has no tool named ${unknown
+        message: `The web chat has no tool named ${checked.unknown
           .map((name) => name.slice(0, MAX_TOOL_NAME_LENGTH))
           .join(", ")}.`,
         path: ["messages"],
       },
     ]);
   }
+  const browser = checked.messages;
 
   let model;
   try {
@@ -187,16 +183,24 @@ export async function POST(request: Request) {
   // person, the server's copy when there is one, checked as the browser's messages are,
   // then each browser message it doesn't have (a turn whose save hasn't landed), so
   // turns taken on another channel are part of the answer; without one, the browser's.
-  const caller = await visitorCaller();
   const conversation = (async () => {
     const stored = owner ? await loadConversation(owner, input.data.id) : null;
-    if (!stored || !(await usable(stored, tools))) return messages.data;
+    if (!stored) return browser;
+    // Checked as the browser's are: one that isn't valid for this caller isn't used.
+    const usable = await checkMessages(stored, tools);
+    if (!("messages" in usable)) {
+      console.error(
+        "/api/chat: the stored conversation isn't usable by this caller; the browser's stands.",
+      );
+      return browser;
+    }
     return merge(
-      stored,
-      messages.data,
+      usable.messages,
+      browser,
       input.data.trigger === "regenerate-message",
     );
   })();
+  const caller = await visitorCaller();
 
   // The system prompt's version for this caller (an A/B split set at /admin/prompts),
   // the person's memory note as the chat began, and the conversation trimmed to the
@@ -230,14 +234,14 @@ export async function POST(request: Request) {
       // Runs once the response has gone out, so keeping adds nothing to the reply's
       // time: the conversation with its reply, then what the exchange taught WorkBot.
       after(async () => {
-        const message = await reply;
+        const [message, whole] = await Promise.all([reply, conversation]);
         // No reply (the client left, or no model answered): a failed turn saves nothing.
         if (!message || !textOf(message)) return;
         // The conversation with its reply, and what the exchange taught WorkBot: neither
         // waits for the other, and each failure is logged on its own.
         await Promise.all([
           saveConversation(owner, input.data.id, [
-            ...turn.conversation.map((each) => marked(each, "web")),
+            ...whole.map((each) => marked(each, "web")),
             marked(message, "web"),
           ]).catch((error) =>
             console.error(
@@ -248,9 +252,7 @@ export async function POST(request: Request) {
             visitor: owner,
             model: modelFor("extract"),
             exchange: {
-              user: textOf(
-                turn.conversation.findLast((m) => m.role === "user"),
-              ),
+              user: textOf(whole.findLast((m) => m.role === "user")),
               assistant: textOf(message),
             },
           }).catch((error) =>
@@ -306,20 +308,6 @@ export async function GET(request: Request) {
     { messages: messages.slice(-OPENED_MESSAGES) } as GetResponse,
     { headers },
   );
-}
-
-/**
- * Whether a stored conversation may reach the model: valid UI messages for the caller's
- * tools (`safeValidateUIMessages`) naming no tool the caller lacks, as the browser's
- * are. One that isn't is logged and left out, and the browser's copy stands.
- */
-async function usable(stored: UIMessage[], tools: ToolSet): Promise<boolean> {
-  const valid = await safeValidateUIMessages({ messages: stored, tools });
-  if (valid.success && unknownTools(stored, tools).length === 0) return true;
-  console.error(
-    "/api/chat: the stored conversation isn't usable by this caller; the browser's stands.",
-  );
-  return false;
 }
 
 /** A message's text, its text parts joined. */

@@ -4,6 +4,7 @@ import {
   convertToModelMessages,
   createIdGenerator,
   generateText,
+  safeValidateUIMessages,
   createUIMessageStreamResponse,
   isStepCount,
   streamText,
@@ -80,6 +81,25 @@ export function unknownTools(messages: UIMessage[], tools: ToolSet): string[] {
     }
   }
   return [...unknown];
+}
+
+/**
+ * UI messages checked before they reach the model, from a browser or from the store:
+ * valid for `tools` (`safeValidateUIMessages`, which knows each part's shape), and
+ * naming no tool the caller lacks (`unknownTools`). Answers the messages, or what's
+ * wrong: `invalid` with the SDK's reason, which may quote the input, so it is for the
+ * log; or `unknown` with the tool names.
+ */
+export async function checkMessages(
+  messages: unknown[],
+  tools: ToolSet,
+): Promise<
+  { messages: UIMessage[] } | { invalid: string } | { unknown: string[] }
+> {
+  const valid = await safeValidateUIMessages({ messages, tools });
+  if (!valid.success) return { invalid: valid.error.message };
+  const unknown = unknownTools(valid.data, tools);
+  return unknown.length > 0 ? { unknown } : { messages: valid.data };
 }
 
 /**
