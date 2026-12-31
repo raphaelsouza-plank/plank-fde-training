@@ -95,7 +95,12 @@ const print: Printer = async (html) => {
 const built = await build(print).finally(() => browser.close());
 
 if (dir) {
-  const names = await save(dir, built);
+  const names = await save(dir, built).catch((error: unknown) => {
+    stderr.write(
+      `pnpm formats couldn't save to ${dir}: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    process.exit(1);
+  });
   stdout.write(
     `Saved ${names.length} files to ${dir}: ${names.join(", ")}.\n\n`,
   );

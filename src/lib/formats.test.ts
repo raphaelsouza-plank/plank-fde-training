@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inflateRawSync } from "node:zlib";
 
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -285,6 +286,18 @@ describe("build and save", () => {
     expect(names).toContain("contract-10.docx");
     expect(names).toContain("export.xlsx");
     const saved = await readFile(join(dir, "built", "contract-1.docx"));
+    // Declared as Word declares a document, so Word and LibreOffice open it too: the
+    // archive's first part, [Content_Types].xml, read from its local header.
+    const name = saved.readUInt16LE(26);
+    const start = 30 + name + saved.readUInt16LE(28);
+    expect(saved.subarray(30, 30 + name).toString()).toBe(
+      "[Content_Types].xml",
+    );
+    expect(
+      inflateRawSync(
+        saved.subarray(start, start + saved.readUInt32LE(18)),
+      ).toString(),
+    ).toContain('<Override PartName="/word/document.xml"');
     expect(new Uint8Array(saved)).toEqual(
       filesOf(built).find((f) => f.name === "contract-1.docx")!.data,
     );

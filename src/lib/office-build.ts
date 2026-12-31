@@ -92,9 +92,20 @@ export function docx(
 }
 
 /** A Word package around `body`, the XML inside <w:body>. */
+/**
+ * The content types a Word package declares, so Word and LibreOffice open it as a
+ * document, not only files.ts: its relationships, its XML and its main part.
+ */
+const WORD_CONTENT_TYPES =
+  '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+  '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+  '<Default Extension="xml" ContentType="application/xml"/>' +
+  '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+  "</Types>";
+
 function wordFile(body: string, extra: Part[] = []): Uint8Array<ArrayBuffer> {
   return zip([
-    { name: "[Content_Types].xml", data: "<Types/>" },
+    { name: "[Content_Types].xml", data: WORD_CONTENT_TYPES },
     {
       name: "word/document.xml",
       data: `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
