@@ -10,6 +10,7 @@ const PARTS = {
   sessions: "sessions",
   documents: "documents",
   sheets: "sheets",
+  conversations: "conversations",
 } as const;
 
 /**
@@ -17,7 +18,8 @@ const PARTS = {
  * traces, cache reads and sync log entries by their time, every session past its
  * expiry, and the original of each document whose run ended (`ENDED_STATUSES`) longer
  * ago than its window, keeping the row, its record and its request, and each uploaded
- * sheet (file, columns, totals) older than its window. A document still
+ * sheet (file, columns, totals) older than its window, and each conversation whose last
+ * message is older than its window. A document still
  * in its run keeps its original, however old. The app queries as workbot_app for one
  * tenant (src/lib/db.ts), so only that tenant's rows go. One statement, so one round
  * trip and one snapshot; each part takes only what is past its window, so a second run
@@ -37,7 +39,9 @@ export async function purge(
          UPDATE inbox SET bytes = NULL
          WHERE bytes IS NOT NULL AND status = ANY($5) AND ${older("updated_at", 4)}
          RETURNING 1),
-       sheets AS (DELETE FROM sheets WHERE ${older("created_at", 6)} RETURNING 1)
+       sheets AS (DELETE FROM sheets WHERE ${older("created_at", 6)} RETURNING 1),
+       conversations AS (
+         DELETE FROM conversations WHERE ${older("updated_at", 7)} RETURNING 1)
      SELECT ${Object.entries(PARTS)
        .map(
          ([name, part]) => `(SELECT count(*)::int FROM ${part}) AS "${name}"`,
@@ -50,6 +54,7 @@ export async function purge(
       retention.documents,
       [...ENDED_STATUSES],
       retention.sheets,
+      retention.conversations,
     ],
   );
   return counts!;

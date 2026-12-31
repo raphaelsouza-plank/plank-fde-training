@@ -80,6 +80,7 @@ export const SettingsSchema = z.strictObject({
     syncLog: DaysSchema,
     documents: DaysSchema,
     sheets: DaysSchema,
+    conversations: DaysSchema,
   }),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
@@ -126,6 +127,7 @@ export const OverridesSchema = z.strictObject({
       syncLog: shorter("syncLog"),
       documents: shorter("documents"),
       sheets: shorter("sheets"),
+      conversations: shorter("conversations"),
     })
     .optional(),
 });

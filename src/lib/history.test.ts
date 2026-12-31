@@ -1,0 +1,84 @@
+import type { UIMessage } from "ai";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { query } from "./db";
+import { loadConversation, merge, saveConversation } from "./history";
+import { forgetAll } from "./memory";
+
+const said = (id: string, text: string, channel?: unknown): UIMessage => ({
+  id,
+  role: "user",
+  parts: [{ type: "text", text }],
+  ...(channel === undefined ? {} : { metadata: { channel } }),
+});
+
+beforeEach(() => query("DELETE FROM conversations"));
+
+describe("saveConversation and loadConversation", () => {
+  it("keeps a conversation for its person, each message with its channel", async () => {
+    const messages = [said("m1", "Hi", "web"), said("w1", "Hello", "whatsapp")];
+
+    expect(await saveConversation("ana", "chat-1", messages)).toBe(true);
+
+    expect(await loadConversation("ana", "chat-1")).toEqual(messages);
+    expect(await loadConversation("ana", "chat-2")).toBeNull();
+  });
+
+  it("lets no one else read it, or overwrite it with the same id", async () => {
+    await saveConversation("ana", "chat-1", [said("m1", "Ana's", "web")]);
+
+    expect(await loadConversation("ben", "chat-1")).toBeNull();
+    expect(
+      await saveConversation("ben", "chat-1", [said("b1", "Ben's", "sms")]),
+    ).toBe(false);
+    expect(await loadConversation("ana", "chat-1")).toEqual([
+      said("m1", "Ana's", "web"),
+    ]);
+  });
+
+  it("refuses a message with no channel, or one not on the list, and writes nothing", async () => {
+    for (const channel of [undefined, "email", "WhatsApp", ""]) {
+      await expect(
+        saveConversation("ana", "chat-1", [
+          said("m1", "Hi", "web"),
+          said("m2", "Bye", channel),
+        ]),
+        String(channel),
+      ).rejects.toThrow();
+    }
+    expect(await loadConversation("ana", "chat-1")).toBeNull();
+  });
+});
+
+describe("forgetAll", () => {
+  it("erases the person's conversations with their memories, and no one else's", async () => {
+    await saveConversation("ana", "chat-1", [said("m1", "Hi", "web")]);
+    await saveConversation("ana", "chat-2", [said("m1", "Hi", "sms")]);
+    await saveConversation("ben", "chat-3", [said("m1", "Hi", "web")]);
+
+    await forgetAll("ana");
+
+    expect(await loadConversation("ana", "chat-1")).toBeNull();
+    expect(await loadConversation("ana", "chat-2")).toBeNull();
+    expect(await loadConversation("ben", "chat-3")).not.toBeNull();
+  });
+});
+
+describe("merge", () => {
+  it("is the server's copy, then each browser message it doesn't have, in order", () => {
+    const stored = [said("m1", "Hi", "web"), said("w1", "Phone", "whatsapp")];
+    const browser = [
+      said("m1", "Hi"),
+      said("a1", "Unsaved"),
+      said("m2", "New"),
+    ];
+
+    expect(merge(stored, browser).map((each) => each.id)).toEqual([
+      "m1",
+      "w1",
+      "a1",
+      "m2",
+    ]);
+    expect(merge([], browser)).toEqual(browser);
+  });
+});

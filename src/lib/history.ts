@@ -1,0 +1,70 @@
+import type { UIMessage } from "ai";
+import { z } from "zod";
+
+import { CHANNELS } from "./channels.ts";
+import { query } from "./db.ts";
+
+/**
+ * Each chat's conversation as the server keeps it: whose it is (its person, the chat's
+ * memory owner) and its UI messages, each marked with the channel it came by in its
+ * metadata. Every channel reads and writes the same copy, so a turn taken on one is
+ * part of the next answer on another. Only the conversation's person reads it or writes
+ * it: the read and the save both match the stored person in SQL.
+ */
+
+/** A stored message: a UI message whose metadata names its channel. */
+const StoredSchema = z.array(
+  z.looseObject({
+    id: z.string().min(1),
+    role: z.enum(["system", "user", "assistant"]),
+    parts: z.array(z.unknown()),
+    metadata: z.looseObject({ channel: z.enum(CHANNELS) }),
+  }),
+);
+
+/** The conversation `id` as `person` left it, or null when they have none by that id. */
+export async function loadConversation(
+  person: string,
+  id: string,
+): Promise<UIMessage[] | null> {
+  const [row] = await query<{ messages: unknown }>(
+    `SELECT messages FROM conversations WHERE id = $1 AND person = $2`,
+    [id, person],
+  );
+  return row ? (StoredSchema.parse(row.messages) as UIMessage[]) : null;
+}
+
+/**
+ * Keeps `messages` as conversation `id` of `person`. A message whose metadata names no
+ * channel from CHANNELS is refused before anything is written. The update applies only
+ * where the stored person is `person`, so a request that carries someone else's
+ * conversation id changes nothing: returns whether the copy was written.
+ */
+export async function saveConversation(
+  person: string,
+  id: string,
+  messages: UIMessage[],
+): Promise<boolean> {
+  const checked = StoredSchema.parse(messages);
+  const rows = await query(
+    `INSERT INTO conversations (id, person, messages)
+     VALUES ($1, $2, $3::text::jsonb)
+     ON CONFLICT (tenant, id) DO UPDATE
+       SET messages = EXCLUDED.messages, updated_at = now()
+       WHERE conversations.person = EXCLUDED.person
+     RETURNING 1`,
+    [id, person, JSON.stringify(checked)],
+  );
+  return rows.length === 1;
+}
+
+/**
+ * The conversation a turn answers: the server's copy, then each of the browser's
+ * messages the server doesn't have (by id), in the browser's order. A turn taken on
+ * another channel comes from the server's copy; one whose save hasn't landed yet comes
+ * from the browser's.
+ */
+export function merge(stored: UIMessage[], browser: UIMessage[]): UIMessage[] {
+  const known = new Set(stored.map((message) => message.id));
+  return [...stored, ...browser.filter((message) => !known.has(message.id))];
+}

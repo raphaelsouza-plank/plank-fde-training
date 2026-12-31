@@ -150,15 +150,20 @@ export async function forgetById(
 }
 
 /**
- * Forgets everything about the visitor. New chats start without it; a chat already open
- * keeps the note it started with (see `chatMemoryNote`). Answers how many memories went.
+ * Forgets everything about the visitor: their memories and the conversations the server
+ * keeps for them (`src/lib/history.ts`), in one statement. New chats start without them;
+ * a chat already open keeps the note it started with (see `chatMemoryNote`) and the
+ * browser's own copy. Answers how many memories went.
  */
 export async function forgetAll(visitor: string): Promise<number> {
-  const deleted = await query(
-    `DELETE FROM memories WHERE visitor = $1 RETURNING text`,
+  const [row] = await query<{ memories: number }>(
+    `WITH conversations AS (DELETE FROM conversations WHERE person = $1 RETURNING 1),
+          memories AS (DELETE FROM memories WHERE visitor = $1 RETURNING 1)
+     SELECT (SELECT count(*)::int FROM memories) AS memories,
+            (SELECT count(*)::int FROM conversations) AS conversations`,
     [visitor],
   );
-  return deleted.length;
+  return row!.memories;
 }
 
 /**
