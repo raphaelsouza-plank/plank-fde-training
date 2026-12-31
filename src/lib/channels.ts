@@ -7,7 +7,11 @@ import { z } from "zod";
 
 import { answer, prepare } from "./assistant.ts";
 import { getUser } from "./auth.ts";
-import { LINK_CODE_MINUTES, marked } from "./channel-names.ts";
+import {
+  LINK_CODE_MINUTES,
+  marked,
+  MessageTextSchema,
+} from "./channel-names.ts";
 import { chatTools, checkMessages, webTools } from "./chat.ts";
 import { query } from "./db.ts";
 import { loadConversation, saveConversation } from "./history.ts";
@@ -25,7 +29,11 @@ import { PhoneSchema } from "./settings.ts";
  * `linkCode`, makes that address theirs: it continues that conversation, with the
  * tools of their role when they are a WorkBot user.
  *
- * `receive` is the one way in, for the channels' webhooks to call (not built yet).
+ * STOP, UNSUBSCRIBE, CANCEL, END or QUIT silences the address it came from, and only
+ * that one, until it sends START.
+ *
+ * `receive` is the one way in: SMS and WhatsApp reach it through Twilio's webhook and
+ * the channel-reply workflow (src/inngest/channel-reply.ts).
  */
 
 /** The code's characters: no look-alikes (no 0, O, 1 or I). 32 of them, 5 bits each. */
@@ -44,6 +52,18 @@ const LINK = new RegExp(
   "i",
 );
 
+/** A message that silences its address, and the one that ends the silence. */
+const STOP = /^\s*(stop|unsubscribe|cancel|end|quit)\s*$/i;
+const START = /^\s*start\s*$/i;
+
+/**
+ * Whether answering `text` costs a turn of the model: anything but STOP and its kin,
+ * START and `link <code>`, which are answered without one and always get through.
+ */
+export function costsATurn(text: string): boolean {
+  return !(STOP.test(text) || START.test(text) || LINK.test(text));
+}
+
 /** A sender: a channel other than the web, and an address in that channel's form. */
 export const SenderSchema = z.discriminatedUnion("channel", [
   z.object({
@@ -61,14 +81,6 @@ export const SenderSchema = z.discriminatedUnion("channel", [
   }),
 ]);
 export type Sender = z.infer<typeof SenderSchema>;
-
-/** What a sender writes: 1 to 10,000 characters, no NUL. */
-const TextSchema = z
-  .string()
-  .trim()
-  .min(1, "The message is empty.")
-  .max(10_000)
-  .refine((text) => !text.includes("\u0000"), "The message can't contain NUL.");
 
 /** A code's fingerprint, as it is stored: the SHA-256 of the code, in capitals. */
 function fingerprint(code: string): string {
@@ -128,34 +140,41 @@ async function redeem(sender: Sender, code: string): Promise<Row | null> {
   return row ?? null;
 }
 
+/** The person a sender is until it links: its own, `<channel>:<address>`. */
+const ownPerson = (sender: Sender) => `${sender.channel}:${sender.address}`;
+
 /**
- * The sender's row, its last write set to now. A sender seen for the first time gets
- * one: a person of their own, `<channel>:<address>`, and a new conversation, a random
- * id no one else can name.
+ * The sender's row, its last write set to now, and its silence set to `optedOut` when
+ * that is given (STOP, START). A sender seen for the first time gets one: a person of
+ * their own (`ownPerson`) and a new conversation, a random id no one else can name.
  */
-async function touch(sender: Sender): Promise<Row> {
+async function touch(sender: Sender, optedOut?: boolean): Promise<Row> {
   const [row] = await query<Row>(
-    `INSERT INTO channels (channel, address, person, conversation)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (tenant, channel, address) DO UPDATE SET last_seen = now()
+    `INSERT INTO channels (channel, address, person, conversation, opted_out)
+     VALUES ($1, $2, $3, $4, coalesce($5::boolean, false))
+     ON CONFLICT (tenant, channel, address) DO UPDATE
+       SET last_seen = now(),
+           opted_out = coalesce($5::boolean, channels.opted_out)
      RETURNING person, conversation, opted_out`,
     [
       sender.channel,
       sender.address,
-      `${sender.channel}:${sender.address}`,
+      ownPerson(sender),
       crypto.randomUUID(),
+      optedOut ?? null,
     ],
   );
   return row!;
 }
 
-/** Whether `sender` has a row, and it opted out. */
-async function optedOut(sender: Sender): Promise<boolean> {
-  const [row] = await query<{ opted_out: boolean }>(
-    `SELECT opted_out FROM channels WHERE channel = $1 AND address = $2`,
+/** The sender's row, or null when it has none. */
+async function find(sender: Sender): Promise<Row | null> {
+  const [row] = await query<Row>(
+    `SELECT person, conversation, opted_out FROM channels
+     WHERE channel = $1 AND address = $2`,
     [sender.channel, sender.address],
   );
-  return row?.opted_out ?? false;
+  return row ?? null;
 }
 
 /**
@@ -171,13 +190,22 @@ async function callerOf(person: string) {
 /** What a linked sender is told. */
 export const LINKED =
   "Linked: this conversation continues the one you started.";
+/** What a sender who sends START is told. */
+export const OPTED_IN = "You'll get replies again. Send STOP to stop them.";
 /** What a sender of a wrong, used or expired code is told. */
 export const NOT_LINKED =
   "That code didn't link anything: it is wrong, used or past its 10 minutes. Make a new one and send it again.";
 
 /**
+ * What `receive` answers: the reply, the person the address belongs to, and whether it
+ * is a turn of their conversation (not the answer to START or `link <code>`).
+ */
+export type Answer = { reply: string; person: string; turn: boolean };
+
+/**
  * Answers a message from `channel` and `address`, which are checked first: anything
- * else throws. `link <code>` links the address (LINKED, or NOT_LINKED when the code
+ * else throws. STOP and its kin silence the address (no answer) and START ends that
+ * (OPTED_IN). `link <code>` links the address (LINKED, or NOT_LINKED when the code
  * doesn't); any other message is a turn of the sender's conversation, as the person
  * behind the address, with the tools their role reaches, and the reply is saved with
  * the question once it is whole. An address that opted out gets no answer: null.
@@ -186,14 +214,27 @@ export async function receive(
   channel: string,
   address: string,
   text: string,
-): Promise<string | null> {
+): Promise<Answer | null> {
   const sender = SenderSchema.parse({ channel, address });
-  const message = TextSchema.parse(text);
+  const message = MessageTextSchema.parse(text);
+
+  const stop = STOP.test(message);
+  if (stop || START.test(message)) {
+    const row = await touch(sender, stop);
+    return stop ? null : { reply: OPTED_IN, person: row.person, turn: false };
+  }
 
   const code = LINK.exec(message)?.[1];
   if (code) {
-    if (await redeem(sender, code)) return LINKED;
-    return (await optedOut(sender)) ? null : NOT_LINKED;
+    const linked = await redeem(sender, code);
+    if (linked) return { reply: LINKED, person: linked.person, turn: false };
+    const row = await find(sender);
+    if (row?.opted_out) return null;
+    return {
+      reply: NOT_LINKED,
+      person: row?.person ?? ownPerson(sender),
+      turn: false,
+    };
   }
 
   const row = await touch(sender);
@@ -230,7 +271,7 @@ export async function receive(
   });
   const reply = await answer(turn);
   // A reply with nothing in it is no turn: nothing is saved.
-  if (!reply.trim()) return reply;
+  if (!reply.trim()) return { reply, person: row.person, turn: true };
   const saved = await saveConversation(row.person, row.conversation, [
     ...conversation,
     marked(
@@ -248,5 +289,5 @@ export async function receive(
       `A ${sender.channel} turn wasn't saved: its conversation belongs to someone else.`,
     );
   }
-  return reply;
+  return { reply, person: row.person, turn: true };
 }

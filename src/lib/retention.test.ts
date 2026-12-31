@@ -81,6 +81,7 @@ const NONE = {
   conversations: 0,
   channels: 0,
   linkCodes: 0,
+  outbound: 0,
 };
 
 beforeEach(async () => {
@@ -95,6 +96,7 @@ beforeEach(async () => {
     "conversations",
     "channels",
     "link_codes",
+    "outbound",
   ]) {
     await query(`DELETE FROM ${table}`);
   }
@@ -259,6 +261,29 @@ describe("purge", () => {
     ]);
     const again = await purge(WINDOWS);
     expect([again.channels, again.linkCodes]).toEqual([0, 0]);
+  });
+
+  it("keeps a sender that sent STOP past the window, so it stays silent until START", async () => {
+    await query(
+      `INSERT INTO channels (channel, address, person, conversation, last_seen, opted_out)
+       VALUES ('sms', '+15105550142', 'someone', 'chat-1', $1, true)`,
+      [ago(WINDOWS.conversations + 30)],
+    );
+    expect((await purge(WINDOWS)).channels).toBe(0);
+    expect(await count("channels")).toBe(1);
+  });
+
+  it("deletes a reply sent by SMS or WhatsApp 90 days after it was queued", async () => {
+    for (const days of [WINDOWS.conversations + 1, WINDOWS.conversations - 1]) {
+      await query(
+        `INSERT INTO outbound (id, person, channel, address, body, created_at)
+         VALUES ($1, 'someone', 'sms', '+15105550142', 'Hi', $2)`,
+        [`reply-${days}`, ago(days)],
+      );
+    }
+    expect((await purge(WINDOWS)).outbound).toBe(1);
+    expect(await count("outbound")).toBe(1);
+    expect((await purge(WINDOWS)).outbound).toBe(0);
   });
 
   it("deletes nothing on a second run straight after the first", async () => {

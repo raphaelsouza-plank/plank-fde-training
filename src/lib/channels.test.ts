@@ -10,6 +10,7 @@ import {
   linkCode,
   LINKED,
   NOT_LINKED,
+  OPTED_IN,
   receive,
 } from "./channels";
 import { query } from "./db";
@@ -117,9 +118,9 @@ describe("receive: link <code>", () => {
   it("links the address to the person and conversation once, then the code is spent", async () => {
     const { code } = await linkCode(VISITOR, "chat-1");
 
-    expect(await receive("whatsapp", PHONE, `link ${code.toLowerCase()}`)).toBe(
-      LINKED,
-    );
+    expect(
+      (await receive("whatsapp", PHONE, `link ${code.toLowerCase()}`))?.reply,
+    ).toBe(LINKED);
     expect(await rows()).toEqual([
       {
         channel: "whatsapp",
@@ -131,7 +132,7 @@ describe("receive: link <code>", () => {
     ]);
 
     // The same code from another phone links nothing.
-    expect(await receive("sms", "+15105550199", `link ${code}`)).toBe(
+    expect((await receive("sms", "+15105550199", `link ${code}`))?.reply).toBe(
       NOT_LINKED,
     );
     expect(await rows()).toHaveLength(1);
@@ -139,13 +140,17 @@ describe("receive: link <code>", () => {
 
   it("links nothing with a wrong or an expired code", async () => {
     await linkCode(VISITOR, "chat-1");
-    expect(await receive("whatsapp", PHONE, "link ABCDEFGH")).toBe(NOT_LINKED);
+    expect((await receive("whatsapp", PHONE, "link ABCDEFGH"))?.reply).toBe(
+      NOT_LINKED,
+    );
 
     const { code } = await linkCode(VISITOR, "chat-1");
     await query(
       "UPDATE link_codes SET expires_at = now() - interval '1 second'",
     );
-    expect(await receive("whatsapp", PHONE, `link ${code}`)).toBe(NOT_LINKED);
+    expect((await receive("whatsapp", PHONE, `link ${code}`))?.reply).toBe(
+      NOT_LINKED,
+    );
 
     expect(await rows()).toEqual([]);
     expect(fake.doGenerateCalls).toHaveLength(0);
@@ -168,10 +173,65 @@ describe("receive: link <code>", () => {
   });
 });
 
+describe("receive: STOP and START", () => {
+  it("silences the address on STOP and its kin, and only that one, until START", async () => {
+    const { code } = await linkCode(VISITOR, "chat-1");
+    await receive("sms", PHONE, `link ${code}`);
+    const again = await linkCode(VISITOR, "chat-1");
+    await receive("whatsapp", PHONE, `link ${again.code}`);
+
+    for (const word of [
+      "STOP",
+      " stop ",
+      "Unsubscribe",
+      "CANCEL",
+      "end",
+      "Quit",
+    ]) {
+      expect(await receive("sms", PHONE, word), word).toBeNull();
+    }
+    expect(await receive("sms", PHONE, "When does it ship?")).toBeNull();
+    expect(fake.doGenerateCalls).toHaveLength(0);
+    expect(
+      (await rows()).map((row) => [row.channel, row.opted_out]).sort(),
+    ).toEqual([
+      ["sms", true],
+      ["whatsapp", false],
+    ]);
+    expect((await receive("whatsapp", PHONE, "Hi"))?.reply).toBe(
+      "It ships Monday.",
+    );
+
+    expect(await receive("sms", PHONE, "start")).toEqual({
+      reply: OPTED_IN,
+      person: VISITOR,
+      turn: false,
+    });
+    expect((await receive("sms", PHONE, "When does it ship?"))?.person).toBe(
+      VISITOR,
+    );
+  });
+
+  it("silences a number it has never seen, which stays a person of its own", async () => {
+    expect(await receive("sms", PHONE, "STOP")).toBeNull();
+    expect(await rows()).toEqual([
+      expect.objectContaining({ person: `sms:${PHONE}`, opted_out: true }),
+    ]);
+  });
+
+  it("answers a sentence that only contains STOP as a question", async () => {
+    expect((await receive("sms", PHONE, "Please stop the order"))?.reply).toBe(
+      "It ships Monday.",
+    );
+  });
+});
+
 describe("receive: a turn", () => {
   it("answers a message that only starts with link as a question", async () => {
     for (const text of ["link dashboard", "Link it", "link ABCDEFG0"]) {
-      expect(await receive("sms", PHONE, text), text).toBe("It ships Monday.");
+      expect((await receive("sms", PHONE, text))?.reply, text).toBe(
+        "It ships Monday.",
+      );
     }
     expect(await query("SELECT 1 FROM link_codes")).toEqual([]);
   });
@@ -183,9 +243,9 @@ describe("receive: a turn", () => {
     const { code } = await linkCode(VISITOR, "chat-1");
     await receive("whatsapp", PHONE, `link ${code}`);
 
-    expect(await receive("whatsapp", PHONE, "When does it ship?")).toBe(
-      "It ships Monday.",
-    );
+    expect(
+      (await receive("whatsapp", PHONE, "When does it ship?"))?.reply,
+    ).toBe("It ships Monday.");
 
     expect(sent()).toEqual(["My order is 4417.", "When does it ship?"]);
     const saved = await loadConversation(VISITOR, "chat-1");
@@ -295,5 +355,19 @@ describe("Forget all", () => {
 
     expect(await rows()).toEqual([]);
     expect(await query("SELECT 1 FROM link_codes")).toEqual([]);
+  });
+
+  it("keeps an address that sent STOP silent, detached from the person and their conversation", async () => {
+    const { code } = await linkCode(VISITOR, "chat-1");
+    await receive("sms", PHONE, `link ${code}`);
+    await receive("sms", PHONE, "STOP");
+
+    await forgetAll(VISITOR);
+
+    const [row] = await rows();
+    expect(row).toMatchObject({ person: `sms:${PHONE}`, opted_out: true });
+    expect(row!.conversation).not.toBe("chat-1");
+    expect(await receive("sms", PHONE, "Hello again")).toBeNull();
+    expect(fake.doGenerateCalls).toHaveLength(0);
   });
 });

@@ -37,6 +37,7 @@ describe("AdminNav", () => {
       "/admin/inbox",
       "/admin/sheets",
       "/admin/tickets",
+      "/admin/channels",
       "/admin/assistant",
       "/admin/prompts",
       "/admin/traces",
@@ -60,6 +61,7 @@ describe("AdminNav", () => {
     ["/admin/inbox/x", "Inbox"],
     ["/admin/sheets", "Sheets"],
     ["/admin/tickets", "Tickets"],
+    ["/admin/channels", "Channels"],
     ["/admin/prompts", "Prompts"],
     ["/admin/traces", "Traces"],
   ])("marks the current section on %s", (pathname, label) => {

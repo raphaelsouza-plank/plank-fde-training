@@ -1,6 +1,8 @@
 import { eventType } from "inngest";
 import { z } from "zod";
 
+import { InboundSchema } from "@/lib/twilio";
+
 /**
  * The events WorkBot's Inngest functions run on, each with a Zod schema that Inngest
  * checks when one is sent, so a function always gets the shape it expects. Each names a
@@ -51,4 +53,14 @@ export const watchRequested = eventType("watch/requested", {
 export const TicketsSyncRequestedSchema = z.object({});
 export const ticketsSyncRequested = eventType("tickets/sync-requested", {
   schema: TicketsSyncRequestedSchema,
+});
+
+/**
+ * Someone texted the customer's number by SMS or WhatsApp, as Twilio's webhook took it
+ * (src/lib/twilio.ts): Twilio's id of the message, which is also the event's id, so a
+ * redelivery is the same run, the channel, the sender's number and the text.
+ */
+export const ChannelReceivedSchema = InboundSchema;
+export const channelReceived = eventType("channel/received", {
+  schema: ChannelReceivedSchema,
 });

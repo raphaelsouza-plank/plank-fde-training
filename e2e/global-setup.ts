@@ -16,6 +16,8 @@ const BASE_URL = `http://localhost:${PORT}`;
 /** The webhook secret and repository the e2e server runs with; tests sign deliveries with it. */
 const WEBHOOK_SECRET = "e2e-webhook-secret";
 const WEBHOOK_REPO = "acme/tickets";
+/** The fake Twilio auth token the e2e server checks webhook signatures with. */
+const TWILIO_TOKEN = "e2e-twilio-token";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -24,6 +26,7 @@ declare module "vitest" {
     viewerKey: string;
     webhookSecret: string;
     webhookRepo: string;
+    twilioToken: string;
   }
 }
 
@@ -75,6 +78,13 @@ export default async function setup(project: TestProject) {
         GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET,
         GITHUB_REPO: WEBHOOK_REPO,
         GITHUB_TOKEN: "",
+        // A fake Twilio account whose public address is the test server, and whose
+        // Messaging API is nowhere: a send can't reach Twilio.
+        TWILIO_ACCOUNT_SID: `AC${"0".repeat(32)}`,
+        TWILIO_AUTH_TOKEN: TWILIO_TOKEN,
+        TWILIO_API_URL: "http://127.0.0.1:1",
+        TWILIO_WHATSAPP_TEMPLATE: "",
+        APP_URL: BASE_URL,
       },
     },
   );
@@ -103,6 +113,7 @@ export default async function setup(project: TestProject) {
   project.provide("viewerKey", viewerKey);
   project.provide("webhookSecret", WEBHOOK_SECRET);
   project.provide("webhookRepo", WEBHOOK_REPO);
+  project.provide("twilioToken", TWILIO_TOKEN);
 
   return async () => {
     if (server.exitCode === null) {

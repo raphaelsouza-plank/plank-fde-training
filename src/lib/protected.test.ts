@@ -32,8 +32,15 @@ vi.mock("next/navigation", async (importOriginal) => ({
   },
 }));
 
-/** The routes anyone may call: the public chat, the health check, Inngest and GitHub's webhook (each checks its own signature or budget). */
-const PUBLIC_ROUTES = ["chat", "health", "inngest", "webhooks/github"];
+/** The routes anyone may call: the public chat, the health check, Inngest and GitHub's and Twilio's webhooks (each checks its own signature or budget). */
+const PUBLIC_ROUTES = [
+  "chat",
+  "health",
+  "inngest",
+  "webhooks/github",
+  "webhooks/twilio",
+  "webhooks/twilio/status",
+];
 
 const ROUTES: Record<string, Partial<Record<"GET" | "POST", Role>>> = {
   "admin/locations": { GET: "viewer", POST: "employee" },
@@ -88,6 +95,7 @@ const ACTIONS: Record<string, Record<string, Role>> = {
 const PAGES: Record<string, Role> = {
   admin: "viewer",
   "admin/assistant": "viewer",
+  "admin/channels": "employee",
   "admin/evals": "viewer",
   "admin/inbox": "viewer",
   "admin/locations": "viewer",
