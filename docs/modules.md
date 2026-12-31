@@ -14,8 +14,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
 - `src/lib/github-webhook.ts`: GitHub's webhook for the copy, behind
   `/api/webhooks/github`. `signatureMatches(secret, body, header)` is true only when the
   header is `sha256=` and the HMAC-SHA256 hex of the raw body under
-  `config.githubWebhookSecret` (GITHUB_WEBHOOK_SECRET), compared by `safeEqual`
-  (`src/lib/http.ts`: a length check, then `timingSafeEqual`), as Twilio's is. `receiveIssueEvent(event)` applies an issues event with
+  `config.githubWebhookSecret` (GITHUB_WEBHOOK_SECRET), compared with `timingSafeEqual`
+  after a length check. `receiveIssueEvent(event)` applies an issues event with
   `applyIssueChange` (`src/lib/tickets.ts`) only when its `repository.full_name` is
   `config.githubRepo` (GITHUB_REPO, case ignored; it needs no token), and otherwise
   changes nothing. `IssueEventSchema` is the delivery's contract (`IssueSchema`, with
@@ -57,7 +57,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   crash. A 429 or a 5xx is recorded (`retrying`, the error, `attempts`) and thrown as
   `ProviderBusy`; any other refusal fails for good with Twilio's code. `giveUp` fails a
   reply after the workflow's last retry unless Twilio took it. `recordStatus` keeps
-  Twilio's latest word (`StatusReportSchema`, from `/api/webhooks/twilio/status`), never
+  Twilio's latest word (`StatusReportSchema`, from `/api/webhooks/twilio/status`, which
+  answers 404 to a report about no reply, one that beats the stored id included), never
   one behind a further one (`sent` after `delivered`), and its `ErrorCode`.
   `repliesLastHour` counts an address's replies for the hourly cap, and `listOutbound`
   lists the newest for `/admin/channels` (employees and above)
@@ -426,7 +427,8 @@ EXCLUDED.person`), so someone else's id changes nothing (it returns false). `mer
   regenerate. A save keeps the newest 200 messages (`MAX_STORED_MESSAGES`), and a row
   that doesn't fit the schema reads as none. Deleted 90 days after its last message by
   the retention job, and with the memories by `forgetAll`, through `forgetConversations`,
-  which also forgets the person's senders on other channels, their link codes and the
+  which also forgets the person's senders on other channels (one that sent STOP is only
+  detached, back to a person of its own with a new conversation, so it stays silent), their link codes and the
   replies sent to them by SMS or WhatsApp (`outbound`).
   `latestConversation(person)` is the one they wrote in last (Slack links to it)
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK. `streamChat`
@@ -940,8 +942,9 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   the customer's number, on `channel/received` (`InboundSchema`, sent by
   `/api/webhooks/twilio` with Twilio's message id as the event's id, so a redelivery is
   the same run), one run at a time per address (`concurrency` keyed by
-  `event.data.address`), `retries: 4` per step, in 4 steps: `turn` (nothing past
-  `REPLIES_PER_HOUR`, 10 replies to the address in the last hour, counted in `outbound`;
+  `event.data.address`), `retries: 4` per step, in 4 steps: `turn` (a message that
+  `costsATurn` gets nothing past `REPLIES_PER_HOUR`, 10 replies to the address in the
+  last hour, counted in `outbound`, while STOP, START and a link always get through;
   else `receive`), `queue` (`queue`, once per message id), `send` (`deliver`, whose
   `ProviderBusy` on a 429 or a 5xx makes the step retry) and, for a turn, `remember`
   (`rememberExchange` on the small model). No answer ends the run as `unanswered`, a
@@ -1053,7 +1056,8 @@ range(10)` ran 24 s past DuckDB's own interrupt), and the next query gets a new
   than its window, by `updated_at`, the row, its record and its request kept, and each
   sheet (`sheets`, file, columns and totals) uploaded longer ago than its window, and each
   conversation whose last message is older than its window (`conversations`), each sender
-  on a channel whose last write is older than the same window (`channels`), each reply
+  on a channel whose last write is older than the same window (`channels`; one that sent
+  STOP is kept until START, so it stays silent), each reply
   sent by SMS or WhatsApp queued longer ago than the same window (`outbound`), and every
   expired link code (`link_codes`). A document
   still in its run keeps its original however old. It touches no other table, deletes
