@@ -1162,3 +1162,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**One Turn for Every Channel (one notebook, whichever door you came in by).** WorkBot will keep each conversation on its own server, not only in your browser, with every message marked by the door it came through: the web, SMS, WhatsApp, iMessage or Slack. A question asked on the web will then be answered with the whole conversation, turns taken on another channel included, and the chat page will label each message that came by another channel. Only the web chat is built in this part; the other channels come later. A conversation is deleted 90 days after its last message.
