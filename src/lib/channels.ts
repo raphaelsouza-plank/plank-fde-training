@@ -61,8 +61,7 @@ const START = /^\s*start\s*$/i;
  * START and `link <code>`, which are answered without one and always get through.
  */
 export function costsATurn(text: string): boolean {
-  const message = text.trim();
-  return !(STOP.test(message) || START.test(message) || LINK.test(message));
+  return !(STOP.test(text) || START.test(text) || LINK.test(text));
 }
 
 /** A sender: a channel other than the web, and an address in that channel's form. */

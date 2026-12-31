@@ -107,7 +107,7 @@ export async function forgetConversations(person: string): Promise<number> {
      channels AS (DELETE FROM channels WHERE person = $1 AND NOT opted_out),
      silenced AS (
        UPDATE channels
-       SET person = channel || ':' || address,
+       SET person = channel || ':' || address, -- ownPerson in channels.ts
            conversation = gen_random_uuid()::text
        WHERE person = $1 AND opted_out),
      link_codes AS (DELETE FROM link_codes WHERE person = $1),
