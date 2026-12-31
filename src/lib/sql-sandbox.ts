@@ -15,12 +15,14 @@ import type { ColumnType, Sheet, Value } from "./sheets";
  * A sheet as a SQL table, for one question: an in-memory DuckDB holding that sheet alone,
  * as the table `sheet`, loaded through DuckDB's appender and closed when `fn` returns.
  * It is rebuilt from the sheet for every question (about 40 ms for 50,000 rows), so
- * there is no cache to evict and no database to close under a running query.
+ * there is no cache to evict; a query `fn` left running (the agent loop's time ran out)
+ * is interrupted and waited for before the database closes.
  *
  * DuckDB starts with no file system, no extensions and its settings locked, so a query
  * reads nothing but the table. Each query must be exactly one SELECT statement, runs on
  * a connection of its own, which the 5-second limit interrupts alone, and returns at
- * most 50 rows, saying when there were more.
+ * most 50 rows, saying when there were more, each text cut to 500 characters and the
+ * whole to about 50 KB.
  */
 
 /** The most rows a query returns. */
@@ -28,6 +30,13 @@ export const MAX_QUERY_ROWS = 50;
 
 /** How long a query may run before it is interrupted. */
 export const QUERY_TIMEOUT_MS = 5_000;
+
+/** The longest text a cell returns, and the most characters of JSON a query returns. */
+export const MAX_CELL_LENGTH = 500;
+export const MAX_RESULT_LENGTH = 50_000;
+
+/** How much of a DuckDB error a result keeps: its first line, at most this long. */
+const MAX_ERROR_LENGTH = 300;
 
 /** What a query returned, or why it was refused or stopped. */
 export type QueryResult =
@@ -74,10 +83,22 @@ export async function withSandbox<T>(
       await setup.run("SET lock_configuration = true");
       reserved ??= await reservedWords(setup);
       const words = reserved;
-      return await fn({
-        query: (sql) => runQuery(instance, sql),
-        identifier: (name) => (words.has(name) ? `"${name}"` : name),
-      });
+      const connections = new Set<DuckDBConnection>();
+      const running = new Set<Promise<QueryResult>>();
+      try {
+        return await fn({
+          query: (sql) => {
+            const result = runQuery(instance, sql, connections);
+            running.add(result);
+            return result;
+          },
+          identifier: (name) => (words.has(name) ? `"${name}"` : name),
+        });
+      } finally {
+        // A query fn stopped waiting for still holds its connection: stop it first.
+        for (const connection of connections) connection.interrupt();
+        await Promise.allSettled(running);
+      }
     } finally {
       setup.disconnectSync();
     }
@@ -132,14 +153,29 @@ async function reservedWords(connection: DuckDBConnection) {
 }
 
 /**
- * Runs `sql` on a connection of its own: refused unless it is exactly one SELECT,
- * interrupted after QUERY_TIMEOUT_MS, reading at most MAX_QUERY_ROWS rows.
+ * Runs `sql` on a connection of its own, in `connections` while it runs: refused
+ * unless it is exactly one SELECT, interrupted after QUERY_TIMEOUT_MS, reading at most
+ * MAX_QUERY_ROWS rows.
  */
 async function runQuery(
   instance: DuckDBInstance,
   sql: string,
+  connections: Set<DuckDBConnection>,
 ): Promise<QueryResult> {
   const connection = await instance.connect();
+  connections.add(connection);
+  try {
+    return await execute(connection, sql);
+  } finally {
+    connections.delete(connection);
+    connection.disconnectSync();
+  }
+}
+
+async function execute(
+  connection: DuckDBConnection,
+  sql: string,
+): Promise<QueryResult> {
   let stopped = false;
   const timer = setTimeout(() => {
     stopped = true;
@@ -164,13 +200,13 @@ async function runQuery(
       // DuckDB reads whole chunks, so it may read past the limit; only the limit returns.
       const reader = await prepared.streamAndReadUntil(MAX_QUERY_ROWS + 1);
       const rows = reader.getRowsJson();
-      return {
+      return fitted({
         sql,
         ok: true,
         columns: reader.columnNames(),
-        rows: rows.slice(0, MAX_QUERY_ROWS),
+        rows: rows.slice(0, MAX_QUERY_ROWS).map((row) => row.map(cut)),
         more: rows.length > MAX_QUERY_ROWS || !reader.done,
-      };
+      });
     } finally {
       prepared.destroySync();
     }
@@ -179,15 +215,45 @@ async function runQuery(
       sql,
       stopped
         ? `Stopped: the query ran past ${QUERY_TIMEOUT_MS / 1000} seconds.`
-        : error instanceof Error
-          ? error.message
-          : String(error),
+        : firstLine(error instanceof Error ? error.message : String(error)),
     );
   } finally {
     clearTimeout(timer);
-    connection.disconnectSync();
   }
 }
+
+/** A cell as returned: a text, or a list or struct as JSON, cut to MAX_CELL_LENGTH. */
+function cut(cell: unknown): unknown {
+  const text =
+    typeof cell === "string"
+      ? cell
+      : typeof cell === "object" && cell !== null
+        ? JSON.stringify(cell)
+        : null;
+  if (text === null || text.length <= MAX_CELL_LENGTH) return cell;
+  return `${text.slice(0, MAX_CELL_LENGTH)}…`;
+}
+
+/** The result with its last rows dropped until it fits MAX_RESULT_LENGTH, or refused. */
+function fitted(result: Extract<QueryResult, { ok: true }>): QueryResult {
+  const rows = [...result.rows];
+  let more = result.more;
+  while (JSON.stringify({ ...result, rows }).length > MAX_RESULT_LENGTH) {
+    if (rows.length === 0) {
+      return refused(
+        result.sql,
+        `The result is over ${MAX_RESULT_LENGTH} characters even without rows: select fewer columns.`,
+      );
+    }
+    rows.pop();
+    more = true;
+  }
+  return { ...result, rows, more };
+}
+
+/** An error's first line, cut short: what went wrong, without DuckDB's internals. */
+const firstLine = (message: string) =>
+  message.split("\n", 1)[0]!.slice(0, MAX_ERROR_LENGTH);
 
 const refused = (sql: string, error: string): QueryResult => ({
   sql,

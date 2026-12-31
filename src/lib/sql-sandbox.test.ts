@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { exportSheet } from "./fixtures/sheets";
 import { readSheet, type Sheet } from "./sheets";
 import {
+  MAX_CELL_LENGTH,
   MAX_QUERY_ROWS,
+  MAX_RESULT_LENGTH,
   QUERY_TIMEOUT_MS,
   TABLE,
   withSandbox,
@@ -108,6 +110,59 @@ describe("withSandbox", () => {
     },
     QUERY_TIMEOUT_MS + 10_000,
   );
+
+  it("cuts a long text to 500 characters and the result to 50 KB, saying there was more", async () => {
+    const [long, wide, huge] = await withSandbox(sheet, async (sandbox) => [
+      await sandbox.query("SELECT repeat('x', 100000) AS text"),
+      await sandbox.query(
+        `SELECT ${Array.from({ length: 10 }, (_, i) => `repeat('y', 400) AS text_${i}`).join(", ")} FROM ${TABLE} LIMIT 50`,
+      ),
+      await sandbox.query(
+        `SELECT ${Array.from({ length: 5_000 }, (_, i) => `1 AS column_number_${i}`).join(", ")}`,
+      ),
+    ]);
+
+    expect(long).toMatchObject({
+      ok: true,
+      rows: [[`${"x".repeat(MAX_CELL_LENGTH)}…`]],
+      more: false,
+    });
+    // 50 rows of 10 cells of 400 characters pass 50 KB: the last go, and more says so.
+    expect(wide).toMatchObject({ ok: true, more: true });
+    expect(JSON.stringify(wide).length).toBeLessThanOrEqual(MAX_RESULT_LENGTH);
+    expect(wide.ok && wide.rows.length).toBeLessThan(50);
+    expect(huge).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/even without rows: select fewer columns/),
+    });
+  });
+
+  it("keeps a DuckDB error's first line only", async () => {
+    const result = await withSandbox(sheet, (sandbox) =>
+      sandbox.query(`SELECT missing FROM ${TABLE}`),
+    );
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.error).toMatch(/^Binder Error: /);
+    expect(!result.ok && result.error).not.toContain("\n");
+  });
+
+  it("interrupts a query left running when fn returns, and waits for it before closing", async () => {
+    let abandoned: Promise<unknown> | undefined;
+    let settled = false;
+    const started = performance.now();
+    await withSandbox(sheet, async (sandbox) => {
+      abandoned = sandbox.query(
+        "SELECT count(*) FROM range(1000000000000) a, range(1000) b",
+      );
+      void abandoned.then(() => (settled = true));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    // Settled, connection and all, before withSandbox closed the database.
+    expect(settled).toBe(true);
+    expect(await abandoned).toMatchObject({ ok: false });
+    expect(performance.now() - started).toBeLessThan(QUERY_TIMEOUT_MS);
+  });
 
   it("names a reserved word quoted, as SQL needs it, and others as they are", async () => {
     const names = await withSandbox(sheet, async (sandbox) =>
