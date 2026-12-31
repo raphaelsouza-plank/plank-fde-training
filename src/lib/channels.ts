@@ -25,7 +25,11 @@ import { PhoneSchema } from "./settings.ts";
  * `linkCode`, makes that address theirs: it continues that conversation, with the
  * tools of their role when they are a WorkBot user.
  *
- * `receive` is the one way in, for the channels' webhooks to call (not built yet).
+ * STOP, UNSUBSCRIBE, CANCEL, END or QUIT silences the address it came from, and only
+ * that one, until it sends START.
+ *
+ * `receive` is the one way in: SMS and WhatsApp reach it through Twilio's webhook and
+ * the channel-reply workflow (src/inngest/channel-reply.ts).
  */
 
 /** The code's characters: no look-alikes (no 0, O, 1 or I). 32 of them, 5 bits each. */
@@ -43,6 +47,10 @@ const LINK = new RegExp(
   `^\\s*link\\s+([${CODE_ALPHABET}]{${CODE_LENGTH}})\\s*$`,
   "i",
 );
+
+/** A message that silences its address, and the one that ends the silence. */
+const STOP = /^\s*(stop|unsubscribe|cancel|end|quit)\s*$/i;
+const START = /^\s*start\s*$/i;
 
 /** A sender: a channel other than the web, and an address in that channel's form. */
 export const SenderSchema = z.discriminatedUnion("channel", [
@@ -149,6 +157,26 @@ async function touch(sender: Sender): Promise<Row> {
   return row!;
 }
 
+/**
+ * Silences `sender` (`out`), or ends its silence, and counts the message as its last
+ * write. A sender seen for the first time gets a row of its own, as `touch` makes.
+ */
+async function setOptedOut(sender: Sender, out: boolean): Promise<void> {
+  await query(
+    `INSERT INTO channels (channel, address, person, conversation, opted_out)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (tenant, channel, address) DO UPDATE
+       SET opted_out = EXCLUDED.opted_out, last_seen = now()`,
+    [
+      sender.channel,
+      sender.address,
+      `${sender.channel}:${sender.address}`,
+      crypto.randomUUID(),
+      out,
+    ],
+  );
+}
+
 /** Whether `sender` has a row, and it opted out. */
 async function optedOut(sender: Sender): Promise<boolean> {
   const [row] = await query<{ opted_out: boolean }>(
@@ -171,13 +199,22 @@ async function callerOf(person: string) {
 /** What a linked sender is told. */
 export const LINKED =
   "Linked: this conversation continues the one you started.";
+/** What a sender who sends START is told. */
+export const OPTED_IN = "You'll get replies again. Send STOP to stop them.";
 /** What a sender of a wrong, used or expired code is told. */
 export const NOT_LINKED =
   "That code didn't link anything: it is wrong, used or past its 10 minutes. Make a new one and send it again.";
 
 /**
+ * What `receive` answers: the reply, and the person whose conversation it is a turn of
+ * (null for the answer to STOP, START or `link <code>`, which is no turn).
+ */
+export type Answer = { reply: string; person: string | null };
+
+/**
  * Answers a message from `channel` and `address`, which are checked first: anything
- * else throws. `link <code>` links the address (LINKED, or NOT_LINKED when the code
+ * else throws. STOP and its kin silence the address (no answer) and START ends that
+ * (OPTED_IN). `link <code>` links the address (LINKED, or NOT_LINKED when the code
  * doesn't); any other message is a turn of the sender's conversation, as the person
  * behind the address, with the tools their role reaches, and the reply is saved with
  * the question once it is whole. An address that opted out gets no answer: null.
@@ -186,14 +223,22 @@ export async function receive(
   channel: string,
   address: string,
   text: string,
-): Promise<string | null> {
+): Promise<Answer | null> {
   const sender = SenderSchema.parse({ channel, address });
   const message = TextSchema.parse(text);
 
+  if (STOP.test(message) || START.test(message)) {
+    const out = STOP.test(message);
+    await setOptedOut(sender, out);
+    return out ? null : { reply: OPTED_IN, person: null };
+  }
+
   const code = LINK.exec(message)?.[1];
   if (code) {
-    if (await redeem(sender, code)) return LINKED;
-    return (await optedOut(sender)) ? null : NOT_LINKED;
+    if (await redeem(sender, code)) return { reply: LINKED, person: null };
+    return (await optedOut(sender))
+      ? null
+      : { reply: NOT_LINKED, person: null };
   }
 
   const row = await touch(sender);
@@ -230,7 +275,7 @@ export async function receive(
   });
   const reply = await answer(turn);
   // A reply with nothing in it is no turn: nothing is saved.
-  if (!reply.trim()) return reply;
+  if (!reply.trim()) return { reply, person: row.person };
   const saved = await saveConversation(row.person, row.conversation, [
     ...conversation,
     marked(
@@ -248,5 +293,5 @@ export async function receive(
       `A ${sender.channel} turn wasn't saved: its conversation belongs to someone else.`,
     );
   }
-  return reply;
+  return { reply, person: row.person };
 }
