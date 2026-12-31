@@ -380,7 +380,7 @@ EXCLUDED.person`), so someone else's id changes nothing (it returns false). `mer
   burst only once both allow the message, so a refused one isn't counted; each refusal
   is a 429 with Retry-After. `/api/requests` (GET and POST) calls no model, so it takes
   no turn (the intake form files through its Server Action). The e2e server runs with
-  every paid key blank, so an open route can never spend credit there
+  every paid key blank, so an open route can never spend credit there. Each streamed reply's id is made on the server (`generateMessageId`), so the browser's copy and the server's (D28) name it alike. `answerChat` is the same reply waited for whole, for a channel that sends its answer in one piece. `checkMessages` checks UI messages before the model reads them, the browser's and a stored conversation alike: valid for the tools (`safeValidateUIMessages`) and naming no tool the caller lacks (`unknownTools`)
 - `src/lib/agent.ts`: `runAgent`, an agent loop over the AI SDK: one model call per step
   (15 steps, $0.10 and one minute at most by default), each tool call run by the loop
   and its result appended as one tool message per step. A throwing tool or an invalid
