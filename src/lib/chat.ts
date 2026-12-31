@@ -2,6 +2,9 @@ import "server-only";
 
 import {
   convertToModelMessages,
+  createIdGenerator,
+  generateText,
+  safeValidateUIMessages,
   createUIMessageStreamResponse,
   isStepCount,
   streamText,
@@ -81,6 +84,25 @@ export function unknownTools(messages: UIMessage[], tools: ToolSet): string[] {
 }
 
 /**
+ * UI messages checked before they reach the model, from a browser or from the store:
+ * valid for `tools` (`safeValidateUIMessages`, which knows each part's shape), and
+ * naming no tool the caller lacks (`unknownTools`). Answers the messages, or what's
+ * wrong: `invalid` with the SDK's reason, which may quote the input, so it is for the
+ * log; or `unknown` with the tool names.
+ */
+export async function checkMessages(
+  messages: unknown[],
+  tools: ToolSet,
+): Promise<
+  { messages: UIMessage[] } | { invalid: string } | { unknown: string[] }
+> {
+  const valid = await safeValidateUIMessages({ messages, tools });
+  if (!valid.success) return { invalid: valid.error.message };
+  const unknown = unknownTools(valid.data, tools);
+  return unknown.length > 0 ? { unknown } : { messages: valid.data };
+}
+
+/**
  * The chat's instructions as system messages: the prompt first, marked as a cache
  * breakpoint, so the tools and the prompt, the same on every turn, are read from
  * Anthropic's prompt cache (once they clear the model's minimum prefix); then the
@@ -120,6 +142,8 @@ function withoutReasoning(message: UIMessage): UIMessage {
     parts: message.parts.filter((part) => part.type !== "reasoning"),
   };
 }
+
+const replyId = createIdGenerator({ prefix: "msg", size: 16 });
 
 /**
  * Streams the model's reply to validated UI messages as a UI message stream response:
@@ -161,6 +185,9 @@ export async function streamChat(options: {
     stream: toUIMessageStream({
       stream: result.stream,
       tools: options.tools,
+      // The reply's id is made here and sent to the browser, so the server's copy of the
+      // conversation and the browser's name the reply alike, and a merge keeps it once.
+      generateMessageId: replyId,
       // The browser hears one sentence, not the provider's error: that one stays in the
       // trace row and the server log.
       onError: (error) => {
@@ -172,4 +199,33 @@ export async function streamChat(options: {
     }),
     headers: options.headers,
   });
+}
+
+/**
+ * The model's reply to validated UI messages, waited for whole rather than streamed: for
+ * a channel that sends an answer in one piece (SMS, WhatsApp, iMessage, Slack). The same
+ * system messages, tools, steps and output limit as `streamChat`.
+ */
+export async function answerChat(options: {
+  model: LanguageModel;
+  messages: UIMessage[];
+  tools: ToolSet;
+  system: string;
+  memoryNote?: string;
+  summary?: string | null;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const result = await generateText({
+    model: options.model,
+    system: systemMessages(options.system, options.memoryNote, options.summary),
+    messages: await convertToModelMessages(
+      options.messages.map(withoutReasoning),
+      { tools: options.tools, ignoreIncompleteToolCalls: true },
+    ),
+    tools: options.tools,
+    stopWhen: isStepCount(MAX_TOOL_ROUNDS),
+    maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
+    abortSignal: options.signal,
+  });
+  return result.text;
 }

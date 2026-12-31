@@ -35,8 +35,11 @@ The web chat sees only the `faq` and `policies` sections; the terminal sees all 
   pages ([src/lib/auth.ts](../../src/lib/auth.ts)), but the public chat still knows a
   browser by its cookie, and reviewers are team addresses, not people
   ([D7](../architecture/decisions.md#d7-a-cookie-instead-of-sign-in)).
-- **It doesn't keep the conversation.** The browser holds it; the server keeps only facts
-  to remember and their erasure ([D6](../architecture/decisions.md#d6-conversations-stay-in-the-browser)).
+- **It doesn't keep a conversation past 90 days.** The server keeps each chat's messages, each
+  marked with the channel it came by, so a turn on another channel is part of the next
+  answer; they go 90 days after the last message, or with the memories on "Forget all"
+  ([D28](../architecture/decisions.md#d28-one-conversation-on-the-server-whichever-channel-it-came-by),
+  reversing [D6](../architecture/decisions.md#d6-conversations-stay-in-the-browser-reversed)).
 - **It doesn't send messages.** Reminders, review requests and alerts go to an outbox that
   nothing delivers yet ([src/lib/notify.ts](../../src/lib/notify.ts)).
 - **It doesn't keep files it has read** beyond the inbox: a document becomes a record and

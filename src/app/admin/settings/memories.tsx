@@ -80,8 +80,12 @@ export async function MemorySettings({ canForget }: { canForget: boolean }) {
         </section>
       ))}
       {canForget ? (
-        <form action={forgetAllMemories}>
-          <Button type="submit" variant="destructive">
+        <form action={forgetAllMemories} className="flex flex-col gap-2">
+          <p className="text-sm text-muted-foreground">
+            Forget all also deletes the conversations {customer.assistant} keeps
+            for you on the server.
+          </p>
+          <Button type="submit" variant="destructive" className="self-start">
             Forget all
           </Button>
         </form>

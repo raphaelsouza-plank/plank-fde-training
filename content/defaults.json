@@ -17,6 +17,7 @@
     "cacheReads": 30,
     "syncLog": 30,
     "documents": 30,
-    "sheets": 30
+    "sheets": 30,
+    "conversations": 90
   }
 }

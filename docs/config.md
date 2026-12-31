@@ -32,8 +32,9 @@ field, in `resolve` (`src/lib/settings.ts`):
    `judge`, `analyze`), `pageMaxAgeMs`, how long `read_url` keeps a page (3,600,000, an hour), and
    `retention`, how many days the nightly retention job keeps each kind of data:
    `traces` 90, `cacheReads` 30, `syncLog` 30, `documents` 30, a document's
-   original counted from the end of its run, and `sheets` 30, an uploaded sheet
-   counted from its upload.
+   original counted from the end of its run, `sheets` 30, an uploaded sheet
+   counted from its upload, and `conversations` 90, a conversation counted from its
+   last message.
 2. **The customer's `settings`**, in `content/customers/<id>.json`: each field it names
    replaces the default, a task's chain whole and each retention window on its own; the
    fields it leaves out keep theirs. A retention window may only be shortened, to 1 day

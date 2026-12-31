@@ -28,3 +28,17 @@ describe("GET /chat (production build)", () => {
     expect(first).not.toBe(second);
   });
 });
+
+describe("GET /api/chat (production build)", () => {
+  it("gives no conversation the server doesn't keep for the caller: a 404, never cached, and a 400 without an id", async () => {
+    const unknown = await fetch(`${BASE_URL}/api/chat?id=no-such-chat`);
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers.get("Cache-Control")).toBe("no-store");
+    expect(await unknown.json()).toEqual({
+      error: "No such conversation.",
+      issues: [],
+    });
+
+    expect((await fetch(`${BASE_URL}/api/chat`)).status).toBe(400);
+  });
+});

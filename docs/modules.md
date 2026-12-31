@@ -330,6 +330,29 @@ disconnect`
   whole chain again, so the sentence comes after about 6 seconds and each model writes
   3 failed rows. Not routed: the explainer on the Claude Agent SDK and the
   framework comparison
+- `src/lib/assistant.ts`: one turn of the assistant, the same on every channel (D28).
+  `prepare` reads the versioned system prompt (`promptOf`, pinned for the chat) and the
+  person's memory note together, then trims the conversation to the context budget
+  (`compact`, its summary call traced under the prompt's version), and returns the
+  `Turn`: the prompt first, so the provider caches it, then the note, then the
+  conversation. A prompt or note it can't read throws `TurnUnavailable` (the route's 503).
+  The web streams the turn (`stream`, over `streamChat`), and a channel that sends its
+  answer in one piece waits for it (`answer`, over `answerChat`)
+- `src/lib/channels.ts`: the channels a message can come by (`CHANNELS`: web, sms,
+  whatsapp, imessage, slack), how the chat page names them, a message's channel from its
+  metadata (`channelOf`) and `marked`. Apart from `history.ts` so client components can
+  read it
+- `src/lib/history.ts`: each chat's conversation as the server keeps it, in
+  `conversations` (D28): its person and its UI messages, each marked with its channel.
+  `loadConversation(person, id)` reads it only for its person; `saveConversation`
+  refuses a message without a channel from `CHANNELS` before writing, and its upsert
+  applies only where the stored person matches (`WHERE conversations.person =
+EXCLUDED.person`), so someone else's id changes nothing (it returns false). `merge`
+  is the conversation a turn answers: the server's copy, then each browser message it
+  doesn't have, by id, the server's copy cut after the browser's last message on a
+  regenerate. A save keeps the newest 200 messages (`MAX_STORED_MESSAGES`), and a row
+  that doesn't fit the schema reads as none. Deleted 90 days after its last message by
+  the retention job, and with the memories by `forgetAll`, through `forgetConversations`
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK. `streamChat`
   sends the history without any reasoning parts, from every message, whatever the
   browser sent: Anthropic signs a reply's thinking against everything before it, and a
@@ -357,7 +380,7 @@ disconnect`
   burst only once both allow the message, so a refused one isn't counted; each refusal
   is a 429 with Retry-After. `/api/requests` (GET and POST) calls no model, so it takes
   no turn (the intake form files through its Server Action). The e2e server runs with
-  every paid key blank, so an open route can never spend credit there
+  every paid key blank, so an open route can never spend credit there. Each streamed reply's id is made on the server (`generateMessageId`), so the browser's copy and the server's (D28) name it alike. `answerChat` is the same reply waited for whole, for a channel that sends its answer in one piece. `checkMessages` checks UI messages before the model reads them, the browser's and a stored conversation alike: valid for the tools (`safeValidateUIMessages`) and naming no tool the caller lacks (`unknownTools`)
 - `src/lib/agent.ts`: `runAgent`, an agent loop over the AI SDK: one model call per step
   (15 steps, $0.10 and one minute at most by default), each tool call run by the loop
   and its result appended as one tool message per step. A throwing tool or an invalid
@@ -941,7 +964,8 @@ range(10)` ran 24 s past DuckDB's own interrupt), and the next query gets a new
   `sessions_expires_at_idx`), and the original (the bytes) of each document whose run
   ended (`ENDED_STATUSES` in `inbox.ts`: stored, rejected, expired or failed) longer ago
   than its window, by `updated_at`, the row, its record and its request kept, and each
-  sheet (`sheets`, file, columns and totals) uploaded longer ago than its window. A document
+  sheet (`sheets`, file, columns and totals) uploaded longer ago than its window, and each
+  conversation whose last message is older than its window (`conversations`). A document
   still in its run keeps its original however old. It touches no other table, deletes
   only the deployment's own tenant's rows (the app queries as workbot_app), and returns
   how many rows each part changed; a second run straight after deletes nothing. The
@@ -1373,7 +1397,7 @@ text)` writes into `dir` and refuses a name that would land outside it.
   (`chatMemoryNote`), so a chat keeps one set of instructions and its prompt cache, and
   new facts reach only new chats; a caller without a visitor id gets no memory. `/admin/settings`
   lists them by kind, with Server Functions (`src/app/admin/settings/actions.ts`) to
-  forget one by its id, or all, always scoped to the request's own visitor
+  forget one by its id, or all, always scoped to the request's own visitor. "Forget all" (`forgetAll`) also deletes the person's conversations the server keeps (D28)
 - `src/lib/visitor.ts`: who a browser is across visits. `src/proxy.ts` gives each
   browser a random id in an httpOnly `workbot_visitor` cookie (a year) on its first page
   visit; `visitorId()` reads it, and is undefined for API calls without it. There is no

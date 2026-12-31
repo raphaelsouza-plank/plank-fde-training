@@ -15,6 +15,7 @@ import { createRequest } from "./requests";
 import { exportSheet } from "./fixtures/sheets";
 import { purge } from "./retention";
 import { DEFAULTS } from "./settings";
+import { saveConversation } from "./history";
 import { storeSheet } from "./sheets";
 
 // Rows are written straight into each table with a chosen time, as far past or short of
@@ -77,6 +78,7 @@ const NONE = {
   sessions: 0,
   documents: 0,
   sheets: 0,
+  conversations: 0,
 };
 
 beforeEach(async () => {
@@ -88,6 +90,7 @@ beforeEach(async () => {
     "inbox",
     "requests",
     "sheets",
+    "conversations",
   ]) {
     await query(`DELETE FROM ${table}`);
   }
@@ -206,6 +209,27 @@ describe("purge", () => {
     expect((await purge(WINDOWS)).sheets).toBe(0);
   });
 
+  it("deletes a conversation 90 days after its last message, and keeps a newer one", async () => {
+    for (const days of [WINDOWS.conversations + 1, WINDOWS.conversations - 1]) {
+      const id = `chat-${days}`;
+      await saveConversation("visitor-1", id, [
+        {
+          id: "m1",
+          role: "user",
+          parts: [{ type: "text", text: "Hi" }],
+          metadata: { channel: "web" },
+        },
+      ]);
+      await query(`UPDATE conversations SET updated_at = $1 WHERE id = $2`, [
+        ago(days),
+        id,
+      ]);
+    }
+    expect((await purge(WINDOWS)).conversations).toBe(1);
+    expect(await count("conversations")).toBe(1);
+    expect((await purge(WINDOWS)).conversations).toBe(0);
+  });
+
   it("deletes nothing on a second run straight after the first", async () => {
     await trace(ago(WINDOWS.traces + 1));
     await cacheRead(ago(WINDOWS.cacheReads + 1));
@@ -255,6 +279,7 @@ describe("purge", () => {
             "sessions",
             "inbox",
             "sheets",
+            "conversations",
           ].includes(name),
       );
     // An old row in every other table that has a time to be old by.

@@ -29,13 +29,14 @@ describe("content/defaults.json", () => {
     expect(DEFAULTS.pageMaxAgeMs).toBe(60 * 60 * 1000);
   });
 
-  it("keeps traces 90 days, cache reads, sync log entries, a document's original and a sheet 30", () => {
+  it("keeps traces 90 days, cache reads, sync log entries, a document's original and a sheet 30, and a conversation 90", () => {
     expect(DEFAULTS.retention).toEqual({
       traces: 90,
       cacheReads: 30,
       syncLog: 30,
       documents: 30,
       sheets: 30,
+      conversations: 90,
     });
   });
 

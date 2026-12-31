@@ -85,7 +85,16 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
+  // The server's copy of a conversation (GET /api/chat?id=…) is none here: these tests
+  // see only the chat's own requests.
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    String(url).startsWith("/api/chat?")
+      ? Promise.resolve(new Response(null, { status: 404 }))
+      : (fetch as (url: string, init?: RequestInit) => Promise<Response>)(
+          url,
+          init,
+        ),
+  );
 });
 
 afterEach(() => {

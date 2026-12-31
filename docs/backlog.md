@@ -1648,6 +1648,22 @@ Invariants:
 - pnpm formats writes nothing to the app's database: it reads in memory, and it writes files only into the --save folder.
 - pnpm test and CI never call a paid API; only pnpm formats does, and only when run by hand.
 
+### One Turn for Every Channel
+
+High · M · Feature
+
+1. As someone chatting on the web, signed in or by my browser's visitor cookie, when my conversation already has turns taken on another channel such as WhatsApp, my next question is answered with the whole conversation: those turns reach the model even when the browser sends only its own older messages and the new question.
+2. As someone chatting on the web, a turn my browser has but the server hasn't saved yet still counts: the conversation is the server's copy followed by each browser message the server doesn't have, in order, and once the reply has gone out the server's copy is updated with the whole conversation, each message marked with the channel it came by.
+3. As someone chatting on the web, when I open a conversation on the chat page it shows the server's copy, and each message that came by another channel is labelled with that channel (for example "via WhatsApp").
+4. The turn is built by prepare in src/lib/assistant.ts: the versioned system prompt first, so the provider can cache it, then what is known about the person, then the conversation trimmed to the context budget. POST /api/chat streams the turn, and a channel that waits for its answer gets it from the same prepared turn without streaming. A conversations table and src/lib/history.ts keep each conversation with its person and its messages, each message marked with its channel, and the save is guarded in SQL so an update applies only where the stored person matches.
+
+Invariants:
+
+- A conversation is read and written only by its person: a request carrying someone else's conversation id gets none of its messages and changes nothing.
+- A failed turn saves nothing: the server's copy changes only after a reply has completed.
+- A caller with no person (no session and no visitor cookie) reads and stores nothing on the server.
+- Every stored message carries one channel from a fixed list (web, sms, whatsapp, imessage, slack); a message with any other channel is refused before it is stored.
+
 ## Todo
 
 ## Backlog

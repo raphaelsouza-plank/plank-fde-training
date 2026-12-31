@@ -47,7 +47,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** The shape useChat and Message rely on: an id, a role, and parts that each have a type. */
-function isMessage(value: unknown): value is UIMessage {
+export function isMessage(value: unknown): value is UIMessage {
   return (
     isRecord(value) &&
     typeof value.id === "string" &&
