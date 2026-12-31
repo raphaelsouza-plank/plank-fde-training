@@ -747,6 +747,22 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   schema from the same parts; a step that throws `ExtractError` is recorded in the row,
   its fields scored wrong, and the run goes on), `row`, `summary` (`EVAL_THRESHOLD`, 0.9), `renderAs` and
   `pageOf` (a text document as an escaped monospace page)
+- `src/lib/formats.ts`: `pnpm formats` (D27), each path a document takes to the model,
+  measured on the same documents. `build(print)` makes the files: the extraction eval's
+  invoices printed by `print` (Chrome in the CLI) as a PDF with a text layer and as a
+  scan, the contracts of `content/eval/contracts.json` (10, checked by
+  `ContractCaseSchema`) as Word files with their tracked changes (`docxFrom`), and
+  `exportOrders()`, 50,000 orders from a seeded generator, one a day in turn through
+  every day of 2026, the 29th to the 31st included, as a workbook. `save(dir, built)`
+  writes them for `--save` and nowhere else. `read` sends one document on one path
+  through `content`, as the app does, and throws when it reached the model by another
+  path; its fields score as the extraction eval's (`score`, `same`), and
+  `disagreements` lists where the text and the file differ. `askAll` asks the export
+  its 5 `QUESTIONS` through `ask`, as a viewer would, each scored by `answerRight`: it
+  names what the code found and `states` the code's figure to the precision it is
+  written in ("$2.2 million" states 2,199,846; "2,785" doesn't state 2,784; a number
+  inside a word, as "Q2", isn't a figure). `metered(model)` adds each call's tokens
+  and dollars (`costOf`) to a bill, and `table` prints the measurement
 - `src/lib/documents.ts`: documents as requests. `toRequest({ type, data })` (a union by
   kind, so each branch sees its own record) makes the request, filed to the team the
   customer's `filing` names (today): an invoice goes to finance, titled "Pay <vendor> invoice <number>, <currency> <total>"; an email that is a
