@@ -32,7 +32,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   long-chat summary and a chat past the context budget on Haiku, `-t investigation` one
   investigation on Haiku (the investigate task's route) that reads a public store page
   (books.toscrape.com) and then the vendor onboarding manual, within 0.25 dollars and 150
-  seconds (about 0.005 dollars; at most about 0.30), and `-t intake` the
+  seconds (about 0.005 dollars; at most about 0.30), `-t "sheet question"` one question on the 50,000-row export on Haiku (the analyze task's route), its total quantity answered with SQL on the real sandbox (2 or 3 calls, about 0.001 dollars; at most about 0.10, the agent loop's limit), and `-t intake` the
   triage of a real printer message on Haiku (nothing stored), `-t scrape` the first 2
   pages of Hacker News on Haiku (more than 30 stories; about $0.002, and 30 seconds of the
   site's Crawl-delay between the pages), `-t browser` the real browser against its

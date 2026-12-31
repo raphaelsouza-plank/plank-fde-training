@@ -496,8 +496,9 @@ describe("runAgent", () => {
       ]);
     });
 
-    it("never starts a tool once the time is up, even later in the same step", async () => {
+    it("never starts a tool once the time is up, even later in the same step, and reports it unfinished", async () => {
       let started = 0;
+      const seen: AgentToolCall[] = [];
       const model = scripted([
         { parts: [call("slowish", {}), call("record", {})] },
       ]);
@@ -529,11 +530,19 @@ describe("runAgent", () => {
           }),
         },
         limits: { time: 100 },
+        on: { tool: (reported) => seen.push(reported) },
       });
 
       expect(result.stopped).toBe("time");
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(started).toBe(0);
+      // Each call is reported once: the finished one with its result, the other unfinished.
+      expect(
+        seen.map(({ name, result, failed }) => ({ name, result, failed })),
+      ).toEqual([
+        { name: "slowish", result: "late", failed: false },
+        { name: "record", result: OUT_OF_TIME, failed: true },
+      ]);
       // The first tool finished; the second was never started.
       expect(resultsIn(result.messages)).toEqual([
         { type: "text", value: "late" },

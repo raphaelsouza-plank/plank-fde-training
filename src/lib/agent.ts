@@ -142,8 +142,11 @@ export async function runAgent({
   system: string;
   task: string;
   tools: ToolSet;
-  /** The name of the tool that ends the task; it must be one of `tools`. */
-  done: string;
+  /**
+   * The name of the tool that ends the task, if one does; it must be one of `tools`.
+   * Without one, only an answer in text ends it.
+   */
+  done?: string;
   limits?: Partial<AgentLimits>;
   on?: AgentEvents;
   /**
@@ -152,7 +155,7 @@ export async function runAgent({
    */
   spent?: () => number;
 }): Promise<AgentResult> {
-  if (!Object.hasOwn(tools, done)) {
+  if (done !== undefined && !Object.hasOwn(tools, done)) {
     throw new Error(
       `runAgent: the done tool "${done}" is not one of its tools.`,
     );
@@ -236,31 +239,11 @@ export async function runAgent({
     if (text) on.thought?.(text);
 
     const results: ToolResultPart[] = [];
-    let finished: { input: unknown } | null = null;
-    for (const call of calls) {
-      // Past the deadline, the call isn't started at all: a tool with side effects must
-      // not act while its result says it was stopped.
-      const ran = late()
-        ? null
-        : await beforeDeadline(
-            runCall(call, tools, messages, deadline),
-            deadline,
-          );
-      // A tool still running when the time is up ends the run. The step's calls get
-      // their results, the unfinished ones an error, so the messages handed back stay
-      // a valid conversation.
-      if (ran === null) {
-        for (const unfinished of calls.slice(results.length)) {
-          results.push({
-            type: "tool-result",
-            toolCallId: unfinished.toolCallId,
-            toolName: unfinished.toolName,
-            output: { type: "error-text", value: OUT_OF_TIME },
-          });
-        }
-        messages.push({ role: "tool", content: results });
-        return end("time");
-      }
+    // Each call is reported and answered in one place, so none is answered unseen.
+    const settle = (
+      call: (typeof calls)[number],
+      ran: { result: string; failed: boolean },
+    ) => {
       on.tool?.({
         id: call.toolCallId,
         name: call.toolName,
@@ -275,6 +258,28 @@ export async function runAgent({
           ? { type: "error-text", value: ran.result }
           : { type: "text", value: ran.result },
       });
+    };
+    let finished: { input: unknown } | null = null;
+    for (const call of calls) {
+      // Past the deadline, the call isn't started at all: a tool with side effects must
+      // not act while its result says it was stopped.
+      const ran = late()
+        ? null
+        : await beforeDeadline(
+            runCall(call, tools, messages, deadline),
+            deadline,
+          );
+      // A tool still running when the time is up ends the run. The step's calls get
+      // their results, the unfinished ones an error, so the messages handed back stay
+      // a valid conversation, and each unfinished one is reported, so none goes unseen.
+      if (ran === null) {
+        for (const unfinished of calls.slice(results.length)) {
+          settle(unfinished, { result: OUT_OF_TIME, failed: true });
+        }
+        messages.push({ role: "tool", content: results });
+        return end("time");
+      }
+      settle(call, ran);
       if (call.toolName === done && !ran.failed)
         finished = { input: call.input };
     }

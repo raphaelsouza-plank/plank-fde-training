@@ -34,7 +34,7 @@ run below.
 routes: it reads them from the settings.
 
 1. **The task.** A call site asks for `modelFor(task)`, one of chat, generate, research,
-   investigate, summarize, extract, triage, read and judge. It never names a model id.
+   investigate, summarize, extract, triage, read, judge and analyze. It never names a model id.
 2. **The table.** `routes` in `content/defaults.json` gives each task its routes in
    order, such as `chat: ["anthropic/small", "anthropic/large"]`. A customer's file
    replaces a task's chain whole in `settings.routes` (Harbor Dental runs the chat on
@@ -122,6 +122,7 @@ One row per task in `content/defaults.json`, the product's routes before any cus
 | `triage`      | `anthropic/small` | `anthropic/large` | Intake, a document's kind                                        | Measured: 0.94 against 0.92, at a fifteenth of the cost and 3.4 s faster at p95, on a form the person is waiting on.                                                                                                                                        |
 | `read`        | `anthropic/small` | `anthropic/large` | Recording frames, the browser agent                              | Many calls a run (a frame every 2 seconds, up to 15 browser steps), so the price multiplies; each step is small. Not measured.                                                                                                                              |
 | `judge`       | `anthropic/large` | `anthropic/small` | `pnpm eval`, `pnpm eval:calibrate`, `pnpm routes`                | The model the chat does not run on, so it never grades its own model's answers (D18); `pnpm eval:calibrate` checks it against a person's scores.                                                                                                            |
+| `analyze`     | `anthropic/small` | `anthropic/large` | A question on a sheet's page, answered with SQL                  | A few short queries and a sentence: the small model writes them, and every figure comes from a query it ran, which the page shows. Not measured yet.                                                                                                        |
 
 ## Why the judge runs on the large model
 

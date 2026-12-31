@@ -28,6 +28,17 @@ const nextConfig: NextConfig = {
   // trace can't follow: ship every customer's files and the rules.
   outputFileTracingIncludes: {
     "/*": ["./content/customers/**/*", "./content/rules.rules"],
+    // A sheet's questions run DuckDB in a child process forked from its file
+    // (src/lib/sql-sandbox.ts), which the trace can't follow: ship the child, what it
+    // loads, and DuckDB's native addon, which the server's bundle no longer imports.
+    "/admin/sheets/\\[id\\]": [
+      "./src/lib/sql-child.ts",
+      "./src/lib/sql-engine.ts",
+      "./src/lib/sql-sandbox.ts",
+      "./node_modules/server-only/**/*",
+      "./node_modules/@duckdb/**/*",
+      "./node_modules/.pnpm/@duckdb+*/**/*",
+    ],
   },
   // Settings moved under /admin; send old links and bookmarks there.
   redirects() {

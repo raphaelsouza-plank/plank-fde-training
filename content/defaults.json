@@ -8,7 +8,8 @@
     "extract": ["anthropic/small", "anthropic/large"],
     "triage": ["anthropic/small", "anthropic/large"],
     "read": ["anthropic/small", "anthropic/large"],
-    "judge": ["anthropic/large", "anthropic/small"]
+    "judge": ["anthropic/large", "anthropic/small"],
+    "analyze": ["anthropic/small", "anthropic/large"]
   },
   "pageMaxAgeMs": 3600000,
   "retention": {
