@@ -3,13 +3,11 @@
 import { useState, useTransition } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-
-/** What a Server Function that makes a link code answers. */
-export type LinkResult =
-  { code: string; expiresAt: string } | { error: string };
-
-/** The message that links an address, as the sender types it. */
-export const linkMessage = (code: string) => `link ${code}`;
+import {
+  LINK_CODE_MINUTES,
+  linkMessage,
+  type LinkResult,
+} from "@/lib/channel-names";
 
 /**
  * A button that makes a link code (`link`, a Server Function) and shows it: the message
@@ -66,7 +64,7 @@ export function LinkCode({
         <div className="flex flex-col gap-2">
           <p>
             Send <code className="font-mono font-semibold">{message}</code>{" "}
-            {where}. It works once, for 10 minutes.
+            {where}. It works once, for {LINK_CODE_MINUTES} minutes.
           </p>
           {phone && (
             <div className="flex flex-wrap gap-2">

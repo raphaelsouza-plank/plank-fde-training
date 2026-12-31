@@ -42,3 +42,13 @@ export function marked(message: UIMessage, channel: Channel): UIMessage {
         metadata: { ...(message.metadata as object | undefined), channel },
       };
 }
+
+/** How many minutes a link code links for. */
+export const LINK_CODE_MINUTES = 10;
+
+/** The message that links an address, as the sender types it: `link <code>`. */
+export const linkMessage = (code: string) => `link ${code}`;
+
+/** What a Server Function that makes a link code answers. */
+export type LinkResult =
+  { code: string; expiresAt: string } | { error: string };

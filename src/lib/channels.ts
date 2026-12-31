@@ -7,11 +7,13 @@ import { z } from "zod";
 
 import { answer, prepare } from "./assistant.ts";
 import { getUser } from "./auth.ts";
-import { marked } from "./channel-names.ts";
+import { LINK_CODE_MINUTES, marked } from "./channel-names.ts";
 import { chatTools, checkMessages, webTools } from "./chat.ts";
 import { query } from "./db.ts";
 import { loadConversation, saveConversation } from "./history.ts";
+import { userIdOf } from "./memory.ts";
 import { modelFor } from "./routing.ts";
+import { PhoneSchema } from "./settings.ts";
 
 /**
  * One person across channels. Each sender on a channel other than the web (a phone
@@ -29,23 +31,19 @@ import { modelFor } from "./routing.ts";
 /** The code's characters: no look-alikes (no 0, O, 1 or I). 32 of them, 5 bits each. */
 export const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 /** A code's length: 8 characters, 40 bits. */
-export const CODE_LENGTH = 8;
-/** How long a code links: 10 minutes. */
-export const CODE_TTL_MS = 10 * 60 * 1000;
+const CODE_LENGTH = 8;
+/** How long a code links. */
+const CODE_TTL_MS = LINK_CODE_MINUTES * 60 * 1000;
 
 /** A message a sender may link with: `link`, then a code, nothing else. */
 const LINK = /^\s*link\s+(\S+)\s*$/i;
 
-/** A phone number in E.164 form: a plus, then 7 to 15 digits, the first not 0. */
-const PhoneSchema = z
-  .string()
-  .regex(/^\+[1-9]\d{6,14}$/, "A phone number must be in E.164 form.");
-
 /** A sender: a channel other than the web, and an address in that channel's form. */
 export const SenderSchema = z.discriminatedUnion("channel", [
-  z.object({ channel: z.literal("sms"), address: PhoneSchema }),
-  z.object({ channel: z.literal("whatsapp"), address: PhoneSchema }),
-  z.object({ channel: z.literal("imessage"), address: PhoneSchema }),
+  z.object({
+    channel: z.enum(["sms", "whatsapp", "imessage"]),
+    address: PhoneSchema,
+  }),
   z.object({
     channel: z.literal("slack"),
     address: z
@@ -159,7 +157,7 @@ async function optedOut(sender: Sender): Promise<boolean> {
  * `memoryOwner` names them), else no one, the tools for customers.
  */
 async function callerOf(person: string) {
-  const id = /^user:(.+)$/.exec(person)?.[1];
+  const id = userIdOf(person);
   const user = id ? await getUser(id).catch(() => null) : null;
   return user ? { role: user.role, noteOwner: person } : null;
 }
@@ -195,8 +193,11 @@ export async function receive(
   const row = await touch(sender);
   if (row.opted_out) return null;
 
-  const tools = chatTools(webTools(await callerOf(row.person)));
-  const stored = (await loadConversation(row.person, row.conversation)) ?? [];
+  const [caller, stored] = await Promise.all([
+    callerOf(row.person),
+    loadConversation(row.person, row.conversation),
+  ]);
+  const tools = chatTools(webTools(caller));
   const question = marked(
     {
       id: generateId(),
@@ -206,7 +207,7 @@ export async function receive(
     sender.channel,
   );
   // Checked as the web's are: one that isn't valid with these tools fails loudly.
-  const usable = await checkMessages([...stored, question], tools);
+  const usable = await checkMessages([...(stored ?? []), question], tools);
   if (!("messages" in usable)) {
     throw new Error(
       `The conversation ${sender.channel} continues can't be used with its tools.`,

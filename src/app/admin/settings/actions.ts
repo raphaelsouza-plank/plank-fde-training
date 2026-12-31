@@ -11,7 +11,7 @@ import {
   saveCredential,
   TokenSchema,
 } from "@/lib/credentials";
-import { type LinkResult } from "@/components/link-code";
+import { type LinkResult } from "@/lib/channel-names";
 import { linkCode } from "@/lib/channels";
 import { latestConversation } from "@/lib/history";
 import { forgetAll, forgetById, memoryOwner } from "@/lib/memory";

@@ -349,10 +349,12 @@ disconnect`
   answer in one piece waits for it (`answer`, over `answerChat`)
 - `src/lib/channel-names.ts`: the channels a message can come by (`CHANNELS`: web, sms,
   whatsapp, imessage, slack), how the chat page names them, a message's channel from its
-  metadata (`channelOf`) and `marked`. Apart from `history.ts` and `channels.ts`, which
-  reach the database, so client components can read it
+  metadata (`channelOf`) and `marked`, and what the link-code card and the server share:
+  `LINK_CODE_MINUTES`, `linkMessage` (`link <code>`) and `LinkResult`. Apart from
+  `history.ts` and `channels.ts`, which reach the database, so client components can
+  read it
 - `src/lib/channels.ts`: one person across channels. `channels` holds each sender on
-  SMS, WhatsApp, iMessage or Slack (`SenderSchema`: a phone number in E.164 form, a Slack
+  SMS, WhatsApp, iMessage or Slack (`SenderSchema`: a phone number in E.164 form, `PhoneSchema` from `settings.ts`, a Slack
   user id; the web and anything else throws before a row is written): the person behind
   it, the conversation it continues, when it last wrote (`last_seen`) and whether it
   opted out. A sender who never linked is a person of their own, `<channel>:<address>`

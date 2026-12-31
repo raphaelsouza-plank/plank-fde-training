@@ -103,6 +103,11 @@ export function memoryOwner(
   return user ? `user:${user.id}` : visitor;
 }
 
+/** The WorkBot user's id a person names (`user:<id>`, as `memoryOwner` writes it), or null. */
+export function userIdOf(person: string): string | null {
+  return person.startsWith("user:") ? person.slice("user:".length) : null;
+}
+
 /**
  * Stores `memories` for `visitor`. A sentence the visitor already has is skipped (the
  * table's unique constraint, with ON CONFLICT DO NOTHING), whatever its kind. Answers how

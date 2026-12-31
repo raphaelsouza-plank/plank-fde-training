@@ -6,7 +6,8 @@ import { io } from "next/cache";
 import { use, useCallback, useState, useSyncExternalStore } from "react";
 
 import { Chat } from "@/components/chat";
-import { LinkCode, type LinkResult } from "@/components/link-code";
+import { LinkCode } from "@/components/link-code";
+import { type LinkResult } from "@/lib/channel-names";
 import { Button } from "@/components/ui/button";
 import {
   NativeSelect,

@@ -1,7 +1,7 @@
 "use server";
 
 import { ChatIdSchema } from "@/app/api/chat/types";
-import { type LinkResult } from "@/components/link-code";
+import { type LinkResult } from "@/lib/channel-names";
 import { linkCode } from "@/lib/channels";
 import { memoryOwner } from "@/lib/memory";
 import { currentUser } from "@/lib/require-user";
