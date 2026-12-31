@@ -14,7 +14,7 @@ import {
   takeChatRequest,
 } from "@/lib/chat-access";
 import { readBody } from "@/lib/http";
-import { marked } from "@/lib/channels";
+import { marked } from "@/lib/channel-names";
 import { loadConversation, merge, saveConversation } from "@/lib/history";
 import { memoryOwner, rememberExchange } from "@/lib/memory";
 import { ModelError, modelFor } from "@/lib/routing";

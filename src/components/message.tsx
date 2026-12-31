@@ -2,7 +2,7 @@ import { isTextUIPart, isToolUIPart, type UIMessage } from "ai";
 import { lazy, memo, Suspense } from "react";
 
 import { ToolCall } from "@/components/tool-call";
-import { CHANNEL_NAMES, channelOf } from "@/lib/channels";
+import { CHANNEL_NAMES, channelOf } from "@/lib/channel-names";
 
 // Markdown brings react-markdown and the highlighter's languages, the chat's largest
 // chunk: it loads after the page, and a reply shows as plain text until it arrives.

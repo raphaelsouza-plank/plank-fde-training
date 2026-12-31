@@ -78,6 +78,29 @@ export const BASE_SCHEMA: readonly string[] = [
     PRIMARY KEY (id)
   )`,
   `CREATE INDEX IF NOT EXISTS conversations_updated_at_idx ON conversations (updated_at)`,
+  // Each sender on a channel other than the web (src/lib/channels.ts): the person behind
+  // it (its own, <channel>:<address>, until it links), the conversation it continues,
+  // when it last wrote and whether it opted out; kept retention.conversations days after
+  // its last write.
+  `CREATE TABLE IF NOT EXISTS channels (
+    channel text NOT NULL,
+    address text NOT NULL,
+    person text NOT NULL,
+    conversation text NOT NULL,
+    last_seen timestamptz NOT NULL DEFAULT now(),
+    opted_out boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (channel, address)
+  )`,
+  `CREATE INDEX IF NOT EXISTS channels_last_seen_idx ON channels (last_seen)`,
+  // The codes that link a sender to a person and a conversation: only each code's
+  // SHA-256, deleted when it links or once it has expired.
+  `CREATE TABLE IF NOT EXISTS link_codes (
+    hash text NOT NULL,
+    person text NOT NULL,
+    conversation text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (hash)
+  )`,
   // Recordings attached to a request (src/lib/recordings.ts): only what WorkBot read from
   // them, a note per frame and the timeline, never the video. seconds is null when the
   // file doesn't state its length.
@@ -413,6 +436,8 @@ const NATURAL_KEYS: readonly [table: string, columns: string][] = [
   ["filings", "kind, key"],
   ["chat_notes", "visitor, chat"],
   ["conversations", "id"],
+  ["channels", "channel, address"],
+  ["link_codes", "hash"],
   // Every generated entity, a later one included: two tenants may hold the same id.
   ...tablesOf(ENTITY_TABLES).map((table): [string, string] => [table, "id"]),
 ];

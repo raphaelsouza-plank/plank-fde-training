@@ -226,6 +226,7 @@ describe("schema", () => {
     expect(Object.keys(tables)).toEqual([
       "cache",
       "cache_reads",
+      "channels",
       "chat_notes",
       "chat_prompts",
       "chat_requests",
@@ -237,6 +238,7 @@ describe("schema", () => {
       "filings",
       "inbox",
       "keys",
+      "link_codes",
       "locations",
       "memories",
       "notes",
@@ -307,7 +309,7 @@ describe("describe-table", () => {
     ["SQL in the name", 'requests"; DROP TABLE requests; --'],
   ])("refuses %s and lists the real tables", async (_, table) => {
     expect(await callFailing("describe-table", { table })).toMatch(
-      /^Unknown table .*Tables: cache, cache_reads, chat_notes, chat_prompts, chat_requests, chunks, contacts, conversations, credentials, documents, filings, inbox, keys, locations, memories, notes, notifications, prompts, recordings, requests, sessions, sheets, sync_log, syncs, tickets, traces, users, vendors\.$/,
+      /^Unknown table .*Tables: cache, cache_reads, channels, chat_notes, chat_prompts, chat_requests, chunks, contacts, conversations, credentials, documents, filings, inbox, keys, link_codes, locations, memories, notes, notifications, prompts, recordings, requests, sessions, sheets, sync_log, syncs, tickets, traces, users, vendors\.$/,
     );
     expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
       { n: 0 },
@@ -331,6 +333,7 @@ describe("db://tables", () => {
       tables: [
         "cache",
         "cache_reads",
+        "channels",
         "chat_notes",
         "chat_prompts",
         "chat_requests",
@@ -342,6 +345,7 @@ describe("db://tables", () => {
         "filings",
         "inbox",
         "keys",
+        "link_codes",
         "locations",
         "memories",
         "notes",

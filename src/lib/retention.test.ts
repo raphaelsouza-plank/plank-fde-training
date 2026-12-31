@@ -79,6 +79,8 @@ const NONE = {
   documents: 0,
   sheets: 0,
   conversations: 0,
+  channels: 0,
+  linkCodes: 0,
 };
 
 beforeEach(async () => {
@@ -91,6 +93,8 @@ beforeEach(async () => {
     "requests",
     "sheets",
     "conversations",
+    "channels",
+    "link_codes",
   ]) {
     await query(`DELETE FROM ${table}`);
   }
@@ -228,6 +232,33 @@ describe("purge", () => {
     expect((await purge(WINDOWS)).conversations).toBe(1);
     expect(await count("conversations")).toBe(1);
     expect((await purge(WINDOWS)).conversations).toBe(0);
+  });
+
+  it("deletes a sender 90 days after it last wrote, and every expired link code", async () => {
+    for (const days of [WINDOWS.conversations + 1, WINDOWS.conversations - 1]) {
+      await query(
+        `INSERT INTO channels (channel, address, person, conversation, last_seen)
+         VALUES ('sms', $1, 'someone', 'chat-1', $2)`,
+        [`+1510555${String(days).padStart(4, "0")}`, ago(days)],
+      );
+    }
+    for (const [hash, expires] of [
+      ["spent", "now() - interval '1 second'"],
+      ["live", "now() + interval '10 minutes'"],
+    ]) {
+      await query(
+        `INSERT INTO link_codes (hash, person, conversation, expires_at)
+         VALUES ($1, 'someone', 'chat-1', ${expires})`,
+        [hash],
+      );
+    }
+    const counts = await purge(WINDOWS);
+    expect([counts.channels, counts.linkCodes]).toEqual([1, 1]);
+    expect([await count("channels"), await count("link_codes")]).toEqual([
+      1, 1,
+    ]);
+    const again = await purge(WINDOWS);
+    expect([again.channels, again.linkCodes]).toEqual([0, 0]);
   });
 
   it("deletes nothing on a second run straight after the first", async () => {
