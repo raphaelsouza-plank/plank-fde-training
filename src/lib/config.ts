@@ -64,6 +64,34 @@ function secretKey(name: string): Buffer | null {
 }
 
 /**
+ * `value`, the base URL `name` gives, without a trailing slash: https, or http on
+ * localhost or 127.0.0.1 only (a stand-in), with no path, query or fragment; anything
+ * else throws, naming the variable.
+ */
+function baseUrl(name: string, value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`Invalid ${name} "${value}". Expected a URL.`);
+  }
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (
+    !(url.protocol === "https:" || (url.protocol === "http:" && local)) ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error(
+      `Invalid ${name} "${value}". Expected https://host (http only on localhost), with no path.`,
+    );
+  }
+  return url.origin;
+}
+
+/**
  * Details of the running deployment. Vercel sets these system variables on every
  * build; elsewhere (local dev, CI) they are null.
  */
@@ -287,6 +315,54 @@ export const config = {
    */
   get githubWebhookSecret(): string | null {
     return optional(process.env.GITHUB_WEBHOOK_SECRET);
+  },
+  /**
+   * The deployment's public address, APP_URL, without a trailing slash, or null when
+   * unset: Twilio signs each webhook over the URL it called, which a server behind a
+   * proxy sees differently, and sends each message's status back to it. Anything but an
+   * https URL (http on localhost) with no path, query or fragment throws.
+   */
+  get appUrl(): string | null {
+    const value = optional(process.env.APP_URL);
+    return value ? baseUrl("APP_URL", value) : null;
+  },
+  /**
+   * The Twilio account that receives and sends SMS and WhatsApp (src/lib/twilio.ts), or
+   * null unless both TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are set. `apiUrl` is
+   * TWILIO_API_URL, https://api.twilio.com by default: a regional host, or a stand-in on
+   * localhost in the tests. A SID that isn't AC and 32 hex digits throws.
+   */
+  get twilio(): {
+    accountSid: string;
+    authToken: string;
+    apiUrl: string;
+  } | null {
+    const accountSid = optional(process.env.TWILIO_ACCOUNT_SID);
+    const authToken = optional(process.env.TWILIO_AUTH_TOKEN);
+    if (!accountSid || !authToken) return null;
+    if (!/^AC[0-9a-f]{32}$/.test(accountSid)) {
+      throw new Error(
+        "Invalid TWILIO_ACCOUNT_SID. Expected AC and 32 hex digits.",
+      );
+    }
+    const apiUrl = baseUrl(
+      "TWILIO_API_URL",
+      optional(process.env.TWILIO_API_URL) ?? "https://api.twilio.com",
+    );
+    return { accountSid, authToken, apiUrl };
+  },
+  /**
+   * The approved WhatsApp template, its Content SID (HX and 32 hex digits), sent in
+   * place of a reply outside WhatsApp's 24-hour window, or null: then such a reply fails.
+   */
+  get twilioWhatsappTemplate(): string | null {
+    const value = optional(process.env.TWILIO_WHATSAPP_TEMPLATE);
+    if (value && !/^HX[0-9a-f]{32}$/.test(value)) {
+      throw new Error(
+        "Invalid TWILIO_WHATSAPP_TEMPLATE. Expected a Content SID: HX and 32 hex digits.",
+      );
+    }
+    return value;
   },
   /**
    * Inngest Cloud's event key, which sending events needs, or null. Inngest's Vercel
