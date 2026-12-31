@@ -56,6 +56,11 @@ export async function ask(
     const queries: QueryResult[] = [];
     // The text each query handed the model, to the result it holds, for the page.
     const ran = new Map<string, QueryResult>();
+    const take = (text: string) => {
+      const result = ran.get(text);
+      ran.delete(text);
+      return result;
+    };
     const query = tool({
       name: "query",
       description: `Runs one SELECT statement on the table ${TABLE} and returns its columns and up to ${MAX_QUERY_ROWS} rows, with more: true when more matched. Use it for every figure in your answer: aggregate in SQL (count, sum, avg, group by) rather than reading rows.`,
@@ -82,7 +87,7 @@ export async function ask(
         // refused role, an invalid input, the time limit).
         tool: (call) =>
           queries.push(
-            (!call.failed && ran.get(call.result)) || {
+            (!call.failed && take(call.result)) || {
               sql: sqlOf(call.input),
               ok: false,
               error: call.result,

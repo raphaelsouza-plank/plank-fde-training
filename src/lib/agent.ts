@@ -239,6 +239,26 @@ export async function runAgent({
     if (text) on.thought?.(text);
 
     const results: ToolResultPart[] = [];
+    // Each call is reported and answered in one place, so none is answered unseen.
+    const settle = (
+      call: (typeof calls)[number],
+      ran: { result: string; failed: boolean },
+    ) => {
+      on.tool?.({
+        id: call.toolCallId,
+        name: call.toolName,
+        input: call.input,
+        ...ran,
+      });
+      results.push({
+        type: "tool-result",
+        toolCallId: call.toolCallId,
+        toolName: call.toolName,
+        output: ran.failed
+          ? { type: "error-text", value: ran.result }
+          : { type: "text", value: ran.result },
+      });
+    };
     let finished: { input: unknown } | null = null;
     for (const call of calls) {
       // Past the deadline, the call isn't started at all: a tool with side effects must
@@ -254,37 +274,12 @@ export async function runAgent({
       // a valid conversation, and each unfinished one is reported, so none goes unseen.
       if (ran === null) {
         for (const unfinished of calls.slice(results.length)) {
-          on.tool?.({
-            id: unfinished.toolCallId,
-            name: unfinished.toolName,
-            input: unfinished.input,
-            result: OUT_OF_TIME,
-            failed: true,
-          });
-          results.push({
-            type: "tool-result",
-            toolCallId: unfinished.toolCallId,
-            toolName: unfinished.toolName,
-            output: { type: "error-text", value: OUT_OF_TIME },
-          });
+          settle(unfinished, { result: OUT_OF_TIME, failed: true });
         }
         messages.push({ role: "tool", content: results });
         return end("time");
       }
-      on.tool?.({
-        id: call.toolCallId,
-        name: call.toolName,
-        input: call.input,
-        ...ran,
-      });
-      results.push({
-        type: "tool-result",
-        toolCallId: call.toolCallId,
-        toolName: call.toolName,
-        output: ran.failed
-          ? { type: "error-text", value: ran.result }
-          : { type: "text", value: ran.result },
-      });
+      settle(call, ran);
       if (call.toolName === done && !ran.failed)
         finished = { input: call.input };
     }

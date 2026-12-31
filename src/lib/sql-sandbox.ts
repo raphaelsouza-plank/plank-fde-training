@@ -90,6 +90,8 @@ export async function withSandbox<T>(
           query: (sql) => {
             const result = runQuery(instance, sql, connections);
             running.add(result);
+            const settled = () => running.delete(result);
+            void result.then(settled, settled);
             return result;
           },
           identifier: (name) => (words.has(name) ? `"${name}"` : name),
@@ -164,18 +166,6 @@ async function runQuery(
 ): Promise<QueryResult> {
   const connection = await instance.connect();
   connections.add(connection);
-  try {
-    return await execute(connection, sql);
-  } finally {
-    connections.delete(connection);
-    connection.disconnectSync();
-  }
-}
-
-async function execute(
-  connection: DuckDBConnection,
-  sql: string,
-): Promise<QueryResult> {
   let stopped = false;
   const timer = setTimeout(() => {
     stopped = true;
@@ -219,36 +209,41 @@ async function execute(
     );
   } finally {
     clearTimeout(timer);
+    connections.delete(connection);
+    connection.disconnectSync();
   }
 }
 
 /** A cell as returned: a text, or a list or struct as JSON, cut to MAX_CELL_LENGTH. */
 function cut(cell: unknown): unknown {
-  const text =
-    typeof cell === "string"
-      ? cell
-      : typeof cell === "object" && cell !== null
-        ? JSON.stringify(cell)
-        : null;
-  if (text === null || text.length <= MAX_CELL_LENGTH) return cell;
-  return `${text.slice(0, MAX_CELL_LENGTH)}…`;
+  const text = typeof cell === "string" ? cell : JSON.stringify(cell);
+  return text.length <= MAX_CELL_LENGTH
+    ? cell
+    : `${text.slice(0, MAX_CELL_LENGTH)}…`;
 }
 
-/** The result with its last rows dropped until it fits MAX_RESULT_LENGTH, or refused. */
+/**
+ * The result with its last rows dropped until its JSON fits MAX_RESULT_LENGTH, measured
+ * once a row; refused when the columns alone pass it.
+ */
 function fitted(result: Extract<QueryResult, { ok: true }>): QueryResult {
-  const rows = [...result.rows];
-  let more = result.more;
-  while (JSON.stringify({ ...result, rows }).length > MAX_RESULT_LENGTH) {
-    if (rows.length === 0) {
-      return refused(
-        result.sql,
-        `The result is over ${MAX_RESULT_LENGTH} characters even without rows: select fewer columns.`,
-      );
-    }
-    rows.pop();
-    more = true;
+  // The JSON with no rows, then each row, and a comma between rows.
+  let length = JSON.stringify({ ...result, rows: [] }).length;
+  if (length > MAX_RESULT_LENGTH) {
+    return refused(
+      result.sql,
+      `The result is over ${MAX_RESULT_LENGTH} characters even without rows: select fewer columns.`,
+    );
   }
-  return { ...result, rows, more };
+  let kept = 0;
+  for (const row of result.rows) {
+    length += JSON.stringify(row).length + (kept > 0 ? 1 : 0);
+    if (length > MAX_RESULT_LENGTH) break;
+    kept += 1;
+  }
+  return kept === result.rows.length
+    ? result
+    : { ...result, rows: result.rows.slice(0, kept), more: true };
 }
 
 /** An error's first line, cut short: what went wrong, without DuckDB's internals. */
