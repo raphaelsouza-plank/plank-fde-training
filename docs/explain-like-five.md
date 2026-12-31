@@ -1166,3 +1166,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**SMS and WhatsApp Through Twilio (a mailbox that answers back).** You will be able to text the customer's number by SMS or WhatsApp and get WorkBot's answer in the same conversation, with each reply's progress shown to staff on `/admin/channels`. Sending STOP will silence your number until you send START, and on WhatsApp WorkBot will only answer people who wrote first, within 24 hours.

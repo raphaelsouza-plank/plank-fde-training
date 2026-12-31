@@ -1683,6 +1683,23 @@ Invariants:
 
 ## Todo
 
+### SMS and WhatsApp Through Twilio
+
+High · M · Feature
+
+1. As someone who texts the customer's number by SMS or WhatsApp, my message is answered in my conversation: a workflow takes the turn, queues the reply, sends it and keeps what the exchange taught WorkBot about me. A message Twilio delivers twice runs once. A signed message reaches the workflow, and an unsigned or altered one does nothing.
+2. As someone who sends STOP, UNSUBSCRIBE, CANCEL, END or QUIT, the address I sent it from gets nothing more from WorkBot until it sends START. Other channels of the same linked person are not silenced.
+3. As a staff member, I see each reply on /admin/channels with where it stands: queued, sent with Twilio's id, Twilio's latest word on it (such as delivered or failed), waiting to retry after a 429 or a 5xx, or failed for good with the provider's code. Without a Twilio account, each reply shows "no Twilio account is configured".
+4. WhatsApp's window holds in both directions. WorkBot answers on WhatsApp only someone who wrote first, and a reply goes as free text only within 24 hours of their last message. A reply sent after the window closed goes as the approved template, which has no variables, or fails with that reason.
+5. deliver in src/lib/outbound.ts never sends again a message that already has the provider's id. A 429 or a 5xx is recorded and retried, and anything else fails for good with the provider's code. The send is tested against a stand-in for the Messaging API on the developer's machine, which WorkBot reaches through TWILIO_API_URL (the same setting that points it at a regional Twilio host). The stand-in answers each send with the next scripted response, such as a message id, a 503 or an invalid number. The signature is checked over the public URL in APP_URL. A send can still crash after Twilio accepts it but before the id is stored: storing the id is the next statement after the call, which keeps that window small but does not close it.
+
+Invariants:
+
+- Nothing is acted on unless its X-Twilio-Signature matches the public URL in APP_URL and the request's parameters under the account's auth token: an unsigned or altered request queues nothing and calls no model.
+- A message that has the provider's id is never sent again, whatever is retried or delivered twice.
+- An address that sent STOP, UNSUBSCRIBE, CANCEL, END or QUIT gets nothing, not a reply and not a template, until it sends START.
+- A WhatsApp message goes out as free text only within 24 hours of the person's last message; past that, only as the approved template, or not at all.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason
