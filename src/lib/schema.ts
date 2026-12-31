@@ -101,6 +101,30 @@ export const BASE_SCHEMA: readonly string[] = [
     expires_at timestamptz NOT NULL,
     PRIMARY KEY (hash)
   )`,
+  // Each reply WorkBot sends by SMS or WhatsApp (src/lib/outbound.ts), keyed by Twilio's
+  // id of the message it answers, so a run that repeats queues it once: where it stands
+  // (queued, sent, retrying, failed), Twilio's id once it accepted it, Twilio's latest
+  // status, the error that stopped or delayed it, and whether it went as the approved
+  // template; kept retention.conversations days after it was queued.
+  `CREATE TABLE IF NOT EXISTS outbound (
+    id text NOT NULL,
+    person text NOT NULL,
+    channel text NOT NULL CHECK (channel IN ('sms', 'whatsapp')),
+    address text NOT NULL,
+    body text NOT NULL,
+    state text NOT NULL DEFAULT 'queued'
+      CHECK (state IN ('queued', 'sent', 'retrying', 'failed')),
+    provider_id text,
+    provider_status text,
+    template boolean NOT NULL DEFAULT false,
+    error text,
+    attempts integer NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS outbound_provider_id_idx ON outbound (provider_id)`,
+  `CREATE INDEX IF NOT EXISTS outbound_address_idx ON outbound (address, created_at)`,
   // Recordings attached to a request (src/lib/recordings.ts): only what WorkBot read from
   // them, a note per frame and the timeline, never the video. seconds is null when the
   // file doesn't state its length.
@@ -438,6 +462,7 @@ const NATURAL_KEYS: readonly [table: string, columns: string][] = [
   ["conversations", "id"],
   ["channels", "channel, address"],
   ["link_codes", "hash"],
+  ["outbound", "id"],
   // Every generated entity, a later one included: two tenants may hold the same id.
   ...tablesOf(ENTITY_TABLES).map((table): [string, string] => [table, "id"]),
 ];

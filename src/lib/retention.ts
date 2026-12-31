@@ -13,6 +13,7 @@ const PARTS = {
   conversations: "conversations",
   channels: "channels",
   linkCodes: "link_codes",
+  outbound: "outbound",
 } as const;
 
 /**
@@ -22,7 +23,8 @@ const PARTS = {
  * ago than its window, keeping the row, its record and its request, and each uploaded
  * sheet (file, columns, totals) older than its window, and each conversation whose last
  * message is older than its window, with each sender on a channel whose last write is
- * older than the same window, and every link code past its expiry. A document still
+ * older than the same window, each reply sent by SMS or WhatsApp queued longer ago
+ * than the same window, and every link code past its expiry. A document still
  * in its run keeps its original, however old. The app queries as workbot_app for one
  * tenant (src/lib/db.ts), so only that tenant's rows go. One statement, so one round
  * trip and one snapshot; each part takes only what is past its window, so a second run
@@ -47,7 +49,9 @@ export async function purge(
          DELETE FROM conversations WHERE ${older("updated_at", 7)} RETURNING 1),
        channels AS (
          DELETE FROM channels WHERE ${older("last_seen", 7)} RETURNING 1),
-       link_codes AS (DELETE FROM link_codes WHERE expires_at <= now() RETURNING 1)
+       link_codes AS (DELETE FROM link_codes WHERE expires_at <= now() RETURNING 1),
+       outbound AS (
+         DELETE FROM outbound WHERE ${older("created_at", 7)} RETURNING 1)
      SELECT ${Object.entries(PARTS)
        .map(
          ([name, part]) => `(SELECT count(*)::int FROM ${part}) AS "${name}"`,

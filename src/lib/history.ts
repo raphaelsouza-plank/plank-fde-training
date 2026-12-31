@@ -94,7 +94,8 @@ function withoutNul(value: unknown): unknown {
 
 /**
  * Forgets every conversation the server keeps for `person`, with the senders on other
- * channels that continue them and their unused link codes; answers how many
+ * channels that continue them, their unused link codes and the replies sent to them
+ * by SMS or WhatsApp; answers how many
  * conversations went.
  */
 export async function forgetConversations(person: string): Promise<number> {
@@ -102,7 +103,8 @@ export async function forgetConversations(person: string): Promise<number> {
     `WITH conversations AS (
        DELETE FROM conversations WHERE person = $1 RETURNING 1),
      channels AS (DELETE FROM channels WHERE person = $1),
-     link_codes AS (DELETE FROM link_codes WHERE person = $1)
+     link_codes AS (DELETE FROM link_codes WHERE person = $1),
+     outbound AS (DELETE FROM outbound WHERE person = $1)
      SELECT (SELECT count(*)::int FROM conversations) AS conversations`,
     [person],
   );
