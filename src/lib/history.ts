@@ -94,7 +94,9 @@ function withoutNul(value: unknown): unknown {
 
 /**
  * Forgets every conversation the server keeps for `person`, with the senders on other
- * channels that continue them, their unused link codes and the replies sent to them
+ * channels that continue them (one that sent STOP is only detached, back to a person of
+ * its own with a new conversation, so it stays silent until START), their unused link
+ * codes and the replies sent to them
  * by SMS or WhatsApp; answers how many
  * conversations went.
  */
@@ -102,7 +104,12 @@ export async function forgetConversations(person: string): Promise<number> {
   const [counts] = await query<{ conversations: number }>(
     `WITH conversations AS (
        DELETE FROM conversations WHERE person = $1 RETURNING 1),
-     channels AS (DELETE FROM channels WHERE person = $1),
+     channels AS (DELETE FROM channels WHERE person = $1 AND NOT opted_out),
+     silenced AS (
+       UPDATE channels
+       SET person = channel || ':' || address,
+           conversation = gen_random_uuid()::text
+       WHERE person = $1 AND opted_out),
      link_codes AS (DELETE FROM link_codes WHERE person = $1),
      outbound AS (DELETE FROM outbound WHERE person = $1)
      SELECT (SELECT count(*)::int FROM conversations) AS conversations`,

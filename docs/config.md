@@ -38,7 +38,8 @@ field, in `resolve` (`src/lib/settings.ts`):
    `traces` 90, `cacheReads` 30, `syncLog` 30, `documents` 30, a document's
    original counted from the end of its run, `sheets` 30, an uploaded sheet
    counted from its upload, and `conversations` 90, a conversation counted from its
-   last message, a sender on another channel (`channels`) from its last write, and a
+   last message, a sender on another channel (`channels`) from its last write (one that sent STOP is
+   kept until START), and a
    reply sent by SMS or WhatsApp (`outbound`) from when it was queued.
 2. **The customer's `settings`**, in `content/customers/<id>.json`: each field it names
    replaces the default, a task's chain whole and each retention window on its own; the

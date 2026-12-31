@@ -356,4 +356,18 @@ describe("Forget all", () => {
     expect(await rows()).toEqual([]);
     expect(await query("SELECT 1 FROM link_codes")).toEqual([]);
   });
+
+  it("keeps an address that sent STOP silent, detached from the person and their conversation", async () => {
+    const { code } = await linkCode(VISITOR, "chat-1");
+    await receive("sms", PHONE, `link ${code}`);
+    await receive("sms", PHONE, "STOP");
+
+    await forgetAll(VISITOR);
+
+    const [row] = await rows();
+    expect(row).toMatchObject({ person: `sms:${PHONE}`, opted_out: true });
+    expect(row!.conversation).not.toBe("chat-1");
+    expect(await receive("sms", PHONE, "Hello again")).toBeNull();
+    expect(fake.doGenerateCalls).toHaveLength(0);
+  });
 });

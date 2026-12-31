@@ -263,6 +263,16 @@ describe("purge", () => {
     expect([again.channels, again.linkCodes]).toEqual([0, 0]);
   });
 
+  it("keeps a sender that sent STOP past the window, so it stays silent until START", async () => {
+    await query(
+      `INSERT INTO channels (channel, address, person, conversation, last_seen, opted_out)
+       VALUES ('sms', '+15105550142', 'someone', 'chat-1', $1, true)`,
+      [ago(WINDOWS.conversations + 30)],
+    );
+    expect((await purge(WINDOWS)).channels).toBe(0);
+    expect(await count("channels")).toBe(1);
+  });
+
   it("deletes a reply sent by SMS or WhatsApp 90 days after it was queued", async () => {
     for (const days of [WINDOWS.conversations + 1, WINDOWS.conversations - 1]) {
       await query(
