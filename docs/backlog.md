@@ -1698,8 +1698,6 @@ Invariants:
 - An address that sent STOP, UNSUBSCRIBE, CANCEL, END or QUIT gets nothing, not a reply and not a template, until it sends START.
 - A WhatsApp message goes out as free text only within 24 hours of the person's last message; past that, only as the approved template, or not at all.
 
-## Todo
-
 ### Slack Through the Chat SDK
 
 High · M · Feature
@@ -1715,6 +1713,8 @@ Invariants:
 - The bot's state lives only in WorkBot's database, in its one table, under the tenant's row-level security: no other driver, connection or table, and one tenant never reads another's state.
 - A Slack user's role comes only from the WorkBot account their Slack id is linked to; an unlinked id gets the tools for customers, whatever the message says.
 - Only the holder of a thread's live lock dequeues its entries; each entry is taken at most once.
+
+## Todo
 
 ## Backlog
 
