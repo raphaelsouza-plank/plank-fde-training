@@ -191,6 +191,28 @@ describe("withSandbox", () => {
     expect(performance.now() - started).toBeLessThan(QUERY_TIMEOUT_MS);
   });
 
+  it(
+    "stops one long operation, which DuckDB's own interrupt can't, at 5 seconds",
+    async () => {
+      const started = performance.now();
+      const [long, next] = await withSandbox(sheet, async (sandbox) => [
+        await sandbox.query("SELECT list(range(100000000)) FROM range(10)"),
+        await sandbox.query(`SELECT count(*) FROM ${TABLE}`),
+      ]);
+      const elapsed = performance.now() - started;
+
+      expect(long).toEqual({
+        sql: "SELECT list(range(100000000)) FROM range(10)",
+        ok: false,
+        error: "Stopped: the query ran past 5 seconds.",
+      });
+      // A new process, loaded again, answers the next query.
+      expect(next).toMatchObject({ ok: true, rows: [["120"]] });
+      expect(elapsed).toBeLessThan(QUERY_TIMEOUT_MS + 3_000);
+    },
+    QUERY_TIMEOUT_MS + 10_000,
+  );
+
   it("names a reserved word quoted, as SQL needs it, and others as they are", async () => {
     const names = await withSandbox(sheet, async (sandbox) =>
       ["order", "amount", "select", "day"].map(sandbox.identifier),

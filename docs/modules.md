@@ -870,24 +870,35 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   after its upload. `getSheet(id)` gives one without its file, and `loadSheet(id)` reads
   its file again, for a question on its page (/admin/sheets/[id])
 - `src/lib/sql-sandbox.ts`: `withSandbox(sheet, fn)`, an in-memory DuckDB
-  (`@duckdb/node-api`, pinned) holding one table, `sheet`, filled through DuckDB's
-  appender, then closed when `fn` ends or throws. After the load it turns off file and
+  (`@duckdb/node-api`, pinned) holding one table, `sheet`, in a child Node process of
+  its own (`fork` of `src/lib/sql-child.ts`, with the sheet sent over IPC), ended when
+  `fn` ends or throws. A query past 5 seconds (`QUERY_TIMEOUT_MS`) ends the process,
+  the only way to stop one long DuckDB operation (`SELECT list(range(100000000)) FROM
+range(10)` ran 24 s past DuckDB's own interrupt), and the next query gets a new
+  process with the sheet loaded again; a query `fn` left running when it returned (the
+  agent loop ran out of time) ends with the process. `identifier(name)` quotes a name
+  only when it is one of DuckDB's reserved words (`"order"`). The database is rebuilt
+  for every question: `loadSheet` reads the 50,000-row export again in about half a
+  second, and the appender loads it in about 40 ms, against several seconds of the
+  model's turns. A cache would save that, but it would bring eviction and a process
+  kept between questions, so there is none. `next.config.ts` ships the child's files
+  and DuckDB with the sheet's route, since the server's bundle imports neither
+- `src/lib/sql-engine.ts`: the DuckDB side, run only in the sandbox's child. `openSheet`
+  creates the table and fills it through DuckDB's appender, then turns off file and
   network access (`enable_external_access`) and locks its settings
   (`lock_configuration`), so a query can read no file, attach no database and turn
   access back on; extensions neither install nor load by themselves, and memory is
-  capped at 256 MB. `query(sql)` gets a connection of its own, so the 5-second timer
-  (`QUERY_TIMEOUT_MS`) interrupts that query alone; it takes exactly one statement, of
-  type SELECT (DuckDB's own parse, not a pattern), reads at most `MAX_QUERY_ROWS` (50)
-  and says when there were more (`more`), each text cut to `MAX_CELL_LENGTH` (500)
-  characters and the whole to `MAX_RESULT_LENGTH` (50,000), its last rows dropped to fit,
-  and answers a `QueryResult`: the columns and rows, or why it was refused or stopped (a
-  DuckDB error's first line only). A query `fn` left running when it returned (the
-  agent loop ran out of time) is interrupted and waited for before the database closes. `identifier(name)` quotes a name only when it
-  is one of DuckDB's reserved words (`"order"`). The database is rebuilt for every
-  question: `loadSheet` reads the 50,000-row export again in about half a second, and
-  the appender loads it in about 40 ms, against several seconds of the model's turns. A
-  cache would save that, but it would bring eviction and closing a database while one
-  of its queries runs, so there is none
+  capped at 256 MB. Each query gets a connection of its own and takes exactly one
+  statement, of type SELECT (DuckDB's own parse, not a pattern), in a transaction never
+  committed, so a CTE that deletes (`WITH t AS (DELETE … RETURNING *) SELECT …`)
+  changes nothing past itself. It reads at most `MAX_QUERY_ROWS` (50) and says when
+  there were more (`more`), each text cut to `MAX_CELL_LENGTH` (500) characters and the
+  whole to `MAX_RESULT_LENGTH` (50,000), its last rows dropped to fit, and answers a
+  `QueryResult`: the columns and rows, or why it was refused (a DuckDB error's first
+  line, with any server path blanked, and one fixed sentence for a refused file)
+- `src/lib/sql-child.ts`: the sandbox's child process: it loads the sheet it is sent,
+  answers `ready` with DuckDB's reserved words, then one `result` per query, and exits
+  when the server disconnects
 - `src/lib/sheet-questions.ts`: `ask(sheet, question, model)`, an agent (`runAgent`,
   with no done tool, so a text answer ends it, under its default 15 steps, 0.10 dollars
   and 60 seconds) with one tool, `query`, which runs a SELECT in the sheet's sandbox. The
