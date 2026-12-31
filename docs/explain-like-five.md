@@ -559,6 +559,8 @@ prompt or syncing tickets, are now open to anyone who reaches the page. That is 
 purpose: real sign-in, roles and per-person keys come in the tickets built on top of this
 one, which is left open, not merged, until they are done.
 
+**One Turn for Every Channel (one notebook, whichever door you came in by).** WorkBot now keeps each chat's conversation on its own server, not only in your browser, with every message marked by the door it came through: the web, SMS, WhatsApp, iMessage or Slack. When you ask on the web, it answers with the whole conversation, so a question you asked on your phone counts too, and a message your browser has but the server hasn't saved yet is never lost. Opening a chat shows the server's copy, with a small "via WhatsApp" under each message that came another way. Only the web chat exists so far; the other channels come in later parts. A conversation is deleted 90 days after its last message, and "Forget all" in the settings deletes it with the memories, though only an admin sees that button for now.
+
 ## The landing page
 
 **Site Build (a mix-up between two houses).** The landing page (`site/`) lives next door
@@ -1162,5 +1164,3 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
-
-**One Turn for Every Channel (one notebook, whichever door you came in by).** WorkBot will keep each conversation on its own server, not only in your browser, with every message marked by the door it came through: the web, SMS, WhatsApp, iMessage or Slack. A question asked on the web will then be answered with the whole conversation, turns taken on another channel included, and the chat page will label each message that came by another channel. Only the web chat is built in this part; the other channels come later. A conversation is deleted 90 days after its last message.

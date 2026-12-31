@@ -1648,8 +1648,6 @@ Invariants:
 - pnpm formats writes nothing to the app's database: it reads in memory, and it writes files only into the --save folder.
 - pnpm test and CI never call a paid API; only pnpm formats does, and only when run by hand.
 
-## Todo
-
 ### One Turn for Every Channel
 
 High · M · Feature
@@ -1665,6 +1663,8 @@ Invariants:
 - A failed turn saves nothing: the server's copy changes only after a reply has completed.
 - A caller with no person (no session and no visitor cookie) reads and stores nothing on the server.
 - Every stored message carries one channel from a fixed list (web, sms, whatsapp, imessage, slack); a message with any other channel is refused before it is stored.
+
+## Todo
 
 ## Backlog
 
