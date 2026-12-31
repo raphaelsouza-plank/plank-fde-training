@@ -84,6 +84,18 @@ describe("a NUL in a message", () => {
       { type: "text", text: "Hithere" },
     ]);
   });
+
+  it("is dropped from a key too", async () => {
+    const message: UIMessage = {
+      ...said("m1", "Hi", "web"),
+      metadata: { channel: "web", "no\u0000te": 1 },
+    };
+    expect(await saveConversation("ana", "chat-2", [message])).toBe(true);
+    expect((await loadConversation("ana", "chat-2"))![0]!.metadata).toEqual({
+      channel: "web",
+      note: 1,
+    });
+  });
 });
 
 describe("forgetAll", () => {

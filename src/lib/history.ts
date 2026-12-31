@@ -69,16 +69,27 @@ export async function saveConversation(
        SET messages = EXCLUDED.messages, updated_at = now()
        WHERE conversations.person = EXCLUDED.person
      RETURNING 1`,
-    // A NUL in a message's text can't go into jsonb: dropped, not a failed save.
-    [
-      id,
-      person,
-      JSON.stringify(checked, (_key, value: unknown) =>
-        typeof value === "string" ? value.replaceAll("\u0000", "") : value,
-      ),
-    ],
+    [id, person, JSON.stringify(withoutNul(checked))],
   );
   return rows.length === 1;
+}
+
+/**
+ * `value` with every NUL dropped from its strings and its keys: jsonb can't hold one,
+ * so a message carrying one is kept without it rather than failing its save.
+ */
+function withoutNul(value: unknown): unknown {
+  if (typeof value === "string") return value.replaceAll("\u0000", "");
+  if (Array.isArray(value)) return value.map(withoutNul);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [
+        key.replaceAll("\u0000", ""),
+        withoutNul(inner),
+      ]),
+    );
+  }
+  return value;
 }
 
 /** Forgets every conversation the server keeps for `person`; answers how many went. */
