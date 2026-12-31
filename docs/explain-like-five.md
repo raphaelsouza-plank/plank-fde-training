@@ -1160,3 +1160,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Measure Each Document Path (weighing each road before picking one).** A new command, `pnpm formats`, will try every way WorkBot can read a document: 10 invoices read from their text, from the whole file and as a scan; 10 Word contracts; and 5 questions about a 50,000-row spreadsheet, on the small and the large model. It will print one table of how often each way was right and what it cost, and list every field where reading the text and reading the file disagree. A new page, `docs/documents.md`, will say which way each kind of file goes and why, and what isn't built yet, such as reading the same file only once when it is uploaded twice.
