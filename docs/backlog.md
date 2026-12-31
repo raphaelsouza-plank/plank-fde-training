@@ -1632,8 +1632,6 @@ Invariants:
 - Every query the agent tried appears in the answer, with its SQL and either its rows or the reason it was refused or stopped; none is dropped.
 - The model is given the columns and three sample rows, never more of the table than its queries return.
 
-## Todo
-
 ### Measure Each Document Path
 
 High · M · Improvement
@@ -1649,6 +1647,8 @@ Invariants:
 - A figure scores right only at the precision it is written in: a rounded figure that doesn't round from the true value, or an exact figure that differs from it, scores wrong.
 - pnpm formats writes nothing to the app's database: it reads in memory, and it writes files only into the --save folder.
 - pnpm test and CI never call a paid API; only pnpm formats does, and only when run by hand.
+
+## Todo
 
 ## Backlog
 
