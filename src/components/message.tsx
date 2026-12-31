@@ -2,6 +2,7 @@ import { isTextUIPart, isToolUIPart, type UIMessage } from "ai";
 import { lazy, memo, Suspense } from "react";
 
 import { ToolCall } from "@/components/tool-call";
+import { CHANNEL_NAMES, channelOf } from "@/lib/channels";
 
 // Markdown brings react-markdown and the highlighter's languages, the chat's largest
 // chunk: it loads after the page, and a reply shows as plain text until it arrives.
@@ -14,7 +15,8 @@ const Markdown = lazy(() =>
 /**
  * One chat message: the user's as a bubble of plain text, WorkBot's as Markdown for its
  * text parts and a collapsible ToolCall for each tool it used, in the order they came.
- * Memoized: useChat keeps a finished message's object, so while a reply streams only
+ * A message that came by another channel than the web (WhatsApp, SMS, …) says so under
+ * it. Memoized: useChat keeps a finished message's object, so while a reply streams only
  * that reply renders again, not the whole conversation.
  */
 export const Message = memo(function Message({
@@ -22,16 +24,24 @@ export const Message = memo(function Message({
 }: {
   message: UIMessage;
 }) {
+  const channel = channelOf(message);
+  const via =
+    channel && channel !== "web" ? (
+      <p className="mt-1 text-xs text-muted-foreground">
+        via {CHANNEL_NAMES[channel]}
+      </p>
+    ) : null;
   if (message.role === "user") {
     const text = message.parts
       .filter(isTextUIPart)
       .map((part) => part.text)
       .join("\n");
     return (
-      <div data-role="user" className="flex justify-end">
+      <div data-role="user" className="flex flex-col items-end">
         <p className="max-w-[80%] rounded-2xl bg-primary px-4 py-2 whitespace-pre-wrap text-primary-foreground">
           {text}
         </p>
+        {via}
       </div>
     );
   }
@@ -52,6 +62,7 @@ export const Message = memo(function Message({
           <ToolCall key={part.toolCallId} part={part} />
         ) : null,
       )}
+      {via}
     </div>
   );
 });

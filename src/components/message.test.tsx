@@ -54,4 +54,24 @@ describe("Message", () => {
     expect(html.indexOf("<details")).toBeLessThan(html.indexOf("<strong"));
     expect(html).toContain("calculator");
   });
+
+  it("labels a message that came by another channel, and not one from the web", () => {
+    const by = (channel: string | null, role: "user" | "assistant") =>
+      renderToStaticMarkup(
+        <Message
+          message={{
+            id: "m1",
+            role,
+            parts: [{ type: "text", text: "Hi" }],
+            ...(channel ? { metadata: { channel } } : {}),
+          }}
+        />,
+      );
+
+    expect(by("whatsapp", "user")).toContain("via WhatsApp");
+    expect(by("sms", "assistant")).toContain("via SMS");
+    expect(by("web", "user")).not.toContain("via ");
+    expect(by(null, "assistant")).not.toContain("via ");
+    expect(by("fax", "user")).not.toContain("via ");
+  });
 });

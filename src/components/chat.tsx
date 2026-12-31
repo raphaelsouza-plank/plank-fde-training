@@ -57,6 +57,21 @@ async function limitMessage(response: Response): Promise<string> {
 }
 
 /**
+ * The server's copy of chat `id` (GET /api/chat), or null when it has none for this
+ * person or can't be reached: the browser's copy then stands.
+ */
+async function loadServerCopy(id: string): Promise<UIMessage[] | null> {
+  try {
+    const response = await fetch(`/api/chat?id=${encodeURIComponent(id)}`);
+    if (!response.ok) return null;
+    const body = (await response.json()) as { messages?: UIMessage[] };
+    return body.messages?.length ? body.messages : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The web chat with WorkBot, over `useChat` and `/api/chat`. The message list follows
  * the reply while the reader is at the bottom and stops when they scroll up. A pulsing
  * dot shows while the request waits, and a Stop button while the reply streams. Enter
@@ -108,7 +123,15 @@ export const Chat = memo(function Chat({
     reportMessages.current = onMessages;
   }, [onMessages]);
 
-  const { messages, sendMessage, regenerate, status, stop, error } = useChat({
+  const {
+    messages,
+    sendMessage,
+    regenerate,
+    setMessages,
+    status,
+    stop,
+    error,
+  } = useChat({
     id,
     messages: initialMessages,
     transport,
@@ -118,6 +141,23 @@ export const Chat = memo(function Chat({
       if (!isError && hasReply(messages)) reportMessages.current?.(messages);
     },
   });
+
+  // On opening a conversation, the server's copy replaces this browser's: it holds the
+  // turns taken on other channels. None (a new chat, someone else's id, a failed read)
+  // leaves the browser's as it is, and a question sent meanwhile keeps its messages.
+  useEffect(() => {
+    if (!id) return;
+    let open = true;
+    loadServerCopy(id).then((stored) => {
+      if (!open || !stored) return;
+      setMessages((current) =>
+        current.length > (initialMessages?.length ?? 0) ? current : stored,
+      );
+    });
+    return () => {
+      open = false;
+    };
+  }, [id, initialMessages, setMessages]);
 
   // The route's own sentence when no model answered; any other failure's text, which
   // may come from anywhere, stays out of the page.

@@ -73,7 +73,16 @@ let fetch: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
+  // The server's copy of a conversation (GET /api/chat?id=…) is none here: these tests
+  // see only the chat's own requests.
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    String(url).startsWith("/api/chat?")
+      ? Promise.resolve(new Response(null, { status: 404 }))
+      : (fetch as (url: string, init?: RequestInit) => Promise<Response>)(
+          url,
+          init,
+        ),
+  );
   sessionStorage.clear();
 });
 
@@ -305,6 +314,63 @@ describe("Chat onMessages", () => {
       />,
     );
     expect(screen.getByText("Saved question")).toBeDefined();
+  });
+
+  it("opens with the server's copy, which holds the turns taken on another channel, labelled with it", async () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      url === "/api/chat?id=c3"
+        ? Response.json({
+            messages: [
+              {
+                id: "m1",
+                role: "user",
+                parts: [{ type: "text", text: "Saved question" }],
+                metadata: { channel: "web" },
+              },
+              {
+                id: "w1",
+                role: "user",
+                parts: [{ type: "text", text: "Asked on my phone" }],
+                metadata: { channel: "whatsapp" },
+              },
+            ],
+          })
+        : new Response(null, { status: 404 }),
+    );
+    render(
+      <Chat
+        assistant="WorkBot"
+        id="c3"
+        initialMessages={[
+          {
+            id: "m1",
+            role: "user",
+            parts: [{ type: "text", text: "Saved question" }],
+          },
+        ]}
+      />,
+    );
+
+    expect(await screen.findByText("Asked on my phone")).toBeDefined();
+    expect(screen.getByText("via WhatsApp")).toBeDefined();
+  });
+
+  it("keeps the browser's copy when the server has none", async () => {
+    render(
+      <Chat
+        assistant="WorkBot"
+        id="c4"
+        initialMessages={[
+          {
+            id: "m1",
+            role: "user",
+            parts: [{ type: "text", text: "Only here" }],
+          },
+        ]}
+      />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByText("Only here")).toBeDefined();
   });
 });
 

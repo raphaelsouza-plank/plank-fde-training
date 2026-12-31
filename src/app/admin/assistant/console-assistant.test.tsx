@@ -50,6 +50,12 @@ async function renderAssistant() {
   });
 }
 
+/** The chat's own requests, the POSTs: the GET for a conversation's server copy left out. */
+const posts = (fetch: ReturnType<typeof vi.fn>) =>
+  (fetch.mock.calls as unknown as [string, RequestInit | undefined][]).filter(
+    ([, init]) => init?.method === "POST",
+  ) as [string, RequestInit][];
+
 describe("ConsoleAssistant", () => {
   it("answers in its own conversation, which never joins /chat's saved list", async () => {
     const fetch = vi.fn(async () => reply());
@@ -60,7 +66,7 @@ describe("ConsoleAssistant", () => {
     await user.type(screen.getByRole("textbox"), "Hi{Enter}");
 
     expect(await screen.findByText("Hello from the console.")).toBeDefined();
-    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    const [, init] = posts(fetch)[0]!;
     expect(JSON.parse(String(init.body)).id).toMatch(/^[0-9a-f-]{36}$/);
     expect(localStorage.getItem(CONVERSATIONS_STORAGE)).toBeNull();
   });
@@ -80,10 +86,8 @@ describe("ConsoleAssistant", () => {
     await user.type(screen.getByRole("textbox"), "Again{Enter}");
     await screen.findByText("Hello from the console.");
 
-    const ids = fetch.mock.calls.map(
-      (call) =>
-        JSON.parse(String((call as unknown as [string, RequestInit])[1].body))
-          .id,
+    const ids = posts(fetch).map(
+      ([, init]) => JSON.parse(String(init.body)).id,
     );
     expect(ids).toHaveLength(2);
     expect(ids[0]).not.toBe(ids[1]);
