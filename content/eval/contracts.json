@@ -1,0 +1,235 @@
+[
+  {
+    "file": "contract-1.docx",
+    "author": "Lena Park",
+    "paragraphs": [
+      "MASTER SERVICES AGREEMENT",
+      "This Master Services Agreement is made between Fieldstone Supply LLC (\"Customer\") and Brightwave Logistics Inc. (\"Supplier\").",
+      "Effective date: [-March 1, 2026-][+April 1, 2026+].",
+      "1. Services. Supplier shall provide freight brokerage for Customer's outbound shipments.",
+      "2. Term. This agreement runs for two years from the effective date and renews for one-year terms unless either party gives notice.",
+      "3. Termination. Either party may end this agreement on [-30-][+60+] days' written notice.",
+      "4. Governing law. This agreement is governed by the laws of the State of Oregon."
+    ],
+    "fields": {
+      "title": "Master Services Agreement",
+      "parties": [
+        {
+          "name": "Brightwave Logistics Inc."
+        }
+      ],
+      "effectiveDate": "2026-04-01",
+      "terminationNotice": "60 days' written notice",
+      "governingLaw": "Oregon"
+    }
+  },
+  {
+    "file": "contract-2.docx",
+    "author": "Omar Haddad",
+    "paragraphs": [
+      "EQUIPMENT LEASE",
+      "Between Pinecrest Industrial Rentals Inc. (\"Lessor\") and Fieldstone Supply LLC (\"Lessee\").",
+      "This lease takes effect on January 15, 2026 and ends on January 14, 2028.",
+      "1. Equipment. Lessor leases three forklifts to Lessee.",
+      "2. Ending early. Lessee may end this lease on 90 days' written notice, paying the remaining two months of rent.",
+      "3. Law. This lease is governed by the laws of [-British Columbia-][+Washington+]."
+    ],
+    "fields": {
+      "title": "Equipment Lease",
+      "parties": [
+        {
+          "name": "Pinecrest Industrial Rentals Inc."
+        }
+      ],
+      "effectiveDate": "2026-01-15",
+      "terminationNotice": "90 days' written notice",
+      "governingLaw": "Washington"
+    }
+  },
+  {
+    "file": "contract-3.docx",
+    "author": "Priya Nair",
+    "paragraphs": [
+      "MUTUAL NON-DISCLOSURE AGREEMENT",
+      "Fieldstone Supply LLC and Kestrel Analytics Ltd. agree as follows, effective June 2, 2026.",
+      "1. Confidential information is anything marked confidential or that a reasonable person would treat as such.",
+      "2. Each party shall keep the other's confidential information secret for [-three-][+five+] years after disclosure.",
+      "3. Either party may end this agreement on 30 days' written notice; the duty of secrecy survives.",
+      "4. This agreement is governed by the laws of England and Wales."
+    ],
+    "fields": {
+      "title": "Mutual Non-Disclosure Agreement",
+      "parties": [
+        {
+          "name": "Kestrel Analytics Ltd."
+        }
+      ],
+      "effectiveDate": "2026-06-02",
+      "terminationNotice": "30 days' written notice",
+      "governingLaw": "England and Wales"
+    }
+  },
+  {
+    "file": "contract-4.docx",
+    "author": "Lena Park",
+    "paragraphs": [
+      "SOFTWARE SUBSCRIPTION AGREEMENT",
+      "Ledgerline Software Corp. (\"Provider\") grants Fieldstone Supply LLC (\"Subscriber\") access to its inventory platform.",
+      "Start date: September 1, 2026.",
+      "1. Fees. Subscriber pays $1,200 a month, invoiced quarterly.",
+      "2. Renewal. The subscription renews each year unless cancelled.",
+      "3. Cancellation. Either party may cancel on [+45 days'+] written notice[- at any time-].",
+      "4. Governing law: State of Delaware."
+    ],
+    "fields": {
+      "title": "Software Subscription Agreement",
+      "parties": [
+        {
+          "name": "Ledgerline Software Corp."
+        }
+      ],
+      "effectiveDate": "2026-09-01",
+      "terminationNotice": "45 days' written notice",
+      "governingLaw": "Delaware"
+    }
+  },
+  {
+    "file": "contract-5.docx",
+    "author": "Marcus Bell",
+    "paragraphs": [
+      "WAREHOUSE SERVICES CONTRACT",
+      "This contract between Fieldstone Supply LLC and Northgate Storage Partners LP starts on [-October 1, 2026-][+November 1, 2026+].",
+      "1. Storage. Northgate stores up to 400 pallets at its Tacoma site.",
+      "2. Rates. $18 a pallet a month, reviewed every twelve months.",
+      "3. Termination. Either party may terminate on 120 days' written notice, or at once for an unpaid invoice past 60 days.",
+      "4. The laws of the State of Washington govern this contract."
+    ],
+    "fields": {
+      "title": "Warehouse Services Contract",
+      "parties": [
+        {
+          "name": "Northgate Storage Partners LP"
+        }
+      ],
+      "effectiveDate": "2026-11-01",
+      "terminationNotice": "120 days' written notice",
+      "governingLaw": "Washington"
+    }
+  },
+  {
+    "file": "contract-6.docx",
+    "author": "Priya Nair",
+    "paragraphs": [
+      "CLEANING SERVICES AGREEMENT",
+      "Fieldstone Supply LLC hires Sparkle & Shine Janitorial Co. to clean its Portland office.",
+      "Effective: February 9, 2026.",
+      "1. Schedule. Cleaning three evenings a week.",
+      "2. Price. $2,150 a month.",
+      "3. Notice to end. [-Two weeks'-][+One month's+] written notice by either party.",
+      "4. This agreement is governed by the laws of Oregon."
+    ],
+    "fields": {
+      "title": "Cleaning Services Agreement",
+      "parties": [
+        {
+          "name": "Sparkle & Shine Janitorial Co."
+        }
+      ],
+      "effectiveDate": "2026-02-09",
+      "terminationNotice": "One month's written notice",
+      "governingLaw": "Oregon"
+    }
+  },
+  {
+    "file": "contract-7.docx",
+    "author": "Omar Haddad",
+    "paragraphs": [
+      "DISTRIBUTION AGREEMENT",
+      "Made on May 20, 2026 between Alder Valley Foods Inc. (\"Manufacturer\") and Fieldstone Supply LLC (\"Distributor\"), effective July 1, 2026.",
+      "1. Territory. Distributor has the sole right to sell Manufacturer's dry goods in Oregon and Washington.",
+      "2. Minimums. Distributor buys at least 2,000 cases a quarter.",
+      "3. Termination. Manufacturer may end this agreement on 180 days' written notice, or on 30 days' notice if a quarterly minimum is missed.",
+      "4. Governing law: [-State of Idaho-][+State of Oregon+]."
+    ],
+    "fields": {
+      "title": "Distribution Agreement",
+      "parties": [
+        {
+          "name": "Alder Valley Foods Inc."
+        }
+      ],
+      "effectiveDate": "2026-07-01",
+      "terminationNotice": "180 days' written notice",
+      "governingLaw": "Oregon"
+    }
+  },
+  {
+    "file": "contract-8.docx",
+    "author": "Marcus Bell",
+    "paragraphs": [
+      "CONSULTING AGREEMENT",
+      "Fieldstone Supply LLC engages Halvorsen Advisory GmbH as a consultant for its European expansion, effective August 17, 2026.",
+      "1. Work. Market study and two supplier visits in Germany.",
+      "2. Fees. EUR 18,000, half on signing and half on delivery of the study.",
+      "3. Ending. Either party may end this agreement on 14 days' written notice; work done is paid.",
+      "4. This agreement is governed by the laws of [+Germany+][-Austria-]."
+    ],
+    "fields": {
+      "title": "Consulting Agreement",
+      "parties": [
+        {
+          "name": "Halvorsen Advisory GmbH"
+        }
+      ],
+      "effectiveDate": "2026-08-17",
+      "terminationNotice": "14 days' written notice",
+      "governingLaw": "Germany"
+    }
+  },
+  {
+    "file": "contract-9.docx",
+    "author": "Lena Park",
+    "paragraphs": [
+      "VEHICLE MAINTENANCE AGREEMENT",
+      "Between Fieldstone Supply LLC and Ironside Fleet Services Inc., effective [-December 1, 2026-][+December 15, 2026+].",
+      "1. Scope. Monthly service of Fieldstone's twelve delivery vans.",
+      "2. Response. Breakdowns answered within four hours on weekdays.",
+      "3. Term and notice. One year, renewing yearly; either party may end it on 60 days' written notice.",
+      "4. Governing law: State of California."
+    ],
+    "fields": {
+      "title": "Vehicle Maintenance Agreement",
+      "parties": [
+        {
+          "name": "Ironside Fleet Services Inc."
+        }
+      ],
+      "effectiveDate": "2026-12-15",
+      "terminationNotice": "60 days' written notice",
+      "governingLaw": "California"
+    }
+  },
+  {
+    "file": "contract-10.docx",
+    "author": "Priya Nair",
+    "paragraphs": [
+      "OFFICE SUBLEASE",
+      "Harborview Properties LLC (\"Sublandlord\") subleases Suite 410 to Fieldstone Supply LLC (\"Subtenant\") from March 1, 2026.",
+      "1. Rent. $4,800 a month, due on the first.",
+      "2. Term. Ends on February 28, 2029.",
+      "3. Early end. Subtenant may end this sublease after the first year on [-three-][+six+] months' written notice.",
+      "4. This sublease is governed by the laws of the State of Washington."
+    ],
+    "fields": {
+      "title": "Office Sublease",
+      "parties": [
+        {
+          "name": "Harborview Properties LLC"
+        }
+      ],
+      "effectiveDate": "2026-03-01",
+      "terminationNotice": "six months' written notice",
+      "governingLaw": "Washington"
+    }
+  }
+]

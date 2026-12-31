@@ -16,7 +16,7 @@ import {
   readUpload,
   XLSX,
 } from "@/lib/files";
-import { docx, docxFrom, xlsx, zip } from "@/lib/fixtures/zip";
+import { docx, docxFrom, xlsx, zip } from "@/lib/office-build";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 const text = (s: string) => new TextEncoder().encode(s);

@@ -138,7 +138,7 @@ function messageOf(error: unknown): string {
 }
 
 /** The provider's usage (`LanguageModelV4Usage`) as the AI SDK's `CallUsage`. */
-type ProviderUsage = {
+export type ProviderUsage = {
   inputTokens: {
     total: number | undefined;
     cacheRead: number | undefined;
@@ -147,7 +147,7 @@ type ProviderUsage = {
   outputTokens: { total: number | undefined };
 };
 
-function callUsage(usage: ProviderUsage): CallUsage {
+export function callUsage(usage: ProviderUsage): CallUsage {
   return {
     inputTokens: usage.inputTokens.total,
     outputTokens: usage.outputTokens.total,

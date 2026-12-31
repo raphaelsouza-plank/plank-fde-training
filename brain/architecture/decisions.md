@@ -544,3 +544,41 @@ holds the system as a whole; this note is the why.
 - **Revisit:** when scans with typed covers arrive, or OCR layers prove poor.
 - **To reverse:** `git revert` the Two Paths for a PDF squash commit and remove `unpdf`;
   the `documents.path` column stays, unused (the schema is only ever appended to).
+
+## D27. Each format takes the cheapest path that reads it fully
+
+- **Decision:** a PDF with a text layer goes to the model as its text, and a scan or an
+  image goes as the file (D26). A Word document goes as its text with its tracked changes
+  marked (D25). A spreadsheet goes to a SQL table in a sandbox, which the small model
+  queries on the `analyze` route. `pnpm formats` (`cli/formats.ts`) measures each path on
+  the same documents, and `docs/documents.md` holds the paths and the table.
+- **Ticket:** Measure Each Document Path.
+- **Why:** on the 10 invoices, the text, the file and the scan each got all 50 fields
+  right, and the text and the file never disagreed. The file sent 1.7 times the input,
+  about 1,600 tokens more a page, yet cost only 13% more, because the record the model
+  writes back is most of the bill on the small model. Both models answered all 5
+  questions on the 50,000-row export, the small one at 0.0003 dollars a question and the
+  large one at 0.0044, 14 times as much. The 10 Word contracts were right on every
+  field, each read with its tracked edit accepted.
+- **Turned down:** sending every PDF as the file, which costs more and reads no better
+  where there is text; the large model for spreadsheets, which was no more often right;
+  and reading a spreadsheet's rows into the prompt, which a model can't do at 50,000
+  rows and shouldn't count.
+- **Price:** the contracts are short and were written for the test, and the export is
+  synthetic, so the table proves only that the paths work. Put real documents from the
+  customer in the sets before anyone calls the extraction production quality. Not
+  built:
+  - splitting a document by page or region (a typed cover on scans still sends the whole
+    file as text);
+  - OCR as its own step;
+  - older formats (.doc, .xls) and CSV;
+  - more than one worksheet;
+  - idempotency by content hash. A document uploaded twice is read and billed twice.
+    Keying the record by the file's hash and the prompt's version would let a second
+    upload reuse the first reading, and a reprocess after a prompt change touch only what
+    changed.
+- **Revisit:** when real documents from the customer join the sets, or when longer
+  documents make the file path's extra input count.
+- **To reverse:** each path has its own decision: D26 for a PDF, D25 for Word and Excel,
+  and Questions Answered with SQL for a spreadsheet. Revert `pnpm formats` with the
+  Measure Each Document Path squash commit.

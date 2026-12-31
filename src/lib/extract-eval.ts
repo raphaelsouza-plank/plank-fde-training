@@ -183,7 +183,7 @@ export function failed(expected: Expected, error: string): DocumentResult {
 
 /** Compares each expected field with the extracted record. */
 export function score(
-  expected: Expected,
+  expected: Pick<Expected, "fields">,
   data: Record<string, unknown>,
 ): FieldResult[] {
   return Object.entries(expected.fields).map(([field, value]) => ({

@@ -1632,6 +1632,22 @@ Invariants:
 - Every query the agent tried appears in the answer, with its SQL and either its rows or the reason it was refused or stopped; none is dropped.
 - The model is given the columns and three sample rows, never more of the table than its queries return.
 
+### Measure Each Document Path
+
+High · M · Improvement
+
+1. As the developer, I can run pnpm formats, which reads three sets and prints a table of each path's score, input and output tokens and cost: the invoices of the extraction set, printed by Chrome as a PDF with a text layer (read as its text, and again as the file) and as a scan (read as the file); the 10 contracts of content/eval/contracts.json, built as Word files; and 5 questions about a 50,000-row export generated the same way on every run, answered on the small and the large model. It also lists every field where the text and the file disagree, with what each gave.
+2. As the developer, pnpm formats --save <dir> writes the files the measurement built (the PDFs, the scans, the Word contracts and the export), so I can upload them by hand.
+3. As someone choosing a path for a new kind of document, I can read in docs/documents.md which path each format takes and why, with the measured table: a PDF with a text layer goes as text, a scan or an image goes as the file, Word goes as text with the changes marked, and a spreadsheet goes to SQL on the small model. The decision is in brain/architecture/decisions.md as D27. The page lists what is not built: splitting a document by page or region, OCR as its own step, older formats (.doc, .xls) and CSV, more than one worksheet, and idempotency by content hash (keying a record by the file's hash and the prompt's version, so a document uploaded twice is read once and a reprocess after a prompt change touches only what changed). It says the contracts and the export were written for the test and prove only that the paths work, until real documents from the customer join the set.
+4. A field scores as the extraction eval scores it. An answer scores right when it names what the code found and states its figure to the precision it is written in: "$2.2 million" states 2,199,846, and "2,785 orders" does not state 2,784. pnpm test checks the scoring and the generated export with no model call, and one live run of pnpm formats on ANTHROPIC_API_KEY produces the table.
+
+Invariants:
+
+- The export is the same on every run: the same 50,000 rows, with orders on every day of each month, the 29th to the 31st included.
+- A figure scores right only at the precision it is written in: a rounded figure that doesn't round from the true value, or an exact figure that differs from it, scores wrong.
+- pnpm formats writes nothing to the app's database: it reads in memory, and it writes files only into the --save folder.
+- pnpm test and CI never call a paid API; only pnpm formats does, and only when run by hand.
+
 ## Todo
 
 ## Backlog

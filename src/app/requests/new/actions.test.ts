@@ -1,5 +1,5 @@
 import { ACCEPTED_LIST, DOCX } from "@/lib/files";
-import { xlsx } from "@/lib/fixtures/zip";
+import { xlsx } from "@/lib/office-build";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";

@@ -5,7 +5,7 @@ import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";
 import { query } from "@/lib/db";
 import { listDocuments } from "@/lib/documents";
 import { ACCEPTED_LIST, DOCX } from "@/lib/files";
-import { docx, zip } from "@/lib/fixtures/zip";
+import { docx, zip } from "@/lib/office-build";
 import { listRequests } from "@/lib/requests";
 
 import { maxDuration, POST } from "./route";

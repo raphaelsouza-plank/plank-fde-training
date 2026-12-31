@@ -162,7 +162,7 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   task on each provider's model of each size, one call after another, printed as one
   Markdown table of the mean score, the cost a case and the p95, read back from the
   traces, then the judge's bill and the run's. The chat runs the 12 golden cases, graded
-  by the judge task's model; extract the 19 documents of the extraction eval, 2 calls
+  by the judge task's model; extract the 20 documents of the extraction eval, 2 calls
   each; triage the 12 cases of `content/eval/intake.json`. Every call is traced under
   the caller `routes` (`routes/<task>`, the judge under `routes/judge`), so
   `/admin/traces` shows the run's bill beside the visitors'. It needs ANTHROPIC_API_KEY
@@ -172,13 +172,28 @@ Use pnpm, not npm or yarn: `pnpm-lock.yaml` is the only lockfile, and `packageMa
   about 5 minutes (`--runs 2` was $0.78 in 10 minutes on 2026-12-22, 364 calls), and
   `--runs` (1 to 5) multiplies it: ask before running it. `ROUTES=judge=anthropic/large`
   re-judges with Sonnet. See `docs/routing.md`
-- `pnpm extract:eval`: the extraction eval (`cli/extract-eval.ts`): the 19 documents in
-  `content/eval/documents` (6 invoices, 5 emails, 5 job postings, 3 letters and forms),
+- `pnpm formats [--save <dir>]`: each path a document takes to the model, measured
+  (`cli/formats.ts`, `src/lib/formats.ts`, D27). It prints the extraction eval's 10
+  invoices with Chrome as a PDF with a text layer and as a scan (a screenshot printed to
+  PDF), builds the 10 contracts of `content/eval/contracts.json` as Word files and seeds
+  a 50,000-row export, the same on every run. Then it reads each invoice PDF as its text
+  and as the file and each scan as the file, and each contract as its text, on the
+  extract route's model. It asks the export 5 questions on the small and the large
+  model. It prints one Markdown table of each path's score, tokens and dollars, the
+  fields where the text and the file disagree, and each answer. `--save <dir>` first
+  writes the 31 files it built into dir, to upload by hand; without ANTHROPIC_API_KEY it
+  stops there. The script sets `DATABASE_URL=memory://`, so nothing reaches the app's
+  database. 40 extractions and 10 questions, 0.051 dollars on 2026-12-31 (at most about
+  1.30, if every extraction failed 3 times and every question ran to the agent loop's
+  0.10-dollar cap), on ANTHROPIC_API_KEY: ask before running it. CI doesn't run it. The
+  table is in `docs/documents.md`
+- `pnpm extract:eval`: the extraction eval (`cli/extract-eval.ts`): the 20 documents in
+  `content/eval/documents` (7 invoices, 5 emails, 5 job postings, 3 letters and forms),
   each drawn by Chrome (an invoice printed to PDF, anything else a PNG screenshot),
   classified and then extracted on claude-haiku-5-5 with its expected kind's schema
   (`expected.json` holds each document's kind and 5 fields to check). Prints a Markdown
   row per document, with each wrong field as expected → extracted, then the kinds right
-  and the fields right with the percentage, and exits 1 under 90%. 38 calls, one after
+  and the fields right with the percentage, and exits 1 under 90%. 40 calls, one after
   another, about $0.01, on ANTHROPIC_API_KEY: ask before running it. CI doesn't run it.
   A wrong field is a question, not a verdict: the expected value may be the one to fix.
   Add every corrected document, with its expected fields, so the number shows when a

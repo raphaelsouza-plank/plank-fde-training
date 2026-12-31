@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { MAX_TEXT_CHARACTERS, route } from "@/lib/extract";
 import { DOCX } from "@/lib/files";
-import { docx } from "@/lib/fixtures/zip";
+import { docx } from "@/lib/office-build";
 import { bombPdf, scanPdf, textPdf } from "@/lib/fixtures/pdf";
 import {
   MAX_PDF_PAGES,
