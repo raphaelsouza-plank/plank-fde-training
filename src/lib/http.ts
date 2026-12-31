@@ -1,5 +1,17 @@
 import "server-only";
 
+import { timingSafeEqual } from "node:crypto";
+
+/**
+ * Whether `given` is `expected`, compared in constant time once their lengths match,
+ * as a signature check needs: a mismatch takes as long wherever it is.
+ */
+export function safeEqual(given: string, expected: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /**
  * The request body as text, or null when it is over `max` bytes. A declared
  * Content-Length over `max` is refused before reading; otherwise the body is read as a

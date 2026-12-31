@@ -123,8 +123,10 @@ export const BASE_SCHEMA: readonly string[] = [
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (id)
   )`,
-  `CREATE INDEX IF NOT EXISTS outbound_provider_id_idx ON outbound (provider_id)`,
-  `CREATE INDEX IF NOT EXISTS outbound_address_idx ON outbound (address, created_at)`,
+  `CREATE INDEX IF NOT EXISTS outbound_provider_id_idx ON outbound (provider_id)
+     WHERE provider_id IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS outbound_sender_idx ON outbound (channel, address, created_at)`,
+  `CREATE INDEX IF NOT EXISTS outbound_created_at_idx ON outbound (created_at)`,
   // Recordings attached to a request (src/lib/recordings.ts): only what WorkBot read from
   // them, a note per frame and the timeline, never the video. seconds is null when the
   // file doesn't state its length.

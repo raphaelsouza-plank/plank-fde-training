@@ -5,8 +5,7 @@ import { StatusReportSchema } from "@/lib/outbound";
 /** POST takes Twilio's status report on a message WorkBot sent. */
 export const PostRequestSchema = StatusReportSchema;
 
-/** A report taken, recorded or about no reply WorkBot has, answers 204 with no body. */
-
+/** A report taken (recorded, or about no reply WorkBot has) answers 204 with no body. */
 export const ErrorResponseSchema = z.object({
   error: z.string(),
   issues: z.array(

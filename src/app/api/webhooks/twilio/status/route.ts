@@ -1,9 +1,8 @@
+import { invalid, NO_STORE } from "@/lib/api-lock";
 import { recordStatus } from "@/lib/outbound";
-import { readSigned } from "@/lib/twilio";
+import { readSigned, unsigned } from "@/lib/twilio";
 
 import { PostRequestSchema, type ErrorResponse } from "./types";
-
-const headers = { "Cache-Control": "no-store" };
 
 /**
  * Twilio's word on each message WorkBot sent: POST /api/webhooks/twilio/status
@@ -17,26 +16,10 @@ const headers = { "Cache-Control": "no-store" };
  */
 export async function POST(request: Request) {
   const form = await readSigned(request);
-  if (!form) {
-    return Response.json(
-      {
-        error: "The request isn't signed by the Twilio account.",
-        issues: [],
-      } satisfies ErrorResponse,
-      { status: 401, headers },
-    );
-  }
+  if (!form) return unsigned();
 
   const report = PostRequestSchema.safeParse(Object.fromEntries(form));
-  if (!report.success) {
-    return Response.json(
-      {
-        error: "Invalid status report.",
-        issues: report.error.issues as ErrorResponse["issues"],
-      } satisfies ErrorResponse,
-      { status: 400, headers },
-    );
-  }
+  if (!report.success) return invalid(report.error.issues);
 
   try {
     await recordStatus(report.data);
@@ -47,8 +30,8 @@ export async function POST(request: Request) {
         error: "The status can't be recorded right now.",
         issues: [],
       } satisfies ErrorResponse,
-      { status: 503, headers },
+      { status: 503, headers: NO_STORE },
     );
   }
-  return new Response(null, { status: 204, headers });
+  return new Response(null, { status: 204, headers: NO_STORE });
 }

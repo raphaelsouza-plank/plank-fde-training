@@ -6,7 +6,13 @@ import { config } from "./config.ts";
 import { customer } from "./customer.ts";
 import { query } from "./db.ts";
 import { DEFAULTS, resolve } from "./settings.ts";
-import { MessageSidSchema, NO_ACCOUNT, send, type Outgoing } from "./twilio.ts";
+import {
+  MessageSidSchema,
+  NO_ACCOUNT,
+  send,
+  type Inbound,
+  type Outgoing,
+} from "./twilio.ts";
 
 /**
  * The replies WorkBot sends by SMS and WhatsApp, one row each in `outbound`, keyed by
@@ -19,24 +25,17 @@ import { MessageSidSchema, NO_ACCOUNT, send, type Outgoing } from "./twilio.ts";
  * which a crash after Twilio accepted a message would send it twice on a retry.
  */
 
-/** The channels a reply goes out by. */
-export const OUTBOUND_CHANNELS = ["sms", "whatsapp"] as const;
-export type OutboundChannel = (typeof OUTBOUND_CHANNELS)[number];
+/** The channels a reply goes out by: the ones a message comes in by. */
+type OutboundChannel = Inbound["channel"];
 
-/** Where a reply stands on WorkBot's side. */
-export const OUTBOUND_STATES = [
-  "queued",
-  "sent",
-  "retrying",
-  "failed",
-] as const;
-export type OutboundState = (typeof OUTBOUND_STATES)[number];
+/** Where a reply stands on WorkBot's side (the table's CHECK keeps the same list). */
+export type OutboundState = "queued" | "sent" | "retrying" | "failed";
 
 /** Replies one address gets in any hour, at most: past it, messages go unanswered. */
 export const REPLIES_PER_HOUR = 10;
 
 /** How long after a person's last message WhatsApp lets a reply go as free text. */
-export const WHATSAPP_WINDOW_HOURS = 24;
+const WHATSAPP_WINDOW_HOURS = 24;
 
 /** The number replies go out from: the customer's phone setting, or null. */
 const PHONE = resolve(DEFAULTS, customer.settings, { routes: null }).phone;
@@ -59,25 +58,22 @@ export type Outbound = {
 };
 
 /**
- * Queues `reply`, the answer to Twilio's message `id`, for `address` on `channel`. Its
- * person is whoever the address belongs to now (`channels`), else the address's own.
- * A reply already queued for `id` stays as it is, so a run that repeats queues it once.
+ * Queues `reply`, the answer to Twilio's message `id`, for `address` on `channel`, as
+ * `person`'s (the one `receive` answered for). A reply already queued for `id` stays as
+ * it is, so a run that repeats queues it once.
  */
 export async function queue(reply: {
   id: string;
+  person: string;
   channel: OutboundChannel;
   address: string;
   body: string;
 }): Promise<void> {
   await query(
     `INSERT INTO outbound (id, person, channel, address, body)
-     VALUES ($1,
-       coalesce(
-         (SELECT person FROM channels WHERE channel = $2 AND address = $3),
-         $2 || ':' || $3),
-       $2, $3, $4)
+     VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (tenant, id) DO NOTHING`,
-    [reply.id, reply.channel, reply.address, reply.body],
+    [reply.id, reply.person, reply.channel, reply.address, reply.body],
   );
 }
 
@@ -98,7 +94,7 @@ export async function repliesLastHour(
 export class ProviderBusy extends Error {}
 
 /** What `deliver` came to: sent, with Twilio's id, or failed for good, and why. */
-export type Delivered =
+type Delivered =
   | { state: "sent"; providerId: string; template: boolean }
   | { state: "failed"; error: string };
 
@@ -152,23 +148,24 @@ export async function deliver(id: string): Promise<Delivered> {
   if (row.opted_out) return fail(id, "the address sent STOP");
   if (!PHONE) return fail(id, "the customer has no phone number to send from");
 
-  let message: Outgoing = { to: row.address, from: PHONE, body: row.body };
-  if (row.channel === "whatsapp") {
-    const to = `whatsapp:${row.address}`;
-    const from = `whatsapp:${PHONE}`;
-    if (!row.wrote) {
-      return fail(id, "the person never wrote on WhatsApp first");
-    } else if (row.in_window) {
-      message = { to, from, body: row.body };
-    } else if (config.twilioWhatsappTemplate) {
-      message = { to, from, template: config.twilioWhatsappTemplate };
-    } else {
+  // WhatsApp's window: free text inside it, the approved template past it.
+  let template: string | null = null;
+  if (row.channel === "whatsapp" && !row.in_window) {
+    if (!row.wrote) return fail(id, "the person never wrote on WhatsApp first");
+    template = config.twilioWhatsappTemplate;
+    if (!template) {
       return fail(
         id,
         `outside WhatsApp's ${WHATSAPP_WINDOW_HOURS}-hour window, and no approved template is configured`,
       );
     }
   }
+  const prefix = row.channel === "whatsapp" ? "whatsapp:" : "";
+  const message: Outgoing = {
+    to: prefix + row.address,
+    from: prefix + PHONE,
+    ...(template ? { template } : { body: row.body }),
+  };
 
   const sent = await send(message);
   if (sent.ok) {
@@ -177,13 +174,9 @@ export async function deliver(id: string): Promise<Delivered> {
       `UPDATE outbound SET state = 'sent', provider_id = $2, template = $3,
          error = NULL, attempts = attempts + 1, updated_at = now()
        WHERE id = $1`,
-      [id, sent.sid, "template" in message],
+      [id, sent.sid, template !== null],
     );
-    return {
-      state: "sent",
-      providerId: sent.sid,
-      template: "template" in message,
-    };
+    return { state: "sent", providerId: sent.sid, template: template !== null };
   }
   if (sent.retry) {
     await query(

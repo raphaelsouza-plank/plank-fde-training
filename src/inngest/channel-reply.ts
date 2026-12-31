@@ -57,15 +57,20 @@ export const channelReply = inngest.createFunction(
     if (!answer?.reply.trim()) return { id, status: "unanswered" as const };
 
     await step.run("queue", () =>
-      queue({ id, channel, address, body: answer.reply }),
+      queue({
+        id,
+        person: answer.person,
+        channel,
+        address,
+        body: answer.reply,
+      }),
     );
     const delivered = await step.run("send", () => deliver(id));
 
-    const person = answer.person;
-    if (person) {
+    if (answer.turn) {
       await step.run("remember", () =>
         rememberExchange({
-          visitor: person,
+          visitor: answer.person,
           model: modelFor("extract"),
           exchange: { user: text, assistant: answer.reply },
         }),

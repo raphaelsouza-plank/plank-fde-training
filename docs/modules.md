@@ -14,8 +14,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
 - `src/lib/github-webhook.ts`: GitHub's webhook for the copy, behind
   `/api/webhooks/github`. `signatureMatches(secret, body, header)` is true only when the
   header is `sha256=` and the HMAC-SHA256 hex of the raw body under
-  `config.githubWebhookSecret` (GITHUB_WEBHOOK_SECRET), compared with `timingSafeEqual`
-  after a length check. `receiveIssueEvent(event)` applies an issues event with
+  `config.githubWebhookSecret` (GITHUB_WEBHOOK_SECRET), compared by `safeEqual`
+  (`src/lib/http.ts`: a length check, then `timingSafeEqual`), as Twilio's is. `receiveIssueEvent(event)` applies an issues event with
   `applyIssueChange` (`src/lib/tickets.ts`) only when its `repository.full_name` is
   `config.githubRepo` (GITHUB_REPO, case ignored; it needs no token), and otherwise
   changes nothing. `IssueEventSchema` is the delivery's contract (`IssueSchema`, with
@@ -39,13 +39,13 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   `<TWILIO_API_URL>/2010-04-01/Accounts/<sid>/Messages.json` (Basic auth, a body or a
   template's `ContentSid`, and `StatusCallback` at `STATUS_PATH` on APP_URL, 15 s
   timeout) and answers Twilio's id, or the reason and whether a retry may pass (a 429, a
-  5xx or no answer); without an account (`NO_ACCOUNT`, "no Twilio account is
+  5xx or no answer); `unsigned()` is the 401 both webhooks answer; without an account (`NO_ACCOUNT`, "no Twilio account is
   configured") or APP_URL it fails for good before any request. `TWILIO_API_URL` is
   https (http only on localhost, for the tests' stand-in in `src/lib/fixtures/twilio.ts`)
   and `api.twilio.com` by default
 - `src/lib/outbound.ts`: the replies sent by SMS and WhatsApp, in `outbound`, keyed by
-  Twilio's id of the message each answers. `queue(reply)` stores one once (its person
-  the address's owner in `channels`, else the address's own). `deliver(id)` sends it
+  Twilio's id of the message each answers. `queue(reply)` stores one once, as the person
+  `receive` answered for. `deliver(id)` sends it
   once: one with Twilio's id (`provider_id`) is never sent again and a failed one stays
   failed; no account fails at once with `NO_ACCOUNT`; an address that sent STOP gets
   nothing, template included; the sending number is the customer's `phone` setting; on
@@ -386,7 +386,9 @@ disconnect`
 - `src/lib/channel-names.ts`: the channels a message can come by (`CHANNELS`: web, sms,
   whatsapp, imessage, slack), how the chat page names them, a message's channel from its
   metadata (`channelOf`) and `marked`, and what the link-code card and the server share:
-  `LINK_CODE_MINUTES`, `linkMessage` (`link <code>`) and `LinkResult`. Apart from
+  `LINK_CODE_MINUTES`, `linkMessage` (`link <code>`) and `LinkResult`, and
+  `MessageTextSchema`, what a sender may write on any channel (1 to 10,000 characters,
+  trimmed, no NUL), which `receive` and Twilio's webhook both check. Apart from
   `history.ts` and `channels.ts`, which reach the database, so client components can
   read it
 - `src/lib/channels.ts`: one person across channels. `channels` holds each sender on
@@ -399,11 +401,12 @@ disconnect`
   `CODE_ALPHABET` (32, no 0, O, 1 or I, each from a random byte's low 5 bits), valid for
   10 minutes, and stores only its SHA-256 in `link_codes`, replacing the person's last
   code. `receive(channel, address, text)` is the way in, which SMS and WhatsApp reach
-  through Twilio's webhook and the channel-reply workflow; it answers `{ reply, person }`,
-  `person` set only for a turn (the workflow keeps what a turn taught), or null for no
+  through Twilio's webhook and the channel-reply workflow; it answers `{ reply, person,
+turn }` (the person the address belongs to, its own `<channel>:<address>` until it
+  links, and whether the reply is a turn, which the workflow learns from), or null for no
   answer. STOP, UNSUBSCRIBE, CANCEL, END or QUIT (the whole message, any case) sets the
-  address's `opted_out` and answers nothing; START clears it (`OPTED_IN`); either makes a
-  row for a sender never seen, and silences only that address, not the person's other
+  address's `opted_out` and answers nothing; START clears it (`OPTED_IN`); either goes through the same
+  upsert as a turn (`touch`), so it makes a row for a sender never seen, and silences only that address, not the person's other
   channels. `link` and 8 characters of `CODE_ALPHABET` (any case; any other "link …" is a question) spends the code and points the sender's row at
   its person and conversation in one statement, so a code links once; a wrong, used or
   expired code changes nothing (`NOT_LINKED`). Any other message is a turn: the

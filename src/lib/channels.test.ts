@@ -204,7 +204,8 @@ describe("receive: STOP and START", () => {
 
     expect(await receive("sms", PHONE, "start")).toEqual({
       reply: OPTED_IN,
-      person: null,
+      person: VISITOR,
+      turn: false,
     });
     expect((await receive("sms", PHONE, "When does it ship?"))?.person).toBe(
       VISITOR,

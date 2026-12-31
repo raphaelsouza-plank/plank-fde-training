@@ -7,7 +7,11 @@ import { z } from "zod";
 
 import { answer, prepare } from "./assistant.ts";
 import { getUser } from "./auth.ts";
-import { LINK_CODE_MINUTES, marked } from "./channel-names.ts";
+import {
+  LINK_CODE_MINUTES,
+  marked,
+  MessageTextSchema,
+} from "./channel-names.ts";
 import { chatTools, checkMessages, webTools } from "./chat.ts";
 import { query } from "./db.ts";
 import { loadConversation, saveConversation } from "./history.ts";
@@ -70,14 +74,6 @@ export const SenderSchema = z.discriminatedUnion("channel", [
 ]);
 export type Sender = z.infer<typeof SenderSchema>;
 
-/** What a sender writes: 1 to 10,000 characters, no NUL. */
-const TextSchema = z
-  .string()
-  .trim()
-  .min(1, "The message is empty.")
-  .max(10_000)
-  .refine((text) => !text.includes("\u0000"), "The message can't contain NUL.");
-
 /** A code's fingerprint, as it is stored: the SHA-256 of the code, in capitals. */
 function fingerprint(code: string): string {
   return createHash("sha256").update(code.toUpperCase()).digest("hex");
@@ -136,54 +132,41 @@ async function redeem(sender: Sender, code: string): Promise<Row | null> {
   return row ?? null;
 }
 
+/** The person a sender is until it links: its own, `<channel>:<address>`. */
+const ownPerson = (sender: Sender) => `${sender.channel}:${sender.address}`;
+
 /**
- * The sender's row, its last write set to now. A sender seen for the first time gets
- * one: a person of their own, `<channel>:<address>`, and a new conversation, a random
- * id no one else can name.
+ * The sender's row, its last write set to now, and its silence set to `optedOut` when
+ * that is given (STOP, START). A sender seen for the first time gets one: a person of
+ * their own (`ownPerson`) and a new conversation, a random id no one else can name.
  */
-async function touch(sender: Sender): Promise<Row> {
+async function touch(sender: Sender, optedOut?: boolean): Promise<Row> {
   const [row] = await query<Row>(
-    `INSERT INTO channels (channel, address, person, conversation)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (tenant, channel, address) DO UPDATE SET last_seen = now()
+    `INSERT INTO channels (channel, address, person, conversation, opted_out)
+     VALUES ($1, $2, $3, $4, coalesce($5::boolean, false))
+     ON CONFLICT (tenant, channel, address) DO UPDATE
+       SET last_seen = now(),
+           opted_out = coalesce($5::boolean, channels.opted_out)
      RETURNING person, conversation, opted_out`,
     [
       sender.channel,
       sender.address,
-      `${sender.channel}:${sender.address}`,
+      ownPerson(sender),
       crypto.randomUUID(),
+      optedOut ?? null,
     ],
   );
   return row!;
 }
 
-/**
- * Silences `sender` (`out`), or ends its silence, and counts the message as its last
- * write. A sender seen for the first time gets a row of its own, as `touch` makes.
- */
-async function setOptedOut(sender: Sender, out: boolean): Promise<void> {
-  await query(
-    `INSERT INTO channels (channel, address, person, conversation, opted_out)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (tenant, channel, address) DO UPDATE
-       SET opted_out = EXCLUDED.opted_out, last_seen = now()`,
-    [
-      sender.channel,
-      sender.address,
-      `${sender.channel}:${sender.address}`,
-      crypto.randomUUID(),
-      out,
-    ],
-  );
-}
-
-/** Whether `sender` has a row, and it opted out. */
-async function optedOut(sender: Sender): Promise<boolean> {
-  const [row] = await query<{ opted_out: boolean }>(
-    `SELECT opted_out FROM channels WHERE channel = $1 AND address = $2`,
+/** The sender's row, or null when it has none. */
+async function find(sender: Sender): Promise<Row | null> {
+  const [row] = await query<Row>(
+    `SELECT person, conversation, opted_out FROM channels
+     WHERE channel = $1 AND address = $2`,
     [sender.channel, sender.address],
   );
-  return row?.opted_out ?? false;
+  return row ?? null;
 }
 
 /**
@@ -206,10 +189,10 @@ export const NOT_LINKED =
   "That code didn't link anything: it is wrong, used or past its 10 minutes. Make a new one and send it again.";
 
 /**
- * What `receive` answers: the reply, and the person whose conversation it is a turn of
- * (null for the answer to STOP, START or `link <code>`, which is no turn).
+ * What `receive` answers: the reply, the person the address belongs to, and whether it
+ * is a turn of their conversation (not the answer to START or `link <code>`).
  */
-export type Answer = { reply: string; person: string | null };
+export type Answer = { reply: string; person: string; turn: boolean };
 
 /**
  * Answers a message from `channel` and `address`, which are checked first: anything
@@ -225,20 +208,25 @@ export async function receive(
   text: string,
 ): Promise<Answer | null> {
   const sender = SenderSchema.parse({ channel, address });
-  const message = TextSchema.parse(text);
+  const message = MessageTextSchema.parse(text);
 
-  if (STOP.test(message) || START.test(message)) {
-    const out = STOP.test(message);
-    await setOptedOut(sender, out);
-    return out ? null : { reply: OPTED_IN, person: null };
+  const stop = STOP.test(message);
+  if (stop || START.test(message)) {
+    const row = await touch(sender, stop);
+    return stop ? null : { reply: OPTED_IN, person: row.person, turn: false };
   }
 
   const code = LINK.exec(message)?.[1];
   if (code) {
-    if (await redeem(sender, code)) return { reply: LINKED, person: null };
-    return (await optedOut(sender))
-      ? null
-      : { reply: NOT_LINKED, person: null };
+    const linked = await redeem(sender, code);
+    if (linked) return { reply: LINKED, person: linked.person, turn: false };
+    const row = await find(sender);
+    if (row?.opted_out) return null;
+    return {
+      reply: NOT_LINKED,
+      person: row?.person ?? ownPerson(sender),
+      turn: false,
+    };
   }
 
   const row = await touch(sender);
@@ -275,7 +263,7 @@ export async function receive(
   });
   const reply = await answer(turn);
   // A reply with nothing in it is no turn: nothing is saved.
-  if (!reply.trim()) return { reply, person: row.person };
+  if (!reply.trim()) return { reply, person: row.person, turn: true };
   const saved = await saveConversation(row.person, row.conversation, [
     ...conversation,
     marked(
@@ -293,5 +281,5 @@ export async function receive(
       `A ${sender.channel} turn wasn't saved: its conversation belongs to someone else.`,
     );
   }
-  return { reply, person: row.person };
+  return { reply, person: row.person, turn: true };
 }

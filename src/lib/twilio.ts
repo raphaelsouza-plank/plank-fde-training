@@ -1,11 +1,13 @@
 import "server-only";
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 
 import { z } from "zod";
 
 import { config } from "./config.ts";
-import { readBytes } from "./http.ts";
+import { NO_STORE } from "./api-lock.ts";
+import { MessageTextSchema } from "./channel-names.ts";
+import { readBytes, safeEqual } from "./http.ts";
 import { PhoneSchema } from "./settings.ts";
 
 /**
@@ -47,15 +49,14 @@ export function signatureMatches(
       (text, [name, value]) => text + name + value,
       appUrl + pathname + search,
     );
-  const expected = Buffer.from(
+  return safeEqual(
+    header,
     createHmac("sha1", account.authToken).update(signed).digest("base64"),
   );
-  const given = Buffer.from(header);
-  return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 /** The most bytes a webhook's form may have: Twilio's fields and a message's text. */
-export const MAX_WEBHOOK_BYTES = 64 * 1024;
+const MAX_WEBHOOK_BYTES = 64 * 1024;
 
 /**
  * The form of a webhook request, when Twilio signed it (`signatureMatches`); null for
@@ -76,18 +77,29 @@ export async function readSigned(
     : null;
 }
 
+/** The 401 a webhook answers when `readSigned` finds no signed form; nothing was done. */
+export function unsigned(): Response {
+  return Response.json(
+    { error: "The request isn't signed by the Twilio account.", issues: [] },
+    { status: 401, headers: NO_STORE },
+  );
+}
+
+/** The channels Twilio carries for WorkBot. */
+export const TWILIO_CHANNELS = ["sms", "whatsapp"] as const;
+
 /** Twilio's id of a message: SM (or MM, with media) and 32 hex digits. */
 export const MessageSidSchema = z.string().regex(/^(SM|MM)[0-9a-f]{32}$/);
 
 /**
  * A message someone sent the customer's number, as WorkBot keeps it: Twilio's id, the
- * channel, the sender's number in E.164 form and the text, 1 to 10,000 characters.
+ * channel, the sender's number in E.164 form and the text, as any channel's is checked.
  */
 export const InboundSchema = z.object({
   id: MessageSidSchema,
-  channel: z.enum(["sms", "whatsapp"]),
+  channel: z.enum(TWILIO_CHANNELS),
   address: PhoneSchema,
-  text: z.string().trim().min(1, "The message has no text.").max(10_000),
+  text: MessageTextSchema,
 });
 export type Inbound = z.infer<typeof InboundSchema>;
 

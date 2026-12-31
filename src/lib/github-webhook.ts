@@ -1,10 +1,11 @@
 import "server-only";
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 
 import { z } from "zod";
 
 import { config } from "@/lib/config";
+import { safeEqual } from "@/lib/http";
 import { applyIssueChange } from "@/lib/tickets";
 import { IssueSchema } from "@/lib/unified";
 
@@ -23,11 +24,10 @@ export function signatureMatches(
   body: Uint8Array,
   header: string,
 ): boolean {
-  const expected = Buffer.from(
+  return safeEqual(
+    header,
     `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
   );
-  const given = Buffer.from(header);
-  return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 /** How far ahead of this server's clock a delivery's `updated_at` may be. */

@@ -99,6 +99,7 @@ describe("POST /api/webhooks/twilio", () => {
   it("answers 400 for a signed message without text, or from something that isn't a phone", async () => {
     for (const form of [
       { ...FORM, Body: "" },
+      { ...FORM, Body: "Hi\u0000" },
       { ...FORM, From: "client:alice" },
     ]) {
       const response = await POST(webhook(PATH, form));

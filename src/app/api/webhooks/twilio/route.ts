@@ -1,9 +1,8 @@
 import { inngest } from "@/inngest/client";
-import { readSigned } from "@/lib/twilio";
+import { invalid, NO_STORE } from "@/lib/api-lock";
+import { readSigned, unsigned } from "@/lib/twilio";
 
 import { EMPTY_TWIML, PostRequestSchema, type ErrorResponse } from "./types";
-
-const headers = { "Cache-Control": "no-store" };
 
 /**
  * Twilio's webhook for messages to the customer's number: POST /api/webhooks/twilio
@@ -19,18 +18,10 @@ const headers = { "Cache-Control": "no-store" };
  */
 export async function POST(request: Request) {
   const form = await readSigned(request);
-  if (!form) return unauthorized();
+  if (!form) return unsigned();
 
   const message = PostRequestSchema.safeParse(Object.fromEntries(form));
-  if (!message.success) {
-    return Response.json(
-      {
-        error: "Invalid message.",
-        issues: message.error.issues as ErrorResponse["issues"],
-      } satisfies ErrorResponse,
-      { status: 400, headers },
-    );
-  }
+  if (!message.success) return invalid(message.error.issues);
 
   try {
     await inngest.send({
@@ -47,21 +38,11 @@ export async function POST(request: Request) {
         error: "The message can't be taken right now.",
         issues: [],
       } satisfies ErrorResponse,
-      { status: 503, headers },
+      { status: 503, headers: NO_STORE },
     );
   }
   return new Response(EMPTY_TWIML, {
     status: 200,
-    headers: { ...headers, "Content-Type": "text/xml" },
+    headers: { ...NO_STORE, "Content-Type": "text/xml" },
   });
-}
-
-function unauthorized() {
-  return Response.json(
-    {
-      error: "The request isn't signed by the Twilio account.",
-      issues: [],
-    } satisfies ErrorResponse,
-    { status: 401, headers },
-  );
 }

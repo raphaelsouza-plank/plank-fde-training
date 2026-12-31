@@ -64,6 +64,7 @@ async function wrote(
 async function queued(channel: "sms" | "whatsapp" = "sms") {
   await queue({
     id: sid(1),
+    person: `${channel}:${PHONE}`,
     channel,
     address: PHONE,
     body: "It ships Monday.",
@@ -73,14 +74,15 @@ async function queued(channel: "sms" | "whatsapp" = "sms") {
 const row = async () => (await listOutbound())[0]!;
 
 describe("queue", () => {
-  it("stores a reply once, for whoever the address belongs to", async () => {
-    await query(
-      `INSERT INTO channels (channel, address, person, conversation)
-       VALUES ('sms', $1, 'user:42', 'chat-1')`,
-      [PHONE],
-    );
+  it("stores a reply once, for the person it answers", async () => {
+    await queue({
+      id: sid(1),
+      person: "user:42",
+      channel: "sms",
+      address: PHONE,
+      body: "It ships Monday.",
+    });
     await queued();
-    await queue({ id: sid(1), channel: "sms", address: PHONE, body: "Other" });
 
     expect(await listOutbound()).toEqual([
       expect.objectContaining({
@@ -309,7 +311,13 @@ describe("recordStatus and giveUp", () => {
       error: "gave up: Twilio 20503: Service Unavailable",
     });
 
-    await queue({ id: sid(2), channel: "sms", address: PHONE, body: "Hi" });
+    await queue({
+      id: sid(2),
+      person: `sms:${PHONE}`,
+      channel: "sms",
+      address: PHONE,
+      body: "Hi",
+    });
     api.script(accepted(17));
     await deliver(sid(2));
     await giveUp(sid(2), "the memory step failed");
