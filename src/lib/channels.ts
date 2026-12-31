@@ -1,6 +1,4 @@
 import type { UIMessage } from "ai";
-import { z } from "zod";
-
 /**
  * The channels a chat message can come by, and how the chat page names them. Kept apart
  * from `history.ts`, which reaches the database, so the chat page's client components
@@ -28,10 +26,11 @@ export const CHANNEL_NAMES: Record<Channel, string> = {
 
 /** A message's channel, from its metadata: null when it names none. */
 export function channelOf(message: UIMessage): Channel | null {
-  const parsed = z
-    .object({ channel: z.enum(CHANNELS) })
-    .safeParse(message.metadata);
-  return parsed.success ? parsed.data.channel : null;
+  const channel = (message.metadata as { channel?: unknown } | undefined)
+    ?.channel;
+  return (CHANNELS as readonly unknown[]).includes(channel)
+    ? (channel as Channel)
+    : null;
 }
 
 /** `message` marked with `channel`, unless it already names one. */

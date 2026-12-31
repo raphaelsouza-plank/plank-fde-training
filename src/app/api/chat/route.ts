@@ -186,20 +186,22 @@ export async function POST(request: Request) {
   // one, then each browser message it doesn't have (a turn whose save hasn't landed), so
   // turns taken on another channel are part of the answer; without one, the browser's.
   let conversation = messages.data;
-  if (owner) {
-    try {
-      const stored = await loadConversation(owner, input.data.id);
-      if (stored) conversation = merge(stored, messages.data);
-    } catch (error) {
-      console.error(`/api/chat: the conversation can't be read: ${error}`);
-      return unavailable();
-    }
+  let caller;
+  try {
+    let stored;
+    [stored, caller] = await Promise.all([
+      owner ? loadConversation(owner, input.data.id) : null,
+      visitorCaller(),
+    ]);
+    if (stored) conversation = merge(stored, messages.data);
+  } catch (error) {
+    console.error(`/api/chat: the conversation can't be read: ${error}`);
+    return unavailable();
   }
 
   // The system prompt's version for this caller (an A/B split set at /admin/prompts),
   // the person's memory note as the chat began, and the conversation trimmed to the
   // budget (`prepare`); a prompt or note that can't be read is a 503.
-  const caller = await visitorCaller();
   let turn;
   try {
     turn = await prepare({

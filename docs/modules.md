@@ -350,7 +350,7 @@ disconnect`
 EXCLUDED.person`), so someone else's id changes nothing (it returns false). `merge`
   is the conversation a turn answers: the server's copy, then each browser message it
   doesn't have, by id. Deleted 90 days after its last message by the retention job, and
-  with the memories by `forgetAll`
+  with the memories by `forgetAll`, through `forgetConversations`
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK. `streamChat`
   sends the history without any reasoning parts, from every message, whatever the
   browser sent: Anthropic signs a reply's thinking against everything before it, and a

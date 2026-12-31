@@ -12,8 +12,8 @@ import { query } from "./db.ts";
  * it: the read and the save both match the stored person in SQL.
  */
 
-/** A stored message: a UI message whose metadata names its channel. */
-const StoredSchema = z.array(
+/** Stored messages: UI messages whose metadata each names its channel. */
+export const StoredMessagesSchema = z.array(
   z.looseObject({
     id: z.string().min(1),
     role: z.enum(["system", "user", "assistant"]),
@@ -31,7 +31,7 @@ export async function loadConversation(
     `SELECT messages FROM conversations WHERE id = $1 AND person = $2`,
     [id, person],
   );
-  return row ? (StoredSchema.parse(row.messages) as UIMessage[]) : null;
+  return row ? (StoredMessagesSchema.parse(row.messages) as UIMessage[]) : null;
 }
 
 /**
@@ -45,7 +45,7 @@ export async function saveConversation(
   id: string,
   messages: UIMessage[],
 ): Promise<boolean> {
-  const checked = StoredSchema.parse(messages);
+  const checked = StoredMessagesSchema.parse(messages);
   const rows = await query(
     `INSERT INTO conversations (id, person, messages)
      VALUES ($1, $2, $3::text::jsonb)
@@ -56,6 +56,15 @@ export async function saveConversation(
     [id, person, JSON.stringify(checked)],
   );
   return rows.length === 1;
+}
+
+/** Forgets every conversation the server keeps for `person`; answers how many went. */
+export async function forgetConversations(person: string): Promise<number> {
+  const deleted = await query(
+    `DELETE FROM conversations WHERE person = $1 RETURNING 1`,
+    [person],
+  );
+  return deleted.length;
 }
 
 /**

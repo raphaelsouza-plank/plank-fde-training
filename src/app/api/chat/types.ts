@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { StoredMessagesSchema } from "@/lib/history";
+
 /** Messages in one chat request at most. */
 export const MAX_MESSAGES = 50;
 
@@ -26,22 +28,11 @@ export const GetRequestSchema = z.object({
   id: z.string().trim().min(1, "The chat needs an id.").max(200),
 });
 
-export type GetRequest = z.infer<typeof GetRequestSchema>;
-
 /**
  * The server's copy of the caller's conversation: its UI messages, each with the channel
  * it came by in its metadata.
  */
-export const GetResponseSchema = z.object({
-  messages: z.array(
-    z.looseObject({
-      id: z.string(),
-      role: z.enum(["system", "user", "assistant"]),
-      parts: z.array(z.unknown()),
-      metadata: z.looseObject({ channel: z.string() }),
-    }),
-  ),
-});
+export const GetResponseSchema = z.object({ messages: StoredMessagesSchema });
 
 export type GetResponse = z.infer<typeof GetResponseSchema>;
 

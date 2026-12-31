@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
+import { forgetConversations } from "@/lib/history";
 
 /**
  * What the web chat remembers about a visitor, in the `memories` table (see
@@ -150,20 +151,18 @@ export async function forgetById(
 }
 
 /**
- * Forgets everything about the visitor: their memories and the conversations the server
- * keeps for them (`src/lib/history.ts`), in one statement. New chats start without them;
- * a chat already open keeps the note it started with (see `chatMemoryNote`) and the
- * browser's own copy. Answers how many memories went.
+ * Forgets everything about the visitor: the conversations the server keeps for them
+ * (`forgetConversations`), then their memories. New chats start without them; a chat
+ * already open keeps the note it started with (see `chatMemoryNote`) and the browser's
+ * own copy. Answers how many memories went.
  */
 export async function forgetAll(visitor: string): Promise<number> {
-  const [row] = await query<{ memories: number }>(
-    `WITH conversations AS (DELETE FROM conversations WHERE person = $1 RETURNING 1),
-          memories AS (DELETE FROM memories WHERE visitor = $1 RETURNING 1)
-     SELECT (SELECT count(*)::int FROM memories) AS memories,
-            (SELECT count(*)::int FROM conversations) AS conversations`,
+  await forgetConversations(visitor);
+  const deleted = await query(
+    `DELETE FROM memories WHERE visitor = $1 RETURNING text`,
     [visitor],
   );
-  return row!.memories;
+  return deleted.length;
 }
 
 /**

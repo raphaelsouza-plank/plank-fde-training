@@ -145,19 +145,21 @@ export const Chat = memo(function Chat({
   // On opening a conversation, the server's copy replaces this browser's: it holds the
   // turns taken on other channels. None (a new chat, someone else's id, a failed read)
   // leaves the browser's as it is, and a question sent meanwhile keeps its messages.
+  // Read once per conversation: a question sent meanwhile has added to the messages.
+  const openedWith = useRef(initialMessages?.length ?? 0);
   useEffect(() => {
     if (!id) return;
     let open = true;
     loadServerCopy(id).then((stored) => {
       if (!open || !stored) return;
       setMessages((current) =>
-        current.length > (initialMessages?.length ?? 0) ? current : stored,
+        current.length > openedWith.current ? current : stored,
       );
     });
     return () => {
       open = false;
     };
-  }, [id, initialMessages, setMessages]);
+  }, [id, setMessages]);
 
   // The route's own sentence when no model answered; any other failure's text, which
   // may come from anywhere, stays out of the page.
