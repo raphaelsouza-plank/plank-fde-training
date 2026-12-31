@@ -206,6 +206,7 @@ describe("receive: STOP and START", () => {
       reply: OPTED_IN,
       person: VISITOR,
       turn: false,
+      tools: [],
     });
     expect((await receive("sms", PHONE, "When does it ship?"))?.person).toBe(
       VISITOR,

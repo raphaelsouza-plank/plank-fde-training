@@ -190,6 +190,9 @@ async function callerOf(person: string) {
 /** What a linked sender is told. */
 export const LINKED =
   "Linked: this conversation continues the one you started.";
+/** What a sender linked in a Slack thread is told: each thread is a conversation. */
+export const THREAD_LINKED =
+  "Linked: in Slack I answer you as your own account, with your role and your memory.";
 /** What a sender who sends START is told. */
 export const OPTED_IN = "You'll get replies again. Send STOP to stop them.";
 /** What a sender of a wrong, used or expired code is told. */
@@ -200,7 +203,22 @@ export const NOT_LINKED =
  * What `receive` answers: the reply, the person the address belongs to, and whether it
  * is a turn of their conversation (not the answer to START or `link <code>`).
  */
-export type Answer = { reply: string; person: string; turn: boolean };
+export type Answer = {
+  reply: string;
+  person: string;
+  turn: boolean;
+  /** The tools the reply used, each named once in the order first used. */
+  tools: string[];
+};
+
+/**
+ * The conversation a Slack thread is for `person`: its own, named after the thread and
+ * the person, so two people in one thread each keep theirs with their own role.
+ */
+export function threadConversation(thread: string, person: string): string {
+  const hash = createHash("sha256").update(`${thread}\n${person}`);
+  return `thread-${hash.digest("hex").slice(0, 32)}`;
+}
 
 /**
  * Answers a message from `channel` and `address`, which are checked first: anything
@@ -209,40 +227,58 @@ export type Answer = { reply: string; person: string; turn: boolean };
  * doesn't); any other message is a turn of the sender's conversation, as the person
  * behind the address, with the tools their role reaches, and the reply is saved with
  * the question once it is whole. An address that opted out gets no answer: null.
+ *
+ * With `thread` (a Slack thread's id), the turn continues that thread's conversation
+ * (`threadConversation`) instead of the address's, and STOP and START are questions
+ * like any other: they are SMS's and WhatsApp's rules, not Slack's.
  */
 export async function receive(
   channel: string,
   address: string,
   text: string,
+  thread?: string,
 ): Promise<Answer | null> {
   const sender = SenderSchema.parse({ channel, address });
   const message = MessageTextSchema.parse(text);
 
-  const stop = STOP.test(message);
-  if (stop || START.test(message)) {
+  const stop = !thread && STOP.test(message);
+  if (stop || (!thread && START.test(message))) {
     const row = await touch(sender, stop);
-    return stop ? null : { reply: OPTED_IN, person: row.person, turn: false };
+    return stop
+      ? null
+      : { reply: OPTED_IN, person: row.person, turn: false, tools: [] };
   }
 
   const code = LINK.exec(message)?.[1];
   if (code) {
     const linked = await redeem(sender, code);
-    if (linked) return { reply: LINKED, person: linked.person, turn: false };
+    if (linked) {
+      return {
+        reply: thread ? THREAD_LINKED : LINKED,
+        person: linked.person,
+        turn: false,
+        tools: [],
+      };
+    }
     const row = await find(sender);
     if (row?.opted_out) return null;
     return {
       reply: NOT_LINKED,
       person: row?.person ?? ownPerson(sender),
       turn: false,
+      tools: [],
     };
   }
 
   const row = await touch(sender);
   if (row.opted_out) return null;
+  const chat = thread
+    ? threadConversation(thread, row.person)
+    : row.conversation;
 
   const [caller, stored] = await Promise.all([
     callerOf(row.person),
-    loadConversation(row.person, row.conversation),
+    loadConversation(row.person, chat),
   ]);
   const tools = chatTools(webTools(caller));
   const question = marked(
@@ -265,14 +301,15 @@ export async function receive(
     model: modelFor("chat"),
     tools,
     messages: Promise.resolve(conversation),
-    chatId: row.conversation,
+    chatId: chat,
     caller: row.person,
     owner: row.person,
   });
-  const reply = await answer(turn);
+  const { text: reply, tools: used } = await answer(turn);
+  const done = { reply, person: row.person, turn: true, tools: used };
   // A reply with nothing in it is no turn: nothing is saved.
-  if (!reply.trim()) return { reply, person: row.person, turn: true };
-  const saved = await saveConversation(row.person, row.conversation, [
+  if (!reply.trim()) return done;
+  const saved = await saveConversation(row.person, chat, [
     ...conversation,
     marked(
       {
@@ -289,5 +326,5 @@ export async function receive(
       `A ${sender.channel} turn wasn't saved: its conversation belongs to someone else.`,
     );
   }
-  return { reply, person: row.person, turn: true };
+  return done;
 }
