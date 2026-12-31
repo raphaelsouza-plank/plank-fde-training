@@ -242,7 +242,7 @@ export async function receive(
   const message = MessageTextSchema.parse(text);
 
   const stop = !thread && STOP.test(message);
-  if (stop || (!thread && START.test(message))) {
+  if (!thread && (stop || START.test(message))) {
     const row = await touch(sender, stop);
     return stop
       ? null

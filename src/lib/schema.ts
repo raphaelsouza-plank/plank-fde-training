@@ -142,8 +142,6 @@ export const BASE_SCHEMA: readonly string[] = [
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (kind, key)
   )`,
-  `CREATE INDEX IF NOT EXISTS chat_state_expires_at_idx ON chat_state (expires_at)
-     WHERE expires_at IS NOT NULL`,
   // Recordings attached to a request (src/lib/recordings.ts): only what WorkBot read from
   // them, a note per frame and the timeline, never the video. seconds is null when the
   // file doesn't state its length.

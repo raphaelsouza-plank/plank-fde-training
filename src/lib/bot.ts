@@ -81,14 +81,17 @@ function makeBot(slack: NonNullable<typeof config.slack>): Chat {
  * a thread in use from being forgotten as idle.
  */
 async function answerIn(thread: Thread, message: Message): Promise<void> {
-  await thread.subscribe();
   const text = withoutMentions(message.text);
+  const user = message.author.userId;
+  const [, allowed] = await Promise.all([
+    thread.subscribe(),
+    text && takeTurn(`slack-turns:${user}`, SLACK_TURNS_PER_HOUR, HOUR_MS),
+  ]);
   if (!text) {
     await thread.post(ASK_SOMETHING);
     return;
   }
-  const user = message.author.userId;
-  if (!(await takeTurn(`slack-turns:${user}`, SLACK_TURNS_PER_HOUR, HOUR_MS))) {
+  if (!allowed) {
     await thread.post(TRY_LATER);
     return;
   }

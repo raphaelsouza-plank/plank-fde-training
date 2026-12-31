@@ -13,5 +13,4 @@ export const ErrorResponseSchema = z.object({
   issues: z.array(z.unknown()),
 });
 
-export type UrlCheckResponse = z.infer<typeof UrlCheckResponseSchema>;
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;

@@ -45,15 +45,19 @@ const LIVE_ENTRY = `(entry->>'expiresAt')::bigint > (extract(epoch FROM now()) *
 
 /**
  * The SQL for the array `array`'s entries that pass `keep`, in order, only its newest
- * `limit` (a parameter; all of them when it is null or not above 0).
+ * `limit` (a parameter: a positive number, or null for all of them; see `limitOf`).
  */
 function newest(array: string, keep: string, limit: string): string {
   return `(SELECT coalesce(jsonb_agg(entry ORDER BY n), '[]'::jsonb)
            FROM (SELECT entry, n, row_number() OVER (ORDER BY n DESC) AS rank
                  FROM jsonb_array_elements(${array}) WITH ORDINALITY AS a(entry, n)
                  WHERE ${keep}) kept
-           WHERE ${limit}::int IS NULL OR ${limit}::int <= 0 OR rank <= ${limit}::int)`;
+           WHERE rank <= coalesce(${limit}::int, rank))`;
 }
+
+/** A list's or a queue's limit as `newest` takes it: null for none (missing or not above 0). */
+const limitOf = (limit: number | undefined) =>
+  limit !== undefined && limit > 0 ? limit : null;
 
 export const chatState: StateAdapter = {
   // WorkBot's connection is opened, and closed, by src/lib/db.ts.
@@ -102,11 +106,10 @@ export const chatState: StateAdapter = {
   async extendLock(lock: Lock, ttlMs) {
     const rows = await query(
       `UPDATE chat_state
-       SET expires_at = now() + make_interval(secs => $3::double precision / 1000),
-           updated_at = now()
+       SET expires_at = $3, updated_at = now()
        WHERE kind = 'lock' AND key = $1 AND token = $2 AND expires_at > now()
        RETURNING 1`,
-      [lock.threadId, lock.token, ttlMs],
+      [lock.threadId, lock.token, new Date(Date.now() + ttlMs)],
     );
     return rows.length > 0;
   },
@@ -192,12 +195,10 @@ export const chatState: StateAdapter = {
            "true",
            "$4",
          )},
-             expires_at = CASE
-               WHEN EXCLUDED.expires_at IS NOT NULL THEN EXCLUDED.expires_at
-               WHEN chat_state.expires_at <= now() THEN NULL
-               ELSE chat_state.expires_at END,
+             expires_at = coalesce(EXCLUDED.expires_at, CASE
+               WHEN chat_state.expires_at > now() THEN chat_state.expires_at END),
              updated_at = now()`,
-      [key, json(value), expiry(options?.ttlMs), options?.maxLength ?? null],
+      [key, json(value), expiry(options?.ttlMs), limitOf(options?.maxLength)],
     );
   },
 
@@ -220,7 +221,7 @@ export const chatState: StateAdapter = {
              expires_at = GREATEST(chat_state.expires_at, EXCLUDED.expires_at),
              updated_at = now()
        RETURNING jsonb_array_length(value) AS depth`,
-      [threadId, json(entry), new Date(entry.expiresAt), maxSize],
+      [threadId, json(entry), new Date(entry.expiresAt), limitOf(maxSize)],
     );
     return row!.depth;
   },
@@ -230,14 +231,14 @@ export const chatState: StateAdapter = {
       `UPDATE chat_state queue
        SET value = queue.value - 0, updated_at = now()
        FROM (
-         SELECT key, value -> 0 AS head FROM chat_state
+         SELECT value -> 0 AS head FROM chat_state
          WHERE kind = 'queue' AND key = $1 AND jsonb_array_length(value) > 0
            AND EXISTS (
              SELECT 1 FROM chat_state
              WHERE kind = 'lock' AND key = $1 AND expires_at > now())
          FOR UPDATE
        ) old
-       WHERE queue.kind = 'queue' AND queue.key = old.key
+       WHERE queue.kind = 'queue' AND queue.key = $1
        RETURNING old.head`,
       [threadId],
     );
