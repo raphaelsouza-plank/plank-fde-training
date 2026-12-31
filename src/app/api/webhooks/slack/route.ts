@@ -28,10 +28,15 @@ export async function POST(request: Request) {
   const body = await readBytes(request, MAX_EVENT_BYTES);
   if (body === null) return error(413, "The request is too big.");
 
+  // The adapter skips the signature for a socket-forwarded event, one with this header
+  // and a secret it would read from the environment, past config.ts: nothing here
+  // forwards socket events, so the header never reaches it.
+  const headers = new Headers(request.headers);
+  headers.delete("x-slack-socket-token");
   const response = await bot.webhooks.slack(
     new Request(request.url, {
       method: "POST",
-      headers: request.headers,
+      headers,
       body: new Uint8Array(body),
     }),
     { waitUntil: (task) => after(() => task) },
