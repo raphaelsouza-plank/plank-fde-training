@@ -66,7 +66,11 @@ let events = 0;
 export function message(
   user: string,
   text: string,
-  { mention = false, threadTs }: { mention?: boolean; threadTs?: string } = {},
+  {
+    mention = false,
+    threadTs,
+    bot,
+  }: { mention?: boolean; threadTs?: string; bot?: string } = {},
 ) {
   const ts = `1767225600.${String(++events).padStart(6, "0")}`;
   return {
@@ -84,6 +88,8 @@ export function message(
       channel: CHANNEL,
       channel_type: "channel",
       ...(threadTs ? { thread_ts: threadTs } : {}),
+      // Another bot or app posting: Slack names its bot id.
+      ...(bot ? { bot_id: bot, subtype: "bot_message" } : {}),
       event_ts: ts,
     },
   };

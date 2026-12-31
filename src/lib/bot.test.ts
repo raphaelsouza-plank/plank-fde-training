@@ -283,6 +283,42 @@ describe("the hourly cap", () => {
     await deliver(message(BEN, "Hi", { mention: true }));
     expect(fake.doGenerateCalls).toHaveLength(SLACK_TURNS_PER_HOUR + 1);
   });
+
+  it("follows no new thread past the cap", async () => {
+    await query(
+      `INSERT INTO chat_state (kind, key, value, expires_at)
+       VALUES ('value', $1, $2, now() + interval '1 hour')`,
+      [`slack-turns:${ANA}`, String(SLACK_TURNS_PER_HOUR)],
+    );
+    const mention = message(ANA, "Hi", { mention: true });
+    await deliver(mention);
+    expect(posted().map((p) => p.text)).toEqual([TRY_LATER]);
+    expect(
+      await query("SELECT 1 FROM chat_state WHERE kind = 'subscription'"),
+    ).toEqual([]);
+  });
+});
+
+describe("another bot", () => {
+  it("is never answered in a followed thread, and spends no turn", async () => {
+    const turns = () =>
+      query<{ key: string; value: number }>(
+        "SELECT key, value FROM chat_state WHERE key LIKE 'slack-turns:%'",
+      );
+    const mention = message(ANA, "Hi", { mention: true });
+    await deliver(mention);
+    expect(await turns()).toEqual([{ key: `slack-turns:${ANA}`, value: 1 }]);
+
+    await deliver(
+      message("U0OTHERBOT1", "I am another bot", {
+        threadTs: mention.event.ts,
+        bot: "B0OTHERBOT1",
+      }),
+    );
+    expect(posted()).toHaveLength(1);
+    expect(fake.doGenerateCalls).toHaveLength(1);
+    expect(await turns()).toEqual([{ key: `slack-turns:${ANA}`, value: 1 }]);
+  });
 });
 
 describe("a failed answer", () => {

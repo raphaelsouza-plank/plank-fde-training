@@ -77,24 +77,25 @@ function makeBot(slack: NonNullable<typeof config.slack>): Chat {
 }
 
 /**
- * Answers `message` in `thread`, which it follows from then on: following again keeps
- * a thread in use from being forgotten as idle.
+ * Answers a person's `message` in `thread`, which it follows from then on: following
+ * again keeps a thread in use from being forgotten as idle. Another bot or app is
+ * never answered, so two bots in one thread can't answer each other forever. A turn is
+ * taken for each message answered, whether or not the answer then succeeds, and a
+ * thread is followed only once its turn is allowed.
  */
 async function answerIn(thread: Thread, message: Message): Promise<void> {
+  if (message.author.isBot) return;
   const text = withoutMentions(message.text);
-  const user = message.author.userId;
-  const [, allowed] = await Promise.all([
-    thread.subscribe(),
-    text && takeTurn(`slack-turns:${user}`, SLACK_TURNS_PER_HOUR, HOUR_MS),
-  ]);
   if (!text) {
     await thread.post(ASK_SOMETHING);
     return;
   }
-  if (!allowed) {
+  const user = message.author.userId;
+  if (!(await takeTurn(`slack-turns:${user}`, SLACK_TURNS_PER_HOUR, HOUR_MS))) {
     await thread.post(TRY_LATER);
     return;
   }
+  await thread.subscribe();
   let answer: Answer | null;
   try {
     answer = await receive("slack", user, text, thread.id);

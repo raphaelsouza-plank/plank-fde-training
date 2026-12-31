@@ -21,7 +21,9 @@ the same row-level security as the rest of its data.
   settings page) gets the tools of their WorkBot role and their memory; anyone else gets
   the tools for customers.
 - **Tools show.** A reply that used tools comes as a card that names them.
-- **A limit.** Each Slack user gets at most 30 answers an hour.
+- **A limit.** Each Slack user gets at most 30 answers an hour, counted as each message
+  is taken, so a reply that then fails still counts. Past it the bot says to try later,
+  calls no model and doesn't follow the thread. Another bot or app is never answered.
 
 ### Set up the app
 

@@ -399,10 +399,11 @@ disconnect`
   with its state in WorkBot's database (`chatState`) and the "queue" concurrency, so a
   message that arrives while a thread's reply is being written waits for it. A mention
   (`onNewMention`) and every message in a thread it follows (`onSubscribedMessage`) go
-  to `answerIn`: it follows the thread (again, so one in use isn't forgotten as idle),
-  drops the leading mentions (`withoutMentions`; nothing left gets `ASK_SOMETHING`),
-  takes one of the author's `SLACK_TURNS_PER_HOUR` (30) answers an hour (`takeTurn`;
-  past them, `TRY_LATER` and no model call), and answers through `receive` with the
+  to `answerIn`: it ignores another bot or app (`author.isBot`), drops the leading
+  mentions (`withoutMentions`; nothing left gets `ASK_SOMETHING`), takes one of the
+  author's `SLACK_TURNS_PER_HOUR` (30) turns an hour as the message is taken
+  (`takeTurn`; past them, `TRY_LATER`, no model call and the thread isn't followed),
+  follows the thread (again, so one in use isn't forgotten as idle), and answers through `receive` with the
   thread as the conversation, posting the reply, or a card naming the tools it used
   (`toolCard`); a failed answer posts `UNAVAILABLE`. The adapter checks every request's
   signature (5 minutes of skew) and answers Slack's URL check. The app's manifest is in
@@ -419,7 +420,8 @@ disconnect`
   keeps its newest `maxSize` live entries (each with its own `expiresAt`). `dequeue`
   reads the old head through the UPDATE's FROM clause, a sub-select that locks the
   queue's row, and pops only while the thread's lock is live, so each entry goes to one
-  reader. `takeTurn(key, limit, windowMs)` counts a turn in a window that starts with
+  reader. It can't check whose lock: the SDK's `dequeue(threadId)` passes no token, so
+  it relies on the SDK, which dequeues only while it holds the lock it just took. `takeTurn(key, limit, windowMs)` counts a turn in a window that starts with
   the first, refusing past `limit`, in one statement
 - `src/lib/channels.ts`: one person across channels. `channels` holds each sender on
   SMS, WhatsApp, iMessage or Slack (`SenderSchema`: a phone number in E.164 form, `PhoneSchema` from `settings.ts`, a Slack
