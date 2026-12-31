@@ -251,9 +251,16 @@ export async function runAgent({
           );
       // A tool still running when the time is up ends the run. The step's calls get
       // their results, the unfinished ones an error, so the messages handed back stay
-      // a valid conversation.
+      // a valid conversation, and each unfinished one is reported, so none goes unseen.
       if (ran === null) {
         for (const unfinished of calls.slice(results.length)) {
+          on.tool?.({
+            id: unfinished.toolCallId,
+            name: unfinished.toolName,
+            input: unfinished.input,
+            result: OUT_OF_TIME,
+            failed: true,
+          });
           results.push({
             type: "tool-result",
             toolCallId: unfinished.toolCallId,
