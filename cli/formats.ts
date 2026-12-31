@@ -14,24 +14,25 @@
  * about 0.08 dollars, at most about 1.20 (each question stops at the agent loop's 0.10).
  */
 import { argv, stderr, stdout } from "node:process";
+import { parseArgs } from "node:util";
 
 import { terminalText } from "../src/lib/chat-commands.ts";
 import { config } from "../src/lib/config.ts";
 import { launchBrowser } from "../src/lib/eval-documents.ts";
+import { DOCX } from "../src/lib/files.ts";
 import {
   askAll,
   build,
   disagreementList,
   disagreements,
-  docxSource,
+  fileSource,
   metered,
-  pdfSource,
   read,
+  rowOf,
   save,
   table,
   type DocumentPath,
   type Printer,
-  type Read,
   type Row,
 } from "../src/lib/formats.ts";
 import {
@@ -40,15 +41,32 @@ import {
   modelIdOf,
   modelOf,
 } from "../src/lib/routing.ts";
+import { readSheet } from "../src/lib/sheets.ts";
+import type { Source } from "../src/lib/extract.ts";
 
-const args = argv.slice(2);
-const at = args.indexOf("--save");
-const dir = at === -1 ? null : args[at + 1];
-if (
-  (at !== -1 && (!dir || dir.startsWith("--"))) ||
-  args.length !== (at === -1 ? 0 : 2)
-) {
+let dir: string | undefined;
+try {
+  dir = parseArgs({
+    args: argv.slice(2),
+    options: { save: { type: "string" } },
+    strict: true,
+    allowPositionals: false,
+  }).values.save;
+} catch {
   stderr.write("Usage: pnpm formats [--save <dir>]\n");
+  process.exit(1);
+}
+// The measurement writes trace rows: never into the app's database.
+if (config.databaseUrl !== "memory://") {
+  stderr.write(
+    "pnpm formats runs on DATABASE_URL=memory://, as its script sets it.\n",
+  );
+  process.exit(1);
+}
+if (!config.anthropicApiKey && !dir) {
+  stderr.write(
+    "pnpm formats needs ANTHROPIC_API_KEY in .env.local to measure.\n",
+  );
   process.exit(1);
 }
 
@@ -82,65 +100,39 @@ if (dir) {
     `Saved ${names.length} files to ${dir}: ${names.join(", ")}.\n\n`,
   );
 }
-if (!config.anthropicApiKey) {
-  if (dir) process.exit(0);
-  stderr.write(
-    "pnpm formats needs ANTHROPIC_API_KEY in .env.local to measure.\n",
-  );
-  process.exit(1);
-}
+if (!config.anthropicApiKey) process.exit(0);
 
 const clean = (text: string) => terminalText()(text);
 const rows: Row[] = [];
-const reads = new Map<DocumentPath, Read[]>();
 
-/** Every document of a set read on one path, on its own bill. */
-async function readAll(
-  set: string,
-  path: DocumentPath,
-  documents: {
-    file: string;
-    kind: "invoice" | "contract";
-    fields: Record<string, unknown>;
-    data: Uint8Array;
-  }[],
-) {
+type Document = {
+  file: string;
+  kind: "invoice" | "contract";
+  fields: Record<string, unknown>;
+  source: Source;
+};
+
+/** Every document of a set read on one path, on its own bill, and its row. */
+async function readAll(set: string, path: DocumentPath, documents: Document[]) {
   const { model, bill } = metered(modelFor("extract"));
-  const results: Read[] = [];
+  const results = [];
   for (const document of documents) {
-    const source =
-      path === "word as text"
-        ? docxSource(document.data)
-        : pdfSource(document.data);
-    results.push(await read(document, source, path, model));
+    results.push(await read(document, document.source, path, model));
   }
-  reads.set(path, results);
-  rows.push({
-    set,
-    path,
-    model: modelIdFor("extract"),
-    right: results.reduce(
-      (sum, r) => sum + r.fields.filter((f) => f.right).length,
-      0,
-    ),
-    of: results.reduce((sum, r) => sum + r.fields.length, 0),
-    bill,
-    count: results.length,
-    per: "document",
-  });
+  rows.push(rowOf(set, path, modelIdFor("extract"), results, bill));
   return results;
 }
 
-const invoices = (kind: "pdf" | "scan") =>
+const invoices = (kind: "pdf" | "scan"): Document[] =>
   built.invoices.map((invoice) => ({
     file: invoice.file,
-    kind: "invoice" as const,
+    kind: "invoice",
     fields: invoice.fields,
-    data: invoice[kind],
+    source: fileSource(invoice[kind], "application/pdf"),
   }));
 
 stdout.write(
-  `Measuring ${built.invoices.length} invoices, ${built.contracts.length} contracts and 5 questions.\n\n`,
+  `Measuring ${built.invoices.length} invoices, ${built.contracts.length} contracts and ${built.truths.length} questions.\n\n`,
 );
 const asText = await readAll("Invoices", "pdf as text", invoices("pdf"));
 const asFile = await readAll("Invoices", "pdf as file", invoices("pdf"));
@@ -150,29 +142,31 @@ await readAll(
   "word as text",
   built.contracts.map((contract) => ({
     file: contract.file,
-    kind: "contract" as const,
+    kind: "contract",
     fields: contract.fields,
-    data: contract.docx,
+    source: fileSource(contract.docx, DOCX),
   })),
 );
 
+const sheet = await readSheet(built.workbook);
 const answers: string[] = [];
 for (const route of ["anthropic/small", "anthropic/large"] as const) {
+  const id = modelIdOf(route);
   const { model, bill } = metered(modelOf(route));
-  const answered = await askAll(built.workbook, built.orders, model);
+  const answered = await askAll(sheet, built.truths, model);
   rows.push({
     set: "Export",
     path: "spreadsheet to SQL",
-    model: modelIdOf(route),
+    model: id,
     right: answered.filter((a) => a.right).length,
     of: answered.length,
     bill,
     count: answered.length,
-    per: "question",
   });
   for (const a of answered) {
+    const found = `${a.truth.name ? `${a.truth.name}, ` : ""}${a.truth.figure.toLocaleString("en-US")}`;
     answers.push(
-      `- ${modelIdOf(route)}, ${a.right ? "right" : "WRONG"} (${a.queries} queries; the code found ${a.truth.name ? `${a.truth.name}, ` : ""}${a.truth.figure.toLocaleString("en-US")}): ${a.question} ${clean(a.answer ?? "(no answer: a limit stopped it)")}`,
+      `- ${id}, ${a.right ? "right" : "WRONG"} (${a.queries} queries; the code found ${found}): ${a.question} ${clean(a.answer ?? "(no answer: a limit stopped it)")}`,
     );
   }
 }

@@ -19,7 +19,7 @@ import {
 import { ExtractError } from "./extract";
 import { DOCX } from "./files";
 import { scanPdf, textPdf } from "./fixtures/pdf";
-import { docxFrom } from "./fixtures/zip";
+import { docxFrom } from "./office-build";
 import { createRequest, getRequest, listRequests } from "./requests";
 
 // The unit project runs against an in-memory database; every test starts empty.

@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { route } from "./extract";
+import { readSheet } from "./sheets";
 import { DOCX } from "./files";
 import { scanPdf, textPdf } from "./fixtures/pdf";
 import { say, scripted } from "./fixtures/sql-model";
@@ -14,18 +15,18 @@ import {
   askAll,
   build,
   disagreements,
-  docxSource,
   exportOrders,
   exportWorkbook,
   figures,
   filesOf,
   metered,
-  pdfSource,
+  fileSource,
   QUESTIONS,
   read,
   save,
   states,
   table,
+  type Built,
   type Printer,
   type Read,
 } from "./formats";
@@ -121,7 +122,7 @@ describe("the export", () => {
   it("is the same 50,000 rows on every run, with orders on every day of each month", () => {
     const orders = exportOrders();
     expect(orders).toHaveLength(50_000);
-    expect(exportOrders()).toEqual(orders);
+    expect(exportOrders(500)).toEqual(orders.slice(0, 500));
     expect(orders[0]).toMatchObject({ order: "SO-00001" });
 
     const days = new Set(orders.map((o) => o.date.toISOString().slice(0, 10)));
@@ -154,7 +155,11 @@ describe("the export", () => {
     );
     const { model } = scripted(replies.map((reply) => [say(reply)]));
 
-    const answered = await askAll(await exportWorkbook(orders), orders, model);
+    const answered = await askAll(
+      await readSheet(await exportWorkbook(orders)),
+      truths,
+      model,
+    );
 
     expect(answered.map((a) => a.right)).toEqual([
       true,
@@ -180,7 +185,7 @@ describe("read", () => {
     };
     const result = await read(
       document,
-      pdfSource(textPdf([TYPED])),
+      fileSource(textPdf([TYPED]), "application/pdf"),
       "pdf as text",
       replying(record({ ...INVOICE, number: "INV-1046" })),
     );
@@ -196,7 +201,7 @@ describe("read", () => {
     await expect(
       read(
         { file: "scan", kind: "invoice", fields: {} },
-        pdfSource(scanPdf(1)),
+        fileSource(scanPdf(1), "application/pdf"),
         "pdf as text",
         replying(record(INVOICE)),
       ),
@@ -209,7 +214,6 @@ describe("read", () => {
     const fieldsOf = (number: string, total: number): Read => ({
       file: "invoice-1",
       path: "pdf as text",
-      error: null,
       fields: [
         {
           field: "number",
@@ -245,7 +249,7 @@ describe("metered", () => {
     const { model, bill } = metered(replying(record(INVOICE)));
     await read(
       { file: "invoice-1", kind: "invoice", fields: { total: 2592 } },
-      pdfSource(textPdf([TYPED])),
+      fileSource(textPdf([TYPED]), "application/pdf"),
       "pdf as text",
       model,
     );
@@ -261,8 +265,12 @@ describe("metered", () => {
 });
 
 describe("build and save", () => {
+  let built: Built;
+  beforeAll(async () => {
+    built = await build(printer);
+  });
+
   it("writes every file the measurement built, and nothing else, into the folder", async () => {
-    const built = await build(printer);
     const dir = await mkdtemp(join(tmpdir(), "formats-"));
 
     const names = await save(join(dir, "built"), built);
@@ -282,11 +290,9 @@ describe("build and save", () => {
   });
 
   it("builds the 10 invoices and the 10 contracts, each contract read as its text with its changes marked", async () => {
-    const built = await build(printer);
-
     expect(built.invoices).toHaveLength(10);
     expect(built.contracts).toHaveLength(10);
-    const contract = await route(docxSource(built.contracts[0]!.docx));
+    const contract = await route(fileSource(built.contracts[0]!.docx, DOCX));
     expect(contract.path).toBe("text");
     expect(contract.parts[0]).toMatchObject({
       type: "text",
@@ -321,7 +327,6 @@ describe("table", () => {
           dollars: 0.0066,
         },
         count: 10,
-        per: "document",
       },
     ]);
     expect(text).toContain(

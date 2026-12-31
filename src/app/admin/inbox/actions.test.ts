@@ -1,5 +1,5 @@
 import { ACCEPTED_LIST, DOCX, XLSX } from "@/lib/files";
-import { docx, xlsx } from "@/lib/fixtures/zip";
+import { docx, xlsx } from "@/lib/office-build";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CHAT_REQUESTS_PER_HOUR } from "@/lib/chat-access";

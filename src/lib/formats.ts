@@ -18,10 +18,10 @@ import {
 } from "./extract-eval.ts";
 import { content, extract, ExtractError, type Source } from "./extract.ts";
 import { DOCX } from "./files.ts";
-import { docxFrom } from "./fixtures/zip.ts";
+import { docxFrom } from "./office-build.ts";
 import { costOf } from "./providers.ts";
 import { ask } from "./sheet-questions.ts";
-import { readSheet } from "./sheets.ts";
+import type { Sheet } from "./sheets.ts";
 import { runAs } from "./tool.ts";
 import { callUsage, type ProviderUsage } from "./tracing.ts";
 
@@ -53,7 +53,8 @@ const empty = (): Bill => ({
 
 /**
  * `model` with a bill that every call it makes adds to, from the provider's own count of
- * tokens and the price table (`costOf`).
+ * tokens and the price table (`costOf`). Each path gets its own bill as it runs; the
+ * traces (`spend`) hold dollars but not tokens, and would need a window per path.
  */
 export function metered(model: LanguageModel): {
   model: LanguageModel;
@@ -82,22 +83,16 @@ export function metered(model: LanguageModel): {
 
 // --- Documents: invoices and contracts ---------------------------------------------
 
-/** How a document went to the model. */
-export const DOCUMENT_PATHS = [
-  "pdf as text",
-  "pdf as file",
-  "scan as file",
-  "word as text",
-] as const;
-export type DocumentPath = (typeof DOCUMENT_PATHS)[number];
+/** How a document went to the model: what `content` is asked for, and what it must send. */
+const PATHS = {
+  "pdf as text": { file: false, sends: "text" },
+  "pdf as file": { file: true, sends: "file" },
+  "scan as file": { file: false, sends: "file" },
+  "word as text": { file: false, sends: "text" },
+} as const;
+export type DocumentPath = keyof typeof PATHS;
 
-export type Read = {
-  file: string;
-  path: DocumentPath;
-  fields: FieldResult[];
-  /** Why the extraction gave up, or null. */
-  error: string | null;
-};
+export type Read = { file: string; path: DocumentPath; fields: FieldResult[] };
 
 /**
  * One document read on one path: its parts made as the app makes them (`content`, with
@@ -113,35 +108,23 @@ export async function read(
   path: DocumentPath,
   model: LanguageModel,
 ): Promise<Read> {
-  const parts = await content(source, { file: path === "pdf as file" });
+  const { file, sends } = PATHS[path];
+  const parts = await content(source, { file });
   const sent = parts.some((part) => part.type === "file") ? "file" : "text";
-  const wanted = path.endsWith("as file") ? "file" : "text";
-  if (sent !== wanted) {
+  if (sent !== sends) {
     throw new Error(
-      `${document.file} went to the model as its ${sent}, not as the ${wanted} its path "${path}" needs.`,
+      `${document.file} went to the model as its ${sent}, not as the ${sends} its path "${path}" needs.`,
     );
   }
-  try {
-    const { data } = await extract(
-      parts,
-      documentSchemas[document.kind],
-      model,
-    );
-    return {
-      file: document.file,
-      path,
-      fields: score(document, data),
-      error: null,
-    };
-  } catch (error) {
-    if (!(error instanceof ExtractError)) throw error;
-    return {
-      file: document.file,
-      path,
-      fields: score(document, {}),
-      error: error.message,
-    };
-  }
+  // A document the model couldn't read scores every field wrong; the run goes on.
+  const data = await extract(parts, documentSchemas[document.kind], model).then(
+    (result) => result.data,
+    (error: unknown) => {
+      if (error instanceof ExtractError) return {};
+      throw error;
+    },
+  );
+  return { file: document.file, path, fields: score(document, data) };
 }
 
 /** A field where reading the text and reading the file gave different values. */
@@ -158,16 +141,17 @@ export type Disagreement = {
  * value matched against the other as the eval matches a value against the expected one.
  */
 export function disagreements(text: Read[], file: Read[]): Disagreement[] {
-  return text.flatMap((asText) => {
-    const asFile = file.find((other) => other.file === asText.file);
-    if (!asFile) return [];
-    return asText.fields.flatMap((field) => {
-      const other = asFile.fields.find((each) => each.field === field.field);
-      if (
-        !other ||
-        same(field.actual, other.actual) ||
-        same(other.actual, field.actual)
-      )
+  return text.flatMap((asText, i) => {
+    const asFile = file[i];
+    if (asFile?.file !== asText.file) {
+      throw new Error(
+        `The text and the file reads are not of the same documents, in the same order.`,
+      );
+    }
+    return asText.fields.flatMap((field, f) => {
+      const other = asFile.fields[f]!;
+      // Each way round: `same` reads the expected value's words inside the extracted one.
+      if (same(field.actual, other.actual) || same(other.actual, field.actual))
         return [];
       return [
         {
@@ -182,7 +166,7 @@ export function disagreements(text: Read[], file: Read[]): Disagreement[] {
   });
 }
 
-export const ContractCaseSchema = z.strictObject({
+const ContractCaseSchema = z.strictObject({
   file: z.string().regex(/^[a-z0-9-]+\.docx$/),
   /** Who made the tracked changes. */
   author: z.string().min(1),
@@ -190,14 +174,11 @@ export const ContractCaseSchema = z.strictObject({
   paragraphs: z.array(z.string().min(1)).min(1),
   fields: z.record(z.string(), z.unknown()),
 });
-export type ContractCase = z.infer<typeof ContractCaseSchema>;
-
-export const CONTRACTS_FILE = "content/eval/contracts.json";
+const CONTRACTS_FILE = "content/eval/contracts.json";
 
 /** The contracts to build as Word files, checked: 10 of them, each file once. */
-export async function loadContracts(
-  file = CONTRACTS_FILE,
-): Promise<ContractCase[]> {
+async function loadContracts() {
+  const file = CONTRACTS_FILE;
   const cases = z
     .array(ContractCaseSchema)
     .length(10)
@@ -210,10 +191,10 @@ export async function loadContracts(
 
 // --- The export and its questions -------------------------------------------------
 
-export const EXPORT_ROWS = 50_000;
+const EXPORT_ROWS = 50_000;
 const YEAR = 2026;
 const DAYS = 365;
-export const REGIONS = ["North", "South", "East", "West"] as const;
+const REGIONS = ["North", "South", "East", "West"] as const;
 const PRODUCTS = [
   "Pallets",
   "Shrink wrap",
@@ -414,18 +395,18 @@ export type Answered = {
 };
 
 /**
- * The questions asked of the export on `model`, as a viewer asks them on a sheet's page
- * (`ask`), each scored against the code's answer.
+ * The questions asked of the export, read once (`readSheet`), on `model`, as a viewer
+ * asks them on a sheet's page (`ask`), each scored against `truths`, the code's answers
+ * in the order of QUESTIONS.
  */
 export async function askAll(
-  workbook: Uint8Array,
-  orders: Order[],
+  sheet: Sheet,
+  truths: Truth[],
   model: LanguageModel,
 ): Promise<Answered[]> {
-  const sheet = await readSheet(workbook);
   const answered: Answered[] = [];
-  for (const { question, truth } of QUESTIONS) {
-    const want = truth(orders);
+  for (const [i, { question }] of QUESTIONS.entries()) {
+    const want = truths[i]!;
     const result = await runAs("viewer", () => ask(sheet, question, model));
     answered.push({
       question,
@@ -458,8 +439,9 @@ export type Built = {
     fields: Record<string, unknown>;
     docx: Uint8Array;
   }[];
-  orders: Order[];
   workbook: Uint8Array;
+  /** The code's answer to each of QUESTIONS, so the 50,000 orders needn't be kept. */
+  truths: Truth[];
 };
 
 /**
@@ -484,8 +466,8 @@ export async function build(print: Printer): Promise<Built> {
       fields: contract.fields,
       docx: docxFrom(contract.paragraphs, contract.author),
     })),
-    orders,
     workbook: await exportWorkbook(orders),
+    truths: QUESTIONS.map((q) => q.truth(orders)),
   };
 }
 
@@ -512,17 +494,11 @@ export async function save(dir: string, built: Built): Promise<string[]> {
   return files.map((file) => file.name);
 }
 
-/** A built file as the source the app makes of an upload. */
-export const pdfSource = (data: Uint8Array): Source => ({
-  kind: "file",
-  data,
-  mediaType: "application/pdf",
-});
-export const docxSource = (data: Uint8Array): Source => ({
-  kind: "file",
-  data,
-  mediaType: DOCX,
-});
+/** A built file as the source the app makes of an upload: a PDF, or a Word file. */
+export const fileSource = (
+  data: Uint8Array,
+  mediaType: "application/pdf" | typeof DOCX,
+): Source => ({ kind: "file", data, mediaType });
 
 // --- The table --------------------------------------------------------------------
 
@@ -533,12 +509,31 @@ export type Row = {
   right: number;
   of: number;
   bill: Bill;
-  /** The documents or questions the dollars are shared over, and which they are. */
+  /** The documents or questions the dollars are shared over. */
   count: number;
-  per: "document" | "question";
 };
 
 const money = (dollars: number) => dollars.toFixed(4);
+
+/** The row of one document path: its fields right over its fields, on its bill. */
+export function rowOf(
+  set: string,
+  path: DocumentPath,
+  model: string,
+  reads: Read[],
+  bill: Bill,
+): Row {
+  const fields = reads.flatMap((each) => each.fields);
+  return {
+    set,
+    path,
+    model,
+    right: fields.filter((field) => field.right).length,
+    of: fields.length,
+    bill,
+    count: reads.length,
+  };
+}
 
 /** The measurement as one Markdown table: score, tokens and dollars per path. */
 export function table(rows: Row[]): string {
@@ -548,7 +543,7 @@ export function table(rows: Row[]): string {
   ];
   const lines = rows.map(
     (row) =>
-      `| ${row.set} | ${row.path} | ${row.model} | ${row.right} of ${row.of} | ${row.bill.inputTokens.toLocaleString("en-US")} | ${row.bill.outputTokens.toLocaleString("en-US")} | ${money(row.bill.dollars)} | ${money(row.bill.dollars / row.count)} a ${row.per} |`,
+      `| ${row.set} | ${row.path} | ${row.model} | ${row.right} of ${row.of} | ${row.bill.inputTokens.toLocaleString("en-US")} | ${row.bill.outputTokens.toLocaleString("en-US")} | ${money(row.bill.dollars)} | ${money(row.bill.dollars / row.count)} a ${row.set === "Export" ? "question" : "document"} |`,
   );
   return [...header, ...lines].join("\n");
 }

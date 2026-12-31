@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 import { query } from "./db";
 import { MAX_FILE_BYTES, XLSX } from "./files";
 import { day, exportSheet, workbook } from "./fixtures/sheets";
-import { zip } from "./fixtures/zip";
+import { zip } from "./office-build";
 import {
   columnName,
   listSheets,

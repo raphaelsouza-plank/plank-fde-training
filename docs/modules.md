@@ -747,11 +747,17 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   schema from the same parts; a step that throws `ExtractError` is recorded in the row,
   its fields scored wrong, and the run goes on), `row`, `summary` (`EVAL_THRESHOLD`, 0.9), `renderAs` and
   `pageOf` (a text document as an escaped monospace page)
+- `src/lib/office-build.ts`: builds zip archives (`zip`, with a part stored, deflated,
+  broken or claiming another size), Word documents (`docx`, and `docxFrom`, which writes
+  `[+…+]` and `[-…-]` as tracked insertions and deletions and a line with " | " as a
+  table row) and workbooks (`xlsx`), as Word and Excel write them. The tests build their
+  files with it, and `pnpm formats` its contracts, so it lives outside `fixtures/` and
+  imports with relative `./x.ts` paths
 - `src/lib/formats.ts`: `pnpm formats` (D27), each path a document takes to the model,
   measured on the same documents. `build(print)` makes the files: the extraction eval's
   invoices printed by `print` (Chrome in the CLI) as a PDF with a text layer and as a
   scan, the contracts of `content/eval/contracts.json` (10, checked by
-  `ContractCaseSchema`) as Word files with their tracked changes (`docxFrom`), and
+  `ContractCaseSchema`) as Word files with their tracked changes (`docxFrom`, `office-build.ts`), and
   `exportOrders()`, 50,000 orders from a seeded generator, one a day in turn through
   every day of 2026, the 29th to the 31st included, as a workbook. `save(dir, built)`
   writes them for `--save` and nowhere else. `read` sends one document on one path
@@ -762,7 +768,7 @@ confidence: [{ field, score }] }`, an array, since a record with open keys needs
   names what the code found and `states` the code's figure to the precision it is
   written in ("$2.2 million" states 2,199,846; "2,785" doesn't state 2,784; a number
   inside a word, as "Q2", isn't a figure). `metered(model)` adds each call's tokens
-  and dollars (`costOf`) to a bill, and `table` prints the measurement
+  and dollars (`costOf`) to a bill, and `rowOf` and `table` print the measurement. The command checks it runs on `DATABASE_URL=memory://` and has a key before it starts Chrome
 - `src/lib/documents.ts`: documents as requests. `toRequest({ type, data })` (a union by
   kind, so each branch sees its own record) makes the request, filed to the team the
   customer's `filing` names (today): an invoice goes to finance, titled "Pay <vendor> invoice <number>, <currency> <total>"; an email that is a

@@ -1,10 +1,13 @@
 /**
- * Builds zip archives for tests: real local headers, a central directory and an end
- * record, each part deflated or stored, so files.ts reads what Word and Excel write.
+ * Builds zip archives, Word documents and workbooks: real local headers, a central
+ * directory and an end record, each part deflated or stored, so files.ts reads what Word
+ * and Excel write. The tests build their files with it, and `pnpm formats` builds the
+ * contracts it measures (`docxFrom`), so it lives outside `fixtures/` and imports with
+ * relative `./x.ts` paths, which plain Node can load.
  */
 import { crc32, deflateRawSync } from "node:zlib";
 
-import { CHANGE_MARK } from "../document-model.ts";
+import { CHANGE_MARK } from "./document-model.ts";
 
 type Part = {
   name: string;
