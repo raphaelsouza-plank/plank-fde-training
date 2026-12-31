@@ -25,6 +25,42 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   signature is missing or wrong, or the body is over 1 MB (it can't be checked), 204 to
   a signed delivery of another event or repository, 400 to a signed body that isn't
   JSON or breaks the contract, 503 when the copy can't be written, and 204 once applied
+- `src/lib/twilio.ts`: Twilio for SMS and WhatsApp, on fetch and node:crypto (no Twilio
+  package). `signatureMatches(url, params, header)` checks X-Twilio-Signature: the base64
+  HMAC-SHA1, under `config.twilio.authToken`, of the public URL (`config.appUrl`,
+  APP_URL, with the request's path and query, since a server behind a proxy sees
+  another) followed by each form field's name and value, sorted by name, compared in
+  constant time; false without an account, APP_URL or a header. `readSigned(request)`
+  reads a webhook's form (at most 64 KB, `MAX_WEBHOOK_BYTES`; bigger counts as
+  unsigned) and returns it only when signed. `InboundFormSchema` reads Twilio's form
+  into `InboundSchema` (`id`, the message's SM/MM id; `channel`, whatsapp when From
+  starts `whatsapp:`, else sms; `address`, E.164; `text`, 1 to 10,000 characters, so a
+  picture alone doesn't parse). `send(message)` posts one message to
+  `<TWILIO_API_URL>/2010-04-01/Accounts/<sid>/Messages.json` (Basic auth, a body or a
+  template's `ContentSid`, and `StatusCallback` at `STATUS_PATH` on APP_URL, 15 s
+  timeout) and answers Twilio's id, or the reason and whether a retry may pass (a 429, a
+  5xx or no answer); without an account (`NO_ACCOUNT`, "no Twilio account is
+  configured") or APP_URL it fails for good before any request. `TWILIO_API_URL` is
+  https (http only on localhost, for the tests' stand-in in `src/lib/fixtures/twilio.ts`)
+  and `api.twilio.com` by default
+- `src/lib/outbound.ts`: the replies sent by SMS and WhatsApp, in `outbound`, keyed by
+  Twilio's id of the message each answers. `queue(reply)` stores one once (its person
+  the address's owner in `channels`, else the address's own). `deliver(id)` sends it
+  once: one with Twilio's id (`provider_id`) is never sent again and a failed one stays
+  failed; no account fails at once with `NO_ACCOUNT`; an address that sent STOP gets
+  nothing, template included; the sending number is the customer's `phone` setting; on
+  WhatsApp, free text only within `WHATSAPP_WINDOW_HOURS` (24) of the address's last
+  message (`channels.last_seen`), past it the approved template
+  (`TWILIO_WHATSAPP_TEMPLATE`, no variables) or a failure with that reason, and never to
+  someone who never wrote on WhatsApp. Twilio's id is stored in the statement right after
+  the send, which keeps small but doesn't close the window for a second send after a
+  crash. A 429 or a 5xx is recorded (`retrying`, the error, `attempts`) and thrown as
+  `ProviderBusy`; any other refusal fails for good with Twilio's code. `giveUp` fails a
+  reply after the workflow's last retry unless Twilio took it. `recordStatus` keeps
+  Twilio's latest word (`StatusReportSchema`, from `/api/webhooks/twilio/status`), never
+  one behind a further one (`sent` after `delivered`), and its `ErrorCode`.
+  `repliesLastHour` counts an address's replies for the hourly cap, and `listOutbound`
+  lists the newest for `/admin/channels` (employees and above)
 - `src/lib/customer.ts`: the customer this deployment serves, read from
   `content/customers/<CUSTOMER>.json` (`config.customer`, `fieldstone-supply` when
   unset; `readCustomerFile` reads it and its `.rules` through `readContentFile`, which reads any `content/` file from the working folder, and throws with the path
@@ -362,16 +398,20 @@ disconnect`
   else can name. `linkCode(person, conversation)` makes 8 characters from
   `CODE_ALPHABET` (32, no 0, O, 1 or I, each from a random byte's low 5 bits), valid for
   10 minutes, and stores only its SHA-256 in `link_codes`, replacing the person's last
-  code. `receive(channel, address, text)` is the way in for the channels' webhooks (not
-  built yet): `link` and 8 characters of `CODE_ALPHABET` (any case; any other "link …" is a question) spends the code and points the sender's row at
+  code. `receive(channel, address, text)` is the way in, which SMS and WhatsApp reach
+  through Twilio's webhook and the channel-reply workflow; it answers `{ reply, person }`,
+  `person` set only for a turn (the workflow keeps what a turn taught), or null for no
+  answer. STOP, UNSUBSCRIBE, CANCEL, END or QUIT (the whole message, any case) sets the
+  address's `opted_out` and answers nothing; START clears it (`OPTED_IN`); either makes a
+  row for a sender never seen, and silences only that address, not the person's other
+  channels. `link` and 8 characters of `CODE_ALPHABET` (any case; any other "link …" is a question) spends the code and points the sender's row at
   its person and conversation in one statement, so a code links once; a wrong, used or
   expired code changes nothing (`NOT_LINKED`). Any other message is a turn: the
   conversation's stored copy and the question, checked as the web's are, answered by
   `prepare` and `answer` with the tools the person's role reaches (`user:<id>`, a
   WorkBot user; anyone else the tools for customers), then saved with the reply, each
   marked with the channel. An address that opted out is answered nothing (null) and
-  can't be linked; nothing sets `opted_out` yet (STOP and START come with the webhooks).
-  A failed turn saves nothing
+  can't be linked. A failed turn saves nothing
 - `src/lib/history.ts`: each chat's conversation as the server keeps it, in
   `conversations` (D28): its person and its UI messages, each marked with its channel.
   `loadConversation(person, id)` reads it only for its person; `saveConversation`
@@ -383,7 +423,8 @@ EXCLUDED.person`), so someone else's id changes nothing (it returns false). `mer
   regenerate. A save keeps the newest 200 messages (`MAX_STORED_MESSAGES`), and a row
   that doesn't fit the schema reads as none. Deleted 90 days after its last message by
   the retention job, and with the memories by `forgetAll`, through `forgetConversations`,
-  which also forgets the person's senders on other channels and their link codes.
+  which also forgets the person's senders on other channels, their link codes and the
+  replies sent to them by SMS or WhatsApp (`outbound`).
   `latestConversation(person)` is the one they wrote in last (Slack links to it)
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK. `streamChat`
   sends the history without any reasoning parts, from every message, whatever the
@@ -890,8 +931,19 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   sends one twice. An item with a message about it in the last 20 hours is skipped, so
   the daily run and a manual one don't nudge it twice, and a record that can't make a
   request still gets its reminder, sent to the reviewers of the customer's `filing.other` team (operations-reviewers). Notifications link to
-  the document's row, `/admin/inbox#<id>`. `functions.ts` lists what `/api/inngest` serves: document-approval,
-  its failure handler, reminders, watch, sync-tickets, reconcile and retention.
+  the document's row, `/admin/inbox#<id>`. `functions.ts` lists what `/api/inngest` serves: channel-reply and
+  its failure handler, document-approval, its failure handler, reminders, watch,
+  sync-tickets, reconcile and retention. `channel-reply.ts` answers a message texted to
+  the customer's number, on `channel/received` (`InboundSchema`, sent by
+  `/api/webhooks/twilio` with Twilio's message id as the event's id, so a redelivery is
+  the same run), one run at a time per address (`concurrency` keyed by
+  `event.data.address`), `retries: 4` per step, in 4 steps: `turn` (nothing past
+  `REPLIES_PER_HOUR`, 10 replies to the address in the last hour, counted in `outbound`;
+  else `receive`), `queue` (`queue`, once per message id), `send` (`deliver`, whose
+  `ProviderBusy` on a 429 or a 5xx makes the step retry) and, for a turn, `remember`
+  (`rememberExchange` on the small model). No answer ends the run as `unanswered`, a
+  STOP included. Its onFailure `giveUp`s the reply (failed, keeping its last error)
+  unless Twilio took it.
   `retention.ts` runs every night at 02:30 UTC (`cron("30 2 * * *")`): one `purge`
   step, `purge()` (`src/lib/retention.ts`) on the windows `resolve` gives (the
   defaults, shortened by the customer's file), returning how many rows each table lost. `sync.ts` holds
@@ -998,7 +1050,8 @@ range(10)` ran 24 s past DuckDB's own interrupt), and the next query gets a new
   than its window, by `updated_at`, the row, its record and its request kept, and each
   sheet (`sheets`, file, columns and totals) uploaded longer ago than its window, and each
   conversation whose last message is older than its window (`conversations`), each sender
-  on a channel whose last write is older than the same window (`channels`), and every
+  on a channel whose last write is older than the same window (`channels`), each reply
+  sent by SMS or WhatsApp queued longer ago than the same window (`outbound`), and every
   expired link code (`link_codes`). A document
   still in its run keeps its original however old. It touches no other table, deletes
   only the deployment's own tenant's rows (the app queries as workbot_app), and returns

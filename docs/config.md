@@ -32,12 +32,14 @@ field, in `resolve` (`src/lib/settings.ts`):
    `judge`, `analyze`), `pageMaxAgeMs`, how long `read_url` keeps a page (3,600,000, an hour),
    `phone`, the number SMS and WhatsApp reach the assistant at, in E.164 form (null by
    default: "Continue on your phone" then shows its code without the links that send
-   it; Fieldstone Supply's file sets a fictional 555-01xx number), and
+   it; Fieldstone Supply's file sets a fictional 555-01xx number; it is also the number
+   replies go out from through Twilio), and
    `retention`, how many days the nightly retention job keeps each kind of data:
    `traces` 90, `cacheReads` 30, `syncLog` 30, `documents` 30, a document's
    original counted from the end of its run, `sheets` 30, an uploaded sheet
    counted from its upload, and `conversations` 90, a conversation counted from its
-   last message, and a sender on another channel (`channels`) from its last write.
+   last message, a sender on another channel (`channels`) from its last write, and a
+   reply sent by SMS or WhatsApp (`outbound`) from when it was queued.
 2. **The customer's `settings`**, in `content/customers/<id>.json`: each field it names
    replaces the default, a task's chain whole and each retention window on its own; the
    fields it leaves out keep theirs. A retention window may only be shortened, to 1 day

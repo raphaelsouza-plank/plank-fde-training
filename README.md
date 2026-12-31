@@ -65,6 +65,13 @@ release.
   `GITHUB_WEBHOOK_SECRET`. Without the secret, every delivery is refused and only the
   pull brings changes. The shape, the paths, the rules and the reference run's figures
   are in [docs/data-layer.md](docs/data-layer.md).
+- **SMS and WhatsApp:** with a Twilio account, people text the customer's `phone`
+  setting and get WorkBot's answer in their conversation. Set `TWILIO_ACCOUNT_SID`,
+  `TWILIO_AUTH_TOKEN` and `APP_URL` (the deployment's public address, which Twilio's
+  signature is checked over), point the number's incoming messages at
+  `/api/webhooks/twilio`, and set `TWILIO_WHATSAPP_TEMPLATE` to an approved template
+  for replies outside WhatsApp's 24-hour window. Each reply and where it stands is on
+  `/admin/channels`.
 - **Environments:** each one has its own Vercel project or environment, its own keys and
   its own database, never shared. Preview deployments (every branch and pull request)
   are staging; the production branch, `main`, is production. Give staging its own
