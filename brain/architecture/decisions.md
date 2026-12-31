@@ -619,8 +619,13 @@ EXCLUDED.person`), so a request that carries someone else's conversation id neit
     only after a failed turn, and a failed turn saves nothing. A reply's id is made on
     the server and sent to the browser, so the two copies name it alike and a merge
     keeps it once.
-  - The stored conversation grows with each turn; only the prompt is trimmed to the
-    budget.
+  - A conversation keeps its newest 200 messages (`MAX_STORED_MESSAGES`), and the chat page
+    opens with its newest 40 (`OPENED_MESSAGES`), so a send stays under the request's 50.
+    The prompt is trimmed to the budget besides.
+  - A regenerate (useChat's `trigger`) cuts the server's copy after the browser's last
+    message, so the reply it replaces is neither answered again nor kept. A stored copy
+    that doesn't fit the schema, or names a tool the caller lacks, is logged and left out:
+    the browser's copy stands.
 - **Revisit:** when the first other channel arrives, or when someone asks to erase their
   conversations without an admin.
 - **To reverse:** revert the One Turn for Every Channel squash commit; the

@@ -349,8 +349,10 @@ disconnect`
   applies only where the stored person matches (`WHERE conversations.person =
 EXCLUDED.person`), so someone else's id changes nothing (it returns false). `merge`
   is the conversation a turn answers: the server's copy, then each browser message it
-  doesn't have, by id. Deleted 90 days after its last message by the retention job, and
-  with the memories by `forgetAll`, through `forgetConversations`
+  doesn't have, by id, the server's copy cut after the browser's last message on a
+  regenerate. A save keeps the newest 200 messages (`MAX_STORED_MESSAGES`), and a row
+  that doesn't fit the schema reads as none. Deleted 90 days after its last message by
+  the retention job, and with the memories by `forgetAll`, through `forgetConversations`
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK. `streamChat`
   sends the history without any reasoning parts, from every message, whatever the
   browser sent: Anthropic signs a reply's thinking against everything before it, and a
