@@ -446,13 +446,17 @@ export type Built = {
 
 /**
  * Every file the measurement reads: the extraction eval's invoices printed both ways,
- * the contracts built as Word files with their tracked changes, and the export.
+ * the contracts built as Word files with their tracked changes, and the export of
+ * `rows` orders (50,000 for the measurement; the tests build a smaller one).
  */
-export async function build(print: Printer): Promise<Built> {
+export async function build(
+  print: Printer,
+  rows = EXPORT_ROWS,
+): Promise<Built> {
   const invoices = (await loadExpected()).filter(
     (each) => each.kind === "invoice",
   );
-  const orders = exportOrders();
+  const orders = exportOrders(rows);
   return {
     invoices: await Promise.all(
       invoices.map(async (invoice) => ({

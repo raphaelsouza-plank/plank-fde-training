@@ -267,7 +267,8 @@ describe("metered", () => {
 describe("build and save", () => {
   let built: Built;
   beforeAll(async () => {
-    built = await build(printer);
+    // A small export: these tests check the files, not the 50,000 rows.
+    built = await build(printer, 400);
   });
 
   it("writes every file the measurement built, and nothing else, into the folder", async () => {
