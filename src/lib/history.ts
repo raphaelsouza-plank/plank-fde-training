@@ -69,7 +69,14 @@ export async function saveConversation(
        SET messages = EXCLUDED.messages, updated_at = now()
        WHERE conversations.person = EXCLUDED.person
      RETURNING 1`,
-    [id, person, JSON.stringify(checked)],
+    // A NUL in a message's text can't go into jsonb: dropped, not a failed save.
+    [
+      id,
+      person,
+      JSON.stringify(checked, (_key, value: unknown) =>
+        typeof value === "string" ? value.replaceAll("\u0000", "") : value,
+      ),
+    ],
   );
   return rows.length === 1;
 }

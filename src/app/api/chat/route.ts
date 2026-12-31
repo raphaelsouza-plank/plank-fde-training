@@ -200,6 +200,8 @@ export async function POST(request: Request) {
       input.data.trigger === "regenerate-message",
     );
   })();
+  // prepare handles its failure; until then, it mustn't count as unhandled.
+  conversation.catch(() => undefined);
   const caller = await visitorCaller();
 
   // The system prompt's version for this caller (an A/B split set at /admin/prompts),
@@ -243,11 +245,20 @@ export async function POST(request: Request) {
           saveConversation(owner, input.data.id, [
             ...whole.map((each) => marked(each, "web")),
             marked(message, "web"),
-          ]).catch((error) =>
-            console.error(
-              `/api/chat: the conversation can't be saved: ${error}`,
+          ])
+            .then((saved) => {
+              // Another person holds this id: the guard kept their copy as it was.
+              if (!saved) {
+                console.warn(
+                  "/api/chat: the conversation wasn't saved: its id belongs to someone else.",
+                );
+              }
+            })
+            .catch((error) =>
+              console.error(
+                `/api/chat: the conversation can't be saved: ${error}`,
+              ),
             ),
-          ),
           rememberExchange({
             visitor: owner,
             model: modelFor("extract"),

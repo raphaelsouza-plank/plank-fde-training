@@ -73,6 +73,19 @@ describe("what a conversation keeps", () => {
   });
 });
 
+describe("a NUL in a message", () => {
+  it("is dropped when saved, rather than failing the save", async () => {
+    expect(
+      await saveConversation("ana", "chat-1", [
+        said("m1", "Hi\u0000there", "web"),
+      ]),
+    ).toBe(true);
+    expect((await loadConversation("ana", "chat-1"))![0]!.parts).toEqual([
+      { type: "text", text: "Hithere" },
+    ]);
+  });
+});
+
 describe("forgetAll", () => {
   it("erases the person's conversations with their memories, and no one else's", async () => {
     await saveConversation("ana", "chat-1", [said("m1", "Hi", "web")]);

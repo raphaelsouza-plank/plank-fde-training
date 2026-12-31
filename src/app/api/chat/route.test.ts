@@ -1658,6 +1658,7 @@ describe("the conversation the server keeps", () => {
       messages: [message("m1", "user", "Hi")],
     });
     expect(long.status).toBe(400);
+    expect((await get("a\u0000b")).status).toBe(400);
 
     visitor.id = ANA;
     await saveConversation(

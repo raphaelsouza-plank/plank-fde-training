@@ -14,7 +14,13 @@ export const MAX_BODY_BYTES = 200_000;
  * knows the shapes of the parts, tool parts included.
  */
 /** A chat's id: the key its conversation is kept under, so it is bounded. */
-const ChatIdSchema = z.string().trim().min(1, "The chat needs an id.").max(200);
+const ChatIdSchema = z
+  .string()
+  .trim()
+  .min(1, "The chat needs an id.")
+  .max(200)
+  // Postgres text can't hold a NUL: refused here, not a 503 at the database.
+  .refine((id) => !id.includes("\u0000"), "The chat id can't contain NUL.");
 
 export const PostRequestSchema = z.object({
   id: ChatIdSchema,
