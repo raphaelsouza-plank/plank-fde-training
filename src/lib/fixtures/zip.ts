@@ -4,7 +4,7 @@
  */
 import { crc32, deflateRawSync } from "node:zlib";
 
-import { CHANGE_MARK } from "@/lib/document-model";
+import { CHANGE_MARK } from "../document-model.ts";
 
 type Part = {
   name: string;
