@@ -19,11 +19,12 @@ export function SheetQuestion({
   /** The longest question the action takes. */
   maxLength: number;
 }) {
-  const [state, action] = useActionState(askSheet.bind(null, sheetId), INITIAL);
+  const [state, action] = useActionState(askSheet, INITIAL);
 
   return (
     <div className="flex flex-col gap-4">
       <form action={action} className="flex gap-2">
+        <input type="hidden" name="sheet" value={sheetId} />
         <Input
           name="question"
           aria-label="Ask about this sheet"

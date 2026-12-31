@@ -62,6 +62,33 @@ describe("GET /admin/sheets (production build)", () => {
     expect(html).toContain(">Ask about it</h2>");
     expect(html).toMatch(/<input[^>]*name="question"/);
     expect(html).toContain("30 rows from E2E Admin.");
+
+    // Posted as a browser without JavaScript posts it: the page answers, and the server
+    // goes on answering (a bound action here once sent the render into a loop).
+    const question = html
+      .split("<form")
+      .find((form) => form.includes('name="question"'))
+      ?.split("</form>")[0];
+    expect(question).toBeDefined();
+    const asked = new FormData();
+    for (const input of question!.matchAll(
+      /<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g,
+    )) {
+      asked.append(
+        input[1]!,
+        (input[2] ?? "").replaceAll("&quot;", '"').replaceAll("&amp;", "&"),
+      );
+    }
+    asked.append("question", "   ");
+    const answer = await fetch(`${BASE_URL}${href}`, {
+      method: "POST",
+      body: asked,
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).toContain("Ask a question.");
+    expect((await fetch(`${BASE_URL}/api/health`)).status).toBe(200);
   });
 });
 

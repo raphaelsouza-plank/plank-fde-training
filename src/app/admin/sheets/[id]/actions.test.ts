@@ -34,8 +34,9 @@ vi.mock("@/lib/routing", async (importOriginal) => {
 });
 
 const START: QuestionState = { question: "", answer: null, error: null };
-const asked = (question: string) => {
+const asked = (question: string, sheet = stored.id) => {
   const data = new FormData();
+  data.append("sheet", sheet);
   data.append("question", question);
   return data;
 };
@@ -62,7 +63,7 @@ describe("askSheet", () => {
       [say("155 units.")],
     ]).model;
 
-    const state = await askSheet(stored.id, START, asked(" How many units? "));
+    const state = await askSheet(START, asked(" How many units? "));
 
     expect(model.tasks).toEqual(["analyze"]);
     expect(state).toEqual({
@@ -95,23 +96,21 @@ describe("askSheet", () => {
 
   it("refuses an empty or overlong question, an unknown sheet and a spent budget before any model call", async () => {
     model.current = null;
-    expect(await askSheet(stored.id, START, asked("  "))).toMatchObject({
+    expect(await askSheet(START, asked("  "))).toMatchObject({
       error: "Ask a question.",
     });
-    expect(
-      await askSheet(stored.id, START, asked("x".repeat(1_001))),
-    ).toMatchObject({
+    expect(await askSheet(START, asked("x".repeat(1_001)))).toMatchObject({
       error: "Keep the question under 1000 characters.",
     });
     expect(
-      await askSheet(crypto.randomUUID(), START, asked("How many?")),
+      await askSheet(START, asked("How many?", crypto.randomUUID())),
     ).toMatchObject({ error: "This sheet is gone." });
 
     await sql(
       `INSERT INTO chat_requests (ip) SELECT '203.0.113.9' FROM generate_series(1, $1)`,
       [CHAT_REQUESTS_PER_HOUR],
     );
-    expect(await askSheet(stored.id, START, asked("How many?"))).toMatchObject({
+    expect(await askSheet(START, asked("How many?"))).toMatchObject({
       answer: null,
       error: expect.stringMatching(/hourly limit/),
     });

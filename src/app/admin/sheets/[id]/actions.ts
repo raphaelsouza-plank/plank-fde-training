@@ -35,12 +35,13 @@ const QuestionSchema = z
 const LIMIT_MESSAGE = `You reached the hourly limit for ${customer.assistant}. Try again later.`;
 
 /**
- * Server Action behind a sheet's question box, bound to the sheet's id: for anyone
+ * Server Action behind a sheet's question box, for the sheet its `sheet` field names
+ * (a field, not a bound argument: a bound action under useActionState sends Next's
+ * render into a loop when the form is posted without JavaScript). For anyone
  * signed in, one turn of the hourly budget the chat counts, then `ask` on the sheet read
  * again from its file, on the analyze route, with the caller's role on every query.
  */
 export async function askSheet(
-  sheetId: string,
   _state: QuestionState,
   formData: FormData,
 ): Promise<QuestionState> {
@@ -55,7 +56,8 @@ export async function askSheet(
   const parsed = QuestionSchema.safeParse(question);
   if (!parsed.success) return fail(parsed.error.issues[0]!.message);
   try {
-    const sheet = await loadSheet(sheetId);
+    const id = formData.get("sheet");
+    const sheet = await loadSheet(typeof id === "string" ? id : "");
     if (!sheet) return fail("This sheet is gone.");
     if (!(await takeChatRequest(clientIp(await headers()))).allowed) {
       return fail(LIMIT_MESSAGE);
