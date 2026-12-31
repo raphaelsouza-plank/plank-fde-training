@@ -12,6 +12,7 @@
     "analyze": ["anthropic/small", "anthropic/large"]
   },
   "pageMaxAgeMs": 3600000,
+  "phone": null,
   "retention": {
     "traces": 90,
     "cacheReads": 30,

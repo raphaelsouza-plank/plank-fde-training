@@ -64,6 +64,18 @@ const PageMaxAgeSchema = z
   .min(1_000)
   .max(24 * 60 * 60 * 1000);
 
+/**
+ * The number SMS and WhatsApp reach the assistant at, in E.164 form, or null when it has
+ * none: the chat page then shows a link code without the links that send it.
+ */
+const PhoneSchema = z
+  .string()
+  .regex(
+    /^\+[1-9]\d{6,14}$/,
+    "phone must be in E.164 form, such as +15105550100.",
+  )
+  .nullable();
+
 /** A retention window, in whole days: at least 1. */
 const DaysSchema = z.number().int().min(1);
 
@@ -74,6 +86,7 @@ const DaysSchema = z.number().int().min(1);
 export const SettingsSchema = z.strictObject({
   routes: z.record(z.enum(TASKS), ChainSchema),
   pageMaxAgeMs: PageMaxAgeSchema,
+  phone: PhoneSchema,
   retention: z.strictObject({
     traces: DaysSchema,
     cacheReads: DaysSchema,
@@ -120,6 +133,7 @@ const shorter = (name: keyof Settings["retention"]) =>
 export const OverridesSchema = z.strictObject({
   routes: z.partialRecord(z.enum(TASKS), ChainSchema).optional(),
   pageMaxAgeMs: PageMaxAgeSchema.optional(),
+  phone: PhoneSchema.optional(),
   retention: z
     .strictObject({
       traces: shorter("traces"),
@@ -182,6 +196,7 @@ export function resolve(
   ) as Record<Task, Chain>;
   return {
     pageMaxAgeMs: overrides.pageMaxAgeMs ?? defaults.pageMaxAgeMs,
+    phone: overrides.phone === undefined ? defaults.phone : overrides.phone,
     routes,
     retention: { ...defaults.retention, ...overrides.retention },
   };

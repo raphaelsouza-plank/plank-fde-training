@@ -232,3 +232,16 @@ describe("parseRoutes", () => {
     ).toThrow('ROUTES has "chat=anthropic/small", a task named twice.');
   });
 });
+
+describe("phone", () => {
+  it("has none by default, takes a customer's number in E.164 form, and refuses any other", () => {
+    expect(DEFAULTS.phone).toBeNull();
+    expect(resolve(DEFAULTS, { phone: "+15105550100" }, none).phone).toBe(
+      "+15105550100",
+    );
+    expect(resolve(DEFAULTS, {}, none).phone).toBeNull();
+    for (const phone of ["5105550100", "+1 510 555 0100", "+0105550100", ""]) {
+      expect(OverridesSchema.safeParse({ phone }).success, phone).toBe(false);
+    }
+  });
+});
