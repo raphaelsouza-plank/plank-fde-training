@@ -127,6 +127,23 @@ export const BASE_SCHEMA: readonly string[] = [
      WHERE provider_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS outbound_sender_idx ON outbound (channel, address, created_at)`,
   `CREATE INDEX IF NOT EXISTS outbound_created_at_idx ON outbound (created_at)`,
+  // The Slack bot's state (src/lib/chat-state.ts), the Chat SDK's state interface over
+  // one table: a row per thread subscription, thread lock, cached value, list and
+  // queue, keyed by its kind and key, its value as jsonb, a lock's token, and when it
+  // expires (null for never); the nightly job deletes what expired, and a subscription
+  // idle for retention.conversations days.
+  `CREATE TABLE IF NOT EXISTS chat_state (
+    kind text NOT NULL
+      CHECK (kind IN ('subscription', 'lock', 'value', 'list', 'queue')),
+    key text NOT NULL,
+    value jsonb,
+    token text,
+    expires_at timestamptz,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (kind, key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS chat_state_expires_at_idx ON chat_state (expires_at)
+     WHERE expires_at IS NOT NULL`,
   // Recordings attached to a request (src/lib/recordings.ts): only what WorkBot read from
   // them, a note per frame and the timeline, never the video. seconds is null when the
   // file doesn't state its length.
@@ -465,6 +482,7 @@ const NATURAL_KEYS: readonly [table: string, columns: string][] = [
   ["channels", "channel, address"],
   ["link_codes", "hash"],
   ["outbound", "id"],
+  ["chat_state", "kind, key"],
   // Every generated entity, a later one included: two tenants may hold the same id.
   ...tablesOf(ENTITY_TABLES).map((table): [string, string] => [table, "id"]),
 ];
