@@ -18,6 +18,7 @@ const WEBHOOK_SECRET = "e2e-webhook-secret";
 const WEBHOOK_REPO = "acme/tickets";
 /** The fake Twilio auth token the e2e server checks webhook signatures with. */
 const TWILIO_TOKEN = "e2e-twilio-token";
+const SLACK_SECRET = "e2e-slack-signing-secret";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -27,6 +28,7 @@ declare module "vitest" {
     webhookSecret: string;
     webhookRepo: string;
     twilioToken: string;
+    slackSecret: string;
   }
 }
 
@@ -85,6 +87,10 @@ export default async function setup(project: TestProject) {
         TWILIO_API_URL: "http://127.0.0.1:1",
         TWILIO_WHATSAPP_TEMPLATE: "",
         APP_URL: BASE_URL,
+        // A fake Slack app whose Web API is nowhere: a reply can't reach Slack.
+        SLACK_BOT_TOKEN: "xoxb-e2e-0000000000",
+        SLACK_SIGNING_SECRET: SLACK_SECRET,
+        SLACK_API_URL: "http://127.0.0.1:1",
       },
     },
   );
@@ -114,6 +120,7 @@ export default async function setup(project: TestProject) {
   project.provide("webhookSecret", WEBHOOK_SECRET);
   project.provide("webhookRepo", WEBHOOK_REPO);
   project.provide("twilioToken", TWILIO_TOKEN);
+  project.provide("slackSecret", SLACK_SECRET);
 
   return async () => {
     if (server.exitCode === null) {

@@ -40,6 +40,7 @@ const PUBLIC_ROUTES = [
   "webhooks/github",
   "webhooks/twilio",
   "webhooks/twilio/status",
+  "webhooks/slack",
 ];
 
 const ROUTES: Record<string, Partial<Record<"GET" | "POST", Role>>> = {

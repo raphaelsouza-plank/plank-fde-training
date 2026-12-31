@@ -365,6 +365,29 @@ export const config = {
     return value;
   },
   /**
+   * The Slack app WorkBot answers as (src/lib/bot.ts), or null unless both
+   * SLACK_BOT_TOKEN (xoxb-…) and SLACK_SIGNING_SECRET are set. `apiUrl` is SLACK_API_URL,
+   * https://slack.com by default: a stand-in on localhost in the tests. A token that
+   * isn't a bot token throws.
+   */
+  get slack(): {
+    botToken: string;
+    signingSecret: string;
+    apiUrl: string;
+  } | null {
+    const botToken = optional(process.env.SLACK_BOT_TOKEN);
+    const signingSecret = optional(process.env.SLACK_SIGNING_SECRET);
+    if (!botToken || !signingSecret) return null;
+    if (!/^xoxb-[A-Za-z0-9-]+$/.test(botToken)) {
+      throw new Error("Invalid SLACK_BOT_TOKEN. Expected a bot token: xoxb-…");
+    }
+    const apiUrl = baseUrl(
+      "SLACK_API_URL",
+      optional(process.env.SLACK_API_URL) ?? "https://slack.com",
+    );
+    return { botToken, signingSecret, apiUrl };
+  },
+  /**
    * Inngest Cloud's event key, which sending events needs, or null. Inngest's Vercel
    * integration sets it on Vercel; locally the dev server needs none.
    */
