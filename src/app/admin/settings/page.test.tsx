@@ -19,8 +19,16 @@ import { SIGNED_IN } from "@/lib/fixtures/signed-in";
 
 import SettingsPage from "./page";
 
-// Signed in as an admin: src/lib/protected.test.ts checks the refusals.
-vi.mock("@/lib/require-user", () => import("@/lib/fixtures/signed-in"));
+// Signed in as an admin, unless a test signs in lower: src/lib/protected.test.ts checks
+// the refusals.
+const signedIn = vi.hoisted(() => ({ role: "admin" as string }));
+vi.mock("@/lib/require-user", async () => {
+  const fixture = await import("@/lib/fixtures/signed-in");
+  return {
+    ...fixture,
+    requireUser: async () => ({ ...fixture.SIGNED_IN, role: signedIn.role }),
+  };
+});
 
 const NO_DEPLOYMENT: Deployment = {
   commitSha: null,
@@ -39,12 +47,21 @@ async function render() {
 
 describe("SettingsPage", () => {
   beforeEach(() => {
+    signedIn.role = "admin";
     mockConfig.config = {
       customer: "fieldstone-supply",
       environment: "development",
       commit: "local",
       deployment: NO_DEPLOYMENT,
     };
+  });
+
+  it("lets an employee and above link Slack, and shows a viewer no way to", async () => {
+    expect(await render()).toContain("Link Slack");
+    signedIn.role = "employee";
+    expect(await render()).toContain("Link Slack");
+    signedIn.role = "viewer";
+    expect(await render()).not.toContain("Link Slack");
   });
 
   it("says the memories are kept with the account, not the browser", async () => {

@@ -11,6 +11,9 @@ import {
   saveCredential,
   TokenSchema,
 } from "@/lib/credentials";
+import { type LinkResult } from "@/components/link-code";
+import { linkCode } from "@/lib/channels";
+import { latestConversation } from "@/lib/history";
 import { forgetAll, forgetById, memoryOwner } from "@/lib/memory";
 import { withTrace } from "@/lib/tracing";
 
@@ -73,4 +76,18 @@ export async function disconnectGithub(): Promise<void> {
   const user = await requireUser("viewer");
   await revokeCredential(user.id, "github");
   refresh();
+}
+
+/**
+ * Server Function behind "Link Slack": a code that links the Slack account it is sent
+ * from to the signed-in employee and their latest conversation (a new one when they
+ * have none), so Slack continues it with the tools of their role.
+ */
+export async function linkSlack(): Promise<LinkResult> {
+  const user = await requireUser("employee");
+  const person = memoryOwner(user);
+  const conversation =
+    (await latestConversation(person)) ?? crypto.randomUUID();
+  const { code, expiresAt } = await linkCode(person, conversation);
+  return { code, expiresAt: expiresAt.toISOString() };
 }

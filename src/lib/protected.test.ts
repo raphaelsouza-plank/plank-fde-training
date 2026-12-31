@@ -60,6 +60,7 @@ const ACTIONS: Record<string, Record<string, Role>> = {
     forgetAllMemories: "admin",
     connectGithub: "viewer",
     disconnectGithub: "viewer",
+    linkSlack: "employee",
   },
   "admin/tickets": { syncNow: "employee", reconcileNow: "employee" },
   "admin/users": {
@@ -208,7 +209,10 @@ describe("every protected route", () => {
 
 describe("every Server Action", () => {
   it("is listed with its role", () => {
-    const files = Object.keys(actionFiles).filter((path) => path !== "sign-in");
+    // Sign-in's, and the chat's link code, which anyone with a person may make.
+    const files = Object.keys(actionFiles).filter(
+      (path) => path !== "sign-in" && path !== "chat",
+    );
     expect(files.sort()).toEqual(Object.keys(ACTIONS).sort());
   });
 

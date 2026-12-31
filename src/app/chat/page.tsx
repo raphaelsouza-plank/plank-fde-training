@@ -3,6 +3,12 @@ import { Suspense } from "react";
 import { Conversations } from "@/components/conversations";
 import { pageMetadata } from "@/lib/metadata";
 import { customer } from "@/lib/customer";
+import { DEFAULTS, resolve } from "@/lib/settings";
+
+import { continueOnPhone } from "./actions";
+
+/** The number SMS and WhatsApp reach the assistant at, from the customer's settings. */
+const PHONE = resolve(DEFAULTS, customer.settings, { routes: null }).phone;
 
 export const metadata = pageMetadata({
   title: "Chat",
@@ -27,7 +33,11 @@ export default function ChatPage() {
             <p className="text-sm text-muted-foreground">Loading the chat…</p>
           }
         >
-          <Conversations assistant={customer.assistant} />
+          <Conversations
+            assistant={customer.assistant}
+            link={continueOnPhone}
+            phone={PHONE}
+          />
         </Suspense>
       </div>
     </main>

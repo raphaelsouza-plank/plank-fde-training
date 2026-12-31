@@ -6,6 +6,7 @@ import { io } from "next/cache";
 import { use, useCallback, useState, useSyncExternalStore } from "react";
 
 import { Chat } from "@/components/chat";
+import { LinkCode, type LinkResult } from "@/components/link-code";
 import { Button } from "@/components/ui/button";
 import {
   NativeSelect,
@@ -23,8 +24,20 @@ import {
  * The chat with its saved conversations: a sidebar list on wide screens, or a select and
  * a New chat button on a phone, next to the open Chat. Each reply saves the conversation
  * to this browser (src/lib/conversations.ts), titled by its first question.
+ *
+ * With `link`, "Continue on your phone" under the chat makes a code that links a phone
+ * to the open conversation, with links to WhatsApp and the SMS app when the assistant
+ * has a `phone`.
  */
-export function Conversations({ assistant }: { assistant: string }) {
+export function Conversations({
+  assistant,
+  link,
+  phone,
+}: {
+  assistant: string;
+  link?: (chatId: string) => Promise<LinkResult>;
+  phone?: string | null;
+}) {
   // A new conversation's id is random, so it must not be decided while /chat prerenders,
   // or every visitor would share the one baked into the page: io() suspends there, and
   // the page's Suspense boundary ships the fallback instead.
@@ -138,6 +151,19 @@ export function Conversations({ assistant }: { assistant: string }) {
           initialMessages={open.messages}
           onMessages={onMessages}
         />
+
+        {link && (
+          <div className="mt-4 rounded-lg border border-border p-4">
+            {/* Keyed by the conversation: a code shown is for the open one only. */}
+            <LinkCode
+              key={activeId}
+              label="Continue on your phone"
+              where="from your phone"
+              link={() => link(activeId)}
+              phone={phone}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

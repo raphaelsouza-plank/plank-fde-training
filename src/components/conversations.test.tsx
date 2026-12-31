@@ -274,3 +274,37 @@ describe("Conversations", () => {
     );
   });
 });
+
+describe("Continue on your phone", () => {
+  it("makes a code for the open conversation", async () => {
+    saveConversations([REFUNDS, TRAVEL]);
+    const link = vi.fn(async (chatId: string) => ({
+      code: "K7PQ2XRM",
+      expiresAt: chatId,
+    }));
+    await act(async () => {
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <Conversations assistant="WorkBot" link={link} phone="+15105550100" />
+        </Suspense>,
+      );
+    });
+
+    await userEvent.click(
+      within(sidebar()).getByRole("button", { name: "Travel class" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Continue on your phone" }),
+    );
+
+    expect(link).toHaveBeenCalledWith(TRAVEL.id);
+    expect(await screen.findByText("link K7PQ2XRM")).toBeTruthy();
+  });
+
+  it("isn't shown without a way to make a code", async () => {
+    await renderConversations();
+    expect(
+      screen.queryByRole("button", { name: "Continue on your phone" }),
+    ).toBeNull();
+  });
+});
