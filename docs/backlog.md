@@ -1681,8 +1681,6 @@ Invariants:
 - An address that has not linked gets only its own conversation and the tools for customers; it never reads or writes another person's conversation.
 - Every channel row names a channel from the fixed list (web, sms, whatsapp, imessage, slack) and a checked address (a phone number in E.164 form, a Slack user id); anything else is refused before it is stored.
 
-## Todo
-
 ### SMS and WhatsApp Through Twilio
 
 High · M · Feature
@@ -1699,6 +1697,8 @@ Invariants:
 - A message that has the provider's id is never sent again, whatever is retried or delivered twice.
 - An address that sent STOP, UNSUBSCRIBE, CANCEL, END or QUIT gets nothing, not a reply and not a template, until it sends START.
 - A WhatsApp message goes out as free text only within 24 hours of the person's last message; past that, only as the approved template, or not at all.
+
+## Todo
 
 ## Backlog
 
