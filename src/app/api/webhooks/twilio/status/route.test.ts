@@ -43,11 +43,12 @@ describe("POST /api/webhooks/twilio/status", () => {
     });
   });
 
-  it("takes a report about no reply WorkBot has, changing nothing", async () => {
+  it("answers 404 to a report about no reply WorkBot has, such as one before its id is stored, changing nothing", async () => {
     const response = await POST(
       webhook(PATH, { ...report("delivered"), MessageSid: sid(77) }),
     );
-    expect(response.status).toBe(204);
+    expect(response.status).toBe(404);
+    ErrorResponseSchema.parse(await response.json());
     expect((await stored()).provider_status).toBeNull();
   });
 

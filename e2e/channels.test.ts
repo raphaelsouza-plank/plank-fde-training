@@ -51,12 +51,12 @@ describe("Twilio's webhooks (production build)", () => {
     expect(altered.status).toBe(401);
   });
 
-  it("take a signed status report, checked over APP_URL", async () => {
+  it("take a signed status report, checked over APP_URL: 404 for a message they don't have, not 401", async () => {
     const response = await twilio("/api/webhooks/twilio/status", {
       MessageSid: `SM${"f".repeat(32)}`,
       MessageStatus: "delivered",
     });
-    expect(response.status).toBe(204);
+    expect(response.status).toBe(404);
   });
 });
 

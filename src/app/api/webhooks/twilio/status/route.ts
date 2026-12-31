@@ -11,8 +11,9 @@ import { PostRequestSchema, type ErrorResponse } from "./types";
  * failed), because each send names it as the status callback. 401 unless the form is
  * signed as on /api/webhooks/twilio (`readSigned`); 400 with the issues when it isn't a
  * status report. A report is recorded on its reply (`recordStatus`), unless a further
- * status already is; 204 either way, a report about no reply included. 503 when the
- * database can't be reached.
+ * status already is: 204. 404 when no reply has its id (one that arrives before the
+ * id is stored, the moment after a send, included), which Twilio's debugger shows. 503
+ * when the database can't be reached.
  */
 export async function POST(request: Request) {
   const form = await readSigned(request);
@@ -21,8 +22,9 @@ export async function POST(request: Request) {
   const report = PostRequestSchema.safeParse(Object.fromEntries(form));
   if (!report.success) return invalid(report.error.issues);
 
+  let recorded: boolean;
   try {
-    await recordStatus(report.data);
+    recorded = await recordStatus(report.data);
   } catch (error) {
     console.error(`/api/webhooks/twilio/status: can't be recorded: ${error}`);
     return Response.json(
@@ -31,6 +33,16 @@ export async function POST(request: Request) {
         issues: [],
       } satisfies ErrorResponse,
       { status: 503, headers: NO_STORE },
+    );
+  }
+  if (!recorded) {
+    // Twilio's id isn't stored yet (the moment after a send), or names no reply.
+    return Response.json(
+      {
+        error: "No reply has that message id.",
+        issues: [],
+      } satisfies ErrorResponse,
+      { status: 404, headers: NO_STORE },
     );
   }
   return new Response(null, { status: 204, headers: NO_STORE });
