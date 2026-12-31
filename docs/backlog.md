@@ -1666,6 +1666,23 @@ Invariants:
 
 ## Todo
 
+### One Person Across Channels
+
+High · M · Feature
+
+1. As someone chatting on the web, signed in or by my browser's visitor cookie, I can open "Continue on your phone" on the chat page and see a code of 8 characters with no look-alikes (no 0, O, 1 or I), with links that open WhatsApp or my SMS app with "link <code>" already typed, so that sending it continues this conversation on my phone.
+2. As an employee, I can get a code on my settings page and send "link <code>" from my Slack account, so that Slack continues my conversation.
+3. As someone who sends "link <code>" from a phone number or a Slack account, a right code made in the last 10 minutes links that address to the person and the conversation it was made for, and my next message there continues that conversation, with the tools of my role when I am a WorkBot user and the tools for customers otherwise. The code links once and then expires, and a wrong, used or expired code links nothing and tells me so.
+4. As someone who writes from a number that never sent a code, I keep a conversation of my own, as a person of my own (such as whatsapp:+15105550142), with the tools for customers, and never reach anyone else's conversation.
+5. linkCode(person, conversation) in src/lib/channels.ts makes the code, valid for 10 minutes, and stores only its SHA-256 hash. A channels table records each sender on each channel, the person behind it, the conversation it continues, when it last wrote and whether it opted out.
+
+Invariants:
+
+- A code is stored only as its SHA-256 hash: the code itself is never written to the database or a log.
+- A code links at most one address, once, within 10 minutes of being made; a used, expired or unknown code changes no channel row.
+- An address that has not linked gets only its own conversation and the tools for customers; it never reads or writes another person's conversation.
+- Every channel row names a channel from the fixed list (web, sms, whatsapp, imessage, slack) and a checked address (a phone number in E.164 form, a Slack user id); anything else is refused before it is stored.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

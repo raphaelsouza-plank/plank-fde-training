@@ -1164,3 +1164,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**One Person Across Channels (a ticket that says it's you).** You will be able to pick up a web chat on your phone: the chat page shows an 8-letter code, and sending "link" and that code by WhatsApp or SMS, or from Slack for employees, carries the same conversation over, for 10 minutes and once only. A number that never sends a code stays a stranger with a conversation of its own.
