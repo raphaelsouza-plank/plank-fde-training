@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { connected, openCredential } from "@/lib/credentials";
 import { query } from "@/lib/db";
+import { saveConversation } from "@/lib/history";
 import { SIGNED_IN } from "@/lib/fixtures/signed-in";
 import { listMemories, remember } from "@/lib/memory";
 
@@ -10,6 +11,7 @@ import {
   disconnectGithub,
   forgetAllMemories,
   forgetMemory,
+  linkSlack,
 } from "./actions";
 
 // Signed in as an admin: src/lib/protected.test.ts checks the refusals.
@@ -116,5 +118,31 @@ describe("the GitHub token on /admin/settings", () => {
     expect(unsealed.error).toMatch(/no SECRETS_KEY/);
     expect(JSON.stringify(unsealed)).not.toContain(TOKEN);
     expect(await connected(SIGNED_IN.id, "github")).toBeNull();
+  });
+});
+
+describe("linkSlack", () => {
+  it("makes a code for the signed-in employee and their latest conversation", async () => {
+    await query("DELETE FROM link_codes");
+    await query("DELETE FROM conversations");
+    const said = (id: string) => ({
+      id,
+      role: "user" as const,
+      parts: [{ type: "text" as const, text: "Hi" }],
+      metadata: { channel: "web" },
+    });
+    await saveConversation(ADMIN, "older", [said("m1")]);
+    await query(
+      "UPDATE conversations SET updated_at = now() - interval '1 day'",
+    );
+    await saveConversation(ADMIN, "newer", [said("m2")]);
+    await saveConversation(VISITOR, "someone-else", [said("m3")]);
+
+    const result = await linkSlack();
+
+    expect(result).toMatchObject({ code: expect.stringMatching(/^\w{8}$/) });
+    expect(await query("SELECT person, conversation FROM link_codes")).toEqual([
+      { person: ADMIN, conversation: "newer" },
+    ]);
   });
 });

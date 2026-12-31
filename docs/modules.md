@@ -70,7 +70,8 @@ The modules of WorkBot, one entry each: what it does, its limits and the rules i
   Node can't resolve
 - `src/lib/settings.ts`: the settings in levels and the one place their precedence is
   decided. `DEFAULTS` is `content/defaults.json` (every task's routes, `pageMaxAgeMs`
-  for read_url's cache, and `retention`, the days each of `RETAINED` is kept: whole
+  for read_url's cache, `phone`, the number SMS and WhatsApp reach the assistant at, in
+  E.164 form or null, and `retention`, the days each of `RETAINED` is kept: whole
   days, at least 1), parsed with `SettingsSchema`; a customer's `settings` are
   `OverridesSchema` (any field, any task's chain, any retention window no longer than
   the default's, so a customer can shorten one and never lengthen it); both are strict, so an unknown field,
@@ -300,6 +301,14 @@ disconnect`
 - `src/components/use-form-action.tsx`: `useFormAction(action)`, a form's action through
   `useActionState`, with the form's message (the error, or what was saved) and a refused
   form's values (`FormActionState`). The prompt forms and `EntityForm` use it
+- `src/components/link-code.tsx`: `LinkCode`, a button that makes a link code through a
+  Server Function (`LinkResult`: the code and its expiry, or an error) and shows the
+  message to send, `link <code>`, and that it works once, for 10 minutes; with the
+  assistant's `phone`, links that open WhatsApp (`wa.me`) and the SMS app (`sms:`) with
+  it typed in. "Continue on your phone" under the chat on /chat (`continueOnPhone`, for
+  the person read on the server and the open conversation; none without a person) and
+  "Link Slack" on /admin/settings (`linkSlack`, employee and above, for their latest
+  conversation)
 - `src/components/entity-form.tsx`: `EntityForm`, a generated page's "Add" form: an input
   per field (email and number typed, a checkbox for a boolean, the optional ones marked),
   sent through `useFormAction`, starting again from what was typed after a refusal
@@ -338,10 +347,31 @@ disconnect`
   conversation. A prompt or note it can't read throws `TurnUnavailable` (the route's 503).
   The web streams the turn (`stream`, over `streamChat`), and a channel that sends its
   answer in one piece waits for it (`answer`, over `answerChat`)
-- `src/lib/channels.ts`: the channels a message can come by (`CHANNELS`: web, sms,
+- `src/lib/channel-names.ts`: the channels a message can come by (`CHANNELS`: web, sms,
   whatsapp, imessage, slack), how the chat page names them, a message's channel from its
-  metadata (`channelOf`) and `marked`. Apart from `history.ts` so client components can
+  metadata (`channelOf`) and `marked`, and what the link-code card and the server share:
+  `LINK_CODE_MINUTES`, `linkMessage` (`link <code>`) and `LinkResult`. Apart from
+  `history.ts` and `channels.ts`, which reach the database, so client components can
   read it
+- `src/lib/channels.ts`: one person across channels. `channels` holds each sender on
+  SMS, WhatsApp, iMessage or Slack (`SenderSchema`: a phone number in E.164 form, `PhoneSchema` from `settings.ts`, a Slack
+  user id; the web and anything else throws before a row is written): the person behind
+  it, the conversation it continues, when it last wrote (`last_seen`) and whether it
+  opted out. A sender who never linked is a person of their own, `<channel>:<address>`
+  (`whatsapp:+15105550142`), with a conversation of its own under a random id no one
+  else can name. `linkCode(person, conversation)` makes 8 characters from
+  `CODE_ALPHABET` (32, no 0, O, 1 or I, each from a random byte's low 5 bits), valid for
+  10 minutes, and stores only its SHA-256 in `link_codes`, replacing the person's last
+  code. `receive(channel, address, text)` is the way in for the channels' webhooks (not
+  built yet): `link` and 8 characters of `CODE_ALPHABET` (any case; any other "link …" is a question) spends the code and points the sender's row at
+  its person and conversation in one statement, so a code links once; a wrong, used or
+  expired code changes nothing (`NOT_LINKED`). Any other message is a turn: the
+  conversation's stored copy and the question, checked as the web's are, answered by
+  `prepare` and `answer` with the tools the person's role reaches (`user:<id>`, a
+  WorkBot user; anyone else the tools for customers), then saved with the reply, each
+  marked with the channel. An address that opted out is answered nothing (null) and
+  can't be linked; nothing sets `opted_out` yet (STOP and START come with the webhooks).
+  A failed turn saves nothing
 - `src/lib/history.ts`: each chat's conversation as the server keeps it, in
   `conversations` (D28): its person and its UI messages, each marked with its channel.
   `loadConversation(person, id)` reads it only for its person; `saveConversation`
@@ -352,7 +382,9 @@ EXCLUDED.person`), so someone else's id changes nothing (it returns false). `mer
   doesn't have, by id, the server's copy cut after the browser's last message on a
   regenerate. A save keeps the newest 200 messages (`MAX_STORED_MESSAGES`), and a row
   that doesn't fit the schema reads as none. Deleted 90 days after its last message by
-  the retention job, and with the memories by `forgetAll`, through `forgetConversations`
+  the retention job, and with the memories by `forgetAll`, through `forgetConversations`,
+  which also forgets the person's senders on other channels and their link codes.
+  `latestConversation(person)` is the one they wrote in last (Slack links to it)
 - `src/lib/chat.ts`: the web chat (`POST /api/chat`) through the AI SDK. `streamChat`
   sends the history without any reasoning parts, from every message, whatever the
   browser sent: Anthropic signs a reply's thinking against everything before it, and a
@@ -965,7 +997,9 @@ range(10)` ran 24 s past DuckDB's own interrupt), and the next query gets a new
   ended (`ENDED_STATUSES` in `inbox.ts`: stored, rejected, expired or failed) longer ago
   than its window, by `updated_at`, the row, its record and its request kept, and each
   sheet (`sheets`, file, columns and totals) uploaded longer ago than its window, and each
-  conversation whose last message is older than its window (`conversations`). A document
+  conversation whose last message is older than its window (`conversations`), each sender
+  on a channel whose last write is older than the same window (`channels`), and every
+  expired link code (`link_codes`). A document
   still in its run keeps its original however old. It touches no other table, deletes
   only the deployment's own tenant's rows (the app queries as workbot_app), and returns
   how many rows each part changed; a second run straight after deletes nothing. The

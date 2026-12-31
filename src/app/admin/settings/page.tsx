@@ -10,14 +10,16 @@ import { pageMetadata } from "@/lib/metadata";
 import { Button } from "@/components/ui/button";
 import { connected } from "@/lib/credentials";
 
-import { disconnectGithub } from "./actions";
+import { LinkCode } from "@/components/link-code";
+
+import { disconnectGithub, linkSlack } from "./actions";
 import { GithubTokenForm } from "./github-token";
 import { MemorySettings } from "./memories";
 import { customer } from "@/lib/customer";
 
 export const metadata = pageMetadata({
   title: "Settings",
-  description: `What the chat remembers about you, your GitHub token, and the build of ${customer.assistant} serving this site.`,
+  description: `What the chat remembers about you, your GitHub token, your Slack link, and the build of ${customer.assistant} serving this site.`,
   path: "/admin/settings",
 });
 
@@ -78,6 +80,23 @@ export default async function SettingsPage() {
         )}
         <GithubTokenForm connected={github !== null} />
       </section>
+
+      {permits(user, "employee") && (
+        <section aria-labelledby="slack-heading" className="mt-10">
+          <h2 id="slack-heading" className="text-lg font-medium">
+            Slack
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground">
+            Link your Slack account, and {customer.assistant} in Slack continues
+            your latest conversation, with the tools of your role.
+          </p>
+          <LinkCode
+            label="Link Slack"
+            where={`to ${customer.assistant} in Slack`}
+            link={linkSlack}
+          />
+        </section>
+      )}
 
       <section aria-labelledby="deployment-heading" className="mt-10">
         <h2 id="deployment-heading" className="text-lg font-medium">

@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import { z } from "zod";
 
-import { CHANNELS } from "./channels.ts";
+import { CHANNELS } from "./channel-names.ts";
 import { query } from "./db.ts";
 
 /**
@@ -92,13 +92,33 @@ function withoutNul(value: unknown): unknown {
   return value;
 }
 
-/** Forgets every conversation the server keeps for `person`; answers how many went. */
+/**
+ * Forgets every conversation the server keeps for `person`, with the senders on other
+ * channels that continue them and their unused link codes; answers how many
+ * conversations went.
+ */
 export async function forgetConversations(person: string): Promise<number> {
-  const deleted = await query(
-    `DELETE FROM conversations WHERE person = $1 RETURNING 1`,
+  const [counts] = await query<{ conversations: number }>(
+    `WITH conversations AS (
+       DELETE FROM conversations WHERE person = $1 RETURNING 1),
+     channels AS (DELETE FROM channels WHERE person = $1),
+     link_codes AS (DELETE FROM link_codes WHERE person = $1)
+     SELECT (SELECT count(*)::int FROM conversations) AS conversations`,
     [person],
   );
-  return deleted.length;
+  return counts!.conversations;
+}
+
+/** The conversation `person` wrote in last, or null when they have none. */
+export async function latestConversation(
+  person: string,
+): Promise<string | null> {
+  const [row] = await query<{ id: string }>(
+    `SELECT id FROM conversations WHERE person = $1
+     ORDER BY updated_at DESC LIMIT 1`,
+    [person],
+  );
+  return row?.id ?? null;
 }
 
 /**

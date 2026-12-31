@@ -64,6 +64,17 @@ const PageMaxAgeSchema = z
   .min(1_000)
   .max(24 * 60 * 60 * 1000);
 
+/**
+ * A phone number in E.164 form: a plus, then 7 to 15 digits, the first not 0. The
+ * assistant's own (`phone`) and a sender's on SMS, WhatsApp or iMessage (channels.ts).
+ */
+export const PhoneSchema = z
+  .string()
+  .regex(
+    /^\+[1-9]\d{6,14}$/,
+    "A phone number must be in E.164 form, such as +15105550100.",
+  );
+
 /** A retention window, in whole days: at least 1. */
 const DaysSchema = z.number().int().min(1);
 
@@ -74,6 +85,8 @@ const DaysSchema = z.number().int().min(1);
 export const SettingsSchema = z.strictObject({
   routes: z.record(z.enum(TASKS), ChainSchema),
   pageMaxAgeMs: PageMaxAgeSchema,
+  /** The number SMS and WhatsApp reach the assistant at, or null: links then aren't shown. */
+  phone: PhoneSchema.nullable(),
   retention: z.strictObject({
     traces: DaysSchema,
     cacheReads: DaysSchema,
@@ -120,6 +133,7 @@ const shorter = (name: keyof Settings["retention"]) =>
 export const OverridesSchema = z.strictObject({
   routes: z.partialRecord(z.enum(TASKS), ChainSchema).optional(),
   pageMaxAgeMs: PageMaxAgeSchema.optional(),
+  phone: PhoneSchema.nullable().optional(),
   retention: z
     .strictObject({
       traces: shorter("traces"),
@@ -182,6 +196,7 @@ export function resolve(
   ) as Record<Task, Chain>;
   return {
     pageMaxAgeMs: overrides.pageMaxAgeMs ?? defaults.pageMaxAgeMs,
+    phone: overrides.phone === undefined ? defaults.phone : overrides.phone,
     routes,
     retention: { ...defaults.retention, ...overrides.retention },
   };

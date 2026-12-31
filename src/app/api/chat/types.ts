@@ -14,7 +14,7 @@ export const MAX_BODY_BYTES = 200_000;
  * knows the shapes of the parts, tool parts included.
  */
 /** A chat's id: the key its conversation is kept under, so it is bounded. */
-const ChatIdSchema = z
+export const ChatIdSchema = z
   .string()
   .trim()
   .min(1, "The chat needs an id.")

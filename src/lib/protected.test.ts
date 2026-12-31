@@ -45,6 +45,12 @@ const ROUTES: Record<string, Partial<Record<"GET" | "POST", Role>>> = {
   voice: { POST: "employee" },
 };
 
+/**
+ * The Server Actions anyone may call: sign-in's, and the chat's link code, made only for
+ * the person read on the server (src/app/chat/actions.test.ts).
+ */
+const PUBLIC_ACTIONS = ["sign-in", "chat"];
+
 const ACTIONS: Record<string, Record<string, Role>> = {
   "admin/inbox": {
     uploadDocuments: "employee",
@@ -60,6 +66,7 @@ const ACTIONS: Record<string, Record<string, Role>> = {
     forgetAllMemories: "admin",
     connectGithub: "viewer",
     disconnectGithub: "viewer",
+    linkSlack: "employee",
   },
   "admin/tickets": { syncNow: "employee", reconcileNow: "employee" },
   "admin/users": {
@@ -208,7 +215,9 @@ describe("every protected route", () => {
 
 describe("every Server Action", () => {
   it("is listed with its role", () => {
-    const files = Object.keys(actionFiles).filter((path) => path !== "sign-in");
+    const files = Object.keys(actionFiles).filter(
+      (path) => !PUBLIC_ACTIONS.includes(path),
+    );
     expect(files.sort()).toEqual(Object.keys(ACTIONS).sort());
   });
 
