@@ -31,12 +31,26 @@ export async function loadConversation(
     `SELECT messages FROM conversations WHERE id = $1 AND person = $2`,
     [id, person],
   );
-  return row ? (StoredMessagesSchema.parse(row.messages) as UIMessage[]) : null;
+  if (!row) return null;
+  // A row that doesn't fit (written by an older or another channel's code) isn't used:
+  // the browser's copy stands, rather than every turn of the chat failing.
+  const parsed = StoredMessagesSchema.safeParse(row.messages);
+  if (!parsed.success) {
+    console.error(
+      `Conversation ${id} doesn't fit the stored schema: ${parsed.error.message}`,
+    );
+    return null;
+  }
+  return parsed.data as UIMessage[];
 }
 
+/** The newest messages a conversation keeps: older ones are dropped at each save. */
+export const MAX_STORED_MESSAGES = 200;
+
 /**
- * Keeps `messages` as conversation `id` of `person`. A message whose metadata names no
- * channel from CHANNELS is refused before anything is written. The update applies only
+ * Keeps the newest MAX_STORED_MESSAGES of `messages` as conversation `id` of `person`. A
+ * message whose metadata names no channel from CHANNELS is refused before anything is
+ * written. The update applies only
  * where the stored person is `person`, so a request that carries someone else's
  * conversation id changes nothing: returns whether the copy was written.
  */
@@ -45,7 +59,9 @@ export async function saveConversation(
   id: string,
   messages: UIMessage[],
 ): Promise<boolean> {
-  const checked = StoredMessagesSchema.parse(messages);
+  const checked = StoredMessagesSchema.parse(
+    messages.slice(-MAX_STORED_MESSAGES),
+  );
   const rows = await query(
     `INSERT INTO conversations (id, person, messages)
      VALUES ($1, $2, $3::text::jsonb)
@@ -71,9 +87,20 @@ export async function forgetConversations(person: string): Promise<number> {
  * The conversation a turn answers: the server's copy, then each of the browser's
  * messages the server doesn't have (by id), in the browser's order. A turn taken on
  * another channel comes from the server's copy; one whose save hasn't landed yet comes
- * from the browser's.
+ * from the browser's. On a regenerate, the browser has dropped the reply it replaces:
+ * the server's copy is cut after the browser's last message too, so the old reply
+ * isn't answered again or kept beside the new one.
  */
-export function merge(stored: UIMessage[], browser: UIMessage[]): UIMessage[] {
-  const known = new Set(stored.map((message) => message.id));
-  return [...stored, ...browser.filter((message) => !known.has(message.id))];
+export function merge(
+  stored: UIMessage[],
+  browser: UIMessage[],
+  regenerate = false,
+): UIMessage[] {
+  const last = browser.at(-1)?.id;
+  const cut = regenerate
+    ? stored.findIndex((message) => message.id === last)
+    : -1;
+  const kept = cut === -1 ? stored : stored.slice(0, cut + 1);
+  const known = new Set(kept.map((message) => message.id));
+  return [...kept, ...browser.filter((message) => !known.has(message.id))];
 }

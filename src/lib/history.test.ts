@@ -2,7 +2,12 @@ import type { UIMessage } from "ai";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "./db";
-import { loadConversation, merge, saveConversation } from "./history";
+import {
+  loadConversation,
+  MAX_STORED_MESSAGES,
+  merge,
+  saveConversation,
+} from "./history";
 import { forgetAll } from "./memory";
 
 const said = (id: string, text: string, channel?: unknown): UIMessage => ({
@@ -50,6 +55,24 @@ describe("saveConversation and loadConversation", () => {
   });
 });
 
+describe("what a conversation keeps", () => {
+  it("keeps the newest 200 messages, and reads a row that doesn't fit as none", async () => {
+    const many = Array.from({ length: MAX_STORED_MESSAGES + 5 }, (_, i) =>
+      said(`m${i}`, `Message ${i}`, "web"),
+    );
+    await saveConversation("ana", "chat-1", many);
+
+    const stored = (await loadConversation("ana", "chat-1"))!;
+    expect(stored).toHaveLength(MAX_STORED_MESSAGES);
+    expect(stored[0]!.id).toBe("m5");
+
+    await query(
+      `UPDATE conversations SET messages = '[{"id": "m1", "role": "user"}]'::jsonb WHERE id = 'chat-1'`,
+    );
+    expect(await loadConversation("ana", "chat-1")).toBeNull();
+  });
+});
+
 describe("forgetAll", () => {
   it("erases the person's conversations with their memories, and no one else's", async () => {
     await saveConversation("ana", "chat-1", [said("m1", "Hi", "web")]);
@@ -80,5 +103,18 @@ describe("merge", () => {
       "m2",
     ]);
     expect(merge([], browser)).toEqual(browser);
+  });
+
+  it("cuts the server's copy after the browser's last message on a regenerate", () => {
+    const stored = [said("m1", "Hi", "web"), said("a1", "Old reply", "web")];
+
+    expect(merge(stored, [said("m1", "Hi")], true).map((m) => m.id)).toEqual([
+      "m1",
+    ]);
+    // A submit keeps every stored turn.
+    expect(merge(stored, [said("m1", "Hi")]).map((m) => m.id)).toEqual([
+      "m1",
+      "a1",
+    ]);
   });
 });

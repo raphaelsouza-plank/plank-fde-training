@@ -14,7 +14,9 @@ export const MAX_BODY_BYTES = 200_000;
  * knows the shapes of the parts, tool parts included.
  */
 export const PostRequestSchema = z.object({
-  id: z.string().trim().min(1, "The chat needs an id."),
+  id: z.string().trim().min(1, "The chat needs an id.").max(200),
+  /** useChat's: a regenerate replaces the reply the browser dropped (`merge`). */
+  trigger: z.enum(["submit-message", "regenerate-message"]).optional(),
   messages: z
     .array(z.unknown())
     .min(1, "The chat needs at least one message.")
@@ -28,9 +30,12 @@ export const GetRequestSchema = z.object({
   id: z.string().trim().min(1, "The chat needs an id.").max(200),
 });
 
+/** The newest messages GET gives, so a conversation opened and sent stays under MAX_MESSAGES. */
+export const OPENED_MESSAGES = 40;
+
 /**
- * The server's copy of the caller's conversation: its UI messages, each with the channel
- * it came by in its metadata.
+ * The server's copy of the caller's conversation: its newest OPENED_MESSAGES UI
+ * messages, each with the channel it came by in its metadata.
  */
 export const GetResponseSchema = z.object({ messages: StoredMessagesSchema });
 
