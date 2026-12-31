@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { exportSheet } from "./fixtures/sheets";
@@ -137,7 +139,7 @@ describe("withSandbox", () => {
     });
   });
 
-  it("lets no CTE change the sheet, and names no server path in an error", async () => {
+  it("lets no CTE change the sheet, and names no server path in an error or a setting", async () => {
     const [deleted, after, secrets, file] = await withSandbox(
       sheet,
       async (sandbox) => [
@@ -149,6 +151,17 @@ describe("withSandbox", () => {
         await sandbox.query("SELECT * FROM read_csv('/etc/passwd')"),
       ],
     );
+    const settings = await withSandbox(sheet, async (sandbox) => [
+      await sandbox.query("SELECT name, value FROM duckdb_settings()"),
+      await sandbox.query("SELECT current_setting('secret_directory')"),
+      await sandbox.query("select CURRENT_SETTING ('temp_directory')"),
+    ]);
+    for (const refusal of settings) {
+      expect(refusal).toMatchObject({
+        ok: false,
+        error: `Refused: a query may read only the table ${TABLE}.`,
+      });
+    }
 
     // The delete ran inside its own query, then was rolled back with it.
     expect(deleted).toMatchObject({ ok: true });
@@ -212,6 +225,18 @@ describe("withSandbox", () => {
     },
     QUERY_TIMEOUT_MS + 10_000,
   );
+
+  it("refuses a query past 256 MB rather than spilling it to disk", async () => {
+    const result = await withSandbox(sheet, (sandbox) =>
+      sandbox.query(
+        "SELECT count(*) FROM (SELECT repeat('x', 1000) AS text FROM range(2000000) ORDER BY text)",
+      ),
+    );
+
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.error).toMatch(/Out of Memory/);
+    expect(existsSync(".tmp")).toBe(false);
+  });
 
   it("names a reserved word quoted, as SQL needs it, and others as they are", async () => {
     const names = await withSandbox(sheet, async (sandbox) =>

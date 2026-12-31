@@ -28,6 +28,9 @@ import {
  * can't do inside one long operation.
  */
 
+/** The functions that read DuckDB's own settings, which name the server's folders. */
+const SETTINGS = /\b(?:duckdb_settings|current_setting|getvariable)\s*\(/i;
+
 /** How much of a DuckDB error a result keeps: its first line, at most this long. */
 const MAX_ERROR_LENGTH = 300;
 
@@ -43,8 +46,10 @@ export async function openSheet(sheet: Sheet): Promise<Engine> {
     // Loading extensions or reading files would reach past the sheet.
     autoinstall_known_extensions: "false",
     autoload_known_extensions: "false",
-    // A runaway query's memory, not only its time, stays bounded.
+    // A runaway query's memory, not only its time, stays bounded, and it never spills
+    // to disk: DuckDB would write past the limit into .tmp (4 GB, in one test).
     memory_limit: "256MB",
+    temp_directory: "",
   });
   const setup = await instance.connect();
   try {
@@ -116,6 +121,10 @@ async function runQuery(
 ): Promise<QueryResult> {
   const connection = await instance.connect();
   try {
+    // DuckDB's settings read as rows, its folders among them, so the server's paths.
+    if (SETTINGS.test(sql)) {
+      return refused(sql, `Refused: a query may read only the table ${TABLE}.`);
+    }
     const statements = await connection.extractStatements(sql);
     if (statements.count !== 1) {
       return refused(

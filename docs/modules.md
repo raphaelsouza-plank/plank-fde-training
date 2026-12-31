@@ -888,14 +888,15 @@ range(10)` ran 24 s past DuckDB's own interrupt), and the next query gets a new
   network access (`enable_external_access`) and locks its settings
   (`lock_configuration`), so a query can read no file, attach no database and turn
   access back on; extensions neither install nor load by themselves, and memory is
-  capped at 256 MB. Each query gets a connection of its own and takes exactly one
+  capped at 256 MB, with nothing spilled to disk (`temp_directory` empty: one query
+  wrote 4 GB into `.tmp` before). Each query gets a connection of its own and takes exactly one
   statement, of type SELECT (DuckDB's own parse, not a pattern), in a transaction never
   committed, so a CTE that deletes (`WITH t AS (DELETE … RETURNING *) SELECT …`)
   changes nothing past itself. It reads at most `MAX_QUERY_ROWS` (50) and says when
   there were more (`more`), each text cut to `MAX_CELL_LENGTH` (500) characters and the
   whole to `MAX_RESULT_LENGTH` (50,000), its last rows dropped to fit, and answers a
   `QueryResult`: the columns and rows, or why it was refused (a DuckDB error's first
-  line, with any server path blanked, and one fixed sentence for a refused file)
+  line, with any server path blanked, and one fixed sentence for a refused file, or for a query that reads DuckDB's settings, whose folders name the server's paths)
 - `src/lib/sql-child.ts`: the sandbox's child process: it loads the sheet it is sent,
   answers `ready` with DuckDB's reserved words, then one `result` per query, and exits
   when the server disconnects
