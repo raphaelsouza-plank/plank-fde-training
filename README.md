@@ -72,6 +72,10 @@ release.
   `/api/webhooks/twilio`, and set `TWILIO_WHATSAPP_TEMPLATE` to an approved template
   for replies outside WhatsApp's 24-hour window. Each reply and where it stands is on
   `/admin/channels`.
+- **Slack:** mention WorkBot in a channel and it answers in a thread under the message,
+  then answers every later message in that thread, the thread being the conversation.
+  Create the Slack app from the manifest in [docs/channels.md](docs/channels.md) and set
+  `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET`.
 - **Environments:** each one has its own Vercel project or environment, its own keys and
   its own database, never shared. Preview deployments (every branch and pull request)
   are staging; the production branch, `main`, is production. Give staging its own

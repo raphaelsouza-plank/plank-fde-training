@@ -2,7 +2,7 @@ import "server-only";
 
 import type { LanguageModel, ToolSet, UIMessage } from "ai";
 
-import { answerChat, streamChat } from "./chat.ts";
+import { answerChat, type Answered, streamChat } from "./chat.ts";
 import { chatSummary, keepChatSummary } from "./chat-summary.ts";
 import { compact } from "./context.ts";
 import { chatMemoryNote } from "./memory.ts";
@@ -120,6 +120,6 @@ export function stream(
 }
 
 /** The turn's reply, waited for whole, for a channel that sends its answer in one piece. */
-export function answer(turn: Turn, signal?: AbortSignal): Promise<string> {
+export function answer(turn: Turn, signal?: AbortSignal): Promise<Answered> {
   return answerChat({ ...turn, signal });
 }

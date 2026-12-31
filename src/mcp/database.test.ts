@@ -230,6 +230,7 @@ describe("schema", () => {
       "chat_notes",
       "chat_prompts",
       "chat_requests",
+      "chat_state",
       "chunks",
       "contacts",
       "conversations",
@@ -310,7 +311,7 @@ describe("describe-table", () => {
     ["SQL in the name", 'requests"; DROP TABLE requests; --'],
   ])("refuses %s and lists the real tables", async (_, table) => {
     expect(await callFailing("describe-table", { table })).toMatch(
-      /^Unknown table .*Tables: cache, cache_reads, channels, chat_notes, chat_prompts, chat_requests, chunks, contacts, conversations, credentials, documents, filings, inbox, keys, link_codes, locations, memories, notes, notifications, outbound, prompts, recordings, requests, sessions, sheets, sync_log, syncs, tickets, traces, users, vendors\.$/,
+      /^Unknown table .*Tables: cache, cache_reads, channels, chat_notes, chat_prompts, chat_requests, chat_state, chunks, contacts, conversations, credentials, documents, filings, inbox, keys, link_codes, locations, memories, notes, notifications, outbound, prompts, recordings, requests, sessions, sheets, sync_log, syncs, tickets, traces, users, vendors\.$/,
     );
     expect(await query("SELECT count(*)::int AS n FROM requests")).toEqual([
       { n: 0 },
@@ -338,6 +339,7 @@ describe("db://tables", () => {
         "chat_notes",
         "chat_prompts",
         "chat_requests",
+        "chat_state",
         "chunks",
         "contacts",
         "conversations",

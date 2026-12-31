@@ -55,7 +55,7 @@ describe("prepare and answer", () => {
       owner: VISITOR,
     });
 
-    expect(await answer(turn)).toBe("It ships Monday.");
+    expect(await answer(turn)).toEqual({ text: "It ships Monday.", tools: [] });
 
     const [prompt, person, ...conversation] = model.doGenerateCalls[0]!.prompt;
     expect(prompt).toEqual({

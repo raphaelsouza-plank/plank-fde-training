@@ -4,6 +4,7 @@ import { describe, expect, inject, it } from "vitest";
 
 const BASE_URL = inject("baseUrl");
 const TOKEN = inject("twilioToken");
+const SLACK_SECRET = inject("slackSecret");
 const VIEWER = { authorization: `Bearer ${inject("viewerKey")}` };
 
 /** Posts `form` to `path` as Twilio would, signed over BASE_URL (APP_URL) unless not. */
@@ -74,5 +75,50 @@ describe("GET /admin/channels (production build)", () => {
     expect(await viewer.text()).not.toContain(
       "replies sent by SMS or WhatsApp, and where each",
     );
+  });
+});
+
+/** Posts `payload` to the Slack webhook as Slack would, signed unless not. */
+function slack(payload: unknown, signed = true) {
+  const body = JSON.stringify(payload);
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    cookie: "",
+  };
+  if (signed) {
+    const timestamp = Math.floor(Date.now() / 1000);
+    headers["X-Slack-Request-Timestamp"] = String(timestamp);
+    headers["X-Slack-Signature"] = `v0=${createHmac("sha256", SLACK_SECRET)
+      .update(`v0:${timestamp}:${body}`)
+      .digest("hex")}`;
+  }
+  return fetch(`${BASE_URL}/api/webhooks/slack`, {
+    method: "POST",
+    headers,
+    body,
+  });
+}
+
+describe("Slack's webhook (production build)", () => {
+  it("answers Slack's URL check with its challenge", async () => {
+    const response = await slack({
+      type: "url_verification",
+      challenge: "e2e-challenge",
+      token: "unused",
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ challenge: "e2e-challenge" });
+  });
+
+  it("refuses an unsigned event", async () => {
+    const response = await slack(
+      {
+        type: "event_callback",
+        team_id: "T0000000001",
+        event: { type: "app_mention", user: "U0ANA00001", text: "hi" },
+      },
+      false,
+    );
+    expect(response.status).toBe(401);
   });
 });

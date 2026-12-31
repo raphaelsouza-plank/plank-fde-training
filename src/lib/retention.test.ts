@@ -82,6 +82,7 @@ const NONE = {
   channels: 0,
   linkCodes: 0,
   outbound: 0,
+  chatState: 0,
 };
 
 beforeEach(async () => {
@@ -97,6 +98,7 @@ beforeEach(async () => {
     "channels",
     "link_codes",
     "outbound",
+    "chat_state",
   ]) {
     await query(`DELETE FROM ${table}`);
   }
@@ -284,6 +286,25 @@ describe("purge", () => {
     expect((await purge(WINDOWS)).outbound).toBe(1);
     expect(await count("outbound")).toBe(1);
     expect((await purge(WINDOWS)).outbound).toBe(0);
+  });
+
+  it("deletes the Slack bot's state past its expiry, and a thread it follows idle past the window", async () => {
+    await query(
+      `INSERT INTO chat_state (kind, key, value, expires_at, updated_at) VALUES
+         ('value', 'expired', '1', now() - interval '1 second', now()),
+         ('value', 'live', '1', now() + interval '1 hour', now()),
+         ('value', 'forever', '1', NULL, now()),
+         ('subscription', 'idle', NULL, NULL, $1),
+         ('subscription', 'in-use', NULL, NULL, $2)`,
+      [ago(WINDOWS.conversations + 1), ago(WINDOWS.conversations - 1)],
+    );
+    expect((await purge(WINDOWS)).chatState).toBe(2);
+    expect(
+      (
+        await query<{ key: string }>("SELECT key FROM chat_state ORDER BY key")
+      ).map((row) => row.key),
+    ).toEqual(["forever", "in-use", "live"]);
+    expect((await purge(WINDOWS)).chatState).toBe(0);
   });
 
   it("deletes nothing on a second run straight after the first", async () => {

@@ -214,7 +214,7 @@ export async function answerChat(options: {
   memoryNote?: string;
   summary?: string | null;
   signal?: AbortSignal;
-}): Promise<string> {
+}): Promise<Answered> {
   const result = await generateText({
     model: options.model,
     system: systemMessages(options.system, options.memoryNote, options.summary),
@@ -227,5 +227,11 @@ export async function answerChat(options: {
     maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
     abortSignal: options.signal,
   });
-  return result.text;
+  const tools = result.steps.flatMap((step) =>
+    step.toolCalls.map((call) => call.toolName),
+  );
+  return { text: result.text, tools: [...new Set(tools)] };
 }
+
+/** A whole reply: its text and the tools it used, each once, in the order first used. */
+export type Answered = { text: string; tools: string[] };

@@ -383,7 +383,8 @@ disconnect`
   `Turn`: the prompt first, so the provider caches it, then the note, then the
   conversation. A prompt or note it can't read throws `TurnUnavailable` (the route's 503).
   The web streams the turn (`stream`, over `streamChat`), and a channel that sends its
-  answer in one piece waits for it (`answer`, over `answerChat`)
+  answer in one piece waits for it (`answer`, over `answerChat`), which gives the reply's
+  text and the tools it used (`Answered`)
 - `src/lib/channel-names.ts`: the channels a message can come by (`CHANNELS`: web, sms,
   whatsapp, imessage, slack), how the chat page names them, a message's channel from its
   metadata (`channelOf`) and `marked`, and what the link-code card and the server share:
@@ -392,6 +393,36 @@ disconnect`
   trimmed, no NUL), which `receive` and Twilio's webhook both check. Apart from
   `history.ts` and `channels.ts`, which reach the database, so client components can
   read it
+- `src/lib/bot.ts`: the assistant on Slack, through the Chat SDK (`chat` and
+  `@chat-adapter/slack`). `slackBot()` makes it on first use from `config.slack`
+  (SLACK_BOT_TOKEN, SLACK_SIGNING_SECRET, SLACK_API_URL), or answers null without them,
+  with its state in WorkBot's database (`chatState`) and the "queue" concurrency, so a
+  message that arrives while a thread's reply is being written waits for it. A mention
+  (`onNewMention`) and every message in a thread it follows (`onSubscribedMessage`) go
+  to `answerIn`: it ignores another bot or app (`author.isBot`), drops the leading
+  mentions (`withoutMentions`; nothing left gets `ASK_SOMETHING`), takes one of the
+  author's `SLACK_TURNS_PER_HOUR` (30) turns an hour as the message is taken
+  (`takeTurn`; past them, `TRY_LATER`, no model call and the thread isn't followed),
+  follows the thread (again, so one in use isn't forgotten as idle), and answers through `receive` with the
+  thread as the conversation, posting the reply, or a card naming the tools it used
+  (`toolCard`); a failed answer posts `UNAVAILABLE`. The adapter checks every request's
+  signature (5 minutes of skew) and answers Slack's URL check. The app's manifest is in
+  `docs/channels.md`
+- `src/lib/chat-state.ts`: the Chat SDK's state interface (`StateAdapter`) over one
+  table, `chat_state`, through WorkBot's own connection (`query`), so it is under the
+  tenant's row-level security and runs on the embedded database in tests; the SDK's
+  own Postgres adapter would open its own pool and tables. A row per subscription,
+  lock, value, list and queue, keyed by `(kind, key)`, a list or a queue a jsonb array.
+  Each operation is one statement. A row past `expires_at` reads as missing, and the
+  retention job deletes it. A lock is taken only when free or expired, extended and
+  released only with its token; `setIfNotExists` writes only over a missing or expired
+  value, `setMax` keeps the greater number; a list keeps its newest `maxLength`; a queue
+  keeps its newest `maxSize` live entries (each with its own `expiresAt`). `dequeue`
+  reads the old head through the UPDATE's FROM clause, a sub-select that locks the
+  queue's row, and pops only while the thread's lock is live, so each entry goes to one
+  reader. It can't check whose lock: the SDK's `dequeue(threadId)` passes no token, so
+  it relies on the SDK, which dequeues only while it holds the lock it just took. `takeTurn(key, limit, windowMs)` counts a turn in a window that starts with
+  the first, refusing past `limit`, in one statement
 - `src/lib/channels.ts`: one person across channels. `channels` holds each sender on
   SMS, WhatsApp, iMessage or Slack (`SenderSchema`: a phone number in E.164 form, `PhoneSchema` from `settings.ts`, a Slack
   user id; the web and anything else throws before a row is written): the person behind
@@ -401,11 +432,15 @@ disconnect`
   else can name. `linkCode(person, conversation)` makes 8 characters from
   `CODE_ALPHABET` (32, no 0, O, 1 or I, each from a random byte's low 5 bits), valid for
   10 minutes, and stores only its SHA-256 in `link_codes`, replacing the person's last
-  code. `receive(channel, address, text)` is the way in, which SMS and WhatsApp reach
-  through Twilio's webhook and the channel-reply workflow; it answers `{ reply, person,
-turn }` (the person the address belongs to, its own `<channel>:<address>` until it
-  links, and whether the reply is a turn, which the workflow learns from), or null for no
-  answer. STOP, UNSUBSCRIBE, CANCEL, END or QUIT (the whole message, any case) sets the
+  code. `receive(channel, address, text, thread?)` is the way in, which SMS and WhatsApp
+  reach through Twilio's webhook and the channel-reply workflow, and Slack through the
+  bot (`bot.ts`); it answers `{ reply, person, turn, tools }` (the person the address
+  belongs to, its own `<channel>:<address>` until it links, whether the reply is a turn,
+  which the workflow learns from, and the tools it used), or null for no answer. With
+  `thread`, a Slack thread's id, the turn continues that thread's conversation for the
+  person (`threadConversation`: a hash of the thread and the person, so two people in
+  one thread each keep their own), STOP and START are questions like any other, and a
+  link answers `THREAD_LINKED`. STOP, UNSUBSCRIBE, CANCEL, END or QUIT (the whole message, any case) sets the
   address's `opted_out` and answers nothing; START clears it (`OPTED_IN`); either goes through the same
   upsert as a turn (`touch`), so it makes a row for a sender never seen, and silences only that address, not the person's other
   channels. `link` and 8 characters of `CODE_ALPHABET` (any case; any other "link …" is a question) spends the code and points the sender's row at
@@ -1059,7 +1094,8 @@ range(10)` ran 24 s past DuckDB's own interrupt), and the next query gets a new
   on a channel whose last write is older than the same window (`channels`; one that sent
   STOP is kept until START, so it stays silent), each reply
   sent by SMS or WhatsApp queued longer ago than the same window (`outbound`), and every
-  expired link code (`link_codes`). A document
+  expired link code (`link_codes`), and the Slack bot's state past its expiry, with each
+  thread it follows idle longer than the conversations window (`chat_state`). A document
   still in its run keeps its original however old. It touches no other table, deletes
   only the deployment's own tenant's rows (the app queries as workbot_app), and returns
   how many rows each part changed; a second run straight after deletes nothing. The
