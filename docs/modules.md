@@ -363,7 +363,7 @@ disconnect`
   `CODE_ALPHABET` (32, no 0, O, 1 or I, each from a random byte's low 5 bits), valid for
   10 minutes, and stores only its SHA-256 in `link_codes`, replacing the person's last
   code. `receive(channel, address, text)` is the way in for the channels' webhooks (not
-  built yet): `link <code>` (any case) spends the code and points the sender's row at
+  built yet): `link` and 8 characters of `CODE_ALPHABET` (any case; any other "link …" is a question) spends the code and points the sender's row at
   its person and conversation in one statement, so a code links once; a wrong, used or
   expired code changes nothing (`NOT_LINKED`). Any other message is a turn: the
   conversation's stored copy and the question, checked as the web's are, answered by

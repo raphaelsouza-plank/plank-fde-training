@@ -169,6 +169,13 @@ describe("receive: link <code>", () => {
 });
 
 describe("receive: a turn", () => {
+  it("answers a message that only starts with link as a question", async () => {
+    for (const text of ["link dashboard", "Link it", "link ABCDEFG0"]) {
+      expect(await receive("sms", PHONE, text), text).toBe("It ships Monday.");
+    }
+    expect(await query("SELECT 1 FROM link_codes")).toEqual([]);
+  });
+
   it("continues the linked conversation, and saves the question and the reply with the channel", async () => {
     await saveConversation(VISITOR, "chat-1", [
       said("m1", "My order is 4417."),

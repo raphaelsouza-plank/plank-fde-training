@@ -35,8 +35,14 @@ const CODE_LENGTH = 8;
 /** How long a code links. */
 const CODE_TTL_MS = LINK_CODE_MINUTES * 60 * 1000;
 
-/** A message a sender may link with: `link`, then a code, nothing else. */
-const LINK = /^\s*link\s+(\S+)\s*$/i;
+/**
+ * A message a sender links with: `link`, then a code's 8 characters from CODE_ALPHABET
+ * (any case), nothing else. Anything else, "link dashboard" included, is a question.
+ */
+const LINK = new RegExp(
+  `^\\s*link\\s+([${CODE_ALPHABET}]{${CODE_LENGTH}})\\s*$`,
+  "i",
+);
 
 /** A sender: a channel other than the web, and an address in that channel's form. */
 export const SenderSchema = z.discriminatedUnion("channel", [
