@@ -355,6 +355,43 @@ describe("Chat onMessages", () => {
     expect(screen.getByText("via WhatsApp")).toBeDefined();
   });
 
+  it("keeps the browser's copy when the server's is older: it lacks the browser's newest message", async () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      url === "/api/chat?id=c5"
+        ? Response.json({
+            messages: [
+              {
+                id: "m1",
+                role: "user",
+                parts: [{ type: "text", text: "Saved question" }],
+                metadata: { channel: "web" },
+              },
+            ],
+          })
+        : new Response(null, { status: 404 }),
+    );
+    render(
+      <Chat
+        assistant="WorkBot"
+        id="c5"
+        initialMessages={[
+          {
+            id: "m1",
+            role: "user",
+            parts: [{ type: "text", text: "Saved question" }],
+          },
+          {
+            id: "m2",
+            role: "user",
+            parts: [{ type: "text", text: "Not saved yet" }],
+          },
+        ]}
+      />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByText("Not saved yet")).toBeDefined();
+  });
+
   it("keeps the browser's copy when the server has none", async () => {
     render(
       <Chat

@@ -64,8 +64,19 @@ async function loadServerCopy(id: string): Promise<UIMessage[] | null> {
   try {
     const response = await fetch(`/api/chat?id=${encodeURIComponent(id)}`);
     if (!response.ok) return null;
-    const body = (await response.json()) as { messages?: UIMessage[] };
-    return body.messages?.length ? body.messages : null;
+    const body: unknown = await response.json();
+    const messages = (body as { messages?: unknown } | null)?.messages;
+    // The shape useChat needs, checked rather than taken on trust.
+    const fits =
+      Array.isArray(messages) &&
+      messages.length > 0 &&
+      messages.every(
+        (message) =>
+          typeof message?.id === "string" &&
+          ["system", "user", "assistant"].includes(message?.role) &&
+          Array.isArray(message?.parts),
+      );
+    return fits ? (messages as UIMessage[]) : null;
   } catch {
     return null;
   }
@@ -145,16 +156,24 @@ export const Chat = memo(function Chat({
   // On opening a conversation, the server's copy replaces this browser's: it holds the
   // turns taken on other channels. None (a new chat, someone else's id, a failed read)
   // leaves the browser's as it is, and a question sent meanwhile keeps its messages.
-  // Read once per conversation: a question sent meanwhile has added to the messages.
-  const openedWith = useRef(initialMessages?.length ?? 0);
+  // Whether nothing is being sent or streamed, for the server copy below.
+  const ready = useRef(true);
+  useEffect(() => {
+    ready.current = status === "ready";
+  }, [status]);
+  // Read once per conversation. It replaces this browser's copy only while nothing is
+  // being sent or streamed, and only when it holds the browser's newest message, so an
+  // older server copy (a save that failed) never hides a turn shown here.
   useEffect(() => {
     if (!id) return;
     let open = true;
     loadServerCopy(id).then((stored) => {
-      if (!open || !stored) return;
-      setMessages((current) =>
-        current.length > openedWith.current ? current : stored,
-      );
+      if (!open || !stored || !ready.current) return;
+      const ids = new Set(stored.map((message) => message.id));
+      setMessages((current) => {
+        const newest = current.at(-1);
+        return !newest || ids.has(newest.id) ? stored : current;
+      });
     });
     return () => {
       open = false;
