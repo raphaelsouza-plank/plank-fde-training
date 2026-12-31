@@ -21,8 +21,10 @@ import { untrusted } from "./untrusted.ts";
  * Answers a question about one sheet with SQL: an agent whose one tool, query, runs a
  * SELECT in the sheet's sandbox, under the agent loop's step, dollar and time limits.
  * The model is told the columns (as SQL names them, their types and headers) and three
- * sample rows, never the table; it reads only what its queries return. Every query it
- * tried comes back with the answer, with its rows or why it was refused or stopped.
+ * sample rows, never the table; it reads only what its queries return. What comes from
+ * the sheet (its headers, the sample rows, every query's result) reaches it marked as
+ * data (`untrusted`). Every query it tried comes back with the answer, with its rows or
+ * why it was refused or stopped.
  */
 
 /** The longest question and query taken. */
@@ -52,12 +54,22 @@ export async function ask(
 ): Promise<SheetAnswer> {
   return withSandbox(sheet, async (sandbox) => {
     const queries: QueryResult[] = [];
+    // The text each query handed the model, to the result it holds, for the page.
+    const ran = new Map<string, QueryResult>();
     const query = tool({
       name: "query",
       description: `Runs one SELECT statement on the table ${TABLE} and returns its columns and up to ${MAX_QUERY_ROWS} rows, with more: true when more matched. Use it for every figure in your answer: aggregate in SQL (count, sum, avg, group by) rather than reading rows.`,
       access: "viewer",
       input: QueryInput,
-      run: async ({ sql }) => JSON.stringify(await sandbox.query(sql)),
+      run: async ({ sql }) => {
+        const result = await sandbox.query(sql);
+        const text = untrusted(
+          "the spreadsheet, through a query",
+          JSON.stringify(result),
+        );
+        ran.set(text, result);
+        return text;
+      },
     });
     const result = await runAgent({
       model,
@@ -66,10 +78,11 @@ export async function ask(
       tools: chatTools([query]),
       limits,
       on: {
-        // Every call, as it ran: the sandbox's result, or why it never reached it.
+        // Every call, as it ran: the sandbox's result, or why it never reached it (a
+        // refused role, an invalid input, the time limit).
         tool: (call) =>
           queries.push(
-            (!call.failed && parsed(call.result)) || {
+            (!call.failed && ran.get(call.result)) || {
               sql: sqlOf(call.input),
               ok: false,
               error: call.result,
@@ -79,15 +92,6 @@ export async function ask(
     });
     return { answer: result.answer, stopped: result.stopped, queries };
   });
-}
-
-/** The sandbox's QueryResult, from the tool's JSON; null for a refusal in words. */
-function parsed(result: string): QueryResult | null {
-  try {
-    return JSON.parse(result) as QueryResult;
-  } catch {
-    return null;
-  }
 }
 
 /** The SQL a call asked for, as far as it can be read from input the tool refused. */
@@ -102,11 +106,9 @@ export function systemPrompt(
   sandbox: Pick<Sandbox, "identifier">,
 ) {
   const columns = sheet.columns
-    .map(
-      (column) =>
-        `- ${sandbox.identifier(column.name)} ${column.type} (header: ${JSON.stringify(column.header)})`,
-    )
+    .map((column) => `- ${sandbox.identifier(column.name)} ${column.type}`)
     .join("\n");
+  const headers = JSON.stringify(sheet.columns.map((column) => column.header));
   const samples = sheet.rows
     .slice(0, SAMPLE_ROWS)
     .map((row) => JSON.stringify(row.map(shown)))
@@ -115,8 +117,8 @@ export function systemPrompt(
     `You answer questions about a spreadsheet loaded as the DuckDB table ${TABLE}, with ${sheet.rows.length} rows.`,
     `Columns, as SQL names them (a reserved word is quoted, and must stay quoted):\n${columns}`,
     untrusted(
-      "the spreadsheet, its first rows in column order",
-      samples || "(no rows)",
+      "the spreadsheet: its headers, then its first rows, in column order",
+      `${headers}\n${samples || "(no rows)"}`,
     ),
     [
       "Use the query tool for every figure you give: never guess or estimate one.",

@@ -365,7 +365,8 @@ disconnect`
   an exception. It ends on a text answer or the `done` tool, when it is given one (both `stopped: "answered"`),
   or on a limit: cost from `priceOf` (`src/lib/providers.ts`) times each call's usage, and
   one deadline set at the start that every model call and tool gets, so none outlives it
-  (a run stopped by a limit still hands back its messages; a reply cut off or empty is
+  (a run stopped by a limit still hands back its messages, and a tool call the time
+  limit left unfinished or unstarted still gets its `tool` event, as failed; a reply cut off or empty is
   sent back to be answered again), caches the system prompt and history,
   and emits `thought` and `tool` events as it runs. Tested with a scripted
   `MockLanguageModelV4`. `spent`, when given, adds dollars spent outside the loop (a
@@ -877,8 +878,11 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   capped at 256 MB. `query(sql)` gets a connection of its own, so the 5-second timer
   (`QUERY_TIMEOUT_MS`) interrupts that query alone; it takes exactly one statement, of
   type SELECT (DuckDB's own parse, not a pattern), reads at most `MAX_QUERY_ROWS` (50)
-  and says when there were more (`more`), and answers a `QueryResult`: the columns and
-  rows, or why it was refused or stopped. `identifier(name)` quotes a name only when it
+  and says when there were more (`more`), each text cut to `MAX_CELL_LENGTH` (500)
+  characters and the whole to `MAX_RESULT_LENGTH` (50,000), its last rows dropped to fit,
+  and answers a `QueryResult`: the columns and rows, or why it was refused or stopped (a
+  DuckDB error's first line only). A query `fn` left running when it returned (the
+  agent loop ran out of time) is interrupted and waited for before the database closes. `identifier(name)` quotes a name only when it
   is one of DuckDB's reserved words (`"order"`). The database is rebuilt for every
   question: `loadSheet` reads the 50,000-row export again in about half a second, and
   the appender loads it in about 40 ms, against several seconds of the model's turns. A
@@ -889,8 +893,9 @@ match: "data.id", timeout: "3d" })` started together with `ask-for-review` (the 
   and 60 seconds) with one tool, `query`, which runs a SELECT in the sheet's sandbox. The
   tool requires the viewer role, checked on every run (`tool()`), so the caller runs it
   under `runAs(role)`. The system prompt names each column as SQL needs it (a reserved
-  word quoted), its type and its header, and three sample rows marked as data
-  (`untrusted`), never more of the table: the model sees only what its queries return.
+  word quoted) and its type; its headers and three sample rows are marked as data
+  (`untrusted`), as is every query's result, never more of the table: the model sees
+  only what its queries return.
   It returns the answer (null when a limit stopped it) and every query the agent tried,
   in order: its rows, or why it was refused (a role refusal, an invalid input or the
   sandbox's refusal included), read from the loop's `tool` events so none is dropped.
