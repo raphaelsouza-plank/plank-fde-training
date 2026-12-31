@@ -187,6 +187,9 @@ async function runQuery(
           `Only a SELECT may run, not ${StatementType[prepared.statementType]}.`,
         );
       }
+      // A SELECT can still write, through a CTE (WITH t AS (DELETE … RETURNING *)): it
+      // runs in a transaction never committed, which the disconnect below rolls back.
+      await connection.run("BEGIN TRANSACTION");
       // DuckDB reads whole chunks, so it may read past the limit; only the limit returns.
       const reader = await prepared.streamAndReadUntil(MAX_QUERY_ROWS + 1);
       const rows = reader.getRowsJson();
@@ -246,9 +249,20 @@ function fitted(result: Extract<QueryResult, { ok: true }>): QueryResult {
     : { ...result, rows: result.rows.slice(0, kept), more: true };
 }
 
-/** An error's first line, cut short: what went wrong, without DuckDB's internals. */
-const firstLine = (message: string) =>
-  message.split("\n", 1)[0]!.slice(0, MAX_ERROR_LENGTH);
+/**
+ * An error's first line, cut short: what went wrong, without DuckDB's internals. A
+ * refused file or setting gets one fixed sentence, and any other path is blanked, so no
+ * error names the server's folders or user.
+ */
+function firstLine(message: string): string {
+  if (message.startsWith("Permission Error")) {
+    return `Refused: a query may read only the table ${TABLE}.`;
+  }
+  return message
+    .split("\n", 1)[0]!
+    .replace(/(?:\/[\w.@~-]+){2,}\/?/g, "<path>")
+    .slice(0, MAX_ERROR_LENGTH);
+}
 
 const refused = (sql: string, error: string): QueryResult => ({
   sql,

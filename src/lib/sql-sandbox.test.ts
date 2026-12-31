@@ -83,7 +83,7 @@ describe("withSandbox", () => {
       error: "A query must be exactly one statement, not 2.",
     });
     expect(results[3]).toMatchObject({
-      error: expect.stringMatching(/disabled by configuration/),
+      error: `Refused: a query may read only the table ${TABLE}.`,
     });
     expect(results[7]).toMatchObject({ ok: true, rows: [["120"]] });
   });
@@ -134,6 +134,33 @@ describe("withSandbox", () => {
     expect(huge).toMatchObject({
       ok: false,
       error: expect.stringMatching(/even without rows: select fewer columns/),
+    });
+  });
+
+  it("lets no CTE change the sheet, and names no server path in an error", async () => {
+    const [deleted, after, secrets, file] = await withSandbox(
+      sheet,
+      async (sandbox) => [
+        await sandbox.query(
+          `WITH gone AS (DELETE FROM ${TABLE} RETURNING *) SELECT count(*) FROM gone`,
+        ),
+        await sandbox.query(`SELECT count(*) FROM ${TABLE}`),
+        await sandbox.query("SELECT * FROM duckdb_secrets()"),
+        await sandbox.query("SELECT * FROM read_csv('/etc/passwd')"),
+      ],
+    );
+
+    // The delete ran inside its own query, then was rolled back with it.
+    expect(deleted).toMatchObject({ ok: true });
+    expect(after).toMatchObject({ ok: true, rows: [["120"]] });
+    for (const refusal of [secrets, file]) {
+      expect(refusal).toMatchObject({ ok: false });
+      expect(JSON.stringify(refusal)).not.toMatch(
+        /\/Users\/|\/home\/|\.duckdb/,
+      );
+    }
+    expect(file).toMatchObject({
+      error: `Refused: a query may read only the table ${TABLE}.`,
     });
   });
 
