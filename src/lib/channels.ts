@@ -56,6 +56,15 @@ const LINK = new RegExp(
 const STOP = /^\s*(stop|unsubscribe|cancel|end|quit)\s*$/i;
 const START = /^\s*start\s*$/i;
 
+/**
+ * Whether answering `text` costs a turn of the model: anything but STOP and its kin,
+ * START and `link <code>`, which are answered without one and always get through.
+ */
+export function costsATurn(text: string): boolean {
+  const message = text.trim();
+  return !(STOP.test(message) || START.test(message) || LINK.test(message));
+}
+
 /** A sender: a channel other than the web, and an address in that channel's form. */
 export const SenderSchema = z.discriminatedUnion("channel", [
   z.object({

@@ -1,4 +1,4 @@
-import { receive } from "@/lib/channels";
+import { costsATurn, receive } from "@/lib/channels";
 import { rememberExchange } from "@/lib/memory";
 import {
   deliver,
@@ -21,8 +21,9 @@ export const STEP_RETRIES = 4;
  * it, so a redelivery is the same run; messages from one address run one at a time, in
  * order, so the hourly count holds and the conversation reads in order.
  *
- * 1. turn: past REPLIES_PER_HOUR replies to the address this hour, nothing (no row, no
- *    reply); otherwise `receive` (src/lib/channels.ts), which also handles STOP, START
+ * 1. turn: a message that costs a turn, past REPLIES_PER_HOUR replies to the address
+ *    this hour, gets nothing (no row, no reply), while STOP, START and a link always get
+ *    through; otherwise `receive` (src/lib/channels.ts), which also handles STOP, START
  *    and `link <code>`. No answer (an address that sent STOP) ends the run;
  * 2. queue: the reply stored in `outbound`, once;
  * 3. send: `deliver` (src/lib/outbound.ts), which sends it once; a 429 or a 5xx throws
@@ -49,7 +50,11 @@ export const channelReply = inngest.createFunction(
     const { id, channel, address, text } = event.data;
 
     const answer = await step.run("turn", async () => {
-      if ((await repliesLastHour(channel, address)) >= REPLIES_PER_HOUR) {
+      // The cap is on turns: STOP, START and a link always get through.
+      if (
+        costsATurn(text) &&
+        (await repliesLastHour(channel, address)) >= REPLIES_PER_HOUR
+      ) {
         return null;
       }
       return receive(channel, address, text);

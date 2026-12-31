@@ -215,6 +215,26 @@ describe("channel-reply", () => {
     expect(await listOutbound()).toHaveLength(REPLIES_PER_HOUR);
   });
 
+  it("lets STOP and START through past the hourly cap, which holds only turns", async () => {
+    for (let n = 1; n <= REPLIES_PER_HOUR; n++) {
+      await query(
+        `INSERT INTO outbound (id, person, channel, address, body, state)
+         VALUES ($1, $2, 'sms', $3, 'Earlier', 'sent')`,
+        [sid(600 + n), `sms:${PHONE}`, PHONE],
+      );
+    }
+
+    await run(1, "STOP");
+    expect(
+      await query("SELECT opted_out FROM channels WHERE address = $1", [PHONE]),
+    ).toEqual([{ opted_out: true }]);
+
+    api.script(accepted(140));
+    expect((await run(2, "START")).result).toMatchObject({ status: "sent" });
+    expect(api.requests.at(-1)!.form.get("Body")).toBe(OPTED_IN);
+    expect(llm.doGenerateCalls).toHaveLength(0);
+  });
+
   it("records a 503 and fails the step for a retry; after the last one, the reply is failed with it", async () => {
     api.script(unavailable);
 
