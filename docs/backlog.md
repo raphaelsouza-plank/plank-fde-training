@@ -1700,6 +1700,22 @@ Invariants:
 
 ## Todo
 
+### Slack Through the Chat SDK
+
+High · M · Feature
+
+1. As an employee, I can mention WorkBot in a Slack channel and it answers in a thread under my message; every later message I write in that thread is answered there too, with the whole thread as the conversation, so I never have to repeat myself.
+2. As an employee who linked my Slack account, I get the tools of my own role in Slack, while a Slack user who never linked gets only the tools for customers; and when a reply used tools, it comes as a card that names each tool it used.
+3. As the developer, I can set up the Slack app from the manifest in docs/channels.md, and /api/webhooks/slack, served through the Chat SDK, answers Slack's URL check and refuses an event that is unsigned or wrongly signed.
+4. src/lib/chat-state.ts implements the Chat SDK's state interface over one WorkBot table, each operation one SQL statement, separated by tenant under the database's row-level security and run on the embedded database in tests; dequeue reads the old head through the UPDATE's FROM clause, and only the thread's lock holder pops, so two readers never take the same entry.
+
+Invariants:
+
+- Nothing from Slack is acted on unless its signature matches the signing secret over the raw body and the timestamp is within 5 minutes; an unsigned, altered or stale event queues nothing and calls no model.
+- The bot's state lives only in WorkBot's database, in its one table, under the tenant's row-level security: no other driver, connection or table, and one tenant never reads another's state.
+- A Slack user's role comes only from the WorkBot account their Slack id is linked to; an unlinked id gets the tools for customers, whatever the message says.
+- Only the holder of a thread's live lock dequeues its entries; each entry is taken at most once.
+
 ## Backlog
 
 ### Tool Calls With a Stop Finish Reason

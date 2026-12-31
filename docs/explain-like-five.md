@@ -1168,3 +1168,5 @@ someone holding the owner's password.
 
 **Tool Calls With a Stop Finish Reason (not ignoring a raised hand).** Some brains ask to
 use a tool but say "I'm done" at the same time. WorkBot should still run that tool.
+
+**Slack Through the Chat SDK (a coworker you can tag in a thread).** You will be able to mention WorkBot in a Slack channel and get its answer in a thread under your message, with every later message in that thread answered as one conversation. A linked Slack account gets the tools of its owner's role, anyone else only the ones for customers, and a reply that used tools will come as a card naming them.
