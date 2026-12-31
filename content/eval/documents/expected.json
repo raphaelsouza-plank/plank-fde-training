@@ -311,6 +311,18 @@
     "source": "synthetic"
   },
   {
+    "file": "invoice-10.html",
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Pinecrest Industrial Rentals Inc.",
+      "number": "PIR-60218",
+      "dueDate": "2027-01-15",
+      "currency": "CAD",
+      "total": 3316.32
+    },
+    "source": "golden"
+  },
+  {
     "file": "email-6.txt",
     "kind": "email",
     "fields": {

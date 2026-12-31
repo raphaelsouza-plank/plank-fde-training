@@ -84,13 +84,13 @@ const handWritten = async () =>
   (await loadExpected()).filter((document) => document.source === "golden");
 
 describe("expected.json", () => {
-  it("holds 19 hand-written documents: 6 invoices, 5 emails, 5 job postings, 3 letters or forms and no contract yet", async () => {
+  it("holds 20 hand-written documents: 7 invoices, 5 emails, 5 job postings, 3 letters or forms and no contract yet", async () => {
     const documents = await handWritten();
 
-    expect(documents).toHaveLength(19);
+    expect(documents).toHaveLength(20);
     const count = (kind: string) =>
       documents.filter((document) => document.kind === kind).length;
-    expect(DOCUMENT_KINDS.map(count)).toEqual([6, 5, 3, 5, 0]);
+    expect(DOCUMENT_KINDS.map(count)).toEqual([7, 5, 3, 5, 0]);
   });
 
   it("names files that exist, once each", async () => {
@@ -122,7 +122,7 @@ describe("expected.json", () => {
     }
   });
 
-  it("scores 5 fields a document, 95 in all", async () => {
+  it("scores 5 fields a document, 100 in all", async () => {
     const documents = await loadExpected();
 
     for (const document of documents) {
@@ -497,7 +497,7 @@ describe("summary", () => {
 });
 
 describe("the eval over every document, with a scripted model", () => {
-  it("prints 19 rows and ends with 19 of 19 kinds and 95 of 95 fields when every answer is the expected one", async () => {
+  it("prints 20 rows and ends with 20 of 20 kinds and 100 of 100 fields when every answer is the expected one", async () => {
     const documents = await handWritten();
     const results: DocumentResult[] = [];
     for (const document of documents) {
@@ -511,10 +511,10 @@ describe("the eval over every document, with a scripted model", () => {
     }
 
     const rows = results.map((result, index) => row(index + 1, result));
-    expect(rows).toHaveLength(19);
+    expect(rows).toHaveLength(20);
     expect(rows.every((line) => line.endsWith("| 5/5 | — |"))).toBe(true);
     expect(summary(results).text).toBe(
-      "Kinds right: 19 of 19. Fields right: 95 of 95 (100%). Passed (at least 90%).",
+      "Kinds right: 20 of 20. Fields right: 100 of 100 (100%). Passed (at least 90%).",
     );
   });
 });

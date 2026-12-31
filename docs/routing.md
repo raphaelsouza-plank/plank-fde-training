@@ -87,7 +87,7 @@ What each score is:
 - **Chat:** the 12 golden cases of `content/eval/golden.json`, each answered and graded
   from 0 to 1 by the judge task's model (Haiku in these runs, Sonnet since D18), under
   `routes/judge`, so the judge is never on the bill of the model it judges.
-- **Extract:** the 19 documents of the extraction eval, a classification and an
+- **Extract:** the 20 documents of the extraction eval, a classification and an
   extraction each. The score is the share of expected fields that came out right, and 0
   when the kind was wrong, because the wrong kind means the wrong schema in the pipeline.
 - **Triage:** the 12 cases of `content/eval/intake.json`, 0.5 for the right team and 0.5
