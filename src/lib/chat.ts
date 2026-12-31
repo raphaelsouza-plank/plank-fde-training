@@ -2,6 +2,8 @@ import "server-only";
 
 import {
   convertToModelMessages,
+  createIdGenerator,
+  generateText,
   createUIMessageStreamResponse,
   isStepCount,
   streamText,
@@ -121,6 +123,8 @@ function withoutReasoning(message: UIMessage): UIMessage {
   };
 }
 
+const replyId = createIdGenerator({ prefix: "msg", size: 16 });
+
 /**
  * Streams the model's reply to validated UI messages as a UI message stream response:
  * with the given system prompt (`systemMessages`) and `tools`, for up to MAX_TOOL_ROUNDS steps, the same 8
@@ -161,6 +165,9 @@ export async function streamChat(options: {
     stream: toUIMessageStream({
       stream: result.stream,
       tools: options.tools,
+      // The reply's id is made here and sent to the browser, so the server's copy of the
+      // conversation and the browser's name the reply alike, and a merge keeps it once.
+      generateMessageId: replyId,
       // The browser hears one sentence, not the provider's error: that one stays in the
       // trace row and the server log.
       onError: (error) => {
@@ -172,4 +179,33 @@ export async function streamChat(options: {
     }),
     headers: options.headers,
   });
+}
+
+/**
+ * The model's reply to validated UI messages, waited for whole rather than streamed: for
+ * a channel that sends an answer in one piece (SMS, WhatsApp, iMessage, Slack). The same
+ * system messages, tools, steps and output limit as `streamChat`.
+ */
+export async function answerChat(options: {
+  model: LanguageModel;
+  messages: UIMessage[];
+  tools: ToolSet;
+  system: string;
+  memoryNote?: string;
+  summary?: string | null;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const result = await generateText({
+    model: options.model,
+    system: systemMessages(options.system, options.memoryNote, options.summary),
+    messages: await convertToModelMessages(
+      options.messages.map(withoutReasoning),
+      { tools: options.tools, ignoreIncompleteToolCalls: true },
+    ),
+    tools: options.tools,
+    stopWhen: isStepCount(MAX_TOOL_ROUNDS),
+    maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
+    abortSignal: options.signal,
+  });
+  return result.text;
 }

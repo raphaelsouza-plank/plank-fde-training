@@ -3,7 +3,8 @@ import { after } from "next/server";
 
 import { replacements } from "@/lib/cache";
 import { claimsKey, userOf } from "@/lib/auth";
-import { chatTools, streamChat, unknownTools, webTools } from "@/lib/chat";
+import { prepare, stream, TurnUnavailable } from "@/lib/assistant";
+import { chatTools, unknownTools, webTools } from "@/lib/chat";
 import {
   CHAT_BURST,
   CHAT_REQUESTS_PER_HOUR,
@@ -12,17 +13,21 @@ import {
   peekChatBurst,
   takeChatRequest,
 } from "@/lib/chat-access";
-import { chatSummary, keepChatSummary } from "@/lib/chat-summary";
-import { compact } from "@/lib/context";
 import { readBody } from "@/lib/http";
-import { chatMemoryNote, memoryOwner, rememberExchange } from "@/lib/memory";
-import { promptOf, SYSTEM_PROMPT_NAME } from "@/lib/prompts";
+import { marked } from "@/lib/channels";
+import { loadConversation, merge, saveConversation } from "@/lib/history";
+import { memoryOwner, rememberExchange } from "@/lib/memory";
 import { ModelError, modelFor } from "@/lib/routing";
-import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { visitorId, visitorCaller } from "@/lib/visitor";
 import { withTrace } from "@/lib/tracing";
 
-import { MAX_BODY_BYTES, PostRequestSchema, type ErrorResponse } from "./types";
+import {
+  GetRequestSchema,
+  MAX_BODY_BYTES,
+  PostRequestSchema,
+  type ErrorResponse,
+  type GetResponse,
+} from "./types";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -52,6 +57,14 @@ export const maxDuration = 60;
  * key or session cookie on the server (`userOf`), never from the body: someone who isn't
  * signed in gets the public's. A signed-in caller's memory and notes follow their
  * account; a visitor's follow their browser.
+ *
+ * With a person (the signed-in user, else the browser's visitor cookie), the turn
+ * answers the conversation the server keeps for the chat (`src/lib/history.ts`), turns
+ * taken on another channel included, followed by each message the browser sent that the
+ * server doesn't have yet; once the reply has gone out, the whole conversation is saved
+ * again with it, each message marked with its channel. A failed turn saves nothing, and
+ * the save changes only a conversation whose stored person is the caller. The turn itself
+ * is `prepare`'s (`src/lib/assistant.ts`), the same one every channel takes.
  *
  * With a memory owner (the signed-in person, else the browser's visitor cookie), the
  * reply knows what earlier conversations taught WorkBot about the person, as it stood when this chat began (the note never
@@ -169,52 +182,70 @@ export async function POST(request: Request) {
   }
   countChatBurst(visitor, ip);
 
-  // Read together before the reply, and kept for the whole chat, so its system prompt
-  // never changes mid-conversation: the system prompt's version for this caller (an A/B
-  // split set at /admin/prompts) and, with a visitor id, the memory note the chat started
-  // with. Going on without either would change the chat's instructions mid-chat, so a
-  // failure is a 503. No visitor id (an API call without the cookie): no
-  // memory read or kept.
+  // The conversation the turn answers: with a person, the server's copy when there is
+  // one, then each browser message it doesn't have (a turn whose save hasn't landed), so
+  // turns taken on another channel are part of the answer; without one, the browser's.
+  let conversation = messages.data;
+  if (owner) {
+    try {
+      const stored = await loadConversation(owner, input.data.id);
+      if (stored) conversation = merge(stored, messages.data);
+    } catch (error) {
+      console.error(`/api/chat: the conversation can't be read: ${error}`);
+      return unavailable();
+    }
+  }
+
+  // The system prompt's version for this caller (an A/B split set at /admin/prompts),
+  // the person's memory note as the chat began, and the conversation trimmed to the
+  // budget (`prepare`); a prompt or note that can't be read is a 503.
   const caller = await visitorCaller();
-  const unreadable = (what: string) => (error: unknown) => {
-    console.error(`/api/chat: ${what} can't be read: ${error}`);
-    return null;
-  };
-  const [prompt, note] = await Promise.all([
-    promptOf(SYSTEM_PROMPT_NAME, caller, SYSTEM_PROMPT, input.data.id).catch(
-      unreadable("the system prompt"),
-    ),
-    owner
-      ? chatMemoryNote(owner, input.data.id).catch(
-          unreadable("the chat's memory note"),
-        )
-      : "",
-  ]);
-  if (prompt === null || note === null) return unavailable();
+  let turn;
+  try {
+    turn = await prepare({
+      model,
+      tools,
+      messages: conversation,
+      chatId: input.data.id,
+      caller,
+      owner,
+    });
+  } catch (error) {
+    if (!(error instanceof TurnUnavailable)) throw error;
+    return unavailable();
+  }
 
   // Every model call from here, the reply's and its side calls', is traced under the
   // prompt's version, as workbot/system@2.
-  return withTrace({ caller, name: "chat", prompt: prompt.label }, async () => {
+  return withTrace({ caller, name: "chat", prompt: turn.label }, async () => {
     after(replacements);
     let finished: (reply: UIMessage | null) => void = () => {};
     if (owner) {
       const reply = new Promise<UIMessage | null>((resolve) => {
         finished = resolve;
       });
-      // A client that leaves before the end: nothing to remember.
+      // A client that leaves before the end: nothing to keep.
       request.signal.addEventListener("abort", () => finished(null));
-      // Runs once the response has gone out, so remembering adds nothing to the reply's
-      // time; the next conversation sees what it keeps, this one doesn't.
+      // Runs once the response has gone out, so keeping adds nothing to the reply's
+      // time: the conversation with its reply, then what the exchange taught WorkBot.
       after(async () => {
         const message = await reply;
-        // No reply (the client left, or no model answered): nothing to remember.
+        // No reply (the client left, or no model answered): a failed turn saves nothing.
         if (!message || !textOf(message)) return;
+        try {
+          await saveConversation(owner, input.data.id, [
+            ...conversation.map((each) => marked(each, "web")),
+            marked(message, "web"),
+          ]);
+        } catch (error) {
+          console.error(`/api/chat: the conversation can't be saved: ${error}`);
+        }
         try {
           await rememberExchange({
             visitor: owner,
             model: modelFor("extract"),
             exchange: {
-              user: textOf(messages.data.findLast((m) => m.role === "user")),
+              user: textOf(conversation.findLast((m) => m.role === "user")),
               assistant: textOf(message),
             },
           });
@@ -224,32 +255,48 @@ export async function POST(request: Request) {
       });
     }
 
-    // A long chat: the first message and the newest that fit, and a summary of the rest
-    // from the small model, building on the chat's last summary (kept only with a
-    // visitor id, for that visitor). Within budget, the messages go as they came.
-    const history = await compact(messages.data, () => modelFor("summarize"), {
-      previous: owner ? chatSummary(owner, input.data.id) : undefined,
-      onError: (error) =>
-        console.error(
-          `/api/chat: the conversation can't be summarized: ${error}`,
-        ),
-    });
-    if (owner && history.summary) {
-      keepChatSummary(owner, input.data.id, history.summary);
-    }
-
-    return streamChat({
-      model,
-      system: prompt.text,
-      messages: history.messages,
-      summary: history.summary?.text ?? null,
-      tools,
-      memoryNote: note,
+    return stream(turn, {
       onEnd: (message, aborted) => finished(aborted ? null : message),
       headers,
       signal: request.signal,
     });
   });
+}
+
+/**
+ * The server's copy of a chat: GET /api/chat?id=<chat id>
+ *
+ * Answers `{ messages }`, the conversation as every channel left it, each message with
+ * the channel it came by, for the chat page to open. Only the conversation's person gets
+ * it, the person read on the server (the signed-in user, else the browser's visitor
+ * cookie): someone else's id, an unknown one, or a caller with no person all get a 404,
+ * so an id never shows whether it exists. A WorkBot key that signs no one in is a 401.
+ */
+export async function GET(request: Request) {
+  const input = GetRequestSchema.safeParse({
+    id: new URL(request.url).searchParams.get("id") ?? "",
+  });
+  if (!input.success) return invalid(input.error.issues);
+  let messages;
+  try {
+    const [user, visitor] = await Promise.all([
+      userOf(request.headers),
+      visitorId(),
+    ]);
+    if (!user && claimsKey(request.headers)) return unauthorized();
+    const owner = memoryOwner(user, visitor);
+    messages = owner ? await loadConversation(owner, input.data.id) : null;
+  } catch (error) {
+    console.error(`/api/chat: the conversation can't be read: ${error}`);
+    return unavailable();
+  }
+  if (!messages) {
+    return Response.json(
+      { error: "No such conversation.", issues: [] } satisfies ErrorResponse,
+      { status: 404, headers },
+    );
+  }
+  return Response.json({ messages } as GetResponse, { headers });
 }
 
 /** A message's text, its text parts joined. */

@@ -1,4 +1,4 @@
-import { simulateReadableStream } from "ai";
+import { simulateReadableStream, type UIMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,8 +17,14 @@ import {
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { traced } from "@/lib/tracing";
 
-import { POST } from "./route";
-import { ErrorResponseSchema, MAX_BODY_BYTES, MAX_MESSAGES } from "./types";
+import { GET, POST } from "./route";
+import {
+  ErrorResponseSchema,
+  GetResponseSchema,
+  MAX_BODY_BYTES,
+  MAX_MESSAGES,
+} from "./types";
+import { loadConversation, saveConversation } from "@/lib/history";
 import { asOwner } from "@/lib/fixtures/owner";
 import { createUser, issueKey, revokeKey } from "@/lib/auth";
 import { fakeGitHub } from "@/lib/fixtures/fake-github";
@@ -202,6 +208,7 @@ beforeEach(async () => {
   model.small = null;
   await query("DELETE FROM memories");
   await query("DELETE FROM chat_notes");
+  await query("DELETE FROM conversations");
   await query("DELETE FROM prompts");
   await query("DELETE FROM chat_prompts");
   // The unit project runs against an in-memory database; every test starts uncounted.
@@ -1407,5 +1414,188 @@ describe("roles inside the chat's tools", () => {
       expect(prompt).toContain("The person runs the warehouse.");
       expect(prompt).not.toContain("The browser's visitor is a designer.");
     }
+  });
+});
+
+describe("the conversation the server keeps", () => {
+  const ANA = "a5a5a5a5-0000-4000-8000-000000000000";
+  const BEN = "b6b6b6b6-0000-4000-8000-000000000000";
+  const message = (
+    id: string,
+    role: "user" | "assistant",
+    text: string,
+    channel?: string,
+  ): UIMessage => ({
+    id,
+    role,
+    parts: [{ type: "text", text }],
+    ...(channel ? { metadata: { channel } } : {}),
+  });
+  /** What the reply's model was sent: each message's role and text, the system left out. */
+  const sent = (reply: MockLanguageModelV4) =>
+    reply.doStreamCalls[0]!.prompt.flatMap((each) =>
+      each.role === "system"
+        ? []
+        : [
+            `${each.role}: ${(each.content as { type: string; text?: string }[])
+              .map((part) => part.text ?? "")
+              .join("")}`,
+          ],
+    );
+  /** The reply has gone out and every after() job has run. */
+  const finish = async (response: Response) => {
+    await response.text();
+    for (const callback of pending.callbacks) await callback();
+  };
+  const get = (id: string) =>
+    GET(new Request(`http://localhost/api/chat?id=${encodeURIComponent(id)}`));
+
+  it("answers with the whole conversation, WhatsApp turns included, though the browser sends only its own and the new question", async () => {
+    visitor.id = ANA;
+    await saveConversation(ANA, "chat-w", [
+      message("m1", "user", "Where is order 1042?", "web"),
+      message("a1", "assistant", "It left the warehouse.", "web"),
+      message("w1", "user", "Can it arrive by Friday?", "whatsapp"),
+      message("w2", "assistant", "Yes, it is due Thursday.", "whatsapp"),
+    ]);
+    const reply = fakeModel("text");
+    model.current = reply;
+
+    const response = await post({
+      id: "chat-w",
+      messages: [
+        message("m1", "user", "Where is order 1042?"),
+        message("a1", "assistant", "It left the warehouse."),
+        message("m2", "user", "And the invoice?"),
+      ],
+    });
+    await finish(response);
+
+    expect(sent(reply)).toEqual([
+      "user: Where is order 1042?",
+      "assistant: It left the warehouse.",
+      "user: Can it arrive by Friday?",
+      "assistant: Yes, it is due Thursday.",
+      "user: And the invoice?",
+    ]);
+  });
+
+  it("keeps a turn the server hasn't saved yet from the browser's copy, and saves the whole conversation with its reply, each message marked with its channel", async () => {
+    visitor.id = ANA;
+    await saveConversation(ANA, "chat-s", [
+      message("m1", "user", "Hi", "web"),
+      message("w1", "user", "From my phone", "whatsapp"),
+    ]);
+    const reply = fakeModel("text");
+    model.current = reply;
+
+    const response = await post({
+      id: "chat-s",
+      messages: [
+        message("m1", "user", "Hi"),
+        // Its save hadn't landed when this question was sent.
+        message("a1", "assistant", "Hello there."),
+        message("m2", "user", "Thanks"),
+      ],
+    });
+    await finish(response);
+
+    expect(sent(reply)).toEqual([
+      "user: Hi",
+      "user: From my phone",
+      "assistant: Hello there.",
+      "user: Thanks",
+    ]);
+    const stored = (await loadConversation(ANA, "chat-s"))!;
+    expect(
+      stored.map((each) => [
+        each.id,
+        (each.metadata as { channel: string }).channel,
+      ]),
+    ).toEqual([
+      ["m1", "web"],
+      ["w1", "whatsapp"],
+      ["a1", "web"],
+      ["m2", "web"],
+      [stored.at(-1)!.id, "web"],
+    ]);
+    expect(stored.at(-1)!.role).toBe("assistant");
+  });
+
+  it("saves nothing for a failed turn", async () => {
+    visitor.id = ANA;
+    await saveConversation(ANA, "chat-f", [message("m1", "user", "Hi", "web")]);
+    model.current = new MockLanguageModelV4({
+      doStream: async () => {
+        throw new Error("The model is down.");
+      },
+    });
+
+    const response = await post({
+      id: "chat-f",
+      messages: [message("m1", "user", "Hi"), message("m2", "user", "Again?")],
+    });
+    await finish(response);
+
+    expect(
+      (await loadConversation(ANA, "chat-f"))!.map((each) => each.id),
+    ).toEqual(["m1"]);
+  });
+
+  it("neither reads nor writes someone else's conversation, whose id a request carries", async () => {
+    await saveConversation(BEN, "chat-b", [
+      message("b1", "user", "Ben's private question", "sms"),
+    ]);
+    visitor.id = ANA;
+    const reply = fakeModel("text");
+    model.current = reply;
+
+    const response = await post({
+      id: "chat-b",
+      messages: [message("m1", "user", "Hi")],
+    });
+    await finish(response);
+
+    expect(sent(reply)).toEqual(["user: Hi"]);
+    expect(
+      (await loadConversation(BEN, "chat-b"))!.map((each) => each.id),
+    ).toEqual(["b1"]);
+    expect(await loadConversation(ANA, "chat-b")).toBeNull();
+    expect((await get("chat-b")).status).toBe(404);
+  });
+
+  it("keeps nothing for a caller with no person", async () => {
+    const response = await post({
+      id: "chat-n",
+      messages: [message("m1", "user", "Hi")],
+    });
+    await finish(response);
+
+    const [row] = await query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM conversations",
+    );
+    expect(row).toEqual({ n: 0 });
+    expect((await get("chat-n")).status).toBe(404);
+  });
+
+  it("gives the chat page the server's copy for the conversation's person, and a 400 for no id", async () => {
+    visitor.id = ANA;
+    await saveConversation(ANA, "chat-g", [
+      message("m1", "user", "Hi", "web"),
+      message("w1", "user", "From WhatsApp", "whatsapp"),
+    ]);
+
+    const response = await get("chat-g");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const body = GetResponseSchema.parse(await response.json());
+    expect(body.messages.map((each) => each.metadata.channel)).toEqual([
+      "web",
+      "whatsapp",
+    ]);
+
+    const missing = await GET(new Request("http://localhost/api/chat"));
+    expect(missing.status).toBe(400);
+    ErrorResponseSchema.parse(await missing.json());
   });
 });

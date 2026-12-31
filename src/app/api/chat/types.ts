@@ -21,6 +21,30 @@ export const PostRequestSchema = z.object({
 
 export type PostRequest = z.infer<typeof PostRequestSchema>;
 
+/** GET /api/chat?id=…: the conversation the server keeps for that chat. */
+export const GetRequestSchema = z.object({
+  id: z.string().trim().min(1, "The chat needs an id.").max(200),
+});
+
+export type GetRequest = z.infer<typeof GetRequestSchema>;
+
+/**
+ * The server's copy of the caller's conversation: its UI messages, each with the channel
+ * it came by in its metadata.
+ */
+export const GetResponseSchema = z.object({
+  messages: z.array(
+    z.looseObject({
+      id: z.string(),
+      role: z.enum(["system", "user", "assistant"]),
+      parts: z.array(z.unknown()),
+      metadata: z.looseObject({ channel: z.string() }),
+    }),
+  ),
+});
+
+export type GetResponse = z.infer<typeof GetResponseSchema>;
+
 /** The body of a 400 (invalid request) or 503 (the chat can't run). */
 export const ErrorResponseSchema = z.object({
   error: z.string(),
