@@ -167,6 +167,7 @@ describe("docs/security.md", () => {
       syncLog: "Ticket sync log",
       documents: "A document's original",
       sheets: "An uploaded sheet",
+      conversations: "Conversations",
     };
     const stored = rows("What is stored");
     for (const [key, days] of Object.entries(retention)) {

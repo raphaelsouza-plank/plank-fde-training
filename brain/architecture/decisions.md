@@ -88,7 +88,7 @@ holds the system as a whole; this note is the why.
   retired shared secret an old client still sends, is ignored as before, and that
   caller is served as the public.
 
-## D6. Conversations stay in the browser
+## D6. Conversations stay in the browser (reversed)
 
 - **Decision:** the browser keeps each conversation in localStorage and sends it with
   every message; the server stores no transcript
@@ -99,6 +99,8 @@ holds the system as a whole; this note is the why.
   numbers; the gain is nothing to leak or erase.
 - **To reverse:** a transcripts table, by opt-in, with a retention limit and erasure beside
   the memories (item 5 of the [proposed backlog](../../docs/architecture.md#proposed-backlog)).
+- **Reversed** by One Turn for Every Channel (D28): the server keeps each conversation, so
+  a turn taken on another channel is part of the next answer on the web.
 
 ## D7. A cookie instead of sign-in
 
@@ -582,3 +584,44 @@ holds the system as a whole; this note is the why.
 - **To reverse:** each path has its own decision: D26 for a PDF, D25 for Word and Excel,
   and Questions Answered with SQL for a spreadsheet. Revert `pnpm formats` with the
   Measure Each Document Path squash commit.
+
+## D28. One conversation on the server, whichever channel it came by
+
+- **Decision:** the server keeps each chat's conversation in `conversations`
+  (`src/lib/history.ts`): its person (the chat's memory owner, the signed-in person else
+  the browser's visitor cookie) and its UI messages, each marked with the channel it came
+  by (web, SMS, WhatsApp, iMessage or Slack). POST /api/chat answers the server's copy
+  followed by each message the browser sent that the server doesn't have, and saves the
+  whole conversation once a reply has completed. Every channel builds its turn with
+  `prepare` (`src/lib/assistant.ts`): the versioned prompt first, so it is cached, then
+  the person's memory note, then the conversation trimmed to the context budget. The web
+  streams it, and a channel that sends its answer in one piece waits for it (`answer`).
+  The browser keeps its own copy too (D6's localStorage), and the chat page replaces it
+  with the server's when it opens a conversation. Reverses D6.
+- **Ticket:** One Turn for Every Channel.
+- **Why:** a person who asks on WhatsApp, then on the web, gets an answer that knows both;
+  the browser alone never holds the other channels' turns.
+- **Turned down:** keeping only the browser's copy (D6), which loses every other channel;
+  storing each message as its own row, which the chat never reads one at a time; and
+  opt-in, for now (see Price).
+- **Price:**
+  - What people wrote is now on the server, for every person. It is deleted 90 days
+    after its last message (`conversations` in `content/defaults.json`, the nightly
+    retention job), and with the memories when the person's "Forget all" runs
+    (`forgetAll`). That button shows on /admin/settings only to an admin with memories,
+    so another person, or a visitor, can't yet erase a conversation themselves. Opt-in
+    is not built.
+  - The save matches the stored person in SQL (`WHERE conversations.person =
+EXCLUDED.person`), so a request that carries someone else's conversation id neither
+    reads nor overwrites it. The read does the same, and GET /api/chat answers a 404
+    whether the id is someone else's or unknown.
+  - Taking the server's copy as the conversation is safe because the web chat retries
+    only after a failed turn, and a failed turn saves nothing. A reply's id is made on
+    the server and sent to the browser, so the two copies name it alike and a merge
+    keeps it once.
+  - The stored conversation grows with each turn; only the prompt is trimmed to the
+    budget.
+- **Revisit:** when the first other channel arrives, or when someone asks to erase their
+  conversations without an admin.
+- **To reverse:** revert the One Turn for Every Channel squash commit; the
+  `conversations` table stays, unused (the schema is only ever appended to).
